@@ -53,14 +53,21 @@ git submodule add https://github.com/Meetsart-system/MeetStar-UI.git frontend
 
 ## 构建与发布
 
+仅支持 Windows 10（1809+）/ 11：宿主 TFM 锁定为 `net10.0-windows10.0.17763.0`。
+
 ```bash
-# 一键发布：前端构建 → dotnet publish → out/publish/MeetStar-Launcher.Backend.exe
-powershell -File scripts/build.ps1
-powershell -File scripts/build.ps1 -SelfContained   # 自包含（内置 .NET 运行时）
+# 一键发布：前端构建 → dotnet publish → out/publish
+powershell -File scripts/build.ps1                                 # 依赖框架（需目标机装有 .NET 10 运行时）
+powershell -File scripts/build.ps1 -SingleFile                     # 单文件 exe（需 WebView2 Runtime）
+powershell -File scripts/build.ps1 -SelfContained                  # 便携目录（内置 .NET 运行时）
+powershell -File scripts/build.ps1 -SelfContained -SingleFile      # 推荐分发：单个 exe，约 78MB
 
 # 开发：一键起 Vite 开发服务器 + Debug 宿主
 powershell -File scripts/dev.ps1
 ```
+
+分发前提：目标机需安装 WebView2 Runtime（Win11 内置；Win10 多数已随 Edge 更新安装，
+缺失时应用会弹窗给出下载链接）。安装器（Inno Setup / MSIX）后续按需引入。
 
 ## 窗口形态
 

@@ -5,10 +5,10 @@ namespace MeetStar_Launcher.Backend.Ipc;
 /// </summary>
 public interface IWindowController
 {
-    void MinimizeWindow();
+    public void MinimizeWindow();
 
     /// <summary>切换最大化/还原，返回切换后的状态（"maximized" 或 "normal"）。</summary>
-    string ToggleMaximizeWindow();
+    public string ToggleMaximizeWindow();
 
-    void CloseWindow();
+    public void CloseWindow();
 }

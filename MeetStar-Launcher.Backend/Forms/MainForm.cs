@@ -122,7 +122,7 @@ public class MainForm : Form, IWindowController
 #else
         var wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
         core.SetVirtualHostNameToFolderMapping(
-            VirtualHost, wwwroot, CoreWebView2HostResourceAccessKind.AllowCorsAndCrossSiteAccess);
+            VirtualHost, wwwroot, CoreWebView2HostResourceAccessKind.Allow);
         core.Navigate($"https://{VirtualHost}/index.html");
 #endif
     }
