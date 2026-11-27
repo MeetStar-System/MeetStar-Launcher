@@ -17,11 +17,8 @@ public class MainForm : Form, IWindowController
     private const string VirtualHost = "app.local";
     private const int WM_NCCALCSIZE = 0x0083;
 
-    private const string FrontendResourcePrefix = "MeetStar_Launcher.Backend.frontend.";
-
     private readonly WebView2 _webView = new();
     private CoreWebView2Environment? _environment;
-    private IReadOnlyDictionary<string, string>? _frontendResources;
 
     public MainForm()
     {
@@ -125,53 +122,69 @@ public class MainForm : Form, IWindowController
 #if DEBUG
         core.Navigate(DevServerUrl);
 #else
-        RegisterFrontendResourceServing(core);
+        var frontendRoot = ExtractFrontendToDisk();
+        DebugLog($"frontend extracted: {frontendRoot}");
+        core.SetVirtualHostNameToFolderMapping(
+            VirtualHost, frontendRoot, CoreWebView2HostResourceAccessKind.Allow);
+        core.NavigationStarting += (_, e) => DebugLog($"NavigationStarting: {e.Uri}");
+        core.NavigationCompleted += (_, e) => DebugLog($"NavigationCompleted ok={e.IsSuccess} http={e.HttpStatusCode} err={e.WebErrorStatus}");
         core.Navigate($"https://{VirtualHost}/index.html");
 #endif
     }
 
-    /// <summary>
-    /// 前端产物嵌入程序集（frontend/dist → EmbeddedResource），
-    /// Release 模式经 WebResourceRequested 从内存伺服，发行只有单个 exe。
-    /// </summary>
-    private void RegisterFrontendResourceServing(CoreWebView2 core)
+    /// <summary>临时诊断日志（%TEMP%\msl-debug.log），定位白屏后移除。</summary>
+    private static void DebugLog(string message)
     {
-        var resources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in typeof(MainForm).Assembly.GetManifestResourceNames())
+        try
         {
-            if (!name.StartsWith(FrontendResourcePrefix, StringComparison.OrdinalIgnoreCase))
+            File.AppendAllText(
+                Path.Combine(Path.GetTempPath(), "msl-debug.log"),
+                $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}");
+        }
+        catch
+        {
+            // 诊断日志失败不影响主流程
+        }
+    }
+
+    /// <summary>
+    /// 把内嵌的前端产物解压到用户目录（每次启动全量覆盖，产物仅 ~300KB），
+    /// 供 SetVirtualHostNameToFolderMapping 以虚拟域名伺服。
+    /// 清单名格式：frontend\assets\index-xxx.js（LogicalName 保留反斜杠）。
+    /// </summary>
+    private static string ExtractFrontendToDisk()
+    {
+        const string Prefix = "frontend\\";
+        var root = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "MeetStar-Launcher", "frontend");
+        var assembly = typeof(MainForm).Assembly;
+        var count = 0;
+
+        foreach (var name in assembly.GetManifestResourceNames())
+        {
+            if (!name.StartsWith(Prefix, StringComparison.Ordinal))
             {
                 continue;
             }
-            resources[name[FrontendResourcePrefix.Length..].Replace('\\', '/')] = name;
+
+            var relative = name[Prefix.Length..].Replace('\\', Path.DirectorySeparatorChar);
+            var target = Path.Combine(root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+
+            using var input = assembly.GetManifestResourceStream(name);
+            if (input is null)
+            {
+                continue;
+            }
+
+            using var output = File.Create(target);
+            input.CopyTo(output);
+            count++;
         }
-        _frontendResources = resources;
 
-        core.AddWebResourceRequestedFilter(
-            $"https://{VirtualHost}/*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += (_, e) =>
-        {
-            var relative = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
-            if (relative.Length == 0)
-            {
-                relative = "index.html";
-            }
-
-            if (!_frontendResources.TryGetValue(relative, out var resourceName)
-                && !_frontendResources.TryGetValue("index.html", out resourceName))
-            {
-                return;
-            }
-
-            var stream = typeof(MainForm).Assembly.GetManifestResourceStream(resourceName);
-            if (stream is null)
-            {
-                return;
-            }
-
-            e.Response = _environment!.CreateWebResourceResponse(
-                stream, 200, "OK", $"Content-Type: {GetMimeType(relative)}");
-        };
+        DebugLog($"extracted {count} files");
+        return root;
     }
 
     private static string GetMimeType(string path)
