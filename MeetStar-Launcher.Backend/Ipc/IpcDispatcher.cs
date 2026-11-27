@@ -20,19 +20,26 @@ public class IpcDispatcher
 
     private readonly ConfigService _configService;
     private readonly AppLauncherService _launcherService;
+    private readonly DialogService _dialogService;
     private readonly IWindowController _window;
     private readonly Dictionary<string, Func<JsonElement?, Task<object?>>> _handlers = new();
 
-    public IpcDispatcher(ConfigService configService, AppLauncherService launcherService, IWindowController window)
+    public IpcDispatcher(ConfigService configService, AppLauncherService launcherService,
+        DialogService dialogService, IWindowController window)
     {
         _configService = configService;
         _launcherService = launcherService;
+        _dialogService = dialogService;
         _window = window;
 
         Register("apps.load", _ => Task.FromResult<object?>(_configService.LoadApps()));
         Register("apps.save", SaveAppsAsync);
         Register("app.launch", LaunchAppAsync);
         Register("config.openFolder", _ => Task.FromResult<object?>(OpenConfigFolder()));
+        Register("config.getPath", _ => Task.FromResult<object?>(_configService.ConfigFilePathForDisplay()));
+        Register("dialog.pickExecutable", _ => Task.FromResult<object?>(_dialogService.PickExecutable()));
+        Register("dialog.pickFolder", _ => Task.FromResult<object?>(_dialogService.PickFolder()));
+        Register("dialog.pickImage", _ => Task.FromResult<object?>(_dialogService.PickImage()));
         Register("window.minimize", _ => Task.FromResult<object?>(Window(_window.MinimizeWindow)));
         Register("window.toggleMaximize", _ => Task.FromResult<object?>(_window.ToggleMaximizeWindow()));
         Register("window.close", _ => Task.FromResult<object?>(Window(_window.CloseWindow)));

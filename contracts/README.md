@@ -32,6 +32,10 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 | `apps.save` | `LauncherApp[]` | — | `INVALID_PARAMS`、`CONFIG_IO` |
 | `app.launch` | `string`（应用名） | — | `APP_NOT_FOUND`、`EXECUTABLE_NOT_FOUND` |
 | `config.openFolder` | — | — | `INTERNAL` |
+| `config.getPath` | — | `string`（配置文件绝对路径） | — |
+| `dialog.pickExecutable` | — | `string \| null`（取消返回 null） | — |
+| `dialog.pickFolder` | — | `string \| null` | — |
+| `dialog.pickImage` | — | `string \| null` | — |
 | `window.minimize` | — | — | — |
 | `window.toggleMaximize` | — | `string`：`"maximized"` \| `"normal"` | — |
 | `window.close` | — | — | — |

@@ -91,13 +91,29 @@ public class MainForm : Form, IWindowController
 
         // IPC 通道：前端 postMessage({ id, method, params })，
         // 宿主在 WebMessageReceived 中分发并回 postMessage({ id, ok, result | error })
-        var dispatcher = new IpcDispatcher(new ConfigService(), new AppLauncherService(), this);
+        var dispatcher = new IpcDispatcher(
+            new ConfigService(), new AppLauncherService(), new DialogService(), this);
         core.WebMessageReceived += async (_, e) =>
         {
             var response = await dispatcher.HandleAsync(e.WebMessageAsJson);
-            if (response is not null)
+            if (response is null)
             {
-                core.PostWebMessageAsJson(response);
+                return;
+            }
+
+            // 处理期间窗口可能已关闭：WebView2 已释放时丢弃响应，避免 ObjectDisposed 崩溃
+            if (_webView.IsDisposed || IsDisposed || Disposing)
+            {
+                return;
+            }
+
+            try
+            {
+                _webView.CoreWebView2.PostWebMessageAsJson(response);
+            }
+            catch (ObjectDisposedException)
+            {
+                // 关闭竞态，忽略
             }
         };
 
