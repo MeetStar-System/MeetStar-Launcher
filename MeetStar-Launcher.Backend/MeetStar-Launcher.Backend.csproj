@@ -24,12 +24,11 @@
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" Private="false" />
   </ItemGroup>
 
-  <!-- Release 构建时把前端产物复制进输出目录（frontend 为子模块，需先构建前端） -->
+  <!-- 前端构建产物嵌入程序集：发行只有单个 exe，无需 dist 目录。
+       Release 前请先构建前端（scripts/build.ps1 已编排） -->
   <ItemGroup>
-    <Content Include="..\frontend\dist\**\*.*"
-             CopyToOutputDirectory="PreserveNewest"
-             Link="dist\%(RecursiveDir)%(Filename)%(Extension)"
-             Visible="false" />
+    <EmbeddedResource Include="..\frontend\dist\**\*.*"
+                      Link="frontend\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

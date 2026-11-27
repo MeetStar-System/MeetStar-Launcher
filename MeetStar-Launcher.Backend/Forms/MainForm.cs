@@ -17,7 +17,11 @@ public class MainForm : Form, IWindowController
     private const string VirtualHost = "app.local";
     private const int WM_NCCALCSIZE = 0x0083;
 
+    private const string FrontendResourcePrefix = "MeetStar_Launcher.Backend.frontend.";
+
     private readonly WebView2 _webView = new();
+    private CoreWebView2Environment? _environment;
+    private IReadOnlyDictionary<string, string>? _frontendResources;
 
     public MainForm()
     {
@@ -63,6 +67,7 @@ public class MainForm : Form, IWindowController
         Directory.CreateDirectory(userDataFolder);
 
         var environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+        _environment = environment;
 
         try
         {
@@ -120,11 +125,75 @@ public class MainForm : Form, IWindowController
 #if DEBUG
         core.Navigate(DevServerUrl);
 #else
-        var dist = Path.Combine(AppContext.BaseDirectory, "dist");
-        core.SetVirtualHostNameToFolderMapping(
-            VirtualHost, dist, CoreWebView2HostResourceAccessKind.Allow);
+        RegisterFrontendResourceServing(core);
         core.Navigate($"https://{VirtualHost}/index.html");
 #endif
+    }
+
+    /// <summary>
+    /// 前端产物嵌入程序集（frontend/dist → EmbeddedResource），
+    /// Release 模式经 WebResourceRequested 从内存伺服，发行只有单个 exe。
+    /// </summary>
+    private void RegisterFrontendResourceServing(CoreWebView2 core)
+    {
+        var resources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in typeof(MainForm).Assembly.GetManifestResourceNames())
+        {
+            if (!name.StartsWith(FrontendResourcePrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            resources[name[FrontendResourcePrefix.Length..].Replace('\\', '/')] = name;
+        }
+        _frontendResources = resources;
+
+        core.AddWebResourceRequestedFilter(
+            $"https://{VirtualHost}/*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) =>
+        {
+            var relative = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
+            if (relative.Length == 0)
+            {
+                relative = "index.html";
+            }
+
+            if (!_frontendResources.TryGetValue(relative, out var resourceName)
+                && !_frontendResources.TryGetValue("index.html", out resourceName))
+            {
+                return;
+            }
+
+            var stream = typeof(MainForm).Assembly.GetManifestResourceStream(resourceName);
+            if (stream is null)
+            {
+                return;
+            }
+
+            e.Response = _environment!.CreateWebResourceResponse(
+                stream, 200, "OK", $"Content-Type: {GetMimeType(relative)}");
+        };
+    }
+
+    private static string GetMimeType(string path)
+    {
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return ext switch
+        {
+            ".html" => "text/html; charset=utf-8",
+            ".js" => "text/javascript",
+            ".mjs" => "text/javascript",
+            ".css" => "text/css; charset=utf-8",
+            ".svg" => "image/svg+xml",
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".ico" => "image/x-icon",
+            ".webp" => "image/webp",
+            ".woff2" => "font/woff2",
+            ".woff" => "font/woff",
+            ".ttf" => "font/ttf",
+            ".json" or ".map" => "application/json",
+            _ => "application/octet-stream",
+        };
     }
 
     public void MinimizeWindow() => WindowState = FormWindowState.Minimized;
