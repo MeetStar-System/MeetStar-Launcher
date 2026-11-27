@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using MeetStar_Launcher.Backend.Models;
+using MeetStar_Launcher.Backend.Serialization;
 using MeetStar_Launcher.Backend.Services;
 
 namespace MeetStar_Launcher.Backend.Ipc;
@@ -8,21 +10,15 @@ namespace MeetStar_Launcher.Backend.Ipc;
 /// 前端 ↔ 宿主的 IPC 消息分发器。
 /// 协议：前端 postMessage({ id, method, params })，宿主回 { id, ok, result | error:{code,message} }。
 /// 职责边界：请求校验、错误码映射、方法路由；业务逻辑在 Services，本层不拼装业务协议。
+/// JSON 全部走 AppJsonContext 源生成（裁剪安全），结果载荷预序列化为 JsonElement。
 /// </summary>
 public class IpcDispatcher
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-    };
-
     private readonly ConfigService _configService;
     private readonly AppLauncherService _launcherService;
     private readonly DialogService _dialogService;
     private readonly IWindowController _window;
-    private readonly Dictionary<string, Func<JsonElement?, Task<object?>>> _handlers = new();
+    private readonly Dictionary<string, Func<JsonElement?, Task<JsonElement?>>> _handlers = new();
 
     public IpcDispatcher(ConfigService configService, AppLauncherService launcherService,
         DialogService dialogService, IWindowController window)
@@ -32,20 +28,26 @@ public class IpcDispatcher
         _dialogService = dialogService;
         _window = window;
 
-        Register("apps.load", _ => Task.FromResult<object?>(_configService.LoadApps()));
+        Register("apps.load", _ => Task.FromResult(
+            ToJsonElement(_configService.LoadApps(), AppJsonContext.Default.ListLauncherApp)));
         Register("apps.save", SaveAppsAsync);
         Register("app.launch", LaunchAppAsync);
-        Register("config.openFolder", _ => Task.FromResult<object?>(OpenConfigFolder()));
-        Register("config.getPath", _ => Task.FromResult<object?>(_configService.ConfigFilePathForDisplay()));
-        Register("dialog.pickExecutable", _ => Task.FromResult<object?>(_dialogService.PickExecutable()));
-        Register("dialog.pickFolder", _ => Task.FromResult<object?>(_dialogService.PickFolder()));
-        Register("dialog.pickImage", _ => Task.FromResult<object?>(_dialogService.PickImage()));
-        Register("window.minimize", _ => Task.FromResult<object?>(Window(_window.MinimizeWindow)));
-        Register("window.toggleMaximize", _ => Task.FromResult<object?>(_window.ToggleMaximizeWindow()));
-        Register("window.close", _ => Task.FromResult<object?>(Window(_window.CloseWindow)));
+        Register("config.openFolder", _ => Task.FromResult(Run(OpenConfigFolder)));
+        Register("config.getPath", _ =>
+            Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(_configService.ConfigFilePathForDisplay())));
+        Register("dialog.pickExecutable", _ =>
+            Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(_dialogService.PickExecutable())));
+        Register("dialog.pickFolder", _ =>
+            Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(_dialogService.PickFolder())));
+        Register("dialog.pickImage", _ =>
+            Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(_dialogService.PickImage())));
+        Register("window.minimize", _ => Task.FromResult(Run(_window.MinimizeWindow)));
+        Register("window.toggleMaximize", _ =>
+            Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(_window.ToggleMaximizeWindow())));
+        Register("window.close", _ => Task.FromResult(Run(_window.CloseWindow)));
     }
 
-    private void Register(string method, Func<JsonElement?, Task<object?>> handler) =>
+    private void Register(string method, Func<JsonElement?, Task<JsonElement?>> handler) =>
         _handlers.Add(method, handler);
 
     /// <summary>处理一条请求并返回响应 JSON；不是合法请求时返回 null（不回复）。</summary>
@@ -59,7 +61,7 @@ public class IpcDispatcher
         IpcRequest? request;
         try
         {
-            request = JsonSerializer.Deserialize<IpcRequest>(requestJson, JsonOptions);
+            request = JsonSerializer.Deserialize(requestJson, AppJsonContext.Default.IpcRequest);
         }
         catch (JsonException)
         {
@@ -80,8 +82,9 @@ public class IpcDispatcher
         try
         {
             var result = await handler(request.Params);
-            var response = new IpcResponse { Id = request.Id.Value, Ok = true, Result = result };
-            return JsonSerializer.Serialize(response, JsonOptions);
+            return JsonSerializer.Serialize(
+                new IpcResponse { Id = request.Id.Value, Ok = true, Result = result },
+                AppJsonContext.Default.IpcResponse);
         }
         catch (Exception ex) when (ex is FileNotFoundException or ArgumentException or JsonException
                                    or IOException or InvalidOperationException)
@@ -94,14 +97,14 @@ public class IpcDispatcher
         }
     }
 
-    private async Task<object?> SaveAppsAsync(JsonElement? request)
+    private async Task<JsonElement?> SaveAppsAsync(JsonElement? request)
     {
         var apps = DeserializeApps(request);
         _configService.SaveApps(apps);
         return null;
     }
 
-    private async Task<object?> LaunchAppAsync(JsonElement? request)
+    private async Task<JsonElement?> LaunchAppAsync(JsonElement? request)
     {
         var name = RequireString(request, "app.launch 的 params 须为应用名字符串");
         var app = _configService.LoadApps()
@@ -112,18 +115,21 @@ public class IpcDispatcher
         return null;
     }
 
-    private object? OpenConfigFolder()
+    private void OpenConfigFolder()
     {
         var path = _configService.ConfigFilePathForDisplay();
         System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
-        return null;
     }
 
-    private static object? Window(Action action)
+    private static JsonElement? Run(Action action)
     {
         action();
         return null;
     }
+
+    private static JsonElement? ToJsonElement<T>(T value, JsonTypeInfo<T> typeInfo)
+        where T : class =>
+        value is null ? null : JsonSerializer.SerializeToElement(value, typeInfo);
 
     private List<LauncherApp> DeserializeApps(JsonElement? request)
     {
@@ -134,7 +140,7 @@ public class IpcDispatcher
 
         try
         {
-            return request.Value.Deserialize<List<LauncherApp>>(JsonOptions)
+            return request.Value.Deserialize(AppJsonContext.Default.ListLauncherApp)
                    ?? throw new ArgumentException("应用数组不能为 null");
         }
         catch (JsonException ex)
@@ -173,5 +179,5 @@ public class IpcDispatcher
                 Ok = false,
                 Error = new IpcError { Code = code, Message = message },
             },
-            JsonOptions);
+            AppJsonContext.Default.IpcResponse);
 }

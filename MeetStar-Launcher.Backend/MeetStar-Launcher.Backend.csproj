@@ -4,6 +4,9 @@
     <OutputType>WinExe</OutputType>
     <!-- 仅支持 Windows 10 (1809+) / 11 -->
     <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <!-- 发布裁剪：WinForms 官方未支持裁剪，SDK 会报 NETSDK1175。
+         本项目 UI 在 WebView2 内、JSON 走源生成，裁剪风险可控，显式接受。 -->
+    <_SuppressWinFormsTrimError>true</_SuppressWinFormsTrimError>
     <RootNamespace>MeetStar_Launcher.Backend</RootNamespace>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>

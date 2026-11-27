@@ -1,12 +1,11 @@
 # Build script: frontend (pnpm) + backend publish (dotnet)
+# Default distribution: single-file exe WITHOUT bundled runtime (needs
+# .NET 10 Desktop Runtime + WebView2 Runtime on the target machine).
 # Usage:
-#   powershell -File scripts/build.ps1                                # framework-dependent -> out/publish
-#   powershell -File scripts/build.ps1 -SingleFile                    # single exe (needs WebView2 Runtime on target)
-#   powershell -File scripts/build.ps1 -SelfContained                 # portable folder with bundled runtime
-#   powershell -File scripts/build.ps1 -SelfContained -SingleFile     # recommended for distribution
+#   powershell -File scripts/build.ps1                 # default: framework-dependent single exe (~25MB)
+#   powershell -File scripts/build.ps1 -SelfContained  # trimmed single exe with bundled runtime (~28MB)
 param(
-    [switch]$SelfContained,
-    [switch]$SingleFile
+    [switch]$SelfContained
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,16 +33,20 @@ $PublishArgs = @(
     $Project,
     '-c', 'Release',
     '-r', 'win-x64',
-    '--self-contained', $SelfContainedValue
+    '--self-contained', $SelfContainedValue,
+    '-p:PublishSingleFile=true',
+    '-p:IncludeNativeLibrariesForSelfExtract=true'
 )
 
-if ($SingleFile) {
-    $PublishArgs += '-p:PublishSingleFile=true'
-    $PublishArgs += '-p:IncludeNativeLibrariesForSelfExtract=true'
-    # Compression in single-file bundles is only supported for self-contained apps (NETSDK1176)
-    if ($SelfContained) {
-        $PublishArgs += '-p:EnableCompressionInSingleFile=true'
-    }
+# Trimmed ILLink size optimization works only for self-contained apps:
+#  - NETSDK1102 blocks trimming for framework-dependent publish
+#  - NETSDK1176 blocks compression for framework-dependent single-file
+# Both are enabled here only for -SelfContained (~28MB, needs only WebView2).
+if ($SelfContained) {
+    $PublishArgs += @(
+        '-p:PublishTrimmed=true',
+        '-p:EnableCompressionInSingleFile=true'
+    )
 }
 
 # Publish the project, not the solution: solution-level --output mixes all project
@@ -51,5 +54,8 @@ if ($SingleFile) {
 dotnet publish @PublishArgs -o $OutDir
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
+# Drop doc files shipped by packages; the exe itself is all users need
+Get-ChildItem $OutDir -Filter *.xml -ErrorAction SilentlyContinue | Remove-Item -Force
+
 Write-Host ''
-Write-Host "Done. Output: $OutDir"
+Write-Host "Done. Output: $OutDir\MeetStar-Launcher.Backend.exe"

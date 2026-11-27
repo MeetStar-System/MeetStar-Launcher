@@ -15,7 +15,10 @@ public class IpcResponse
 {
     public long Id { get; set; }
     public bool Ok { get; set; }
-    public object? Result { get; set; }
+
+    /// <summary>预序列化的结果载荷（源生成上下文不支持 object 运行时类型分发）。</summary>
+    public JsonElement? Result { get; set; }
+
     public IpcError? Error { get; set; }
 }
 
