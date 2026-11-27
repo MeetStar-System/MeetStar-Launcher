@@ -1,7 +1,7 @@
-namespace MeetStar_Launcher.Backend.Bridge;
+namespace MeetStar_Launcher.Backend.Ipc;
 
 /// <summary>
-/// 窗口控制能力，由主窗体实现，桥接层调用。
+/// 窗口控制能力，由主窗体实现，IPC 层调用。
 /// </summary>
 public interface IWindowController
 {

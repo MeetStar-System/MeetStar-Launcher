@@ -1,14 +1,40 @@
-# Launcher Bridge Contract (v1)
+# Launcher IPC Contract (v2)
 
-C# 宿主与 Vue 前端之间的通信契约。**修改任何签名必须先更新本文件，再同步两侧实现。**
+C# 宿主与 Vue 前端之间的通信契约。**修改任何方法签名、错误码、消息结构必须先更新本文件，再同步两侧实现。**
 
-- C# 侧实现：`MeetStar-Launcher.Backend/Bridge/LauncherBridge.cs`
-- TS 侧封装：`frontend/src/api/bridge.ts`
+- C# 侧实现：`MeetStar-Launcher.Backend/Ipc/IpcDispatcher.cs`
+- TS 侧封装：`frontend/src/api/ipc.ts`（通道）+ `frontend/src/api/bridge.ts`（类型化 API）
+
+## 设计原则
+
+- IPC 输入视为不可信：进入业务层前校验类型、必要范围与结构
+- 业务失败由 Services 抛出，IPC 层转换为稳定错误码，服务层不直接拼装前端协议
+- 前端按 `error.code` 匹配分支，不依赖 `error.message` 文本
 
 ## 通道
 
-WebView2 `AddHostObjectToScript("launcher", ...)`，
-前端通过 `window.chrome.webview.hostObjects.launcher` 访问。
+WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道已移除）：
+
+```
+前端  window.chrome.webview.postMessage({ id: number, method: string, params?: any })
+宿主  postMessage({ id, ok: true, result: any } | { id, ok: false, error: { code, message } })
+```
+
+- `id` 由前端递增分配，宿主原样带回用于关联
+- 无法关联 `id` 或非 JSON 的消息宿主不回复
+- `params` 为任意 JSON 值，各方法的结构见下表
+
+## 方法（v2）
+
+| 方法 | params | result | 错误码 |
+|---|---|---|---|
+| `apps.load` | — | `LauncherApp[]` | `CONFIG_IO` |
+| `apps.save` | `LauncherApp[]` | — | `INVALID_PARAMS`、`CONFIG_IO` |
+| `app.launch` | `string`（应用名） | — | `APP_NOT_FOUND`、`EXECUTABLE_NOT_FOUND` |
+| `config.openFolder` | — | — | `INTERNAL` |
+| `window.minimize` | — | — | — |
+| `window.toggleMaximize` | — | `string`：`"maximized"` \| `"normal"` | — |
+| `window.close` | — | — | — |
 
 ## 数据模型 `LauncherApp`
 
@@ -22,23 +48,18 @@ JSON 一律 **camelCase**（C# 侧 `JsonNamingPolicy.CamelCase` 保证）。
 | `workingDirectory` | string? | — | 默认取可执行文件所在目录 |
 | `iconPath` | string? | — | 图标路径 |
 
-## Bridge 方法（v1）
+## 错误码
 
-| 方法 | 参数 | 返回 | 异常（前端 promise reject） |
-|---|---|---|---|
-| `LoadAppsJson()` | — | `string`：`LauncherApp[]` 的 JSON | 配置文件损坏时抛异常 |
-| `SaveAppsJson(json)` | `LauncherApp[]` 的 JSON 字符串 | void | JSON 无效抛 `ArgumentException` |
-| `LaunchApp(name)` | 应用名 | void | 应用不存在 / 可执行文件缺失抛异常 |
-| `OpenConfigFolder()` | — | void | — |
-| `MinimizeWindow()` | — | void | — |
-| `ToggleMaximizeWindow()` | — | `string`：`"maximized"` 或 `"normal"` | — |
-| `CloseWindow()` | — | void | — |
-
-## 窗口形态
-
-- 无边框窗体：宿主用 `WM_NCCALCSIZE` 剥离原生标题栏，保留 `WS_THICKFRAME`（贴靠/缩放由 DWM 提供）
-- WebView2 `IsNonClientRegionSupportEnabled = true`：前端标题栏容器使用 CSS `app-region: drag`，
-  窗口控制按钮区域使用 `app-region: no-drag`；双击标题栏最大化由 WebView2 自动映射
+| 码 | 含义 |
+|---|---|
+| `INVALID_REQUEST` | 消息不是有效 JSON / 缺少 method |
+| `INVALID_PARAMS` | params 结构不符合方法要求 |
+| `METHOD_NOT_FOUND` | 方法未注册 |
+| `APP_NOT_FOUND` | 应用名不存在于配置 |
+| `EXECUTABLE_NOT_FOUND` | 可执行文件路径无效 |
+| `CONFIG_IO` | 配置文件读写失败 |
+| `INTERNAL` | 未分类内部错误 |
+| `NOT_IN_WEBVIEW` | 前端侧：未运行在 WebView2 宿主中（浏览器预览） |
 
 ## 配置存储
 
@@ -54,6 +75,6 @@ JSON 一律 **camelCase**（C# 侧 `JsonNamingPolicy.CamelCase` 保证）。
 
 ## 变更流程
 
-1. 修改本文件中的契约表
-2. 同步 `LauncherBridge.cs` 与 `bridge.ts`
-3. 两仓各自提交；涉及协议版本变化时在标题标注 `(vN)`
+1. 修改本文件中的方法/错误码表
+2. 同步 `IpcDispatcher.cs` 与 `ipc.ts` / `bridge.ts`
+3. 两侧提交；协议不兼容变化时标题标注新版本号

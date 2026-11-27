@@ -1,7 +1,8 @@
 using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
-using MeetStar_Launcher.Backend.Bridge;
+using MeetStar_Launcher.Backend.Ipc;
+using MeetStar_Launcher.Backend.Services;
 
 namespace MeetStar_Launcher.Backend.Forms;
 
@@ -88,8 +89,17 @@ public class MainForm : Form, IWindowController
         // 双击最大化、系统菜单等行为由 WebView2 自动映射
         core.Settings.IsNonClientRegionSupportEnabled = true;
 
-        // 暴露 C# 桥接对象：window.chrome.webview.hostObjects.launcher
-        core.AddHostObjectToScript("launcher", new LauncherBridge(this));
+        // IPC 通道：前端 postMessage({ id, method, params })，
+        // 宿主在 WebMessageReceived 中分发并回 postMessage({ id, ok, result | error })
+        var dispatcher = new IpcDispatcher(new ConfigService(), new AppLauncherService(), this);
+        core.WebMessageReceived += async (_, e) =>
+        {
+            var response = await dispatcher.HandleAsync(e.WebMessageAsJson);
+            if (response is not null)
+            {
+                core.PostWebMessageAsJson(response);
+            }
+        };
 
 #if DEBUG
         core.Navigate(DevServerUrl);

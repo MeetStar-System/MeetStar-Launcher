@@ -1,0 +1,170 @@
+using System.Text.Json;
+using MeetStar_Launcher.Backend.Models;
+using MeetStar_Launcher.Backend.Services;
+
+namespace MeetStar_Launcher.Backend.Ipc;
+
+/// <summary>
+/// 前端 ↔ 宿主的 IPC 消息分发器。
+/// 协议：前端 postMessage({ id, method, params })，宿主回 { id, ok, result | error:{code,message} }。
+/// 职责边界：请求校验、错误码映射、方法路由；业务逻辑在 Services，本层不拼装业务协议。
+/// </summary>
+public class IpcDispatcher
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly ConfigService _configService;
+    private readonly AppLauncherService _launcherService;
+    private readonly IWindowController _window;
+    private readonly Dictionary<string, Func<JsonElement?, Task<object?>>> _handlers = new();
+
+    public IpcDispatcher(ConfigService configService, AppLauncherService launcherService, IWindowController window)
+    {
+        _configService = configService;
+        _launcherService = launcherService;
+        _window = window;
+
+        Register("apps.load", _ => Task.FromResult<object?>(_configService.LoadApps()));
+        Register("apps.save", SaveAppsAsync);
+        Register("app.launch", LaunchAppAsync);
+        Register("config.openFolder", _ => Task.FromResult<object?>(OpenConfigFolder()));
+        Register("window.minimize", _ => Task.FromResult<object?>(Window(_window.MinimizeWindow)));
+        Register("window.toggleMaximize", _ => Task.FromResult<object?>(_window.ToggleMaximizeWindow()));
+        Register("window.close", _ => Task.FromResult<object?>(Window(_window.CloseWindow)));
+    }
+
+    private void Register(string method, Func<JsonElement?, Task<object?>> handler) =>
+        _handlers.Add(method, handler);
+
+    /// <summary>处理一条请求并返回响应 JSON；不是合法请求时返回 null（不回复）。</summary>
+    public async Task<string?> HandleAsync(string? requestJson)
+    {
+        if (string.IsNullOrWhiteSpace(requestJson))
+        {
+            return null;
+        }
+
+        IpcRequest? request;
+        try
+        {
+            request = JsonSerializer.Deserialize<IpcRequest>(requestJson, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return Fail(0, IpcErrorCodes.INVALID_REQUEST, "请求不是有效的 JSON 消息");
+        }
+
+        // 缺少 id 的消息无法关联回调用方，不回复
+        if (request?.Id is null)
+        {
+            return null;
+        }
+
+        if (request.Method is null || !_handlers.TryGetValue(request.Method, out var handler))
+        {
+            return Fail(request.Id.Value, IpcErrorCodes.METHOD_NOT_FOUND, $"未知方法: {request.Method}");
+        }
+
+        try
+        {
+            var result = await handler(request.Params);
+            var response = new IpcResponse { Id = request.Id.Value, Ok = true, Result = result };
+            return JsonSerializer.Serialize(response, JsonOptions);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or ArgumentException or JsonException
+                                   or IOException or InvalidOperationException)
+        {
+            return Fail(request.Id.Value, MapErrorCode(ex), ex.Message);
+        }
+        catch (Exception)
+        {
+            return Fail(request.Id.Value, IpcErrorCodes.INTERNAL, "内部错误");
+        }
+    }
+
+    private async Task<object?> SaveAppsAsync(JsonElement? request)
+    {
+        var apps = DeserializeApps(request);
+        _configService.SaveApps(apps);
+        return null;
+    }
+
+    private async Task<object?> LaunchAppAsync(JsonElement? request)
+    {
+        var name = RequireString(request, "app.launch 的 params 须为应用名字符串");
+        var app = _configService.LoadApps()
+            .FirstOrDefault(a => a.Name == name)
+            ?? throw CreateAppNotFoundException(name);
+
+        _launcherService.Launch(app);
+        return null;
+    }
+
+    private object? OpenConfigFolder()
+    {
+        var path = _configService.ConfigFilePathForDisplay();
+        System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
+        return null;
+    }
+
+    private static object? Window(Action action)
+    {
+        action();
+        return null;
+    }
+
+    private List<LauncherApp> DeserializeApps(JsonElement? request)
+    {
+        if (request is not { ValueKind: JsonValueKind.Array })
+        {
+            throw new ArgumentException("apps.save 的 params 须为应用数组");
+        }
+
+        try
+        {
+            return request.Value.Deserialize<List<LauncherApp>>(JsonOptions)
+                   ?? throw new ArgumentException("应用数组不能为 null");
+        }
+        catch (JsonException ex)
+        {
+            throw new ArgumentException($"应用数据不符合 LauncherApp 结构: {ex.Message}", ex);
+        }
+    }
+
+    private static string RequireString(JsonElement? request, string message)
+    {
+        if (request is not { ValueKind: JsonValueKind.String })
+        {
+            throw new ArgumentException(message);
+        }
+        return request.Value.GetString() ?? throw new ArgumentException(message);
+    }
+
+    private static IpcException CreateAppNotFoundException(string name) =>
+        new(IpcErrorCodes.APP_NOT_FOUND, $"应用不存在: {name}");
+
+    private static string MapErrorCode(Exception ex) => ex switch
+    {
+        IpcException ipc => ipc.Code,
+        FileNotFoundException => IpcErrorCodes.EXECUTABLE_NOT_FOUND,
+        ArgumentException => IpcErrorCodes.INVALID_PARAMS,
+        JsonException => IpcErrorCodes.INVALID_PARAMS,
+        IOException => IpcErrorCodes.CONFIG_IO,
+        _ => IpcErrorCodes.INTERNAL,
+    };
+
+    private static string Fail(long id, string code, string message) =>
+        JsonSerializer.Serialize(
+            new IpcResponse
+            {
+                Id = id,
+                Ok = false,
+                Error = new IpcError { Code = code, Message = message },
+            },
+            JsonOptions);
+}
