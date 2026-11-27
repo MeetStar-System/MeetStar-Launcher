@@ -52,11 +52,8 @@
     <ProjectReference Include="$(AccountsProjectPath)" />
   </ItemGroup>
 
-  <!-- 解决方案构建时，MSBuild 默认清掉传给 ProjectReference 的 Configuration，
-       改用解决方案内的配置映射；子模块不在本解决方案里、没有映射，于是退回 Debug，
-       Release 包会因此带上 Debug 版 DLL 与 pdb。关掉该行为，让子模块跟随本工程的配置。 -->
-  <PropertyGroup Condition="Exists('$(AccountsProjectPath)')">
-    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
-  </PropertyGroup>
+  <!-- 子模块工程已列入 MeetStar-Launcher.slnx，解决方案会为它做配置映射，
+       无需再覆盖 ShouldUnsetParentConfigurationAndPlatform（早先子模块在解决方案外时
+       需要关掉它，否则 Release 构建会退回 Debug）。 -->
 
 </Project>

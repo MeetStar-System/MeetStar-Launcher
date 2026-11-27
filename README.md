@@ -43,6 +43,18 @@ dotnet build MeetStar-Launcher.slnx
 cd MeetStar-Launcher.Frontend && pnpm install && pnpm dev   # http://localhost:5173
 ```
 
+> **`MeetStar-Launcher.slnx` 需要账户子模块在位。** 解决方案里显式列了子模块的库与测试工程，
+> 这是 Visual Studio / Rider 的要求：IDE 的 NuGet 还原只处理「当前解决方案内」的工程，
+> 仅靠后端的 `ProjectReference` 指向解决方案外的工程会报
+> `NU1105 找不到项目信息（可能已被卸载或不属于当前解决方案）`。
+> 没有账户子模块访问权时，**改用**：
+>
+> ```bash
+> dotnet build MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj
+> ```
+>
+> 该路径下 `Exists()` 条件引用不生效，构建照常通过，只是没有账户功能。CI 即按此构建。
+
 ### 前端子模块
 
 子模块路径 `MeetStar-Launcher.Frontend/`，远端
@@ -59,9 +71,12 @@ git submodule update --init MeetStar-Launcher.Accounts   # 需要私有仓访问
 dotnet build MeetStar-Launcher.slnx
 ```
 
-- 子模块已检出：后端条件 `ProjectReference` 生效，账户功能完整
-- 子模块缺席（外部克隆、无凭据的 CI）：引用不生效但**构建照常通过**，
-  `account.*` 不注册，`modules.list` 不含 `accounts`，前端据此展示「账户功能不可用」
+- 子模块已检出：后端条件 `ProjectReference` 生效，账户功能完整；库与测试工程都在解决方案内，
+  `dotnet build/test MeetStar-Launcher.slnx` 会一并处理
+- 子模块缺席（外部克隆、无凭据的 CI）：解决方案里的两个账户类目会变成悬空引用
+  （`MSB3202 未找到项目文件`），因此这类环境**构建后端 csproj 而不是 slnx**；
+  `Exists()` 条件让引用自动失效，`account.*` 不注册，`modules.list` 不含 `accounts`，
+  前端据此展示「账户功能不可用」
 - 账户模块会随宿主一起打包（单文件 exe），两个子模块的指针要与主仓同批提交
 
 ### 跨端改动流程

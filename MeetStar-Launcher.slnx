@@ -1,3 +1,13 @@
 <Solution>
+  <!-- 账户模块来自私有子模块 MeetStar-Launcher.Accounts（见 .gitmodules）。
+       这里显式列入解决方案：Visual Studio 的 NuGet 还原只处理「当前解决方案内」的工程，
+       仅靠 Backend 的 ProjectReference 指向解决方案外的工程会报 NU1105
+       （找不到项目信息 / 可能已卸载或不属于当前解决方案）。
+       无该子模块访问权的环境改用 `dotnet build MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj`
+       （CI 即如此），此时工程的 Exists() 条件会跳过该引用。 -->
+  <Folder Name="/accounts/">
+    <Project Path="MeetStar-Launcher.Accounts/src/MeetStar.Launcher.Accounts/MeetStar.Launcher.Accounts.csproj" />
+    <Project Path="MeetStar-Launcher.Accounts/tests/MeetStar.Launcher.Accounts.Tests/MeetStar.Launcher.Accounts.Tests.csproj" />
+  </Folder>
   <Project Path="MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj" />
 </Solution>

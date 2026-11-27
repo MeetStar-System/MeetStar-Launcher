@@ -55,8 +55,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # 刻意构建后端工程而非 MeetStar-Launcher.slnx：解决方案里包含账户子模块的工程
+      # （Visual Studio 的还原只处理解决方案内的工程，故必须列入），
+      # 私有子模块缺席时该类目会变成悬空引用，直接构建 csproj 才能走条件引用分支。
       - name: Restore
-        run: dotnet restore MeetStar-Launcher.slnx
+        run: dotnet restore MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj
 
       - name: Build
-        run: dotnet build MeetStar-Launcher.slnx -c Release --no-restore
+        run: dotnet build MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj -c Release --no-restore

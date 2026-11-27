@@ -37,6 +37,10 @@
 
 - 仓库为 **pnpm-managed**，前端只用 pnpm，不引入 npm/yarn lockfile。
 - 解决方案文件为根目录 `MeetStar-Launcher.slnx`；不要在项目目录内创建重复 slnx。
+- `MeetStar-Launcher.slnx` **必须列出账户子模块的库与测试工程**：IDE 的 NuGet 还原只处理
+  解决方案内的工程，仅靠 `ProjectReference` 指向解决方案外会报 `NU1105`。因此该 slnx
+  需要账户子模块在位；没有子模块的环境（无凭据 CI、外部克隆）构建
+  `MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj` 而不是 slnx。
 - **账户逻辑一律写在 `MeetStar-Launcher.Accounts/` 子模块内**：协议、数据形状、`account.*`
   处理器、错误码都不得回流到主仓。主仓只保留装配（`MainForm` 里挂载模块方法表，受
   `MEETSTAR_ACCOUNTS` 条件编译保护）与契约文档。
