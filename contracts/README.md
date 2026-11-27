@@ -71,6 +71,7 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 | `account.signOut` | — | — | `ACCOUNT_STORAGE` |
 | `account.profile` | — | `AccountProfileInfo` | `ACCOUNT_SESSION_EXPIRED`、`ACCOUNT_NETWORK`、`ACCOUNT_SERVER` |
 | `account.bindings` | — | `PlatformBinding[]` | `ACCOUNT_SESSION_EXPIRED`、`ACCOUNT_NETWORK`、`ACCOUNT_SERVER` |
+| `account.platforms` | — | `PlatformStatus[]`（`{ platform, ready, reason? }`） | — |
 | `account.bind` | `{ platform, appId?, ticket?, idToken?, xstsToken?, xstsSignature? }` | — | `ACCOUNT_UNSUPPORTED`、`ACCOUNT_SESSION_EXPIRED`、`INVALID_PARAMS`、`ACCOUNT_SERVER` |
 | `account.unbind` | `{ platform }` | — | 同上 |
 | `account.register` | `{ email, password, country, dateOfBirth, marketingPermission?, loyaltyProgram?, partnerAdvertising? }` | — | `INVALID_PARAMS`、`ACCOUNT_NETWORK`、`ACCOUNT_SERVER` |
@@ -80,7 +81,9 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 
 - `platform` 取 `steam` \| `epic` \| `xbox`，小写
 - `dateOfBirth` 为 `yyyy-MM-dd`
-- 绑定票据由平台上下文提供（Steamworks / EOS / 微软身份链），前端没有票据时不得发起 `account.bind`
+- 绑定票据由平台上下文提供：Steam 已接入（缺票据时模块自行在本机 Steamworks 取票，
+  `appId` 解析顺序为参数 → `MEETSTAR_STEAM_APPID` → `steam_appid.txt` → Steam 客户端上下文）；
+  Epic/Xbox 仍需外部票据，前端应按 `account.platforms` 的 `ready`/`reason` 禁用按钮，不要盲发 `account.bind`
 
 ### 账户数据模型
 
