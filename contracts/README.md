@@ -84,16 +84,14 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 | `account.epic.open` | — | — | — |
 | `account.epic.cancel` | — | — | — |
 
-- `platform` 取 `steam` \| `epic` \| `xbox`，小写
+- `platform` 取 `steam` \| `epic`，小写（`xbox` 已移除：XSTS 令牌需微软 GDK 的 MSIX 包身份，普通桌面进程取不到）
 - `dateOfBirth` 为 `yyyy-MM-dd`
 - 绑定票据由平台上下文提供：
   - **Steam**：缺票据时模块自行在本机 Steamworks 取票，`appId` 解析顺序为参数 → `MEETSTAR_STEAM_APPID` →
     `steam_appid.txt` → 本机 Steam 库里最近更新的 Paradox 游戏。库里有多款时用 `account.steam.games`
-    让用户选，选中的 `appId` 随 `account.bind` 传回。
+    让用户选，选中的 `appId` 随 `account.bind` 传回。原生库随启动器分发（单文件版内嵌自解压），不依赖官方启动器。
   - **Epic**：走设备码授权，`account.epic.begin` 拿短码、用户浏览器登录、后台轮询到 id_token 后自动绑定；
     用 `account.epic.status` 轮询结果，`failed` 时停止并展示 `message`。也可用 `account.bind` 直传 `idToken`。
-  - **Xbox**：仍需由具备 MSIX 包身份的宿主提供 `xstsToken`/`xstsSignature`，普通桌面进程取不到；
-    前端按 `account.platforms` 的 `ready`/`reason` 禁用按钮，不要盲发 `account.bind`
 
 ### 账户数据模型
 
