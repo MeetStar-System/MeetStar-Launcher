@@ -11,6 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      # 只取前端子模块（公开仓）；账户子模块为私有仓，本作业不触碰
+      - name: Checkout frontend submodule
+        run: git submodule update --init MeetStar-Launcher.Frontend
 
       # MeetStar-Launcher.Frontend/ 为 git 子模块：构建前校验指针已初始化，
       # 并检查是否落后于远程默认分支（落后仅告警，不阻断）
@@ -35,9 +41,15 @@ jobs:
     needs: guard
     runs-on: windows-latest
     steps:
+      # 账户子模块是私有仓，无凭据的 CI 无法检出，因此不能用 submodules: recursive
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
+
+      # 只检出公开的前端子模块。账户模块缺席时后端的条件 ProjectReference 不生效，
+      # 构建照常通过（account.* 不注册，前端经 modules.list 得知模块不可用）。
+      - name: Checkout frontend submodule
+        run: git submodule update --init MeetStar-Launcher.Frontend
 
       - uses: actions/setup-dotnet@v4
         with:

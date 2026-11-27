@@ -1,7 +1,5 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using MeetStar_Launcher.Backend.Accounts;
 using MeetStar_Launcher.Backend.Models;
 using MeetStar_Launcher.Backend.Serialization;
 using MeetStar_Launcher.Backend.Services;
@@ -12,6 +10,7 @@ namespace MeetStar_Launcher.Backend.Ipc;
 /// 前端 ↔ 宿主的 IPC 消息分发器。
 /// 协议：前端 postMessage({ id, method, params })，宿主回 { id, ok, result | error:{code,message} }。
 /// 职责边界：请求校验、错误码映射、方法路由；业务逻辑在 Services，本层不拼装业务协议。
+/// 可选功能模块（如账户）不在此实现，由模块自行注册方法表，宿主只负责挂载。
 /// JSON 全部走 AppJsonContext 源生成（裁剪安全），结果载荷预序列化为 JsonElement。
 /// </summary>
 public class IpcDispatcher
@@ -20,18 +19,19 @@ public class IpcDispatcher
     private readonly AppLauncherService _launcherService;
     private readonly DialogService _dialogService;
     private readonly IWindowController _window;
-    private readonly IAccountService _account;
     private readonly Dictionary<string, Func<JsonElement?, Task<JsonElement?>>> _handlers = new();
+    private readonly List<string> _externalModules = new();
 
     public IpcDispatcher(ConfigService configService, AppLauncherService launcherService,
-        DialogService dialogService, IWindowController window, IAccountService account)
+        DialogService dialogService, IWindowController window)
     {
         _configService = configService;
         _launcherService = launcherService;
         _dialogService = dialogService;
         _window = window;
-        _account = account;
 
+        Register("modules.list", _ => Task.FromResult<JsonElement?>(
+            JsonSerializer.SerializeToElement(_externalModules.ToArray(), AppJsonContext.Default.StringArray)));
         Register("apps.load", _ => Task.FromResult(
             ToJsonElement(_configService.LoadApps(), AppJsonContext.Default.ListLauncherApp)));
         Register("apps.save", SaveAppsAsync);
@@ -49,28 +49,38 @@ public class IpcDispatcher
         Register("window.toggleMaximize", _ =>
             Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(_window.ToggleMaximizeWindow())));
         Register("window.close", _ => Task.FromResult(Run(_window.CloseWindow)));
+    }
 
-        // 账户：account.* 全部经 IAccountService。私有账户模块缺席时实现为降级服务，
-        // 查询返回未登录、写操作抛 ACCOUNT_UNAVAILABLE。
-        Register("account.state", _ =>
-            Task.FromResult(ToJsonElement(_account.GetState(), AppJsonContext.Default.AccountState)));
-        Register("account.signIn", SignInAsync);
-        Register("account.restore", async _ =>
+    /// <summary>已挂载的可选模块标识（modules.list 的数据来源）。</summary>
+    public IReadOnlyList<string> Modules => _externalModules;
+
+    /// <summary>
+    /// 挂载可选功能模块的方法表（如 account.*）。方法语义由模块自己解释，
+    /// 宿主只做路由；与内置方法重名视为装配错误而非静默覆盖，避免模块劫持核心方法。
+    /// 注册成功后模块标识出现在 modules.list 中，前端据此决定是否渲染该模块的界面。
+    /// </summary>
+    public void RegisterExternal(
+        string moduleId, IReadOnlyDictionary<string, Func<JsonElement?, Task<JsonElement?>>> handlers)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(moduleId);
+        ArgumentNullException.ThrowIfNull(handlers);
+
+        var conflicts = handlers.Keys.Where(_handlers.ContainsKey).ToArray();
+        if (conflicts.Length > 0)
         {
-            var state = await _account.RestoreAsync();
-            return state is null ? null : ToJsonElement(state, AppJsonContext.Default.AccountState);
-        });
-        Register("account.signOut", _ => RunAsync(_account.SignOutAsync));
-        Register("account.profile", _ => Fetch(_account.GetProfileAsync(), AppJsonContext.Default.AccountProfileInfo));
-        Register("account.bindings", async _ =>
-            ToJsonElement((await _account.GetBindingsAsync()).ToList(), AppJsonContext.Default.ListPlatformBinding));
-        Register("account.bind", BindAsync);
-        Register("account.unbind", UnbindAsync);
-        Register("account.register", RegisterAccountAsync);
-        Register("account.newsletter.get", async _ =>
-            JsonSerializer.SerializeToElement(await _account.GetNewsletterAsync()));
-        Register("account.newsletter.set", SetNewsletterAsync);
-        Register("account.eula", _ => Fetch(_account.GetEulaAsync(), AppJsonContext.Default.EulaInfo));
+            throw new InvalidOperationException(
+                $"IPC 方法重复注册：{string.Join(", ", conflicts)}（模块 {moduleId}）");
+        }
+
+        foreach (var (method, handler) in handlers)
+        {
+            _handlers[method] = handler;
+        }
+
+        if (!_externalModules.Contains(moduleId))
+        {
+            _externalModules.Add(moduleId);
+        }
     }
 
     private void Register(string method, Func<JsonElement?, Task<JsonElement?>> handler) =>
@@ -113,7 +123,7 @@ public class IpcDispatcher
                 AppJsonContext.Default.IpcResponse);
         }
         catch (Exception ex) when (ex is FileNotFoundException or ArgumentException or JsonException
-                                   or IOException or InvalidOperationException or AccountFailureException)
+                                   or IOException or InvalidOperationException)
         {
             return Fail(request.Id.Value, MapErrorCode(ex), ex.Message);
         }
@@ -141,111 +151,6 @@ public class IpcDispatcher
         return null;
     }
 
-    private async Task<JsonElement?> SignInAsync(JsonElement? request)
-    {
-        const string method = "account.signIn";
-        var p = RequireObject(request, method);
-        var email = RequireStringField(p, "email", method);
-        var password = RequireStringField(p, "password", method);
-        var remember = OptionalBool(p, "remember");
-
-        var state = await _account.SignInAsync(email, password, remember);
-        return ToJsonElement(state, AppJsonContext.Default.AccountState);
-    }
-
-    private async Task<JsonElement?> BindAsync(JsonElement? request)
-    {
-        const string method = "account.bind";
-        var p = RequireObject(request, method);
-        var platform = RequireStringField(p, "platform", method);
-
-        var ticket = new PlatformTicket(
-            OptionalInt(p, "appId"),
-            OptionalString(p, "ticket"),
-            OptionalString(p, "idToken"),
-            OptionalString(p, "xstsToken"),
-            OptionalString(p, "xstsSignature"));
-
-        await _account.BindAsync(platform, ticket);
-        return null;
-    }
-
-    private async Task<JsonElement?> UnbindAsync(JsonElement? request)
-    {
-        const string method = "account.unbind";
-        var platform = RequireStringField(RequireObject(request, method), "platform", method);
-        await _account.UnbindAsync(platform);
-        return null;
-    }
-
-    private async Task<JsonElement?> RegisterAccountAsync(JsonElement? request)
-    {
-        const string method = "account.register";
-        var p = RequireObject(request, method);
-
-        var email = RequireStringField(p, "email", method);
-        var password = RequireStringField(p, "password", method);
-        var country = RequireStringField(p, "country", method);
-        var dateOfBirthText = RequireStringField(p, "dateOfBirth", method);
-
-        if (!DateOnly.TryParseExact(dateOfBirthText, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out var dateOfBirth))
-        {
-            throw new ArgumentException($"{method} 的 dateOfBirth 须为 yyyy-MM-dd");
-        }
-
-        await _account.RegisterAsync(new RegistrationForm(
-            email, password, country, dateOfBirth,
-            OptionalBool(p, "marketingPermission"),
-            OptionalBool(p, "loyaltyProgram"),
-            OptionalBool(p, "partnerAdvertising")));
-        return null;
-    }
-
-    private async Task<JsonElement?> SetNewsletterAsync(JsonElement? request)
-    {
-        const string method = "account.newsletter.set";
-        var p = RequireObject(request, method);
-
-        if (!p.TryGetProperty("subscribed", out var value)
-            || value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-        {
-            throw new ArgumentException($"{method} 的 subscribed 须为布尔值");
-        }
-
-        await _account.SetNewsletterAsync(value.GetBoolean());
-        return null;
-    }
-
-    private static JsonElement RequireObject(JsonElement? request, string method) =>
-        request is { ValueKind: JsonValueKind.Object } obj
-            ? obj
-            : throw new ArgumentException($"{method} 的 params 须为对象");
-
-    private static string RequireStringField(JsonElement obj, string name, string method)
-    {
-        if (!obj.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.String)
-        {
-            throw new ArgumentException($"{method} 缺少字符串参数 {name}");
-        }
-
-        return value.GetString() ?? string.Empty;
-    }
-
-    private static string? OptionalString(JsonElement obj, string name) =>
-        obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static bool OptionalBool(JsonElement obj, string name) =>
-        obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
-
-    private static int? OptionalInt(JsonElement obj, string name) =>
-        obj.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
-            && value.TryGetInt32(out var number)
-            ? number
-            : null;
-
     private void OpenConfigFolder()
     {
         var path = _configService.ConfigFilePathForDisplay();
@@ -257,16 +162,6 @@ public class IpcDispatcher
         action();
         return null;
     }
-
-    private static async Task<JsonElement?> RunAsync(Func<Task> action)
-    {
-        await action();
-        return null;
-    }
-
-    private static async Task<JsonElement?> Fetch<T>(Task<T> task, JsonTypeInfo<T> typeInfo)
-        where T : class =>
-        ToJsonElement(await task, typeInfo);
 
     private static JsonElement? ToJsonElement<T>(T value, JsonTypeInfo<T> typeInfo)
         where T : class =>
@@ -302,10 +197,17 @@ public class IpcDispatcher
     private static IpcException CreateAppNotFoundException(string name) =>
         new(IpcErrorCodes.APP_NOT_FOUND, $"应用不存在: {name}");
 
+    /// <summary>
+    /// 可选功能模块借 <see cref="Exception.Data"/> 传递稳定错误码时使用的键。
+    /// 宿主与模块无编译期依赖（模块可能缺席），无法共享异常类型，因此约定用数据键通信；
+    /// 模块侧对应 AccountIpcFault.CodeKey。
+    /// </summary>
+    private const string ExternalModuleCodeKey = "ipc.code";
+
     private static string MapErrorCode(Exception ex) => ex switch
     {
         IpcException ipc => ipc.Code,
-        AccountFailureException account => account.Code,
+        _ when ex.Data[ExternalModuleCodeKey] is string code => code,
         FileNotFoundException => IpcErrorCodes.EXECUTABLE_NOT_FOUND,
         ArgumentException => IpcErrorCodes.INVALID_PARAMS,
         JsonException => IpcErrorCodes.INVALID_PARAMS,

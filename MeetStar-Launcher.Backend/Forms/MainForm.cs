@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
-using MeetStar_Launcher.Backend.Accounts;
 using MeetStar_Launcher.Backend.Ipc;
 using MeetStar_Launcher.Backend.Services;
 
@@ -20,6 +19,9 @@ public class MainForm : Form, IWindowController
 
     private readonly WebView2 _webView = new();
     private CoreWebView2Environment? _environment;
+
+    /// <summary>可选功能模块句柄（目前为账户）。模块缺席时为 null，随窗体退出释放。</summary>
+    private IDisposable? ExternalModule { get; set; }
 
     public MainForm()
     {
@@ -48,8 +50,8 @@ public class MainForm : Form, IWindowController
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        // 账户模块持有 HttpClient 与信号量，随宿主退出统一释放
-        AccountModule.Service.Dispose();
+        // 功能模块持有 HttpClient 与信号量，随宿主退出统一释放（缺席时为 null）
+        ExternalModule?.Dispose();
         base.OnFormClosed(e);
     }
 
@@ -99,14 +101,24 @@ public class MainForm : Form, IWindowController
         // 双击最大化、系统菜单等行为由 WebView2 自动映射
         core.Settings.IsNonClientRegionSupportEnabled = true;
 
-        // 账户模块：私有实现参与编译时在此装配，否则保持降级实现
-        AccountModule.Initialize(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MeetStar-Launcher"));
-
         // IPC 通道：前端 postMessage({ id, method, params })，
         // 宿主在 WebMessageReceived 中分发并回 postMessage({ id, ok, result | error })
         var dispatcher = new IpcDispatcher(
-            new ConfigService(), new AppLauncherService(), new DialogService(), this, AccountModule.Service);
+            new ConfigService(), new AppLauncherService(), new DialogService(), this);
+
+#if MEETSTAR_ACCOUNTS
+        // 账户模块来自私有子模块 MeetStar-Launcher.Accounts（见 .gitmodules）：
+        // 它只交出「方法名 → 处理器」表，协议、会话、参数解析与错误码都在子模块内。
+        // 子模块未检出时本段不存在，account.* 不注册，前端经 modules.list 得知账户模块缺席。
+        var accounts = MeetStar.Launcher.Accounts.AccountIpcEndpoint.Create(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MeetStar-Launcher"));
+        ExternalModule = accounts;
+        dispatcher.RegisterExternal(accounts.ModuleId, accounts.Handlers);
+#endif
+
+        // 模块装配结果落诊断日志：前端显示「功能不可用」时先看这一行
+        DebugLog($"modules: {string.Join(", ", dispatcher.Modules)}");
+
         core.WebMessageReceived += async (_, e) =>
         {
             var response = await dispatcher.HandleAsync(e.WebMessageAsJson);

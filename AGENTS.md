@@ -31,14 +31,18 @@
 | 宿主壳 | C# / .NET 10.0-windows / WinForms | `MeetStar-Launcher.Backend/` |
 | WebView | Microsoft.Web.WebView2 | 同上 |
 | 前端 | Vue 3 + TypeScript + Vite + miuix-vue | `MeetStar-Launcher.Frontend/`（独立仓库，子模块） |
+| 账户 | Paradox 账户模块（私有） | `MeetStar-Launcher.Accounts/`（私有仓库，子模块） |
 | 通信 | WebView2 PostWebMessage IPC | `Ipc/` ↔ `MeetStar-Launcher.Frontend/src/api/` |
 | 契约 | `contracts/README.md` | 唯一事实来源 |
 
 - 仓库为 **pnpm-managed**，前端只用 pnpm，不引入 npm/yarn lockfile。
 - 解决方案文件为根目录 `MeetStar-Launcher.slnx`；不要在项目目录内创建重复 slnx。
-- 私有账户模块不在本仓：用 `MEETSTAR_ACCOUNTS_PROJECT` 环境变量注入其 csproj 路径后，
-  `Accounts/PrivateAccountAdapter.cs` 才会参与编译；未注入时账户 IPC 降级为
-  `ACCOUNT_UNAVAILABLE`，CI 因此无需访问私有仓。
+- **账户逻辑一律写在 `MeetStar-Launcher.Accounts/` 子模块内**：协议、数据形状、`account.*`
+  处理器、错误码都不得回流到主仓。主仓只保留装配（`MainForm` 里挂载模块方法表，受
+  `MEETSTAR_ACCOUNTS` 条件编译保护）与契约文档。
+- 账户子模块缺席时后端必须仍能构建运行：`csproj` 用 `Exists()` 条件引用，
+  前端经 `modules.list` 判定模块可用性，不得靠捕获 `METHOD_NOT_FOUND` 兜底。
+- 模块注册表与分发器保持中立：宿主不认识具体方法名，也不解释 `ACCOUNT_*` 语义。
 
 ## 3. Git 与远端交付
 

@@ -1,3 +1,9 @@
 [submodule "MeetStar-Launcher.Frontend"]
 	path = MeetStar-Launcher.Frontend
 	url = https://github.com/MeetStar-System/MeetStar-Launcher.Frontend.git
+
+# 账户核心（私有仓，仓库名 ParadoxLogin）。子模块缺席时后端按「无账户模块」降级构建：
+# account.* 不注册，前端经 modules.list 得知后展示「账户功能不可用」，其余功能不受影响。
+[submodule "MeetStar-Launcher.Accounts"]
+	path = MeetStar-Launcher.Accounts
+	url = https://github.com/MeetStar-System/MeetStar-Launcher.ParadoxLogin.git

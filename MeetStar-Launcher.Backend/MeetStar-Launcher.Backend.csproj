@@ -35,15 +35,28 @@
     </EmbeddedResource>
   </ItemGroup>
 
-  <!-- 私有账户模块的适配层默认不参与编译：没有私有工程时它引用的类型不存在。
-       路径由 Directory.Build.props 从 MEETSTAR_ACCOUNTS_PROJECT 传入 -->
-  <ItemGroup>
-    <Compile Remove="Accounts\PrivateAccountAdapter.cs" />
+  <!-- 账户模块：私有子模块 MeetStar-Launcher.Accounts（见仓库根 .gitmodules）。
+       账户的全部实现——协议、会话、绑定、account.* 处理器与错误码——都在该子模块内，
+       本仓不保留任何账户逻辑，只按「方法表」把它挂到 IPC 分发器上。
+       子模块未检出时（外部贡献者、无凭据的 CI）条件引用不生效，构建照常通过，
+       account.* 不会被注册，前端经 modules.list 得知账户模块缺席。 -->
+  <PropertyGroup>
+    <AccountsProjectPath>..\MeetStar-Launcher.Accounts\src\MeetStar.Launcher.Accounts\MeetStar.Launcher.Accounts.csproj</AccountsProjectPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="Exists('$(AccountsProjectPath)')">
+    <DefineConstants>$(DefineConstants);MEETSTAR_ACCOUNTS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('$(AccountsProjectPath)')">
+    <ProjectReference Include="$(AccountsProjectPath)" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(MeetStarAccountsProject)' != ''">
-    <ProjectReference Include="$(MeetStarAccountsProject)" />
-    <Compile Include="Accounts\PrivateAccountAdapter.cs" />
-  </ItemGroup>
+  <!-- 解决方案构建时，MSBuild 默认清掉传给 ProjectReference 的 Configuration，
+       改用解决方案内的配置映射；子模块不在本解决方案里、没有映射，于是退回 Debug，
+       Release 包会因此带上 Debug 版 DLL 与 pdb。关掉该行为，让子模块跟随本工程的配置。 -->
+  <PropertyGroup Condition="Exists('$(AccountsProjectPath)')">
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+  </PropertyGroup>
 
 </Project>

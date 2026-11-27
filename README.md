@@ -9,22 +9,24 @@ MeetStar 桌面启动器 —— WinForms + WebView2 混合架构：C# 壳提供�
 | 宿主壳 | C# / .NET 10.0-windows / WinForms |
 | WebView | Microsoft.Web.WebView2 |
 | 前端 | Vue 3 + TypeScript + Vite + miuix-vue（独立仓库，以 git 子模块接入 `MeetStar-Launcher.Frontend/`） |
-| 通信 | `AddHostObjectToScript`（C# ↔ JS 桥接） |
+| 账户 | 私有子模块 `MeetStar-Launcher.Accounts/`（本仓库不含账户逻辑） |
+| 通信 | WebView2 `PostWebMessage` 消息协议 v2（`{id, method, params}` ↔ `{id, ok, result \| error}`） |
 
 ## 仓库结构
 
 ```
-MeetStar-Launcher/                  ← 主仓（Backend 直管）
+MeetStar-Launcher/                  ← 主仓
 ├─ MeetStar-Launcher.slnx           解决方案（根目录）
 ├─ MeetStar-Launcher.Backend/       WinForms 宿主
 │  ├─ Forms/                        窗体（MainForm 承载 WebView2）
-│  ├─ Bridge/                       JS↔C# 桥接
-│  ├─ Services/                     业务逻辑
+│  ├─ Ipc/                          消息分发器、错误码、可选模块挂载
+│  ├─ Services/                     业务逻辑（应用列表、进程启动、对话框）
 │  ├─ Models/                       数据模型
-│  └─ Resources/                    原生资源
-├─ contracts/                       桥接协议契约（规划中）
-├─ MeetStar-Launcher.Frontend/      子模块：MeetStar-Launcher.Frontend（Vue 3 UI）
-├─ scripts/                         跨仓构建/发布（规划中）
+│  └─ Serialization/                System.Text.Json 源生成上下文
+├─ contracts/                       C# ↔ TS 契约（唯一事实来源）
+├─ MeetStar-Launcher.Frontend/      子模块：Vue 3 UI
+├─ MeetStar-Launcher.Accounts/      子模块：账户模块（私有仓，缺席时降级）
+├─ scripts/                         构建/开发脚本
 ├─ Directory.Build.props            共享分析器/编译设置
 └─ .editorconfig                    代码风格规范
 ```
@@ -32,7 +34,9 @@ MeetStar-Launcher/                  ← 主仓（Backend 直管）
 ## 开发
 
 ```bash
-git clone --recursive https://github.com/MeetStar-System/MeetStar-Launcher.git
+# 前端子模块是公开仓，可一并检出；账户子模块为私有仓，无权限时不要用 --recursive
+git clone https://github.com/MeetStar-System/MeetStar-Launcher.git
+git submodule update --init MeetStar-Launcher.Frontend
 dotnet build MeetStar-Launcher.slnx
 
 # 前端开发（包管理器：pnpm）
@@ -44,32 +48,34 @@ cd MeetStar-Launcher.Frontend && pnpm install && pnpm dev   # http://localhost:5
 子模块路径 `MeetStar-Launcher.Frontend/`，远端
 `https://github.com/MeetStar-System/MeetStar-Launcher.Frontend.git`（`--recursive` 克隆时已一并检出）。
 
-### 账户模块
+### 账户模块（子模块，私有）
 
-Paradox 账户（登录、资料、三方绑定、注册、订阅）的实现不在本仓库。开发机把
-`MEETSTAR_ACCOUNTS_PROJECT` 指向私有账户工程后，`Accounts/PrivateAccountAdapter.cs`
-才会参与编译并被 `ProjectReference` 引用：
+Paradox 账户（登录、会话续期、资料、三方绑定、注册、订阅、EULA）的**全部实现**位于
+私有子模块 `MeetStar-Launcher.Accounts/`，本仓库不保留任何账户逻辑——协议、数据形状、
+`account.*` 处理器与错误码都在子模块内。后端只按「方法名 → 处理器」表把它挂到分发器上。
 
-```powershell
-$env:MEETSTAR_ACCOUNTS_PROJECT = '<私有账户工程 csproj 的绝对路径>'
+```bash
+git submodule update --init MeetStar-Launcher.Accounts   # 需要私有仓访问权限
 dotnet build MeetStar-Launcher.slnx
 ```
 
-未注入时仍可正常构建运行：账户页提示「未包含账户模块」，其余功能不受影响，
-CI 因此也不需要访问私有仓。契约见 `contracts/README.md` 的 `account.*` 段。
+- 子模块已检出：后端条件 `ProjectReference` 生效，账户功能完整
+- 子模块缺席（外部克隆、无凭据的 CI）：引用不生效但**构建照常通过**，
+  `account.*` 不注册，`modules.list` 不含 `accounts`，前端据此展示「账户功能不可用」
+- 账户模块会随宿主一起打包（单文件 exe），两个子模块的指针要与主仓同批提交
 
 ### 跨端改动流程
 
-1. 前端改动 → 在 `MeetStar-Launcher.Frontend/` 内开发、提 PR、合入前端仓
-2. 回主仓：`git submodule update --remote MeetStar-Launcher.Frontend`
+1. 前端/账户改动 → 在对应子模块仓内开发、提 PR、合入
+2. 回主仓：`git submodule update --remote MeetStar-Launcher.Frontend`（账户同理）
 3. 主仓提交指针变更，触发整包构建
 
 ## 构建与发布
 
-**主发行形态：单文件 exe ≈1.75MB、不内置运行环境、前端已内嵌。**
+**主发行形态：单文件 exe ≈1.9MB、不内置运行环境、前端已内嵌。**
 
 ```bash
-powershell -File scripts/build.ps1                 # 主发行：单文件 exe ≈1.75MB（前端内嵌）
+powershell -File scripts/build.ps1                 # 主发行：单文件 exe（前端内嵌，含账户模块时更大）
 powershell -File scripts/build.ps1 -SelfContained  # 备选：裁剪+压缩单文件 ≈28MB，内置 .NET 运行时
 
 # 开发：一键起 Vite 开发服务器 + Debug 宿主
@@ -98,6 +104,8 @@ powershell -File scripts/dev.ps1
 - 提交信息遵循 Conventional Commits（`feat:` / `fix:` / `chore:` / `docs:` …）
 - C# 代码风格由 `.editorconfig` 约束，构建时强制执行（`EnforceCodeStyleInBuild`）
 - CI 会在每次构建前校验 frontend 子模块指针，防止主仓锁定过期前端
+- 账户逻辑一律写进 `MeetStar-Launcher.Accounts/` 子模块，主仓不新增账户相关代码
+  （唯一例外是 `MainForm` 里挂载模块方法表的两行，且受 `MEETSTAR_ACCOUNTS` 条件编译保护）
 
 ## License
 

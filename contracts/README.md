@@ -28,6 +28,7 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 
 | 方法 | params | result | 错误码 |
 |---|---|---|---|
+| `modules.list` | — | `string[]`（已装配的可选模块标识） | — |
 | `apps.load` | — | `LauncherApp[]` | `CONFIG_IO` |
 | `apps.save` | `LauncherApp[]` | — | `INVALID_PARAMS`、`CONFIG_IO` |
 | `app.launch` | `string`（应用名） | — | `APP_NOT_FOUND`、`EXECUTABLE_NOT_FOUND` |
@@ -40,14 +41,27 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 | `window.toggleMaximize` | — | `string`：`"maximized"` \| `"normal"` | — |
 | `window.close` | — | — | — |
 
-## 账户（account.*，v2 增量）
+## 可选模块
 
-账户协议细节不在本仓库：`IAccountService` 的实现来自私有工程，公开仓只依赖
-`MeetStar-Launcher.Backend/Accounts/AccountContracts.cs` 中的接口与数据形状。
-未注入私有工程时（普通克隆、CI）所有写操作返回 `ACCOUNT_UNAVAILABLE`，
-`account.state` 仍返回未登录状态，便于界面正常渲染。
+内核之外的能力（目前为账户）以**可选模块**形式接入：模块在宿主启动时把自己的
+「方法名 → 处理器」表注册进分发器，并出现在 `modules.list` 中。宿主不认识这些方法的语义。
 
-会话 token 不下发到渲染层：`AccountState` 只含展示字段。
+- 模块方法表为空时（子模块未检出）`modules.list` 不含该模块标识，对应方法**不存在**
+  （调用会得到 `METHOD_NOT_FOUND`）
+- 因此前端必须先查 `modules.list`，再决定是否渲染该模块的界面或发起其调用
+- 模块的业务错误通过异常的 `Data["ipc.code"]` 传给宿主，宿主按其值作为响应错误码；
+  这样宿主与模块之间不需要共享异常类型
+
+## 账户（account.*）
+
+**账户的全部实现位于私有子模块 `MeetStar-Launcher.Accounts/`（见 `.gitmodules`），本仓库不持有任何账户逻辑**
+——协议、会话、参数解析、数据形状与错误码都在子模块内。此处仅记录对前端可见的接口。
+
+- 模块标识：`accounts`
+- 子模块未检出时（普通克隆、无凭据的 CI）该模块缺席：`modules.list` 不含 `accounts`，
+  `account.*` 均不存在，前端据此展示「账户功能不可用」而不是报错
+- 会话 token 不下发到渲染层：`AccountState` 只含展示字段
+
 
 | 方法 | params | result | 错误码 |
 |---|---|---|---|
@@ -112,7 +126,7 @@ JSON 一律 **camelCase**（C# 侧 `JsonNamingPolicy.CamelCase` 保证）。
 | `CONFIG_IO` | 配置文件读写失败 |
 | `INTERNAL` | 未分类内部错误 |
 | `NOT_IN_WEBVIEW` | 前端侧：未运行在 WebView2 宿主中（浏览器预览） |
-| `ACCOUNT_UNAVAILABLE` | 账户模块未编译进当前构建（未注入私有工程） |
+| `ACCOUNT_UNAVAILABLE` | 账户模块存在但当前不可用 |
 | `ACCOUNT_INVALID_CREDENTIALS` | 邮箱或密码不正确 |
 | `ACCOUNT_SESSION_EXPIRED` | 未登录，或会话已失效需重新登录 |
 | `ACCOUNT_NETWORK` | 网络不可达、超时 |
@@ -120,6 +134,9 @@ JSON 一律 **camelCase**（C# 侧 `JsonNamingPolicy.CamelCase` 保证）。
 | `ACCOUNT_STORAGE` | 本地登录状态读写失败 |
 | `ACCOUNT_UNSUPPORTED` | 当前形态不支持（如缺平台票据） |
 | `ACCOUNT_VERIFICATION_REQUIRED` | 服务端要求额外验证（2FA / 邮箱确认） |
+
+> `ACCOUNT_*` 由账户模块产生并定义（子模块内 `AccountIpcCodes`），宿主只做透传。
+> 模块整体缺席时不会有任何账户错误码：前端经 `modules.list` 判定后不发起调用。
 
 ## 配置存储
 

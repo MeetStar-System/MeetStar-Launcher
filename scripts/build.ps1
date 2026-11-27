@@ -11,6 +11,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 
+# Accounts module lives in a private submodule; without it the build still
+# succeeds but the exe ships without account.* support.
+$AccountsProject = Join-Path $Root 'MeetStar-Launcher.Accounts\src\MeetStar.Launcher.Accounts\MeetStar.Launcher.Accounts.csproj'
+if (-not (Test-Path $AccountsProject)) {
+    Write-Warning 'Accounts submodule not initialized: the build will NOT include account support. Run "git submodule update --init MeetStar-Launcher.Accounts" first.'
+}
+
 Write-Host '==> [1/2] Build frontend (pnpm)'
 Push-Location (Join-Path $Root 'MeetStar-Launcher.Frontend')
 try {
