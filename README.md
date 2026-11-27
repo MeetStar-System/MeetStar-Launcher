@@ -53,23 +53,23 @@ git submodule add https://github.com/Meetsart-system/MeetStar-UI.git frontend
 
 ## 构建与发布
 
-仅支持 Windows 10（1809+）/ 11：宿主 TFM 锁定为 `net10.0-windows10.0.17763.0`。
-
-**主发行形态：单文件 exe、不内置运行环境**（`frontend/dist` 以外仅一个 exe）。
+**主发行形态：单文件 exe ≈1.4MB、不内置运行环境。**
 
 ```bash
-powershell -File scripts/build.ps1                 # 主发行：单文件 exe ≈25MB，需目标机装有 .NET 10 Desktop Runtime + WebView2
-powershell -File scripts/build.ps1 -SelfContained  # 备选：裁剪+压缩单文件 ≈28MB，内置 .NET 运行时，仅需 WebView2
+powershell -File scripts/build.ps1                 # 主发行：单文件 exe ≈1.4MB
+powershell -File scripts/build.ps1 -SelfContained  # 备选：裁剪+压缩单文件 ≈28MB，内置 .NET 运行时
 
 # 开发：一键起 Vite 开发服务器 + Debug 宿主
 powershell -File scripts/dev.ps1
 ```
 
-体积优化：发布启用 `PublishTrimmed`（自包含形态）+ System.Text.Json 源生成（`Serialization/AppJsonContext`，
-全部 IPC/配置序列化走源生成，反射序列化不可用）。WinForms 官方未支持裁剪，项目通过
-`_SuppressWinFormsTrimError` 显式接受——发布后请冒烟验证。
+- 主发行需目标机装有 **.NET 10 Desktop Runtime** 与 **WebView2 Runtime**（Win11 内置；缺失时应用弹窗给出下载链接）
+- 仅支持 Windows 10（1809+）/ 11：启动时检查系统版本，低于要求弹窗拒绝运行
+- TFM 刻意不带 SDK 版本号（`net10.0-windows`）：带版本号会打包 ~23MB 的 WinRT 投影
+  （`Microsoft.Windows.SDK.NET.dll`），应用不使用 WinRT API，无需承担
+- 体积优化：System.Text.Json 源生成（`Serialization/AppJsonContext`，反射序列化已全部移除）；
+  WinForms 裁剪仅自包含形态启用（`_SuppressWinFormsTrimError`，发布后请冒烟验证）
 
-分发前提：目标机需 WebView2 Runtime（Win11 内置；缺失时应用会弹窗给出下载链接）。
 安装器（Inno Setup / MSIX）后续按需引入。
 
 ## 窗口形态

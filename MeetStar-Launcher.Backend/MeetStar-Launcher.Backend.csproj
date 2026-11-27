@@ -2,8 +2,9 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <!-- 仅支持 Windows 10 (1809+) / 11 -->
-    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <!-- 不带 SDK 版本号：避免打包 ~23MB 的 WinRT 投影（Microsoft.Windows.SDK.NET.dll），
+         应用不使用 WinRT API；Win10 1809+ 最低版本要求由 Program.cs 启动时检查 -->
+    <TargetFramework>net10.0-windows</TargetFramework>
     <!-- 发布裁剪：WinForms 官方未支持裁剪，SDK 会报 NETSDK1175。
          本项目 UI 在 WebView2 内、JSON 走源生成，裁剪风险可控，显式接受。 -->
     <_SuppressWinFormsTrimError>true</_SuppressWinFormsTrimError>
