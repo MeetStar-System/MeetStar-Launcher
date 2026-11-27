@@ -24,7 +24,7 @@
   <ItemGroup>
     <Content Include="..\frontend\dist\**\*.*"
              CopyToOutputDirectory="PreserveNewest"
-             Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+             Link="dist\%(RecursiveDir)%(Filename)%(Extension)"
              Visible="false" />
   </ItemGroup>
 

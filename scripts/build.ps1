@@ -26,21 +26,30 @@ finally {
 
 Write-Host '==> [2/2] Publish backend (dotnet)'
 $OutDir = Join-Path $Root 'out\publish'
+$Project = Join-Path $Root 'MeetStar-Launcher.Backend\MeetStar-Launcher.Backend.csproj'
+$SelfContainedValue = 'false'
+if ($SelfContained) { $SelfContainedValue = 'true' }
+
 $PublishArgs = @(
-    (Join-Path $Root 'MeetStar-Launcher.slnx'),
+    $Project,
     '-c', 'Release',
     '-r', 'win-x64',
-    '--self-contained', $(if ($SelfContained) { 'true' } else { 'false' })
+    '--self-contained', $SelfContainedValue
 )
+
 if ($SingleFile) {
-    $PublishArgs += @(
-        '-p:PublishSingleFile=true',
-        '-p:IncludeNativeLibrariesForSelfExtract=true',
-        '-p:EnableCompressionInSingleFile=true'
-    )
+    $PublishArgs += '-p:PublishSingleFile=true'
+    $PublishArgs += '-p:IncludeNativeLibrariesForSelfExtract=true'
+    # Compression in single-file bundles is only supported for self-contained apps (NETSDK1176)
+    if ($SelfContained) {
+        $PublishArgs += '-p:EnableCompressionInSingleFile=true'
+    }
 }
+
+# Publish the project, not the solution: solution-level --output mixes all project
+# outputs into one directory and is not supported (NETSDK1194)
 dotnet publish @PublishArgs -o $OutDir
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
-Write-Host ""
+Write-Host ''
 Write-Host "Done. Output: $OutDir"

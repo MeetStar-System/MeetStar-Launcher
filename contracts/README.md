@@ -75,7 +75,7 @@ JSON 一律 **camelCase**（C# 侧 `JsonNamingPolicy.CamelCase` 保证）。
 | 模式 | 页面来源 | DevTools |
 |---|---|---|
 | Debug | `http://localhost:5173/`（Vite 开发服务器，热更新） | 开 |
-| Release | `https://app.local/`（虚拟域名映射宿主输出目录 `wwwroot/`，由 `frontend/dist` 构建复制） | 关 |
+| Release | `https://app.local/`（虚拟域名映射宿主输出目录 `dist/`，即 `frontend/dist` 构建产物的复制） | 关 |
 
 ## 变更流程
 
