@@ -63,8 +63,8 @@ powershell -File scripts/build.ps1 -SelfContained  # 备选：裁剪+压缩单�
 powershell -File scripts/dev.ps1
 ```
 
-- 前端产物以 `EmbeddedResource` 嵌入宿主程序集，Release 下经 WebView2
-  `WebResourceRequested` 从内存伺服（虚拟域名 `https://app.local/`）——发行只有一个 exe，无 dist 目录
+- 前端产物以 `EmbeddedResource` 嵌入宿主程序集，启动时解压到用户目录，
+  经 WebView2 虚拟域名 `https://app.local/` 伺服——发行只有一个 exe，无 dist 目录
 - 主发行需目标机装有 **.NET 10 Desktop Runtime** 与 **WebView2 Runtime**（Win11 内置；缺失时应用弹窗给出下载链接）
 - 仅支持 Windows 10（1809+）/ 11：启动时检查系统版本，低于要求弹窗拒绝运行
 - TFM 刻意不带 SDK 版本号（`net10.0-windows`）：带版本号会打包 ~23MB 的 WinRT 投影

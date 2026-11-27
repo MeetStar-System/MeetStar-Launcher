@@ -75,7 +75,7 @@ JSON 一律 **camelCase**（C# 侧 `JsonNamingPolicy.CamelCase` 保证）。
 | 模式 | 页面来源 | DevTools |
 |---|---|---|
 | Debug | `http://localhost:5173/`（Vite 开发服务器，热更新） | 开 |
-| Release | `https://app.local/`（前端以 `EmbeddedResource` 嵌入宿主程序集，宿主经 `WebResourceRequested` 从内存伺服） | 关 |
+| Release | `https://app.local/`（前端以 `EmbeddedResource` 嵌入宿主程序集，启动时解压到 `%LOCALAPPDATA%\MeetStar-Launcher\frontend`，经 `SetVirtualHostNameToFolderMapping` 伺服） | 关 |
 
 ## 变更流程
 

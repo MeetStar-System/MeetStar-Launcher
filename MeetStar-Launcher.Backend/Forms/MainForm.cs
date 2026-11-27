@@ -127,7 +127,13 @@ public class MainForm : Form, IWindowController
         core.SetVirtualHostNameToFolderMapping(
             VirtualHost, frontendRoot, CoreWebView2HostResourceAccessKind.Allow);
         core.NavigationStarting += (_, e) => DebugLog($"NavigationStarting: {e.Uri}");
-        core.NavigationCompleted += (_, e) => DebugLog($"NavigationCompleted ok={e.IsSuccess} http={e.HttpStatusCode} err={e.WebErrorStatus}");
+        core.NavigationCompleted += async (_, e) =>
+        {
+            DebugLog($"NavigationCompleted ok={e.IsSuccess} http={e.HttpStatusCode} err={e.WebErrorStatus}");
+            // 诊断：Vue 挂载后 #app 会有内容，长度 > 0 即渲染成功
+            var appLen = await core.ExecuteScriptAsync("document.getElementById('app')?.innerHTML.length ?? -1");
+            DebugLog($"app-html-len: {appLen}");
+        };
         core.Navigate($"https://{VirtualHost}/index.html");
 #endif
     }
