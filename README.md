@@ -8,7 +8,7 @@ MeetStar 桌面启动器 —— WinForms + WebView2 混合架构：C# 壳提供�
 |---|---|
 | 宿主壳 | C# / .NET 10.0-windows / WinForms |
 | WebView | Microsoft.Web.WebView2 |
-| 前端 | Vue 3 + TypeScript + Vite + miuix-vue（独立仓库，以 git 子模块接入 `frontend/`） |
+| 前端 | Vue 3 + TypeScript + Vite + miuix-vue（独立仓库，以 git 子模块接入 `MeetStar-Launcher.Frontend/`） |
 | 通信 | `AddHostObjectToScript`（C# ↔ JS 桥接） |
 
 ## 仓库结构
@@ -23,7 +23,7 @@ MeetStar-Launcher/                  ← 主仓（Backend 直管）
 │  ├─ Models/                       数据模型
 │  └─ Resources/                    原生资源
 ├─ contracts/                       桥接协议契约（规划中）
-├─ frontend/                        子模块：MeetStar-UI（待接入）
+├─ MeetStar-Launcher.Frontend/      子模块：MeetStar-Launcher.Frontend（Vue 3 UI）
 ├─ scripts/                         跨仓构建/发布（规划中）
 ├─ Directory.Build.props            共享分析器/编译设置
 └─ .editorconfig                    代码风格规范
@@ -36,19 +36,18 @@ git clone --recursive https://github.com/MeetStar-System/MeetStar-Launcher.git
 dotnet build MeetStar-Launcher.slnx
 
 # 前端开发（包管理器：pnpm）
-cd frontend && pnpm install && pnpm dev   # http://localhost:5173
+cd MeetStar-Launcher.Frontend && pnpm install && pnpm dev   # http://localhost:5173
 ```
 
-### 接入前端子模块（创建 MeetStar-UI 仓库后）
+### 前端子模块
 
-```bash
-git submodule add https://github.com/Meetsart-system/MeetStar-UI.git frontend
-```
+子模块路径 `MeetStar-Launcher.Frontend/`，远端
+`https://github.com/MeetStar-System/MeetStar-Launcher.Frontend.git`（`--recursive` 克隆时已一并检出）。
 
 ### 跨端改动流程
 
-1. 前端改动 → 在 `frontend/` 内开发、提 PR、合入 MeetStar-UI
-2. 回主仓：`git submodule update --remote frontend`
+1. 前端改动 → 在 `MeetStar-Launcher.Frontend/` 内开发、提 PR、合入前端仓
+2. 回主仓：`git submodule update --remote MeetStar-Launcher.Frontend`
 3. 主仓提交指针变更，触发整包构建
 
 ## 构建与发布

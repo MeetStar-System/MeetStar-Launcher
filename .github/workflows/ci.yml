@@ -12,16 +12,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # frontend/ 为 git 子模块：构建前校验指针已初始化，
+      # MeetStar-Launcher.Frontend/ 为 git 子模块：构建前校验指针已初始化，
       # 并检查是否落后于远程默认分支（落后仅告警，不阻断）
       - name: Check frontend submodule
         run: |
-          if [ -f .gitmodules ] && grep -q 'path = frontend' .gitmodules; then
-            if ! [ -d frontend/.git ]; then
+          if [ -f .gitmodules ] && grep -q 'path = MeetStar-Launcher.Frontend' .gitmodules; then
+            if ! [ -d MeetStar-Launcher.Frontend/.git ]; then
               echo "::error::frontend 子模块未初始化（主仓指针漂移）"
               exit 1
             fi
-            LOCAL=$(git submodule status frontend | awk '{print $1}' | tr -d '+-U ')
+            LOCAL=$(git submodule status MeetStar-Launcher.Frontend | awk '{print $1}' | tr -d '+-U ')
             REMOTE=$(git ls-remote origin frontend 2>/dev/null | head -c 40 || true)
             if [ -n "$REMOTE" ] && [ "$LOCAL" != "$REMOTE" ]; then
               echo "::warning::frontend 子模块指针($LOCAL)落后于远程默认分支($REMOTE)"

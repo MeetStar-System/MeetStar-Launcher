@@ -30,8 +30,8 @@
 |---|---|---|
 | 宿主壳 | C# / .NET 10.0-windows / WinForms | `MeetStar-Launcher.Backend/` |
 | WebView | Microsoft.Web.WebView2 | 同上 |
-| 前端 | Vue 3 + TypeScript + Vite + miuix-vue | `frontend/`（独立仓库，子模块） |
-| 通信 | WebView2 PostWebMessage IPC | `Ipc/` ↔ `frontend/src/api/` |
+| 前端 | Vue 3 + TypeScript + Vite + miuix-vue | `MeetStar-Launcher.Frontend/`（独立仓库，子模块） |
+| 通信 | WebView2 PostWebMessage IPC | `Ipc/` ↔ `MeetStar-Launcher.Frontend/src/api/` |
 | 契约 | `contracts/README.md` | 唯一事实来源 |
 
 - 仓库为 **pnpm-managed**，前端只用 pnpm，不引入 npm/yarn lockfile。
@@ -40,7 +40,7 @@
 ## 3. Git 与远端交付
 
 - 提交信息遵循 Conventional Commits：`<type>(<scope>): <summary>`，正文写根因、方案、验证。
-- 子模块与主仓同步交付：改前端 → frontend 仓提交推送 → 主仓更新指针（本操作受推送授权约束）。
+- 子模块与主仓同步交付：改前端 → 前端仓提交推送 → 主仓更新指针（本操作受推送授权约束）。
 - **未经用户明确同意，禁止 `git push`、发布或向他人发送任何内容。** 本地提交不需要授权。
 - 提交前确认不混入无关文件（用 `git status` 逐项核对，慎用 `git add -A`）。
 
@@ -52,7 +52,7 @@
 dotnet build MeetStar-Launcher.slnx     # 0 错误 0 警告为合格线
 ```
 
-### 前端（frontend/，pnpm）
+### 前端（MeetStar-Launcher.Frontend/，pnpm）
 
 ```bash
 pnpm install --frozen-lockfile
@@ -70,7 +70,7 @@ pnpm run build           # typecheck + vite build
 - IPC 输入视为不可信：进入业务层前在 `IpcDispatcher` 校验类型、必要范围与结构，类型断言不等于运行时校验。
 - 业务失败由 Services 抛出，IPC 层转换为稳定错误码（`IpcErrorCodes`）；**服务层不直接拼装前端协议**。
 - 前端按 `error.code` 匹配分支，不依赖 `error.message` 文本。
-- 错误码新增必须同步 `IpcErrorCodes.cs` 与 `frontend/src/api/ipc.ts` 的 `IpcErrorCode`。
+- 错误码新增必须同步 `IpcErrorCodes.cs` 与 `MeetStar-Launcher.Frontend/src/api/ipc.ts` 的 `IpcErrorCode`。
 
 ## 6. 通用工程原则（摘录）
 

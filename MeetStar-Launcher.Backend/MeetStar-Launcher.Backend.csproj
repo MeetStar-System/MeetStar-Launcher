@@ -25,10 +25,12 @@
   </ItemGroup>
 
   <!-- 前端构建产物嵌入程序集：发行只有单个 exe，无需 dist 目录。
-       LogicalName 保留反斜杠分隔符（默认会把路径压成点号，丢失目录结构）。
+       LogicalName 保留反斜杠分隔符（默认会把路径压成点号，丢失目录结构）；
+       其前缀 frontend\ 是宿主资源命名空间，与前端仓库目录名无关，
+       需与 MainForm.ExtractFrontendToDisk 的 Prefix 常量保持一致。
        Release 前请先构建前端（scripts/build.ps1 已编排） -->
   <ItemGroup>
-    <EmbeddedResource Include="..\frontend\dist\**\*.*">
+    <EmbeddedResource Include="..\MeetStar-Launcher.Frontend\dist\**\*.*">
       <LogicalName>frontend\%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>

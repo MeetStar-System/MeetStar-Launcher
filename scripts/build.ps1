@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 
 Write-Host '==> [1/2] Build frontend (pnpm)'
-Push-Location (Join-Path $Root 'frontend')
+Push-Location (Join-Path $Root 'MeetStar-Launcher.Frontend')
 try {
     pnpm install --frozen-lockfile
     if ($LASTEXITCODE -ne 0) { throw 'pnpm install failed' }

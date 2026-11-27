@@ -1,3 +1,3 @@
-[submodule "frontend"]
-	path = frontend
+[submodule "MeetStar-Launcher.Frontend"]
+	path = MeetStar-Launcher.Frontend
 	url = https://github.com/MeetStar-System/MeetStar-Launcher.Frontend.git

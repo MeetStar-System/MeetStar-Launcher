@@ -18,7 +18,7 @@ publish/
 
 # Node / frontend
 node_modules/
-frontend/dist/
+MeetStar-Launcher.Frontend/dist/
 *.local
 
 # NuGet

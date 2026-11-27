@@ -157,6 +157,8 @@ public class MainForm : Form, IWindowController
     /// 把内嵌的前端产物解压到用户目录（每次启动全量覆盖，产物仅 ~300KB），
     /// 供 SetVirtualHostNameToFolderMapping 以虚拟域名伺服。
     /// 清单名格式：frontend\assets\index-xxx.js（LogicalName 保留反斜杠）。
+    /// 前缀 frontend\ 是资源命名空间，与前端仓库目录名无关，
+    /// 需与 csproj 中 EmbeddedResource 的 LogicalName 前缀保持一致。
     /// </summary>
     private static string ExtractFrontendToDisk()
     {

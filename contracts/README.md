@@ -3,7 +3,7 @@
 C# 宿主与 Vue 前端之间的通信契约。**修改任何方法签名、错误码、消息结构必须先更新本文件，再同步两侧实现。**
 
 - C# 侧实现：`MeetStar-Launcher.Backend/Ipc/IpcDispatcher.cs`
-- TS 侧封装：`frontend/src/api/ipc.ts`（通道）+ `frontend/src/api/bridge.ts`（类型化 API）
+- TS 侧封装：`MeetStar-Launcher.Frontend/src/api/ipc.ts`（通道）+ `MeetStar-Launcher.Frontend/src/api/bridge.ts`（类型化 API）
 
 ## 设计原则
 
