@@ -40,6 +40,54 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 | `window.toggleMaximize` | — | `string`：`"maximized"` \| `"normal"` | — |
 | `window.close` | — | — | — |
 
+## 账户（account.*，v2 增量）
+
+账户协议细节不在本仓库：`IAccountService` 的实现来自私有工程，公开仓只依赖
+`MeetStar-Launcher.Backend/Accounts/AccountContracts.cs` 中的接口与数据形状。
+未注入私有工程时（普通克隆、CI）所有写操作返回 `ACCOUNT_UNAVAILABLE`，
+`account.state` 仍返回未登录状态，便于界面正常渲染。
+
+会话 token 不下发到渲染层：`AccountState` 只含展示字段。
+
+| 方法 | params | result | 错误码 |
+|---|---|---|---|
+| `account.state` | — | `AccountState` | — |
+| `account.signIn` | `{ email, password, remember }` | `AccountState` | `ACCOUNT_UNAVAILABLE`、`ACCOUNT_INVALID_CREDENTIALS`、`ACCOUNT_NETWORK`、`ACCOUNT_STORAGE`、`ACCOUNT_SERVER`、`INVALID_PARAMS` |
+| `account.restore` | — | `AccountState \| null` | `ACCOUNT_NETWORK`、`ACCOUNT_SERVER` |
+| `account.signOut` | — | — | `ACCOUNT_STORAGE` |
+| `account.profile` | — | `AccountProfileInfo` | `ACCOUNT_SESSION_EXPIRED`、`ACCOUNT_NETWORK`、`ACCOUNT_SERVER` |
+| `account.bindings` | — | `PlatformBinding[]` | `ACCOUNT_SESSION_EXPIRED`、`ACCOUNT_NETWORK`、`ACCOUNT_SERVER` |
+| `account.bind` | `{ platform, appId?, ticket?, idToken?, xstsToken?, xstsSignature? }` | — | `ACCOUNT_UNSUPPORTED`、`ACCOUNT_SESSION_EXPIRED`、`INVALID_PARAMS`、`ACCOUNT_SERVER` |
+| `account.unbind` | `{ platform }` | — | 同上 |
+| `account.register` | `{ email, password, country, dateOfBirth, marketingPermission?, loyaltyProgram?, partnerAdvertising? }` | — | `INVALID_PARAMS`、`ACCOUNT_NETWORK`、`ACCOUNT_SERVER` |
+| `account.newsletter.get` | — | `boolean` | `ACCOUNT_SESSION_EXPIRED`、`ACCOUNT_SERVER` |
+| `account.newsletter.set` | `{ subscribed }` | — | `ACCOUNT_SESSION_EXPIRED`、`INVALID_PARAMS`、`ACCOUNT_SERVER` |
+| `account.eula` | — | `EulaInfo` | `ACCOUNT_NETWORK`、`ACCOUNT_SERVER` |
+
+- `platform` 取 `steam` \| `epic` \| `xbox`，小写
+- `dateOfBirth` 为 `yyyy-MM-dd`
+- 绑定票据由平台上下文提供（Steamworks / EOS / 微软身份链），前端没有票据时不得发起 `account.bind`
+
+### 账户数据模型
+
+`AccountState`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `signedIn` | boolean | 是否已登录 |
+| `userId` | string? | 账户 UUID |
+| `trustLevel` | string? | 服务端信任级别名 |
+| `expiresAt` | string? | 会话过期时刻（ISO 8601） |
+| `provider` | string? | 会话来源：`password` / `renewal` |
+| `remembered` | boolean | 本地是否存有可续期凭据 |
+| `rememberedEmail` | string? | 记住的邮箱，用于表单回填 |
+
+`AccountProfileInfo`：`userId`、`email`、`displayName`、`country`、`language`、`createdAt`（均可为 null）。
+
+`PlatformBinding`：`platform`、`platformUserId`（未绑定时 null）、`linked`。
+
+`EulaInfo`：`title`、`version`、`body`、`url`。
+
 ## 数据模型 `LauncherApp`
 
 JSON 一律 **camelCase**（C# 侧 `JsonNamingPolicy.CamelCase` 保证）。
@@ -64,6 +112,14 @@ JSON 一律 **camelCase**（C# 侧 `JsonNamingPolicy.CamelCase` 保证）。
 | `CONFIG_IO` | 配置文件读写失败 |
 | `INTERNAL` | 未分类内部错误 |
 | `NOT_IN_WEBVIEW` | 前端侧：未运行在 WebView2 宿主中（浏览器预览） |
+| `ACCOUNT_UNAVAILABLE` | 账户模块未编译进当前构建（未注入私有工程） |
+| `ACCOUNT_INVALID_CREDENTIALS` | 邮箱或密码不正确 |
+| `ACCOUNT_SESSION_EXPIRED` | 未登录，或会话已失效需重新登录 |
+| `ACCOUNT_NETWORK` | 网络不可达、超时 |
+| `ACCOUNT_SERVER` | 账户服务端错误或限流 |
+| `ACCOUNT_STORAGE` | 本地登录状态读写失败 |
+| `ACCOUNT_UNSUPPORTED` | 当前形态不支持（如缺平台票据） |
+| `ACCOUNT_VERIFICATION_REQUIRED` | 服务端要求额外验证（2FA / 邮箱确认） |
 
 ## 配置存储
 

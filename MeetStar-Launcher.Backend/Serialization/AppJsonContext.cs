@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using MeetStar_Launcher.Backend.Accounts;
 using MeetStar_Launcher.Backend.Ipc;
 using MeetStar_Launcher.Backend.Models;
 
@@ -16,6 +17,10 @@ namespace MeetStar_Launcher.Backend.Serialization;
 [JsonSerializable(typeof(List<LauncherApp>))]
 [JsonSerializable(typeof(IpcRequest))]
 [JsonSerializable(typeof(IpcResponse))]
+[JsonSerializable(typeof(AccountState))]
+[JsonSerializable(typeof(AccountProfileInfo))]
+[JsonSerializable(typeof(List<PlatformBinding>))]
+[JsonSerializable(typeof(EulaInfo))]
 internal partial class AppJsonContext : JsonSerializerContext
 {
 }

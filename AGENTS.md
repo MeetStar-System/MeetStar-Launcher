@@ -36,6 +36,9 @@
 
 - 仓库为 **pnpm-managed**，前端只用 pnpm，不引入 npm/yarn lockfile。
 - 解决方案文件为根目录 `MeetStar-Launcher.slnx`；不要在项目目录内创建重复 slnx。
+- 私有账户模块不在本仓：用 `MEETSTAR_ACCOUNTS_PROJECT` 环境变量注入其 csproj 路径后，
+  `Accounts/PrivateAccountAdapter.cs` 才会参与编译；未注入时账户 IPC 降级为
+  `ACCOUNT_UNAVAILABLE`，CI 因此无需访问私有仓。
 
 ## 3. Git 与远端交付
 

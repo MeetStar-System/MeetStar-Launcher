@@ -10,4 +10,11 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 
+  <!-- 私有账户模块（不在本仓库）：开发机用环境变量注入其工程路径，
+       注入后才会 ProjectReference 并编译 Accounts/PrivateAccountAdapter.cs。
+       未注入时账户 IPC 返回 ACCOUNT_UNAVAILABLE，CI 因此无需访问私有仓。 -->
+  <PropertyGroup>
+    <MeetStarAccountsProject Condition="'$(MeetStarAccountsProject)' == ''">$(MEETSTAR_ACCOUNTS_PROJECT)</MeetStarAccountsProject>
+  </PropertyGroup>
+
 </Project>

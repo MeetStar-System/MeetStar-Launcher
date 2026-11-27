@@ -44,6 +44,20 @@ cd MeetStar-Launcher.Frontend && pnpm install && pnpm dev   # http://localhost:5
 子模块路径 `MeetStar-Launcher.Frontend/`，远端
 `https://github.com/MeetStar-System/MeetStar-Launcher.Frontend.git`（`--recursive` 克隆时已一并检出）。
 
+### 账户模块
+
+Paradox 账户（登录、资料、三方绑定、注册、订阅）的实现不在本仓库。开发机把
+`MEETSTAR_ACCOUNTS_PROJECT` 指向私有账户工程后，`Accounts/PrivateAccountAdapter.cs`
+才会参与编译并被 `ProjectReference` 引用：
+
+```powershell
+$env:MEETSTAR_ACCOUNTS_PROJECT = '<私有账户工程 csproj 的绝对路径>'
+dotnet build MeetStar-Launcher.slnx
+```
+
+未注入时仍可正常构建运行：账户页提示「未包含账户模块」，其余功能不受影响，
+CI 因此也不需要访问私有仓。契约见 `contracts/README.md` 的 `account.*` 段。
+
 ### 跨端改动流程
 
 1. 前端改动 → 在 `MeetStar-Launcher.Frontend/` 内开发、提 PR、合入前端仓

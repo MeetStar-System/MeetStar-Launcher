@@ -35,4 +35,15 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <!-- 私有账户模块的适配层默认不参与编译：没有私有工程时它引用的类型不存在。
+       路径由 Directory.Build.props 从 MEETSTAR_ACCOUNTS_PROJECT 传入 -->
+  <ItemGroup>
+    <Compile Remove="Accounts\PrivateAccountAdapter.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MeetStarAccountsProject)' != ''">
+    <ProjectReference Include="$(MeetStarAccountsProject)" />
+    <Compile Include="Accounts\PrivateAccountAdapter.cs" />
+  </ItemGroup>
+
 </Project>

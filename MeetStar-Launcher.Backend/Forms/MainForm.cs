@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using MeetStar_Launcher.Backend.Accounts;
 using MeetStar_Launcher.Backend.Ipc;
 using MeetStar_Launcher.Backend.Services;
 
@@ -43,6 +44,13 @@ public class MainForm : Form, IWindowController
         // 向 DWM 扩展 1px 客户区：恢复四边拖拽缩放的命中区域（视觉不可见）
         var margins = new MARGINS(1, 1, 1, 1);
         DwmExtendFrameIntoClientArea(Handle, ref margins);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        // 账户模块持有 HttpClient 与信号量，随宿主退出统一释放
+        AccountModule.Service.Dispose();
+        base.OnFormClosed(e);
     }
 
     protected override void WndProc(ref Message m)
@@ -91,10 +99,14 @@ public class MainForm : Form, IWindowController
         // 双击最大化、系统菜单等行为由 WebView2 自动映射
         core.Settings.IsNonClientRegionSupportEnabled = true;
 
+        // 账户模块：私有实现参与编译时在此装配，否则保持降级实现
+        AccountModule.Initialize(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MeetStar-Launcher"));
+
         // IPC 通道：前端 postMessage({ id, method, params })，
         // 宿主在 WebMessageReceived 中分发并回 postMessage({ id, ok, result | error })
         var dispatcher = new IpcDispatcher(
-            new ConfigService(), new AppLauncherService(), new DialogService(), this);
+            new ConfigService(), new AppLauncherService(), new DialogService(), this, AccountModule.Service);
         core.WebMessageReceived += async (_, e) =>
         {
             var response = await dispatcher.HandleAsync(e.WebMessageAsJson);
