@@ -78,12 +78,22 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 | `account.newsletter.get` | — | `boolean` | `ACCOUNT_SESSION_EXPIRED`、`ACCOUNT_SERVER` |
 | `account.newsletter.set` | `{ subscribed }` | — | `ACCOUNT_SESSION_EXPIRED`、`INVALID_PARAMS`、`ACCOUNT_SERVER` |
 | `account.eula` | — | `EulaInfo` | `ACCOUNT_NETWORK`、`ACCOUNT_SERVER` |
+| `account.steam.games` | — | `SteamGameInfo[]`（`{ appId, name, installDir }`） | — |
+| `account.epic.begin` | — | `EpicDeviceCodeInfo`（`{ userCode, verificationUri, verificationUriComplete, expiresIn }`） | `ACCOUNT_SESSION_EXPIRED`、`ACCOUNT_SERVER`、`ACCOUNT_NETWORK` |
+| `account.epic.status` | — | `EpicAuthStatusInfo`（`{ state: idle\|pending\|succeeded\|failed, message? }`） | — |
+| `account.epic.open` | — | — | — |
+| `account.epic.cancel` | — | — | — |
 
 - `platform` 取 `steam` \| `epic` \| `xbox`，小写
 - `dateOfBirth` 为 `yyyy-MM-dd`
-- 绑定票据由平台上下文提供：Steam 已接入（缺票据时模块自行在本机 Steamworks 取票，
-  `appId` 解析顺序为参数 → `MEETSTAR_STEAM_APPID` → `steam_appid.txt` → Steam 客户端上下文）；
-  Epic/Xbox 仍需外部票据，前端应按 `account.platforms` 的 `ready`/`reason` 禁用按钮，不要盲发 `account.bind`
+- 绑定票据由平台上下文提供：
+  - **Steam**：缺票据时模块自行在本机 Steamworks 取票，`appId` 解析顺序为参数 → `MEETSTAR_STEAM_APPID` →
+    `steam_appid.txt` → 本机 Steam 库里最近更新的 Paradox 游戏。库里有多款时用 `account.steam.games`
+    让用户选，选中的 `appId` 随 `account.bind` 传回。
+  - **Epic**：走设备码授权，`account.epic.begin` 拿短码、用户浏览器登录、后台轮询到 id_token 后自动绑定；
+    用 `account.epic.status` 轮询结果，`failed` 时停止并展示 `message`。也可用 `account.bind` 直传 `idToken`。
+  - **Xbox**：仍需由具备 MSIX 包身份的宿主提供 `xstsToken`/`xstsSignature`，普通桌面进程取不到；
+    前端按 `account.platforms` 的 `ready`/`reason` 禁用按钮，不要盲发 `account.bind`
 
 ### 账户数据模型
 
@@ -104,6 +114,12 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 `PlatformBinding`：`platform`、`platformUserId`（未绑定时 null）、`linked`。
 
 `EulaInfo`：`title`、`version`、`body`、`url`。
+
+`SteamGameInfo`：`appId`（int）、`name`、`installDir`。
+
+`EpicDeviceCodeInfo`：`userCode`（展示给用户的短码）、`verificationUri`、`verificationUriComplete`、`expiresIn`（秒）。
+
+`EpicAuthStatusInfo`：`state`（`idle` / `pending` / `succeeded` / `failed`）、`message`（失败原因，其余为 null）。
 
 ## 数据模型 `LauncherApp`
 
