@@ -18,22 +18,26 @@ public class IpcDispatcher
     private readonly ConfigService _configService;
     private readonly AppLauncherService _launcherService;
     private readonly DialogService _dialogService;
+    private readonly ParadoxDetectionService _detectionService;
     private readonly IWindowController _window;
     private readonly Dictionary<string, Func<JsonElement?, Task<JsonElement?>>> _handlers = new();
     private readonly List<string> _externalModules = new();
 
     public IpcDispatcher(ConfigService configService, AppLauncherService launcherService,
-        DialogService dialogService, IWindowController window)
+        DialogService dialogService, ParadoxDetectionService detectionService, IWindowController window)
     {
         _configService = configService;
         _launcherService = launcherService;
         _dialogService = dialogService;
+        _detectionService = detectionService;
         _window = window;
 
         Register("modules.list", _ => Task.FromResult<JsonElement?>(
             JsonSerializer.SerializeToElement(_externalModules.ToArray(), AppJsonContext.Default.StringArray)));
         Register("apps.load", _ => Task.FromResult(
             ToJsonElement(_configService.LoadApps(), AppJsonContext.Default.ListLauncherApp)));
+        Register("apps.detectParadox", _ => Task.FromResult(
+            ToJsonElement(_detectionService.Detect(), AppJsonContext.Default.ListLauncherApp)));
         Register("apps.save", SaveAppsAsync);
         Register("app.launch", LaunchAppAsync);
         Register("config.openFolder", _ => Task.FromResult(Run(OpenConfigFolder)));

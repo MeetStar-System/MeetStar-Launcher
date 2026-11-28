@@ -25,6 +25,10 @@ public class MainForm : Form, IWindowController
 
     public MainForm()
     {
+        // 任务栏按钮与 Alt-Tab 读的是窗口图标，不是 exe 的 Win32 资源图标；
+        // 不显式赋值会退到 WinForms 的默认图标（与 exe 图标无关）。
+        // 本窗体剥掉了非客户区（WM_NCCALCSIZE），没有原生标题栏，不受影响的是窗口外框。
+        Icon = LoadAppIcon();
         Text = "MeetStar Launcher";
         Size = new Size(1000, 650);
         MinimumSize = new Size(800, 500);
@@ -38,6 +42,39 @@ public class MainForm : Form, IWindowController
         Controls.Add(_webView);
 
         Load += async (_, _) => await InitializeWebViewAsync();
+    }
+
+    /// <summary>
+    /// 从嵌入资源读 app.ico。按 256 请求，Icon 会挑最接近的可用帧（当前 ico 实际返回 128）：
+    /// 任务栏与 Alt-Tab 用大图标，大图缩小比 32 帧放大清楚。
+    /// 资源缺失或格式异常时退回系统默认图标，不让窗体因为图标启动失败。
+    /// </summary>
+    private static Icon LoadAppIcon()
+    {
+        using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico");
+        if (stream is null)
+        {
+            return (Icon)SystemIcons.Application.Clone();
+        }
+
+        // Icon 可能延迟读取流，先把文件读成数组，避免 using 释放后取不到帧
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        var data = buffer.ToArray();
+
+        return TryCreateIcon(data, 256) ?? TryCreateIcon(data, 32) ?? (Icon)SystemIcons.Application.Clone();
+    }
+
+    private static Icon? TryCreateIcon(byte[] data, int size)
+    {
+        try
+        {
+            return new Icon(new MemoryStream(data), size, size);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -104,7 +141,8 @@ public class MainForm : Form, IWindowController
         // IPC 通道：前端 postMessage({ id, method, params })，
         // 宿主在 WebMessageReceived 中分发并回 postMessage({ id, ok, result | error })
         var dispatcher = new IpcDispatcher(
-            new ConfigService(), new AppLauncherService(), new DialogService(), this);
+            new ConfigService(), new AppLauncherService(), new DialogService(),
+            new ParadoxDetectionService(), this);
 
 #if MEETSTAR_ACCOUNTS
         // 账户模块来自私有子模块 MeetStar-Launcher.Accounts（见 .gitmodules）：

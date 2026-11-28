@@ -31,6 +31,7 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 | `modules.list` | — | `string[]`（已装配的可选模块标识） | — |
 | `apps.load` | — | `LauncherApp[]` | `CONFIG_IO` |
 | `apps.save` | `LauncherApp[]` | — | `INVALID_PARAMS`、`CONFIG_IO` |
+| `apps.detectParadox` | — | `LauncherApp[]`（已安装的 P 社游戏候选，**不入库**；收录与否由前端/用户决定） | — |
 | `app.launch` | `string`（应用名） | — | `APP_NOT_FOUND`、`EXECUTABLE_NOT_FOUND` |
 | `config.openFolder` | — | — | `INTERNAL` |
 | `config.getPath` | — | `string`（配置文件绝对路径） | — |

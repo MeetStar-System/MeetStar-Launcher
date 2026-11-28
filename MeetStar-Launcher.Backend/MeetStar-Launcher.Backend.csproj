@@ -9,6 +9,15 @@
          本项目 UI 在 WebView2 内、JSON 走源生成，裁剪风险可控，显式接受。 -->
     <_SuppressWinFormsTrimError>true</_SuppressWinFormsTrimError>
     <RootNamespace>MeetStar_Launcher.Backend</RootNamespace>
+    <!-- 程序集名决定发布出来的 exe 文件名、任务管理器里的进程名与文件属性中的产品名。
+         项目目录名保留了 .Backend（宿主壳与账户子模块的区分），对外一律是 MeetStar-Launcher。
+         RootNamespace 不跟着改：C# 命名空间与目录结构已经稳定，改名只会制造无谓 diff。 -->
+    <AssemblyName>MeetStar-Launcher</AssemblyName>
+    <AssemblyTitle>MeetStar Launcher</AssemblyTitle>
+    <Product>MeetStar Launcher</Product>
+    <!-- 写进 Win32 资源段：资源管理器、发布目录里的 exe、任务栏固定项读的是它。
+         窗口对象（Form.Icon）另走下面的 EmbeddedResource，两者是两套资源，都要给。 -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -24,6 +33,12 @@
   <!-- WebView2 依赖 WPF 程序集（WindowsBase），显式引用框架版本以消除 MSB3277 冲突 -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" Private="false" />
+  </ItemGroup>
+
+  <!-- 图标同时作为托管资源嵌入：ApplicationIcon 只写 Win32 资源段，读不到，
+       Form.Icon 需要通过 GetManifestResourceStream 取多尺寸帧 -->
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\app.ico" LogicalName="app.ico" />
   </ItemGroup>
 
   <!-- 前端构建产物嵌入程序集：发行只有单个 exe，无需 dist 目录。
