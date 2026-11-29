@@ -108,6 +108,79 @@ powershell -File scripts/dev.ps1
 
 安装器（Inno Setup / MSIX）后续按需引入。
 
+## 版本与发布
+
+版本号不手工维护：GitVersion 7 从 Git 提交历史算出 SemVer（规则在根目录 `GitVersion.yml`），
+`scripts/version.ps1` 把结果写成两份生成物——
+
+| 生成物 | 消费方 |
+|---|---|
+| `build/version.json` | `vite.config.ts` 的 `define`，注入 `__APP_VERSION__` / `__APP_COMMIT__` / `__APP_COMMIT_DATE__` / `__APP_DIRTY__` |
+| `build/version.g.props` | 后端 `csproj` 导入为 `Version` / `AssemblyVersion` / `FileVersion` / `InformationalVersion` |
+
+`build/` 在 `.gitignore` 内。`scripts/build.ps1`、`scripts/dev.ps1` 与 CI 都会先跑该脚本；
+绕过它们直接 `dotnet build` 或 `pnpm dev` 时，前端停在占位版本 `0.0.0-dev`、程序集版本退回 SDK 默认值。
+
+规则（workflow `GitHubFlow/v1`，tag 前缀 `v`/`V`，`next-version: 0.1.0`）：
+
+- 无 tag：版本即 `next-version`（当前 `0.1.0`）
+- 普通提交：Patch +1；提交信息含 `+semver: minor` / `+semver: major` 时按级提升（已在临时仓库实测 `0.2.0` → `1.0.0`）
+- 发布：在 `main` 打 `vX.Y.Z`，该 tag 上的构建版本与 tag 完全一致
+- 预发布后缀不进版本号：tag `v0.3.0-beta.1` 算出的版本是 `0.3.0`（实测），
+  需要区分预发布时靠 tag 命名与发布说明标记
+
+设置页「版本」行显示版本号、提交号、提交日期，工作区有未提交改动时额外标注，
+用于确认手上这个 exe 对应的代码位置。变更记录见 `CHANGELOG.md`。
+
+## 多语言
+
+界面语言跟随 `navigator.language`（中文 → `zh-CN`，其余 → `en-US`），用户可在设置里切换，
+选择记在 `localStorage['meetstar.locale']`，切换立即生效并同步 `<html lang>`。
+
+- 语言包：`MeetStar-Launcher.Frontend/src/i18n/locales/zh-CN.ts` 与 `en-US.ts`，两份 key 结构必须一致
+  （`locales.test.ts` 会比对 key 集合与非空文案）
+- 文案一律用语义 key（`sidebar.home`、`account.fields.email`），源码不保留面向用户的字面量；
+  key 按界面分区命名，通用词放 `common.*`
+- 带数量时用 vue-i18n 复数语法：英文包写 `{count} game | {count} games`，
+  调用 `t('statusbar.games', { count }, count)`
+- naive-ui 的内置文案由 `App.vue` 的 `<NConfigProvider :locale :date-locale>` 提供，
+  新增组件时不要绕过它自带的中文/英文
+- 国家名与排序来自 `Intl.DisplayNames` / `Intl.Collator`（`src/countries.ts` 只存 ISO 码），
+  不维护手写国名表
+- 新增语言：加语言包文件 → 在 `src/i18n/index.ts` 的 `SUPPORTED_LOCALES` 与 `messages` 注册 →
+  设置页自动出现新选项
+
+## 开发辅助
+
+```bash
+pnpm run dev            # Vite + Vue DevTools 浮层（仅开发态注入）
+pnpm run test           # Vitest（jsdom），含语言包一致性用例
+pnpm run typecheck / lint / format:check
+```
+
+`?mock=1` 打开前端 mock：`src/api/mock.ts` 在 `window.chrome.webview` 上装一个假宿主，
+提供 3 个示例游戏与整套 `account.*` 方法，浏览器里无需后端即可跑通界面。
+mock 只在 `import.meta.env.DEV` 下安装，打包产物不含它。
+
+## 游戏封面
+
+游戏库页的封面是构建前就烘焙好的静态资源，不在运行时裁剪：
+
+```powershell
+# 素材目录里每个游戏一个子文件夹，封面文件名以 -ArtSuffix 结尾
+./scripts/prepare-covers.ps1 -Source 'D:\art' -ArtSuffix '_showcase'
+```
+
+脚本输出 240x360 JPEG（quality 80）到 `MeetStar-Launcher.Frontend/src/assets/covers/`，
+单张 14–19 KB，整个目录约 1.5 MB。竖版原图直接等比缩放；横版原图会先做一张低通放大的背景
+再叠上清晰图，因此卡片永远是 2:3，横版作品也不会被裁掉主体。
+
+- 文件名 = 标题的 slug（小写、非字母数字折成 `-`）。`src/game-covers.ts` 用同一套规则匹配，
+  改规则要两边一起改。
+- 文案型后缀在调用时传入而不是写进脚本：Windows PowerShell 5.1 读无 BOM 的 `.ps1` 会按 ANSI
+  解码，脚本里不能出现非 ASCII 字符。
+- 新增作品：把图放进素材目录重跑脚本即可，前端不需要改代码；缺封面的游戏退回首字母徽标。
+
 ## 窗口形态
 
 无边框窗口：原生标题栏由宿主剥离（`WM_NCCALCSIZE`），标题栏由前端绘制，
