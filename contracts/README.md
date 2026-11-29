@@ -33,6 +33,8 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 | `apps.save` | `LauncherApp[]` | — | `INVALID_PARAMS`、`CONFIG_IO` |
 | `apps.detectParadox` | — | `LauncherApp[]`（已安装的 P 社游戏候选，**不入库**；收录与否由前端/用户决定） | — |
 | `app.launch` | `string`（应用名） | — | `APP_NOT_FOUND`、`EXECUTABLE_NOT_FOUND` |
+| `app.version` | `{ executablePath: string }` | `string \| null`（`launcher-settings.json` 的原始版本串，缺失为 null） | `INVALID_PARAMS` |
+| `artwork.get` | `{ executablePath: string, locale?: string }` | `string \| null`（`data:image/...;base64,...`，找不到为 null） | `INVALID_PARAMS` |
 | `config.openFolder` | — | — | `INTERNAL` |
 | `config.getPath` | — | `string`（配置文件绝对路径） | — |
 | `dialog.pickExecutable` | — | `string \| null`（取消返回 null） | — |
@@ -41,6 +43,30 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 | `window.minimize` | — | — | — |
 | `window.toggleMaximize` | — | `string`：`"maximized"` \| `"normal"` | — |
 | `window.close` | — | — | — |
+
+### app.launch
+
+Steam 库内且未配置 `arguments` 的游戏通过 `steam://rungameid/<AppId>` 启动：Steam 未运行时
+由协议唤起 Steam，登录、DLC 与 overlay 交给 Steam 处理。带 `arguments` 的条目、以及不在任何
+Steam 库清单中的条目，仍直接启动 `executablePath`。
+
+### app.version
+
+读取可执行文件同目录下 `launcher-settings.json` 的 `rawVersion`，缺失时回退 `version`，
+把原始版本串交给前端显示。文件不存在、字段为空或 JSON 损坏时返回 `null`。只读该固定文件，
+不扫描版本库、注册表或游戏目录中的其他文件。
+
+### artwork.get
+
+从**本机 Steam 库缓存**读取横版库背景图（`appcache\librarycache\<AppId>\library_hero*.jpg`），
+供首页在选中游戏时铺底。不访问网络，也不读取游戏安装目录内的图片。
+
+- `executablePath` 必须是绝对路径；宿主按 Steam manifest 的 `installdir` 反查 AppId，
+  路径不在任何已安装 Steam 游戏目录下时返回 `null`
+- `locale` 只影响语言变体：`zh-CN` 优先 `library_hero_schinese.jpg`，其余优先 `library_hero.jpg`；
+  首选文件缺失时回退到另一变体
+- 单张图片上限 8 MiB；读取失败、文件缺失或版本没有库背景图时返回 `null`，由前端回退到封面
+- 返回值是完整 data URL，前端自行缓存；宿主不落盘、不改配置
 
 ## 可选模块
 
@@ -112,7 +138,7 @@ WebView2 `PostWebMessage` 消息协议（v1 的 `AddHostObjectToScript` 通道�
 
 `PlatformBinding`：`platform`、`platformUserId`（未绑定时 null）、`linked`。
 
-`EulaInfo`：`title`、`version`、`body`、`url`。
+`EulaInfo`：`title`、`version`、`body`、`url`。`body` 是 Markdown 文本（标题、段落、两种列表、行内链接），前端按块渲染；Paradox 载荷里的 `title` 是文档 slug，`title`、`version` 为 null 时界面用固定文案「用户协议」，可读标题在正文一级标题里。
 
 `SteamGameInfo`：`appId`（int）、`name`、`installDir`。
 

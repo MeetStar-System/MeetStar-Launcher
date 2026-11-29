@@ -19,17 +19,22 @@ public class IpcDispatcher
     private readonly AppLauncherService _launcherService;
     private readonly DialogService _dialogService;
     private readonly ParadoxDetectionService _detectionService;
+    private readonly SteamArtworkService _artworkService;
+    private readonly GameVersionService _versionService;
     private readonly IWindowController _window;
     private readonly Dictionary<string, Func<JsonElement?, Task<JsonElement?>>> _handlers = new();
     private readonly List<string> _externalModules = new();
 
     public IpcDispatcher(ConfigService configService, AppLauncherService launcherService,
-        DialogService dialogService, ParadoxDetectionService detectionService, IWindowController window)
+        DialogService dialogService, ParadoxDetectionService detectionService,
+        SteamArtworkService artworkService, GameVersionService versionService, IWindowController window)
     {
         _configService = configService;
         _launcherService = launcherService;
         _dialogService = dialogService;
         _detectionService = detectionService;
+        _artworkService = artworkService;
+        _versionService = versionService;
         _window = window;
 
         Register("modules.list", _ => Task.FromResult<JsonElement?>(
@@ -40,6 +45,8 @@ public class IpcDispatcher
             ToJsonElement(_detectionService.Detect(), AppJsonContext.Default.ListLauncherApp)));
         Register("apps.save", SaveAppsAsync);
         Register("app.launch", LaunchAppAsync);
+        Register("app.version", GameVersionAsync);
+        Register("artwork.get", ArtworkGetAsync);
         Register("config.openFolder", _ => Task.FromResult(Run(OpenConfigFolder)));
         Register("config.getPath", _ =>
             Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(_configService.ConfigFilePathForDisplay())));
@@ -155,6 +162,37 @@ public class IpcDispatcher
         return null;
     }
 
+    private Task<JsonElement?> GameVersionAsync(JsonElement? request)
+    {
+        if (request is not { ValueKind: JsonValueKind.Object } payload)
+        {
+            throw new ArgumentException("app.version 的 params 须为对象");
+        }
+
+        var executablePath = RequirePropertyString(
+            payload, "executablePath", "app.version 的 executablePath 须为非空字符串");
+
+        var version = _versionService.GetVersion(executablePath);
+        return Task.FromResult<JsonElement?>(
+            version is null ? null : JsonSerializer.SerializeToElement(version));
+    }
+
+    private async Task<JsonElement?> ArtworkGetAsync(JsonElement? request)
+    {
+        if (request is not { ValueKind: JsonValueKind.Object } payload)
+        {
+            throw new ArgumentException("artwork.get 的 params 须为对象");
+        }
+
+        var executablePath = RequirePropertyString(
+            payload, "executablePath", "artwork.get 的 executablePath 须为非空字符串");
+        var locale = ReadOptionalPropertyString(
+            payload, "locale", "artwork.get 的 locale 须为字符串");
+
+        var dataUrl = _artworkService.GetArtwork(executablePath, locale);
+        return dataUrl is null ? null : JsonSerializer.SerializeToElement(dataUrl);
+    }
+
     private void OpenConfigFolder()
     {
         var path = _configService.ConfigFilePathForDisplay();
@@ -196,6 +234,29 @@ public class IpcDispatcher
             throw new ArgumentException(message);
         }
         return request.Value.GetString() ?? throw new ArgumentException(message);
+    }
+
+    private static string RequirePropertyString(JsonElement payload, string property, string message)
+    {
+        if (!payload.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.String)
+        {
+            throw new ArgumentException(message);
+        }
+
+        var text = value.GetString();
+        return string.IsNullOrWhiteSpace(text) ? throw new ArgumentException(message) : text;
+    }
+
+    private static string? ReadOptionalPropertyString(JsonElement payload, string property, string message)
+    {
+        if (!payload.TryGetProperty(property, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        return value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : throw new ArgumentException(message);
     }
 
     private static IpcException CreateAppNotFoundException(string name) =>
