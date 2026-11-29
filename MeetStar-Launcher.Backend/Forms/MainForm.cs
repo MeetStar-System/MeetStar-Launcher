@@ -17,6 +17,9 @@ public class MainForm : Form, IWindowController
     private const string VirtualHost = "app.local";
     private const int WM_NCCALCSIZE = 0x0083;
 
+    /// <summary>ERROR_BUSY：WebView2 用户数据目录已被另一个浏览器进程占用。</summary>
+    private const int ErrorBusy = unchecked((int)0x800700AA);
+
     private readonly WebView2 _webView = new();
     private CoreWebView2Environment? _environment;
 
@@ -108,21 +111,43 @@ public class MainForm : Form, IWindowController
         var userDataFolder = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "MeetStar-Launcher", "WebView2");
-        Directory.CreateDirectory(userDataFolder);
-
-        var environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
-        _environment = environment;
-
         try
         {
-            await _webView.EnsureCoreWebView2Async(environment);
+            // CreateAsync 与 EnsureCoreWebView2Async 都会失败（用户数据目录不可写、
+            // WebView2 Loader 起不来），两处放在同一个 try 内：从 Load 的 async void
+            // 处理器逃出去的异常会终止进程，只留下一个没有处置步骤的堆栈对话框。
+            // 目录创建也放进来：没有写权限时同样会抛异常，同样会逃出去。
+            DebugLog($"webview init: udf={userDataFolder}");
+            Directory.CreateDirectory(userDataFolder);
+
+            _environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+            DebugLog($"webview env ok: {_environment.BrowserVersionString}");
+
+            await _webView.EnsureCoreWebView2Async(_environment);
+            DebugLog("webview controller ok");
         }
-        catch (WebView2RuntimeNotFoundException)
+        catch (WebView2RuntimeNotFoundException ex)
         {
-            MessageBox.Show(
-                "未检测到 WebView2 Runtime。\n\n请安装 Microsoft Edge WebView2 Runtime 后重试：\nhttps://developer.microsoft.com/microsoft-edge/webview2/",
-                "MeetStar Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            Close();
+            DebugLog($"webview init failed: runtime missing {ex.Message}");
+            FailStartup(
+                "未检测到 WebView2 Runtime。\n\n请安装 Microsoft Edge WebView2 Runtime 后重试：\nhttps://developer.microsoft.com/microsoft-edge/webview2/");
+            return;
+        }
+        catch (COMException ex) when (ex.HResult == ErrorBusy)
+        {
+            DebugLog($"webview init failed: 0x{ex.HResult:X8} {ex.Message}");
+            FailStartup(
+                "WebView2 无法初始化：用户数据目录已被占用。\n\n" +
+                userDataFolder + "\n\n" +
+                "另一个 MeetStar Launcher 正在使用该目录，或上次异常退出留下的 msedgewebview2.exe 尚未结束。\n" +
+                "先关闭正在运行的启动器；任务管理器中没有残留的 msedgewebview2.exe 时，把上面的目录改名" +
+                "（例如 WebView2.old），再启动启动器让它重建一份干净的配置。");
+            return;
+        }
+        catch (Exception ex)
+        {
+            DebugLog($"webview init failed: {ex.GetType().Name} 0x{ex.HResult:X8} {ex.Message}");
+            FailStartup("WebView2 初始化失败。\n\n" + ex.Message);
             return;
         }
 
@@ -142,7 +167,8 @@ public class MainForm : Form, IWindowController
         // 宿主在 WebMessageReceived 中分发并回 postMessage({ id, ok, result | error })
         var dispatcher = new IpcDispatcher(
             new ConfigService(), new AppLauncherService(), new DialogService(),
-            new ParadoxDetectionService(), this);
+            new ParadoxDetectionService(), new SteamArtworkService(),
+            new GameVersionService(), this);
 
 #if MEETSTAR_ACCOUNTS
         // 账户模块来自私有子模块 MeetStar-Launcher.Accounts（见 .gitmodules）：
@@ -200,18 +226,45 @@ public class MainForm : Form, IWindowController
 #endif
     }
 
-    /// <summary>临时诊断日志（%TEMP%\msl-debug.log），定位白屏后移除。</summary>
+    /// <summary>
+    /// 启动失败退出。异常从 Load 的 async void 处理器抛出会走 WinForms 未处理异常对话框，
+    /// 那个对话框只有堆栈、没有可照做的处置，所以这里统一收口：写诊断日志、给一条可读提示、关窗。
+    /// </summary>
+    private void FailStartup(string message)
+    {
+        var oneLine = string.Join(" ", message.Split(
+            '\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        DebugLog($"startup failure: {oneLine}");
+        MessageBox.Show(message, "MeetStar Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        Close();
+    }
+
+    /// <summary>
+    /// 诊断日志。同时写用户目录与 %TEMP%：两处都可能因权限或清理策略失效，
+    /// 只写一处时启动失败会没有痕迹，排查要重跑。
+    /// </summary>
     private static void DebugLog(string message)
     {
-        try
+        var line = $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}";
+        var paths = new[]
         {
-            File.AppendAllText(
-                Path.Combine(Path.GetTempPath(), "msl-debug.log"),
-                $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}");
-        }
-        catch
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MeetStar-Launcher", "logs", "host.log"),
+            Path.Combine(Path.GetTempPath(), "msl-debug.log"),
+        };
+
+        foreach (var path in paths)
         {
-            // 诊断日志失败不影响主流程
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.AppendAllText(path, line);
+            }
+            catch
+            {
+                // 诊断日志失败不影响主流程
+            }
         }
     }
 
