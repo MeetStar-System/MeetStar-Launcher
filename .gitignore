@@ -4,11 +4,17 @@
 # WorkBuddy 本地工作数据（记忆、临时文件，含解包缓存）
 .workbuddy/
 
+# 调试截图（本地临时产物，不进版本库）
+.shots/
+
 # .NET build output
 bin/
 obj/
 out/
 publish/
+
+# 版本生成物（scripts/version.ps1 输出，见 GitVersion.yml）
+/build/
 
 # Visual Studio / Rider 用户文件
 *.user

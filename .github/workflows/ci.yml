@@ -55,6 +55,14 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # 版本号来自 GitVersion（.config/dotnet-tools.json），后端 csproj 导入它生成的
+      # build/version.g.props。跳过这步构建仍能通过，但程序集版本会退回 SDK 默认值。
+      - name: Restore local tools
+        run: dotnet tool restore
+
+      - name: Stamp version (GitVersion)
+        run: pwsh -File scripts/version.ps1
+
       # 刻意构建后端工程而非 MeetStar-Launcher.slnx：解决方案里包含账户子模块的工程
       # （Visual Studio 的还原只处理解决方案内的工程，故必须列入），
       # 私有子模块缺席时该类目会变成悬空引用，直接构建 csproj 才能走条件引用分支。

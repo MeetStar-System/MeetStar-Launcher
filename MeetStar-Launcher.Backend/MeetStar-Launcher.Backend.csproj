@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -72,5 +72,10 @@
   <!-- 子模块工程已列入 MeetStar-Launcher.slnx，解决方案会为它做配置映射，
        无需再覆盖 ShouldUnsetParentConfigurationAndPlatform（早先子模块在解决方案外时
        需要关掉它，否则 Release 构建会退回 Debug）。 -->
+
+  <!-- 版本号由 GitVersion 决定（GitVersion.yml），scripts/version.ps1 把结果写成
+       这个 props 再在此导入。生成物缺席时（直接开 IDE 构建、未跑脚本）保留 SDK 默认
+       版本 1.0.0，好过构建失败；打 tag 发布前必须跑过 scripts/build.ps1。 -->
+  <Import Project="..\build\version.g.props" Condition="Exists('..\build\version.g.props')" />
 
 </Project>
