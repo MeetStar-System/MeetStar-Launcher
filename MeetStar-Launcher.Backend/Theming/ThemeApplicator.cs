@@ -26,6 +26,7 @@ internal static class ThemeApplicator
         "Brush.PaneFill", "Brush.PaneFillStrong", "Brush.PopFill", "Brush.Scrim",
         "Brush.TextOnBackdrop", "Brush.WinClose", "Brush.WinCloseActive",
         "Brush.WindowFill", "Brush.GridLine", "Brush.AccentInkDivider",
+        "Color.Shadow",
     ];
 
     /// <summary>
@@ -117,6 +118,12 @@ internal static class ThemeApplicator
 
         // 主色块上的分隔线：键帽左侧那条竖线。32% 的白，在实色强调底上才看得见而不过重
         Set("Brush.AccentInkDivider", Color.FromArgb(0x52, 0xFF, 0xFF, 0xFF));
+
+        // 浮层投影的底色：浅色界面用偏冷的深蓝黑，深色界面加深，避免在暗底上留一圈灰雾。
+        // 存成 Color 而不是 Brush —— DropShadowEffect.Color 要的是 Color。
+        resources["Color.Shadow"] = dark
+            ? Color.FromArgb(0x80, 0x00, 0x00, 0x00)
+            : Color.FromArgb(0x4D, 0x10, 0x1A, 0x28);
 
         resources["Value.GridMajorOpacity"] = palette.GridMajorOpacity;
         resources["Value.GridMinorOpacity"] = palette.GridMinorOpacity;

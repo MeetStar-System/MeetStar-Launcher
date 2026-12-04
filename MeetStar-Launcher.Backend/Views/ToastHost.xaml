@@ -28,7 +28,7 @@
                         MaxWidth="460"
                         HorizontalAlignment="Center">
                     <Border.Effect>
-                        <DropShadowEffect Color="#4D101A28" BlurRadius="28" ShadowDepth="8"
+                        <DropShadowEffect Color="{DynamicResource Color.Shadow}" BlurRadius="28" ShadowDepth="8"
                                           Direction="270" Opacity="0.45" />
                     </Border.Effect>
                     <StackPanel Orientation="Horizontal">
