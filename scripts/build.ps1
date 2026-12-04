@@ -1,9 +1,9 @@
-# Build script: frontend (pnpm) + backend publish (dotnet)
+# Build script: WPF app publish (dotnet)
 # Default distribution: single-file exe WITHOUT bundled runtime (needs
-# .NET 10 Desktop Runtime + WebView2 Runtime on the target machine).
+# .NET 10 Desktop Runtime on the target machine).
 # Usage:
-#   powershell -File scripts/build.ps1                 # default: framework-dependent single exe (~25MB)
-#   powershell -File scripts/build.ps1 -SelfContained  # trimmed single exe with bundled runtime (~28MB)
+#   powershell -File scripts/build.ps1                 # default: framework-dependent single exe
+#   powershell -File scripts/build.ps1 -SelfContained  # trimmed single exe with bundled runtime
 #
 # Keep this file ASCII-only. Windows PowerShell reads BOM-less .ps1 files with
 # the ANSI code page, so a multi-byte comment can eat the newline behind it and
@@ -15,12 +15,12 @@ param(
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 
-# Native tools routinely report progress on stderr (pnpm echoes every script it
-# runs). With ErrorActionPreference = Stop, PowerShell turns that stderr into a
-# terminating error before the command returns, so native calls go through this
-# helper: stderr lines print as plain text and the exit code is the verdict.
-# Output must go to the host, not the pipeline: callers compare the return value
-# with 0, and piped command output would turn it into an array.
+# Native tools routinely report progress on stderr. With ErrorActionPreference
+# = Stop, PowerShell turns that stderr into a terminating error before the
+# command returns, so native calls go through this helper: stderr lines print as
+# plain text and the exit code is the verdict. Output must go to the host, not
+# the pipeline: callers compare the return value with 0, and piped command
+# output would turn it into an array.
 function Invoke-Native {
     param([string]$Command, [string[]]$Arguments)
     $previousEap = $ErrorActionPreference
@@ -67,24 +67,13 @@ if (-not (Test-Path $AccountsProject)) {
     Write-Warning 'Accounts submodule not initialized: the build will NOT include account support. Run "git submodule update --init MeetStar-Launcher.Accounts" first.'
 }
 
-Write-Host '==> [1/3] Stamp version (GitVersion)'
-# Version first: __APP_VERSION__ in the frontend and the assembly version have to
-# come from the same generated file, otherwise the About row and the exe
-# properties disagree.
+Write-Host '==> [1/2] Stamp version (GitVersion)'
+# Version first: the assembly version and the About row both read the generated
+# props file, otherwise the two disagree.
 & (Join-Path $PSScriptRoot 'version.ps1')
 if (-not (Test-Path (Join-Path $Root 'build\version.g.props'))) { throw 'version stamp failed' }
 
-Write-Host '==> [2/3] Build frontend (pnpm)'
-Push-Location (Join-Path $Root 'MeetStar-Launcher.Frontend')
-try {
-    if ((Invoke-Native pnpm @('install', '--frozen-lockfile')) -ne 0) { throw 'pnpm install failed' }
-    if ((Invoke-Native pnpm @('run', 'build')) -ne 0) { throw 'frontend build failed' }
-}
-finally {
-    Pop-Location
-}
-
-Write-Host '==> [3/3] Publish backend (dotnet)'
+Write-Host '==> [2/2] Publish backend (dotnet)'
 $OutDir = Join-Path $Root 'out\publish'
 $Project = Join-Path $Root 'MeetStar-Launcher.Backend\MeetStar-Launcher.Backend.csproj'
 $SelfContainedValue = 'false'
@@ -104,7 +93,7 @@ $PublishArgs = @(
 # Trimmed ILLink size optimization works only for self-contained apps:
 #  - NETSDK1102 blocks trimming for framework-dependent publish
 #  - NETSDK1176 blocks compression for framework-dependent single-file
-# Both are enabled here only for -SelfContained (~28MB, needs only WebView2).
+# Both are enabled here only for -SelfContained (bundled runtime, no prerequisites).
 if ($SelfContained) {
     $PublishArgs += @(
         '-p:PublishTrimmed=true',

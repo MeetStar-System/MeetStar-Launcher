@@ -1,4 +1,4 @@
-# Visual Studio 本地缓存
+﻿# Visual Studio 本地缓存
 .vs/
 
 # WorkBuddy 本地工作数据（记忆、临时文件，含解包缓存）
@@ -21,11 +21,6 @@ publish/
 *.suo
 *.userosscache
 *.sln.docstates
-
-# Node / frontend
-node_modules/
-MeetStar-Launcher.Frontend/dist/
-*.local
 
 # NuGet
 *.nupkg

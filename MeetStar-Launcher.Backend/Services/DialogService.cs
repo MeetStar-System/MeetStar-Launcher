@@ -1,40 +1,68 @@
+using System.Windows;
+using Microsoft.Win32;
+
 namespace MeetStar_Launcher.Backend.Services;
 
 /// <summary>
-/// 封装 WinForms 通用文件/文件夹选择对话框。
-/// WebView2 事件运行在 UI 线程，模态对话框可安全弹出。
+/// 文件与目录选择。界面只把结果当字符串用，对话框的坐标与样式由系统提供。
+/// 从 WinForms 切到 WPF 后这三个方法的语义完全等价，只是换成了 Microsoft.Win32 的实现。
 /// </summary>
 public class DialogService
 {
-    public string? PickExecutable()
+    /// <summary>选可执行文件；用户取消时返回 null。</summary>
+    public string? PickExecutable(Window? owner = null)
     {
-        using var dialog = new OpenFileDialog
+        var dialog = new OpenFileDialog
         {
             Title = "选择可执行文件",
             Filter = "可执行文件 (*.exe;*.lnk)|*.exe;*.lnk|所有文件 (*.*)|*.*",
             CheckFileExists = true,
         };
-        return dialog.ShowDialog() == DialogResult.OK ? dialog.FileName : null;
+
+        return Show(dialog, owner) ? dialog.FileName : null;
     }
 
-    public string? PickFolder()
+    /// <summary>选工作目录；用户取消时返回 null。</summary>
+    public string? PickFolder(Window? owner = null)
     {
-        using var dialog = new FolderBrowserDialog
+        var dialog = new OpenFolderDialog
         {
-            Description = "选择工作目录",
-            ShowNewFolderButton = false,
+            Title = "选择工作目录",
+            Multiselect = false,
         };
-        return dialog.ShowDialog() == DialogResult.OK ? dialog.SelectedPath : null;
+
+        return Show(dialog, owner) ? dialog.FolderName : null;
     }
 
-    public string? PickImage()
+    /// <summary>选一张图标图片；用户取消时返回 null。</summary>
+    public string? PickImage(Window? owner = null)
     {
-        using var dialog = new OpenFileDialog
+        var dialog = new OpenFileDialog
         {
             Title = "选择图标图片",
-            Filter = "图片 (*.png;*.ico;*.jpg;*.jpeg)|*.png;*.ico;*.jpg;*.jpeg|所有文件 (*.*)|*.*",
+            Filter = "图片 (*.png;*.ico;*.jpg;*.jpeg;*.webp)|*.png;*.ico;*.jpg;*.jpeg;*.webp|所有文件 (*.*)|*.*",
             CheckFileExists = true,
         };
-        return dialog.ShowDialog() == DialogResult.OK ? dialog.FileName : null;
+
+        return Show(dialog, owner) ? dialog.FileName : null;
     }
+
+    /// <summary>壁纸图片单独一档：只收常见位图格式，不让用户选中 ico 之类会被缩放的源。</summary>
+    public string? PickWallpaper(Window? owner = null)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "选择背景图片",
+            Filter = "图片 (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp",
+            CheckFileExists = true,
+        };
+
+        return Show(dialog, owner) ? dialog.FileName : null;
+    }
+
+    /// <summary>
+    /// 有宿主窗口时用模态归属，否则无主弹窗。无主弹窗在窗口被置顶时会跑到后面去。
+    /// </summary>
+    private static bool Show(CommonDialog dialog, Window? owner) =>
+        owner is null ? dialog.ShowDialog() == true : dialog.ShowDialog(owner) == true;
 }

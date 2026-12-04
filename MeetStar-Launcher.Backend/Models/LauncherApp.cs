@@ -2,8 +2,7 @@ namespace MeetStar_Launcher.Backend.Models;
 
 /// <summary>
 /// 启动器中的一个可启动应用条目。
-/// JSON 序列化为 camelCase，与 MeetStar-Launcher.Frontend/src/types.ts 中的 LauncherApp 契约对应，
-/// 契约定义见仓库根 contracts/README.md。
+/// JSON 序列化为 camelCase，配置文件字段名以此为准（见 README「配置存储」）。
 /// </summary>
 public class LauncherApp
 {

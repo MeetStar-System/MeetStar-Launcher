@@ -1,0 +1,122 @@
+﻿<Window x:Class="MeetStar_Launcher.Backend.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:MeetStar_Launcher.Backend.Controls"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:views="clr-namespace:MeetStar_Launcher.Backend.Views"
+        Title="MeetStar Launcher"
+        Width="1000" Height="650"
+        MinWidth="800" MinHeight="500"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal">
+
+    <!--
+        窗口骨架：无边框、自绘标题栏。
+
+        WindowChrome 只负责「四边缩放 + 双击标题栏最大化」的命中区。
+        GlassFrameThickness=0：不要让 WPF 去协商系统玻璃面——真正的亚克力由
+        Interop/WindowComposition 直接打到窗口上，那一条是唯一实测能让 WPF 客户区
+        透出桌面并被模糊的通路（DwmSetWindowAttribute 的背板在本机客户区不生效）。
+
+        两档窗口形态由这个 Window 的 AllowsTransparency 切换，见 MainWindow.xaml.cs。
+    -->
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            CornerRadius="0"
+                            GlassFrameThickness="0"
+                            ResizeBorderThickness="8"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Grid>
+        <!-- 沉浸式外框圆角：最大化时贴边，圆角归零，否则四角会露出底下的桌面 -->
+        <Border x:Name="SurfaceFrame"
+                Background="{DynamicResource Brush.WindowFill}"
+                CornerRadius="12"
+                BorderBrush="{DynamicResource Brush.Line}"
+                BorderThickness="1">
+            <Grid x:Name="SurfaceHost">
+                <!-- ── 底层：画布 + 网格 + 底图 + 遮罩 ──
+                     面板内模糊采样的是这一层，所以它必须是面板的兄弟而不是祖先。 -->
+                <Grid x:Name="BackdropLayer" ClipToBounds="True">
+                    <Border Background="Transparent" />
+
+                    <!-- 网格：两级叠加，浓度按主题给。不用渐变——全站零渐变是硬性视觉约束。 -->
+                    <Border x:Name="GridMajorLayer"
+                            Background="{StaticResource GridBrush.Major}"
+                            Opacity="{Binding GridMajorOpacity}" />
+                    <Border x:Name="GridMinorLayer"
+                            Background="{StaticResource GridBrush.Minor}"
+                            Opacity="{Binding GridMinorOpacity}" />
+
+                    <!-- 底图：铺满 + 可选模糊。尺寸变化时由代码重设 BlurEffect 的半径 -->
+                    <Image x:Name="BackdropImage"
+                           Stretch="UniformToFill"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           SnapsToDevicePixels="True" />
+
+                    <!-- 遮罩：把底图压暗到正文仍可读 -->
+                    <Border x:Name="BackdropShade" Background="{DynamicResource Brush.Canvas}" />
+                </Grid>
+
+                <!-- ── 标题栏 ── -->
+                <views:TitleBar x:Name="TitleBar"
+                                VerticalAlignment="Top"
+                                Height="{StaticResource Size.TitleBarHeight}" />
+
+                <!-- ── 主体：侧栏轨道 + 主区 ── -->
+                <Grid x:Name="BodyGrid" Margin="0,40,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="RailColumn" Width="64" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <views:MainContentView x:Name="MainContent" Grid.Column="1" />
+                </Grid>
+
+                <!-- 侧栏浮在主区之上：展开只改自己的宽度，主区不再被挤开 -->
+                <views:SidebarView x:Name="Sidebar"
+                                   HorizontalAlignment="Left"
+                                   Margin="0,40,0,0"
+                                   Panel.ZIndex="10" />
+
+                <!-- 侧栏展开时压在主区上的遮蔽罩：点它收起侧栏 -->
+                <Border x:Name="SidebarScrim"
+                        Margin="0,40,0,0"
+                        Background="#52000000"
+                        Opacity="0"
+                        IsHitTestVisible="False"
+                        Panel.ZIndex="9"
+                        MouseDown="OnSidebarScrimDown" />
+
+                <!-- ── 底部暗角：有底图时把左下卡牌与右下按钮收进同一个底部区域 ── -->
+                <Border x:Name="HomeScrim"
+                        VerticalAlignment="Bottom"
+                        IsHitTestVisible="False"
+                        Panel.ZIndex="1">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
+                            <LinearGradientBrush.GradientStops>
+                                <GradientStop Color="#5C141A24" Offset="0" />
+                                <GradientStop Color="#00141A24" Offset="1" />
+                            </LinearGradientBrush.GradientStops>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
+
+                <!-- ── 账户抽屉 ── -->
+                <views:AccountPanel x:Name="AccountDrawer" Panel.ZIndex="20" />
+
+                <!-- ── 编辑对话框与删除确认 ── -->
+                <views:AppEditor x:Name="Editor" Panel.ZIndex="40" />
+
+                <!-- ── 提示条 ── -->
+                <views:ToastHost x:Name="Toasts" Panel.ZIndex="80" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

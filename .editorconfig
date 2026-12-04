@@ -9,7 +9,7 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 
-[*.{md,yml,yaml,json,ts,tsx,vue,js,mjs,html,css,scss}]
+[*.{md,yml,yaml,json,xaml,mjs}]
 indent_size = 2
 
 [*.cs]

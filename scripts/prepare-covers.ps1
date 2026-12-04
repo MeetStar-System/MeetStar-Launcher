@@ -7,7 +7,7 @@
     Source layout: <Source>\<Game Name>\*<ArtSuffix>.*
     Portrait art (2:3) is scaled down as-is. Landscape art is centered on a
     low-pass copy of itself so every card keeps the same shape without cropping
-    the subject. Output: 240x360 JPEG into the frontend assets.
+    the subject. Output: 240x360 JPEG into the backend cover assets.
 
 .PARAMETER Source
     Folder that holds the per-game sub folders.
@@ -19,7 +19,7 @@
     non-ASCII literals.
 
 .PARAMETER Destination
-    Output folder, defaults to the frontend cover assets.
+    Output folder, defaults to the backend cover assets.
 
 .EXAMPLE
     ./scripts/prepare-covers.ps1 -Source 'D:\art' -ArtSuffix '_showcase'
@@ -31,7 +31,7 @@ param(
 
     [string] $ArtSuffix = '',
 
-    [string] $Destination = (Join-Path $PSScriptRoot '..\MeetStar-Launcher.Frontend\src\assets\covers'),
+    [string] $Destination = (Join-Path $PSScriptRoot '..\MeetStar-Launcher.Backend\Assets\covers'),
 
     [int] $Width = 240,
     [int] $Height = 360,

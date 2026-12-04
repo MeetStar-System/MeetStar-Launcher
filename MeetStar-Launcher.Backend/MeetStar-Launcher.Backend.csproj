@@ -5,58 +5,55 @@
     <!-- 不带 SDK 版本号：避免打包 ~23MB 的 WinRT 投影（Microsoft.Windows.SDK.NET.dll），
          应用不使用 WinRT API；Win10 1809+ 最低版本要求由 Program.cs 启动时检查 -->
     <TargetFramework>net10.0-windows</TargetFramework>
-    <!-- 发布裁剪：WinForms 官方未支持裁剪，SDK 会报 NETSDK1175。
-         本项目 UI 在 WebView2 内、JSON 走源生成，裁剪风险可控，显式接受。 -->
-    <_SuppressWinFormsTrimError>true</_SuppressWinFormsTrimError>
+    <UseWPF>true</UseWPF>
     <RootNamespace>MeetStar_Launcher.Backend</RootNamespace>
     <!-- 程序集名决定发布出来的 exe 文件名、任务管理器里的进程名与文件属性中的产品名。
-         项目目录名保留了 .Backend（宿主壳与账户子模块的区分），对外一律是 MeetStar-Launcher。
+         项目目录名保留了 .Backend（宿主与账户子模块的区分），对外一律是 MeetStar-Launcher。
          RootNamespace 不跟着改：C# 命名空间与目录结构已经稳定，改名只会制造无谓 diff。 -->
     <AssemblyName>MeetStar-Launcher</AssemblyName>
+    <!-- App.xaml 会生成一个 Main，与本项目的 Program.Main 撞成两个入口点。
+         入口统一由 Program 提供：那里要先做单实例判定与系统版本检查，再起 Application。 -->
+    <StartupObject>MeetStar_Launcher.Backend.Program</StartupObject>
     <AssemblyTitle>MeetStar Launcher</AssemblyTitle>
     <Product>MeetStar Launcher</Product>
     <!-- 写进 Win32 资源段：资源管理器、发布目录里的 exe、任务栏固定项读的是它。
-         窗口对象（Form.Icon）另走下面的 EmbeddedResource，两者是两套资源，都要给。 -->
+         窗口图标另走下面的 Resource，两者是两套资源，都要给。 -->
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <Nullable>enable</Nullable>
-    <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <!-- 发布目录只留 exe（+ pdb）：默认还会带 WebView2 的 API 文档 XML，运行时用不到 -->
+    <!-- LibraryImport 的源生成要用指针读写非托管内存（P/Invoke 封送）。
+         这是 SDK 对 LibraryImport 的硬要求，项目里没有其他 unsafe 代码。 -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- 发布目录只留 exe（+ pdb）：默认还会带引用程序集的 XML 文档，运行时用不到 -->
     <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
+    <!-- 资源里的中文文案与 .resx 都按 UTF-8 读，不依赖系统代码页 -->
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <!-- 图标同时作为 WPF 资源与嵌入资源：Window.Icon 要读 ico 的多尺寸帧 -->
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\mark.png" />
   </ItemGroup>
 
-  <!-- WebView2 依赖 WPF 程序集（WindowsBase），显式引用框架版本以消除 MSB3277 冲突 -->
+  <!-- 游戏封面做成嵌入资源而不是 WPF Resource：EmbeddedResource 的名字可以枚举，
+       CoverService 靠 GetManifestResourceNames 建 slug → 资源 的索引；
+       WPF Resource 走 g.resources，只能按 pack URI 逐个点名取，无法列举。
+       LogicalName 写成 covers\<文件名>：资源名里的分隔符会原样保留，CoverService 折成
+       正斜杠后比对前缀，两边不必锁死同一种分隔符。 -->
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" Private="false" />
-  </ItemGroup>
-
-  <!-- 图标同时作为托管资源嵌入：ApplicationIcon 只写 Win32 资源段，读不到，
-       Form.Icon 需要通过 GetManifestResourceStream 取多尺寸帧 -->
-  <ItemGroup>
-    <EmbeddedResource Include="Assets\app.ico" LogicalName="app.ico" />
-  </ItemGroup>
-
-  <!-- 前端构建产物嵌入程序集：发行只有单个 exe，无需 dist 目录。
-       LogicalName 保留反斜杠分隔符（默认会把路径压成点号，丢失目录结构）；
-       其前缀 frontend\ 是宿主资源命名空间，与前端仓库目录名无关，
-       需与 MainForm.ExtractFrontendToDisk 的 Prefix 常量保持一致。
-       Release 前请先构建前端（scripts/build.ps1 已编排） -->
-  <ItemGroup>
-    <EmbeddedResource Include="..\MeetStar-Launcher.Frontend\dist\**\*.*">
-      <LogicalName>frontend\%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    <Resource Remove="Assets\covers\*.jpg" />
+    <EmbeddedResource Include="Assets\covers\*.jpg">
+      <LogicalName>covers\%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 
   <!-- 账户模块：私有子模块 MeetStar-Launcher.Accounts（见仓库根 .gitmodules）。
        账户的全部实现——协议、会话、绑定、account.* 处理器与错误码——都在该子模块内，
-       本仓不保留任何账户逻辑，只按「方法表」把它挂到 IPC 分发器上。
+       本仓不保留任何账户逻辑，只按「方法表」把它挂到账户客户端上。
        子模块未检出时（外部贡献者、无凭据的 CI）条件引用不生效，构建照常通过，
-       account.* 不会被注册，前端经 modules.list 得知账户模块缺席。 -->
+       account.* 不会注册，界面按「账户模块不可用」降级。 -->
   <PropertyGroup>
     <AccountsProjectPath>..\MeetStar-Launcher.Accounts\src\MeetStar.Launcher.Accounts\MeetStar.Launcher.Accounts.csproj</AccountsProjectPath>
   </PropertyGroup>
@@ -68,10 +65,6 @@
   <ItemGroup Condition="Exists('$(AccountsProjectPath)')">
     <ProjectReference Include="$(AccountsProjectPath)" />
   </ItemGroup>
-
-  <!-- 子模块工程已列入 MeetStar-Launcher.slnx，解决方案会为它做配置映射，
-       无需再覆盖 ShouldUnsetParentConfigurationAndPlatform（早先子模块在解决方案外时
-       需要关掉它，否则 Release 构建会退回 Debug）。 -->
 
   <!-- 版本号由 GitVersion 决定（GitVersion.yml），scripts/version.ps1 把结果写成
        这个 props 再在此导入。生成物缺席时（直接开 IDE 构建、未跑脚本）保留 SDK 默认

@@ -29,30 +29,29 @@
 
 | 层 | 技术 | 位置 |
 |---|---|---|
-| 宿主壳 | C# / .NET 10.0-windows / WinForms | `MeetStar-Launcher.Backend/` |
-| WebView | Microsoft.Web.WebView2 | 同上 |
-| 前端 | Vue 3 + TypeScript + Vite + miuix-vue | `MeetStar-Launcher.Frontend/`（独立仓库，子模块） |
+| 界面 | WPF / .NET 10.0-windows，自建 ResourceDictionary | `MeetStar-Launcher.Backend/` |
+| 视图与逻辑 | XAML + `ViewModels/MainViewModel`（无第三方 MVVM 框架） | 同上 |
+| 窗口材质 | DWM 背板与 `SetWindowCompositionAttribute` 互操作 | `Interop/` |
 | 账户 | Paradox 账户模块（私有） | `MeetStar-Launcher.Accounts/`（私有仓库，子模块） |
-| 通信 | WebView2 PostWebMessage IPC | `Ipc/` ↔ `MeetStar-Launcher.Frontend/src/api/` |
-| 契约 | `contracts/README.md` | 唯一事实来源 |
+| 装配边界 | 「方法名 → 处理器」表，宿主不解释语义 | `Services/AccountClient.cs` |
 
-- 仓库为 **pnpm-managed**，前端只用 pnpm，不引入 npm/yarn lockfile。
+- 没有前端子模块，也没有 IPC 层：界面与服务层同进程，视图直接持有服务实例。
 - 解决方案文件为根目录 `MeetStar-Launcher.slnx`；不要在项目目录内创建重复 slnx。
 - `MeetStar-Launcher.slnx` **必须列出账户子模块的库与测试工程**：IDE 的 NuGet 还原只处理
   解决方案内的工程，仅靠 `ProjectReference` 指向解决方案外会报 `NU1105`。因此该 slnx
   需要账户子模块在位；没有子模块的环境（无凭据 CI、外部克隆）构建
   `MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj` 而不是 slnx。
 - **账户逻辑一律写在 `MeetStar-Launcher.Accounts/` 子模块内**：协议、数据形状、`account.*`
-  处理器、错误码都不得回流到主仓。主仓只保留装配（`MainForm` 里挂载模块方法表，受
-  `MEETSTAR_ACCOUNTS` 条件编译保护）与契约文档。
-- 账户子模块缺席时后端必须仍能构建运行：`csproj` 用 `Exists()` 条件引用，
-  前端经 `modules.list` 判定模块可用性，不得靠捕获 `METHOD_NOT_FOUND` 兜底。
-- 模块注册表与分发器保持中立：宿主不认识具体方法名，也不解释 `ACCOUNT_*` 语义。
+  处理器、错误码都不得回流到主仓。主仓只保留装配（`App.xaml.cs` 里挂载模块方法表，受
+  `MEETSTAR_ACCOUNTS` 条件编译保护）。
+- 账户子模块缺席时应用必须仍能构建运行：`csproj` 用 `Exists()` 条件引用，
+  界面按 `AccountClient.IsAvailable` 判定可用性，不得靠捕获「方法不存在」兜底。
+- 模块方法表保持中立：宿主不认识具体方法名，也不解释 `ACCOUNT_*` 语义。
 
 ## 3. Git 与远端交付
 
 - 提交信息遵循 Conventional Commits：`<type>(<scope>): <summary>`，正文写根因、方案、验证。
-- 子模块与主仓同步交付：改前端 → 前端仓提交推送 → 主仓更新指针（本操作受推送授权约束）。
+- 账户子模块与主仓同步交付：改子模块 → 子模块仓提交推送 → 主仓更新指针（本操作受推送授权约束）。
 - **未经用户明确同意，禁止 `git push`、发布或向他人发送任何内容。** 本地提交不需要授权。
 - 提交前确认不混入无关文件（用 `git status` 逐项核对，慎用 `git add -A`）。
 
@@ -64,25 +63,19 @@
 dotnet build MeetStar-Launcher.slnx     # 0 错误 0 警告为合格线
 ```
 
-### 前端（MeetStar-Launcher.Frontend/，pnpm）
+没有账户子模块时改构建工程：`dotnet build MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj`。
 
-```bash
-pnpm install --frozen-lockfile
-pnpm run typecheck       # vue-tsc
-pnpm run lint            # eslint
-pnpm run format:check    # prettier
-pnpm run build           # typecheck + vite build
-```
+## 5. 分层与边界
 
-前端 CI 门槛：typecheck / lint / format:check 全部通过。
-
-## 5. IPC 与契约边界
-
-- `contracts/README.md` 是 C# ↔ TS 通信契约的唯一事实来源；改方法签名、错误码、消息结构必须先改契约再同步两侧实现。
-- IPC 输入视为不可信：进入业务层前在 `IpcDispatcher` 校验类型、必要范围与结构，类型断言不等于运行时校验。
-- 业务失败由 Services 抛出，IPC 层转换为稳定错误码（`IpcErrorCodes`）；**服务层不直接拼装前端协议**。
-- 前端按 `error.code` 匹配分支，不依赖 `error.message` 文本。
-- 错误码新增必须同步 `IpcErrorCodes.cs` 与 `MeetStar-Launcher.Frontend/src/api/ipc.ts` 的 `IpcErrorCode`。
+- 视图（`Views/`）只做布局与绑定，不持有业务状态；业务状态由 `ViewModels/MainViewModel`
+  持有，服务（`Services/`）承担副作用。
+- 外观的唯一权威是 `Services/AppearanceService`：主题、材质、强调色、背景都经它持久化并
+  广播 `Changed`，视图不各自缓存一份设置。
+- 用户输入视为不可信：路径、参数在进入服务层前校验（绝对路径、存在性、上限）。
+- 业务失败由服务抛出带稳定语义的异常，视图映射成文案；错误码取自
+  `AccountClient` 抛出的 `AccountFault.Code`，不依赖 `Message` 文本。
+- 文案一律走 `Resources/Strings`：新增用户可见文本先加 `.resx` 条目，再跑
+  `node scripts/gen-resx.mjs` 生成访问器，源码不写面向用户的字面量。
 
 ## 6. 通用工程原则（摘录）
 
@@ -90,8 +83,8 @@ pnpm run build           # typecheck + vite build
 - 不新增固定行数/嵌套门槛；以业务流程可读性为准，提前返回、语义化局部变量。
 - 新增抽象层必须指出当前调用方与解决的问题，"未来可能扩展"不作为依据。
 - 区分首次缺文件、未配置、数据损坏、网络失败与程序缺陷，不得用空数据掩盖失败；禁止无说明吞异常。
-- 前端 `console` 仅允许 `warn`/`error`，其余级别为调试残留（ESLint 强制）。
-- `@typescript-eslint/no-explicit-any` 当前为 warn，存量清零后升为 error。
+- 日志走 `Diagnostics`（INFO/WARN/ERROR 双写宿主日志），不散落 `Console` 或 `Debug` 输出。
+- 界面不使用任何渐变：层次靠底色浓度、描边与阴影表达，颜色只有一个强调色。
 
 ## 7. 表述纪律：禁用限定词
 

@@ -11,14 +11,9 @@
 *.yml      text
 *.yaml     text
 *.json     text
-*.ts       text
-*.tsx      text
-*.vue      text
-*.js       text
+*.xaml     text
+*.manifest text
 *.mjs      text
-*.html     text
-*.css      text
-*.scss     text
 *.editorconfig text
 *.gitignore    text
 *.gitattributes text

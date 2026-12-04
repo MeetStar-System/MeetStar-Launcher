@@ -1,0 +1,27 @@
+<UserControl x:Class="MeetStar_Launcher.Backend.Views.GameFolder"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        首页左下角的游戏夹：没有外壳，就是左下角一叠牌。
+        卡片全部由代码创建（见 GameFolder.xaml.cs）：位置、倾角与层叠都是算出来的，
+        放进 XAML 模板只会让同一套公式在两个地方各写一遍。
+
+        三段状态：叠着（closed）、扇形（pile）、横排（row）。
+    -->
+    <Grid x:Name="Root" VerticalAlignment="Bottom">
+        <!-- 横排：摊开时铺在牌堆上方 -->
+        <Canvas x:Name="TrayCanvas" Height="0" VerticalAlignment="Bottom" Margin="0,0,0,0" />
+
+        <!-- 牌堆 -->
+        <Canvas x:Name="PileCanvas" Width="160" Height="212" HorizontalAlignment="Left" VerticalAlignment="Bottom" />
+
+        <!-- 悬停命中区：盖住牌堆，指针只认这一层 -->
+        <Border x:Name="HitArea"
+                Width="160"
+                Height="212"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Background="Transparent" />
+    </Grid>
+</UserControl>

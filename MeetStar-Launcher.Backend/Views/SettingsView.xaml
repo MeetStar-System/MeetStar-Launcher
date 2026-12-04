@@ -1,0 +1,543 @@
+<UserControl x:Class="MeetStar_Launcher.Backend.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:MeetStar_Launcher.Backend.Controls">
+
+    <!--
+        设置页：左侧导航 + 右侧内容，两面同处一张玻璃卡。
+        导航与内容之间只留一条竖线，页面上不再有第二块面。
+
+        分区切换用 RadioButton 的 GroupName：四个分区互斥，内容区靠 Visibility 切换。
+        每行设置是一个 Border + Grid 两列（左侧说明、右侧控件），
+        行样式带 1px 顶边线，不再逐行手写分隔线。
+    -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Padding="26,22,26,26">
+        <Grid MaxWidth="880" HorizontalAlignment="Stretch">
+
+            <controls:BackdropBlur x:Name="Surface"
+                                   PanelBrush="{DynamicResource Brush.PaneFillStrong}"
+                                   BorderBrush="{DynamicResource Brush.Line}"
+                                   BorderThickness="1"
+                                   CornerRadius="{StaticResource Radius.Panel}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="186" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- ── 页头 ── -->
+                    <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Margin="28,20,28,16">
+                        <TextBlock Style="{StaticResource Text.PageTitle}" Text="设置" />
+                        <TextBlock Style="{StaticResource Text.Small}"
+                                   Margin="0,4,0,0"
+                                   Foreground="{DynamicResource Brush.Ink2}"
+                                   Text="外观、启动行为与游戏库都在这里调整。" />
+                    </StackPanel>
+
+                    <!-- ── 左侧导航 ── -->
+                    <Border Grid.Row="1" Grid.Column="0"
+                            BorderBrush="{DynamicResource Brush.Line}"
+                            BorderThickness="0,1,1,0">
+                        <StackPanel Margin="10,12,10,12">
+                            <RadioButton x:Name="NavTheme" GroupName="SettingsNav"
+                                         Style="{StaticResource SettingsNavRow}"
+                                         Tag="theme"
+                                         IsChecked="True" Checked="OnNavChecked" Click="OnNavClick">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:IconGlyph Kind="palette" Size="15"
+                                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                    <TextBlock Text="主题" Margin="9,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavLauncher" GroupName="SettingsNav"
+                                         Style="{StaticResource SettingsNavRow}"
+                                         Tag="launcher"
+                                         Checked="OnNavChecked" Click="OnNavClick">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:IconGlyph Kind="rocket" Size="15"
+                                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                    <TextBlock Text="启动器" Margin="9,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavGames" GroupName="SettingsNav"
+                                         Style="{StaticResource SettingsNavRow}"
+                                         Tag="games"
+                                         Checked="OnNavChecked" Click="OnNavClick">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:IconGlyph Kind="device-gamepad-2" Size="15"
+                                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                    <TextBlock Text="游戏" Margin="9,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+
+                            <RadioButton x:Name="NavAbout" GroupName="SettingsNav"
+                                         Style="{StaticResource SettingsNavRow}"
+                                         Tag="about"
+                                         Checked="OnNavChecked" Click="OnNavClick">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:IconGlyph Kind="info-circle" Size="15"
+                                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
+                                    <TextBlock Text="关于" Margin="9,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ── 右侧内容 ── -->
+                    <Grid Grid.Row="1" Grid.Column="1" Margin="28,2,28,18">
+
+                        <!-- ══════════ 主题 ══════════ -->
+                        <StackPanel x:Name="PanelTheme">
+
+                            <Border Style="{StaticResource SettingRow}" BorderThickness="0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                                        <TextBlock Style="{StaticResource Text.Title}" Text="外观" />
+                                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                   Foreground="{DynamicResource Brush.Ink2}"
+                                                   Text="默认浅色，切换后下次启动沿用。" />
+                                    </StackPanel>
+                                    <ListBox Grid.Column="1" x:Name="ThemeList"
+                                             Style="{StaticResource SegmentedList}"
+                                             ItemContainerStyle="{StaticResource SegmentedItem}"
+                                             VerticalAlignment="Center"
+                                             SelectionChanged="OnThemeChanged">
+                                        <ListBoxItem Content="浅色" />
+                                        <ListBoxItem Content="深色" />
+                                    </ListBox>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                                        <TextBlock Style="{StaticResource Text.Title}" Text="窗口材质" />
+                                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                   MaxWidth="420" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource Brush.Ink2}"
+                                                   Text="真透明让桌面内容透出并被模糊，小字转为灰度抗锯齿；不透明在本进程内绘制底图，文字保持锐利。切换需重启启动器。" />
+                                    </StackPanel>
+                                    <ListBox Grid.Column="1" x:Name="SurfaceList"
+                                             Style="{StaticResource SegmentedList}"
+                                             ItemContainerStyle="{StaticResource SegmentedItem}"
+                                             VerticalAlignment="Center"
+                                             SelectionChanged="OnSurfaceChanged">
+                                        <ListBoxItem Content="真透明" />
+                                        <ListBoxItem Content="不透明" />
+                                    </ListBox>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                                        <TextBlock Style="{StaticResource Text.Title}" Text="材质" />
+                                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                   Foreground="{DynamicResource Brush.Ink2}"
+                                                   Text="亚克力模糊最浅，磨砂更厚，实体关闭背景模糊。" />
+                                    </StackPanel>
+                                    <ListBox Grid.Column="1" x:Name="MaterialList"
+                                             Style="{StaticResource SegmentedList}"
+                                             ItemContainerStyle="{StaticResource SegmentedItem}"
+                                             VerticalAlignment="Center"
+                                             SelectionChanged="OnMaterialChanged">
+                                        <ListBoxItem Content="亚克力" />
+                                        <ListBoxItem Content="磨砂" />
+                                        <ListBoxItem Content="实体" />
+                                    </ListBox>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource Text.Title}" Text="强调色" />
+                                            <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                       Foreground="{DynamicResource Brush.Ink2}"
+                                                       Text="用于按钮、选中态与链接；文字颜色会按对比度自动调整。" />
+                                        </StackPanel>
+                                        <Button x:Name="ResetAccentButton"
+                                                Style="{StaticResource Button.SmallGhost}"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Top"
+                                                Content="恢复默认"
+                                                Click="OnResetAccent" />
+                                    </Grid>
+                                    <!-- 六个预设色点与自定义入口由代码生成：色值来自 AccentDerivation -->
+                                    <StackPanel x:Name="AccentRow" Orientation="Horizontal" Margin="0,12,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Text.Title}" Text="背景" />
+                                    <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource Brush.Ink2}"
+                                               Text="默认网格；透明只留下窗口底色，也可以选一张只在本机引用的图片。" />
+
+                                    <ListBox x:Name="BackgroundList"
+                                             Style="{StaticResource SegmentedList}"
+                                             ItemContainerStyle="{StaticResource SegmentedItem}"
+                                             HorizontalAlignment="Left"
+                                             Margin="0,12,0,0"
+                                             SelectionChanged="OnBackgroundKindChanged">
+                                        <ListBoxItem Content="透明" />
+                                        <ListBoxItem Content="网格" />
+                                        <ListBoxItem Content="图片" />
+                                    </ListBox>
+
+                                    <!-- 透明档：窗口底色浓度 -->
+                                    <StackPanel x:Name="OpacityPanel" Margin="0,12,0,0" MaxWidth="360"
+                                                HorizontalAlignment="Left">
+                                        <Grid>
+                                            <TextBlock Style="{StaticResource Text.Meta}" Text="不透明度"
+                                                       Foreground="{DynamicResource Brush.Ink2}" />
+                                            <TextBlock x:Name="OpacityValue" Style="{StaticResource Text.Meta}"
+                                                       HorizontalAlignment="Right"
+                                                       FontFamily="{StaticResource Font.Mono}" />
+                                        </Grid>
+                                        <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100"
+                                                TickFrequency="5" IsSnapToTickEnabled="True"
+                                                Margin="0,4,0,0" ValueChanged="OnOpacityChanged" />
+                                    </StackPanel>
+
+                                    <!-- 图片档：预览 + 选图 + 遮罩与模糊 -->
+                                    <StackPanel x:Name="ImagePanel" Margin="0,12,0,0" Visibility="Collapsed">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Width="190" Height="107"
+                                                    CornerRadius="{StaticResource Radius.Card}"
+                                                    Background="{DynamicResource Brush.FaceSunken}"
+                                                    BorderBrush="{DynamicResource Brush.Line}"
+                                                    BorderThickness="1"
+                                                    ClipToBounds="True">
+                                                <Grid>
+                                                    <TextBlock x:Name="WallpaperEmpty"
+                                                               Text="还没有选择图片"
+                                                               Style="{StaticResource Text.Meta}"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                    <Image x:Name="WallpaperPreview" Stretch="UniformToFill" />
+                                                </Grid>
+                                            </Border>
+
+                                            <StackPanel Margin="16,0,0,0" VerticalAlignment="Top">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Style="{StaticResource Button.Small}"
+                                                            Content="选择图片"
+                                                            Click="OnPickWallpaper" />
+                                                    <Button x:Name="RemoveWallpaperButton"
+                                                            Style="{StaticResource Button.SmallGhost}"
+                                                            Margin="8,0,0,0"
+                                                            Content="移除图片"
+                                                            Click="OnRemoveWallpaper" />
+                                                </StackPanel>
+                                                <TextBlock Style="{StaticResource Text.Meta}"
+                                                           Margin="0,8,0,0" MaxWidth="280" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource Brush.Ink2}"
+                                                           Text="支持 PNG、JPG、WebP、BMP。图片按原路径引用，不复制到用户目录。" />
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <Grid Margin="0,12,0,0" MaxWidth="360" HorizontalAlignment="Left">
+                                            <TextBlock Style="{StaticResource Text.Meta}" Text="遮罩"
+                                                       Foreground="{DynamicResource Brush.Ink2}" />
+                                            <TextBlock x:Name="DimValue" Style="{StaticResource Text.Meta}"
+                                                       HorizontalAlignment="Right"
+                                                       FontFamily="{StaticResource Font.Mono}" />
+                                        </Grid>
+                                        <Slider x:Name="DimSlider" Minimum="0" Maximum="80"
+                                                TickFrequency="5" IsSnapToTickEnabled="True"
+                                                MaxWidth="360" HorizontalAlignment="Left"
+                                                ValueChanged="OnDimChanged" />
+
+                                        <Grid Margin="0,8,0,0" MaxWidth="360" HorizontalAlignment="Left">
+                                            <TextBlock Style="{StaticResource Text.Meta}" Text="模糊"
+                                                       Foreground="{DynamicResource Brush.Ink2}" />
+                                            <TextBlock x:Name="BlurValue" Style="{StaticResource Text.Meta}"
+                                                       HorizontalAlignment="Right"
+                                                       FontFamily="{StaticResource Font.Mono}" />
+                                        </Grid>
+                                        <Slider x:Name="BlurSlider" Minimum="0" Maximum="24"
+                                                TickFrequency="2" IsSnapToTickEnabled="True"
+                                                MaxWidth="360" HorizontalAlignment="Left"
+                                                ValueChanged="OnBlurChanged" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                                        <TextBlock Style="{StaticResource Text.Title}" Text="首页游戏背景" />
+                                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                   MaxWidth="420" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource Brush.Ink2}"
+                                                   Text="选中游戏时在首页铺横版库背景图；关闭后沿用上面的背景档位。" />
+                                    </StackPanel>
+                                    <ToggleButton Grid.Column="1" x:Name="HomeArtSwitch"
+                                                  Style="{StaticResource Switch}"
+                                                  VerticalAlignment="Center"
+                                                  Click="OnToggleHomeArt" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel>
+                                    <Grid>
+                                        <StackPanel>
+                                            <TextBlock Style="{StaticResource Text.Title}" Text="首页文字" />
+                                            <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                       Foreground="{DynamicResource Brush.Ink2}"
+                                                       Text="标题与副标题显示在首页中央，留空时使用默认文案。" />
+                                        </StackPanel>
+                                        <Button Style="{StaticResource Button.SmallGhost}"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Top"
+                                                Content="恢复默认"
+                                                Click="OnResetHomeCopy" />
+                                    </Grid>
+
+                                    <StackPanel Margin="0,12,0,0" MaxWidth="440" HorizontalAlignment="Left">
+                                        <TextBlock Style="{StaticResource Text.Meta}" Text="标题"
+                                                   Margin="0,0,0,6"
+                                                   Foreground="{DynamicResource Brush.Ink2}" />
+                                        <TextBox x:Name="HomeTitleBox" MaxLength="36" TextChanged="OnHomeCopyChanged" />
+
+                                        <TextBlock Style="{StaticResource Text.Meta}" Text="副标题"
+                                                   Margin="0,12,0,6"
+                                                   Foreground="{DynamicResource Brush.Ink2}" />
+                                        <TextBox x:Name="HomeTaglineBox" MaxLength="64" TextChanged="OnHomeCopyChanged" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- ══════════ 启动器 ══════════ -->
+                        <StackPanel x:Name="PanelLauncher" Visibility="Collapsed">
+
+                            <Border Style="{StaticResource SettingRow}" BorderThickness="0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                                        <TextBlock Style="{StaticResource Text.Title}" Text="语言" />
+                                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                   Foreground="{DynamicResource Brush.Ink2}"
+                                                   Text="界面语言，切换后立即生效。" />
+                                    </StackPanel>
+                                    <ListBox Grid.Column="1" x:Name="LanguageList"
+                                             Style="{StaticResource SegmentedList}"
+                                             ItemContainerStyle="{StaticResource SegmentedItem}"
+                                             VerticalAlignment="Center"
+                                             SelectionChanged="OnLanguageChanged">
+                                        <ListBoxItem Content="中文" />
+                                        <ListBoxItem Content="English" />
+                                    </ListBox>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                                        <TextBlock Style="{StaticResource Text.Title}" Text="配置文件" />
+                                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                   Foreground="{DynamicResource Brush.Ink2}"
+                                                   Text="游戏列表以 JSON 保存在本机，可直接编辑。" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource Text.Mono}"
+                                                   MaxWidth="240" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource Brush.Ink3}"
+                                                   Text="{Binding ConfigPath}" />
+                                        <Button Style="{StaticResource ButtonBase}" Margin="10,0,0,0"
+                                                Command="{Binding OpenConfigFolderCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <controls:IconGlyph Kind="folder" Size="13"
+                                                                    VerticalAlignment="Center"
+                                                                    Foreground="{DynamicResource Brush.Ink2}" />
+                                                <TextBlock Text="打开目录" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Text.Title}" Text="快捷键" />
+                                    <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource Brush.Ink2}"
+                                               Text="焦点在主区时生效。" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,20,0">
+                                            <Border Style="{StaticResource KeyCap}">
+                                                <TextBlock Text="↑↓" FontSize="10"
+                                                           FontFamily="{StaticResource Font.Mono}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource Brush.Ink2}" />
+                                            </Border>
+                                            <TextBlock Style="{StaticResource Text.Meta}" Margin="5,0,0,0"
+                                                       VerticalAlignment="Center" Text="切换游戏" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,20,0">
+                                            <Border Style="{StaticResource KeyCap}">
+                                                <TextBlock Text="Enter" FontSize="10"
+                                                           FontFamily="{StaticResource Font.Mono}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource Brush.Ink2}" />
+                                            </Border>
+                                            <TextBlock Style="{StaticResource Text.Meta}" Margin="5,0,0,0"
+                                                       VerticalAlignment="Center" Text="启动" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border Style="{StaticResource KeyCap}">
+                                                <TextBlock Text="F2" FontSize="10"
+                                                           FontFamily="{StaticResource Font.Mono}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource Brush.Ink2}" />
+                                            </Border>
+                                            <TextBlock Style="{StaticResource Text.Meta}" Margin="5,0,0,0"
+                                                       VerticalAlignment="Center" Text="编辑" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- ══════════ 游戏 ══════════ -->
+                        <StackPanel x:Name="PanelGames" Visibility="Collapsed">
+
+                            <Border Style="{StaticResource SettingRow}" BorderThickness="0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                                        <TextBlock Style="{StaticResource Text.Title}" Text="游戏库" />
+                                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                   MaxWidth="420" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource Brush.Ink2}"
+                                                   Text="自动探测 Steam 库中已安装的 Paradox 游戏；装了新游戏可随时重新扫描。" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource Text.Meta}" Margin="0,0,10,0"
+                                                   VerticalAlignment="Center"
+                                                   Text="{Binding GameCountLabel}" />
+                                        <Button Style="{StaticResource ButtonBase}" Command="{Binding ScanCommand}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <controls:IconGlyph Kind="{Binding ScanGlyph}" Size="13"
+                                                                    VerticalAlignment="Center"
+                                                                    Foreground="{DynamicResource Brush.Ink2}" />
+                                                <TextBlock Text="{Binding ScanLabel}" Margin="6,0,0,0"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,28,0">
+                                        <TextBlock Style="{StaticResource Text.Title}" Text="启动时自动扫描" />
+                                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                   MaxWidth="420" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource Brush.Ink2}"
+                                                   Text="每次打开启动器时静默扫描已安装的 Paradox 游戏，新发现自动入库。" />
+                                    </StackPanel>
+                                    <ToggleButton Grid.Column="1" x:Name="ScanOnStartSwitch"
+                                                  Style="{StaticResource Switch}"
+                                                  VerticalAlignment="Center"
+                                                  Click="OnToggleScanOnStart" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- ══════════ 关于 ══════════ -->
+                        <StackPanel x:Name="PanelAbout" Visibility="Collapsed">
+
+                            <Border Style="{StaticResource SettingRow}" BorderThickness="0">
+                                <StackPanel Orientation="Horizontal">
+                                    <Grid Width="38" Height="38" Margin="0,0,14,0">
+                                        <Rectangle Fill="{DynamicResource Brush.AccentText}">
+                                            <Rectangle.OpacityMask>
+                                                <ImageBrush ImageSource="pack://application:,,,/Assets/mark.png"
+                                                            Stretch="Uniform" />
+                                            </Rectangle.OpacityMask>
+                                        </Rectangle>
+                                    </Grid>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Style="{StaticResource Text.Title}" Text="MeetStar Launcher" />
+                                        <TextBlock Style="{StaticResource Text.Small}" Margin="0,4,0,0"
+                                                   Foreground="{DynamicResource Brush.Ink2}"
+                                                   Text="启动的 exe 与参数由你自己填写，启动器不修改游戏文件" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <TextBlock Style="{StaticResource Text.Title}" Text="版本"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock x:Name="VersionText"
+                                               Style="{StaticResource Text.Meta}"
+                                               FontFamily="{StaticResource Font.Mono}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.Ink2}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource SettingRow}">
+                                <Grid>
+                                    <TextBlock Style="{StaticResource Text.Title}" Text="技术栈"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Style="{StaticResource Text.Meta}"
+                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.Ink3}"
+                                               Text=".NET 10 · WPF · 自建 ResourceDictionary" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </controls:BackdropBlur>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

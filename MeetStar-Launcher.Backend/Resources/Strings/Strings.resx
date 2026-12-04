@@ -1,0 +1,724 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 界面文案的唯一来源。改文案直接改本文件，再跑 node scripts/gen-strings.mjs 更新访问器。 -->
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Account_Actions_CreateAccount" xml:space="preserve">
+    <value>创建账户</value>
+  </data>
+  <data name="Account_Actions_SignIn" xml:space="preserve">
+    <value>登录</value>
+  </data>
+  <data name="Account_Actions_SignOut" xml:space="preserve">
+    <value>退出登录</value>
+  </data>
+  <data name="Account_Bindings_Bind" xml:space="preserve">
+    <value>绑定</value>
+  </data>
+  <data name="Account_Bindings_Linked" xml:space="preserve">
+    <value>已绑定 {0}</value>
+  </data>
+  <data name="Account_Bindings_SteamGame" xml:space="preserve">
+    <value>使用：</value>
+  </data>
+  <data name="Account_Bindings_Title" xml:space="preserve">
+    <value>第三方绑定</value>
+  </data>
+  <data name="Account_Bindings_Unbind" xml:space="preserve">
+    <value>解绑</value>
+  </data>
+  <data name="Account_Bindings_Unlinked" xml:space="preserve">
+    <value>未绑定</value>
+  </data>
+  <data name="Account_Epic_Failed" xml:space="preserve">
+    <value>Epic 授权失败</value>
+  </data>
+  <data name="Account_Epic_Note" xml:space="preserve">
+    <value>在浏览器中打开下面的页面，输入短码并登录 Epic 账号。完成后会自动绑定。</value>
+  </data>
+  <data name="Account_Epic_Reopen" xml:space="preserve">
+    <value>重新打开页面</value>
+  </data>
+  <data name="Account_Epic_Title" xml:space="preserve">
+    <value>绑定 Epic Games</value>
+  </data>
+  <data name="Account_Epic_Waiting" xml:space="preserve">
+    <value>等待授权中…（{0} 秒内有效）</value>
+  </data>
+  <data name="Account_Errors_InvalidCredentials" xml:space="preserve">
+    <value>邮箱或密码不正确</value>
+  </data>
+  <data name="Account_Errors_Network" xml:space="preserve">
+    <value>网络不可用，请检查连接后重试</value>
+  </data>
+  <data name="Account_Errors_PasswordMismatch" xml:space="preserve">
+    <value>两次输入的密码不一致</value>
+  </data>
+  <data name="Account_Errors_PasswordTooShort" xml:space="preserve">
+    <value>密码至少 8 位</value>
+  </data>
+  <data name="Account_Errors_SessionExpired" xml:space="preserve">
+    <value>登录已过期，请重新登录</value>
+  </data>
+  <data name="Account_Errors_Storage" xml:space="preserve">
+    <value>本地登录状态读写失败</value>
+  </data>
+  <data name="Account_Errors_Unavailable" xml:space="preserve">
+    <value>当前构建未包含账户模块</value>
+  </data>
+  <data name="Account_Errors_Unsupported" xml:space="preserve">
+    <value>当前环境不支持该操作</value>
+  </data>
+  <data name="Account_Errors_VerificationRequired" xml:space="preserve">
+    <value>该账户需要额外验证，请先在 Paradox 官网完成验证</value>
+  </data>
+  <data name="Account_FallbackName" xml:space="preserve">
+    <value>Paradox 账户</value>
+  </data>
+  <data name="Account_Fields_ConfirmPassword" xml:space="preserve">
+    <value>确认密码</value>
+  </data>
+  <data name="Account_Fields_ConfirmPlaceholder" xml:space="preserve">
+    <value>再次输入</value>
+  </data>
+  <data name="Account_Fields_Country" xml:space="preserve">
+    <value>国家/地区</value>
+  </data>
+  <data name="Account_Fields_CountryPlaceholder" xml:space="preserve">
+    <value>选择国家/地区</value>
+  </data>
+  <data name="Account_Fields_DateOfBirth" xml:space="preserve">
+    <value>出生日期</value>
+  </data>
+  <data name="Account_Fields_Email" xml:space="preserve">
+    <value>邮箱</value>
+  </data>
+  <data name="Account_Fields_Marketing" xml:space="preserve">
+    <value>接收产品与活动邮件</value>
+  </data>
+  <data name="Account_Fields_Password" xml:space="preserve">
+    <value>密码</value>
+  </data>
+  <data name="Account_Fields_PasswordHint" xml:space="preserve">
+    <value>至少 8 位</value>
+  </data>
+  <data name="Account_Fields_PasswordPlaceholder" xml:space="preserve">
+    <value>Paradox 账户密码</value>
+  </data>
+  <data name="Account_Fields_Remember" xml:space="preserve">
+    <value>记住登录状态</value>
+  </data>
+  <data name="Account_Legal_Empty" xml:space="preserve">
+    <value>未获取到协议正文。</value>
+  </data>
+  <data name="Account_Legal_Eula" xml:space="preserve">
+    <value>用户协议</value>
+  </data>
+  <data name="Account_Legal_Title" xml:space="preserve">
+    <value>协议与账户</value>
+  </data>
+  <data name="Account_Legal_Version" xml:space="preserve">
+    <value>版本 {0}</value>
+  </data>
+  <data name="Account_Newsletter_Label" xml:space="preserve">
+    <value>Paradox 产品邮件</value>
+  </data>
+  <data name="Account_Newsletter_Subscribed" xml:space="preserve">
+    <value>已订阅</value>
+  </data>
+  <data name="Account_Newsletter_Title" xml:space="preserve">
+    <value>邮件订阅</value>
+  </data>
+  <data name="Account_Newsletter_Unsubscribed" xml:space="preserve">
+    <value>未订阅</value>
+  </data>
+  <data name="Account_Notice_Bound" xml:space="preserve">
+    <value>已绑定 {0}</value>
+  </data>
+  <data name="Account_Notice_EpicBound" xml:space="preserve">
+    <value>已绑定 Epic Games</value>
+  </data>
+  <data name="Account_Notice_NewsletterSubscribed" xml:space="preserve">
+    <value>已订阅产品邮件</value>
+  </data>
+  <data name="Account_Notice_NewsletterUnsubscribed" xml:space="preserve">
+    <value>已取消订阅</value>
+  </data>
+  <data name="Account_Notice_PlatformUnavailable" xml:space="preserve">
+    <value>{0} 当前不可用</value>
+  </data>
+  <data name="Account_Notice_Registered" xml:space="preserve">
+    <value>注册成功，请用该邮箱登录</value>
+  </data>
+  <data name="Account_Notice_SignedIn" xml:space="preserve">
+    <value>已登录</value>
+  </data>
+  <data name="Account_Notice_SignedOut" xml:space="preserve">
+    <value>已登出</value>
+  </data>
+  <data name="Account_Notice_Unbound" xml:space="preserve">
+    <value>已解绑 {0}</value>
+  </data>
+  <data name="Account_RegisterNote" xml:space="preserve">
+    <value>注册后可能需要到 Paradox 官网完成邮箱验证，验证通过即可登录。</value>
+  </data>
+  <data name="Account_SignInNote" xml:space="preserve">
+    <value>登录后可查看账户资料与绑定状态。不登录也能启动游戏，仅游戏内账号功能不可用。</value>
+  </data>
+  <data name="Account_Tabs_Register" xml:space="preserve">
+    <value>注册</value>
+  </data>
+  <data name="Account_Tabs_SignIn" xml:space="preserve">
+    <value>登录</value>
+  </data>
+  <data name="Account_Title" xml:space="preserve">
+    <value>账户</value>
+  </data>
+  <data name="Account_Unavailable" xml:space="preserve">
+    <value>当前构建未包含账户模块，登录与账户管理不可用。启动器的其他功能不受影响。</value>
+  </data>
+  <data name="Collection_Count_One" xml:space="preserve">
+    <value>{0} 个游戏</value>
+  </data>
+  <data name="Collection_Count_Other" xml:space="preserve">
+    <value>{0} 个游戏</value>
+  </data>
+  <data name="Collection_Empty" xml:space="preserve">
+    <value>库里还没有游戏。扫描本机已安装的 Paradox 游戏，或点「添加游戏」手动添加。</value>
+  </data>
+  <data name="Collection_Scan" xml:space="preserve">
+    <value>扫描本机游戏</value>
+  </data>
+  <data name="Collection_Scanning" xml:space="preserve">
+    <value>扫描中</value>
+  </data>
+  <data name="Collection_Title" xml:space="preserve">
+    <value>游戏库</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Common_Confirm" xml:space="preserve">
+    <value>确定</value>
+  </data>
+  <data name="Common_Delete" xml:space="preserve">
+    <value>删除</value>
+  </data>
+  <data name="Common_GotIt" xml:space="preserve">
+    <value>知道了</value>
+  </data>
+  <data name="Common_Loading" xml:space="preserve">
+    <value>读取中…</value>
+  </data>
+  <data name="Common_Save" xml:space="preserve">
+    <value>保存</value>
+  </data>
+  <data name="Detail_Arguments" xml:space="preserve">
+    <value>启动参数</value>
+  </data>
+  <data name="Detail_DefaultWorkdir" xml:space="preserve">
+    <value>默认使用 exe 所在目录</value>
+  </data>
+  <data name="Detail_Edit" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="Detail_Executable" xml:space="preserve">
+    <value>可执行文件</value>
+  </data>
+  <data name="Detail_History" xml:space="preserve">
+    <value>启动记录</value>
+  </data>
+  <data name="Detail_LastLaunch" xml:space="preserve">
+    <value>上次启动</value>
+  </data>
+  <data name="Detail_LaunchConfig" xml:space="preserve">
+    <value>启动配置</value>
+  </data>
+  <data name="Detail_Launching" xml:space="preserve">
+    <value>启动中</value>
+  </data>
+  <data name="Detail_More" xml:space="preserve">
+    <value>更多</value>
+  </data>
+  <data name="Detail_MoreActions" xml:space="preserve">
+    <value>更多操作</value>
+  </data>
+  <data name="Detail_NeverLaunched" xml:space="preserve">
+    <value>尚未启动</value>
+  </data>
+  <data name="Detail_NotSet" xml:space="preserve">
+    <value>未设置</value>
+  </data>
+  <data name="Detail_Play" xml:space="preserve">
+    <value>开始游戏</value>
+  </data>
+  <data name="Detail_Recent" xml:space="preserve">
+    <value>最近启动</value>
+  </data>
+  <data name="Detail_Times_One" xml:space="preserve">
+    <value>共 {0} 次</value>
+  </data>
+  <data name="Detail_Times_Other" xml:space="preserve">
+    <value>共 {0} 次</value>
+  </data>
+  <data name="Detail_WorkingDirectory" xml:space="preserve">
+    <value>工作目录</value>
+  </data>
+  <data name="Dialog_Remove_Body" xml:space="preserve">
+    <value>将从库中移除「{0}」，不会删除磁盘上的游戏文件。</value>
+  </data>
+  <data name="Dialog_Remove_Confirm" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="Dialog_Remove_Title" xml:space="preserve">
+    <value>移除游戏</value>
+  </data>
+  <data name="Editor_AddTitle" xml:space="preserve">
+    <value>添加游戏</value>
+  </data>
+  <data name="Editor_Arguments" xml:space="preserve">
+    <value>启动参数</value>
+  </data>
+  <data name="Editor_ArgumentsPlaceholder" xml:space="preserve">
+    <value>可选，例如 -force-d3d12</value>
+  </data>
+  <data name="Editor_Browse" xml:space="preserve">
+    <value>浏览</value>
+  </data>
+  <data name="Editor_EditTitle" xml:space="preserve">
+    <value>编辑游戏</value>
+  </data>
+  <data name="Editor_Executable" xml:space="preserve">
+    <value>可执行文件</value>
+  </data>
+  <data name="Editor_ExecutablePlaceholder" xml:space="preserve">
+    <value>选择或粘贴游戏的 exe 路径</value>
+  </data>
+  <data name="Editor_Icon" xml:space="preserve">
+    <value>图标</value>
+  </data>
+  <data name="Editor_IconHint" xml:space="preserve">
+    <value>留空时用名称首字。</value>
+  </data>
+  <data name="Editor_IconPlaceholder" xml:space="preserve">
+    <value>可选，png / ico 图片路径</value>
+  </data>
+  <data name="Editor_MoreOptions" xml:space="preserve">
+    <value>更多选项</value>
+  </data>
+  <data name="Editor_MoreOptionsHint" xml:space="preserve">
+    <value>启动参数、工作目录、图标</value>
+  </data>
+  <data name="Editor_Name" xml:space="preserve">
+    <value>游戏名称</value>
+  </data>
+  <data name="Editor_NamePlaceholder" xml:space="preserve">
+    <value>例如 Stellaris</value>
+  </data>
+  <data name="Editor_NameTaken" xml:space="preserve">
+    <value>名称已存在</value>
+  </data>
+  <data name="Editor_Remove" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="Editor_WorkingDirectory" xml:space="preserve">
+    <value>工作目录</value>
+  </data>
+  <data name="Editor_WorkingDirectoryPlaceholder" xml:space="preserve">
+    <value>可选，默认 exe 所在目录</value>
+  </data>
+  <data name="Error_ActionFailed" xml:space="preserve">
+    <value>操作失败</value>
+  </data>
+  <data name="Error_ExecutableNotFound" xml:space="preserve">
+    <value>可执行文件不存在，请检查游戏配置</value>
+  </data>
+  <data name="Format_DaysAgo_One" xml:space="preserve">
+    <value>{0} 天前</value>
+  </data>
+  <data name="Format_DaysAgo_Other" xml:space="preserve">
+    <value>{0} 天前</value>
+  </data>
+  <data name="Format_HoursAgo_One" xml:space="preserve">
+    <value>{0} 小时前</value>
+  </data>
+  <data name="Format_HoursAgo_Other" xml:space="preserve">
+    <value>{0} 小时前</value>
+  </data>
+  <data name="Format_JustNow" xml:space="preserve">
+    <value>刚刚</value>
+  </data>
+  <data name="Format_MinutesAgo_One" xml:space="preserve">
+    <value>{0} 分钟前</value>
+  </data>
+  <data name="Format_MinutesAgo_Other" xml:space="preserve">
+    <value>{0} 分钟前</value>
+  </data>
+  <data name="Format_Yesterday" xml:space="preserve">
+    <value>昨天</value>
+  </data>
+  <data name="Home_Folder_Fan" xml:space="preserve">
+    <value>摊开全部</value>
+  </data>
+  <data name="Home_Folder_Label" xml:space="preserve">
+    <value>游戏夹</value>
+  </data>
+  <data name="Home_Folder_More" xml:space="preserve">
+    <value>更多游戏</value>
+  </data>
+  <data name="Home_Launch" xml:space="preserve">
+    <value>启动游戏</value>
+  </data>
+  <data name="Home_LaunchNamed" xml:space="preserve">
+    <value>启动 {0}</value>
+  </data>
+  <data name="Home_Launching" xml:space="preserve">
+    <value>启动中…</value>
+  </data>
+  <data name="Home_Tagline" xml:space="preserve">
+    <value>简洁·多元·连结</value>
+  </data>
+  <data name="Home_Title" xml:space="preserve">
+    <value>MeetStar Launcher</value>
+  </data>
+  <data name="Menu_Edit" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="Menu_Launch" xml:space="preserve">
+    <value>开始游戏</value>
+  </data>
+  <data name="Menu_Remove" xml:space="preserve">
+    <value>从列表移除</value>
+  </data>
+  <data name="Settings_About_Build" xml:space="preserve">
+    <value>构建时间</value>
+  </data>
+  <data name="Settings_About_Hint" xml:space="preserve">
+    <value>启动的 exe 与参数由你自己填写，启动器不修改游戏文件</value>
+  </data>
+  <data name="Settings_About_Name" xml:space="preserve">
+    <value>MeetStar Launcher</value>
+  </data>
+  <data name="Settings_About_Stack" xml:space="preserve">
+    <value>技术栈</value>
+  </data>
+  <data name="Settings_About_StackValue" xml:space="preserve">
+    <value>WPF · .NET 10 · DWM</value>
+  </data>
+  <data name="Settings_Accent_Custom" xml:space="preserve">
+    <value>自定义</value>
+  </data>
+  <data name="Settings_Accent_Desc" xml:space="preserve">
+    <value>用于按钮、选中态与链接；文字颜色会按对比度自动调整。</value>
+  </data>
+  <data name="Settings_Accent_Presets_Amber" xml:space="preserve">
+    <value>琥珀</value>
+  </data>
+  <data name="Settings_Accent_Presets_Blue" xml:space="preserve">
+    <value>湖蓝</value>
+  </data>
+  <data name="Settings_Accent_Presets_Coral" xml:space="preserve">
+    <value>珊瑚</value>
+  </data>
+  <data name="Settings_Accent_Presets_Moss" xml:space="preserve">
+    <value>苔绿</value>
+  </data>
+  <data name="Settings_Accent_Presets_Teal" xml:space="preserve">
+    <value>青碧</value>
+  </data>
+  <data name="Settings_Accent_Presets_Violet" xml:space="preserve">
+    <value>紫罗兰</value>
+  </data>
+  <data name="Settings_Accent_Reset" xml:space="preserve">
+    <value>恢复默认</value>
+  </data>
+  <data name="Settings_Accent_Title" xml:space="preserve">
+    <value>强调色</value>
+  </data>
+  <data name="Settings_Accent_Use" xml:space="preserve">
+    <value>使用{0}</value>
+  </data>
+  <data name="Settings_Background_Blur" xml:space="preserve">
+    <value>模糊</value>
+  </data>
+  <data name="Settings_Background_Desc" xml:space="preserve">
+    <value>默认网格；透明只留下系统背板，也可以选一张只保存在本机的图片。</value>
+  </data>
+  <data name="Settings_Background_Dim" xml:space="preserve">
+    <value>遮罩</value>
+  </data>
+  <data name="Settings_Background_Empty" xml:space="preserve">
+    <value>还没有选择图片</value>
+  </data>
+  <data name="Settings_Background_Grid" xml:space="preserve">
+    <value>网格</value>
+  </data>
+  <data name="Settings_Background_Hint" xml:space="preserve">
+    <value>支持 PNG、JPG、WebP 等常见格式，最大 20 MB。</value>
+  </data>
+  <data name="Settings_Background_HomeArt" xml:space="preserve">
+    <value>首页游戏背景</value>
+  </data>
+  <data name="Settings_Background_HomeArtDesc" xml:space="preserve">
+    <value>选中游戏时在首页铺横版库背景图；关闭后沿用上面的背景档位。</value>
+  </data>
+  <data name="Settings_Background_Image" xml:space="preserve">
+    <value>图片</value>
+  </data>
+  <data name="Settings_Background_Invalid" xml:space="preserve">
+    <value>这个文件不是图片，换一张试试。</value>
+  </data>
+  <data name="Settings_Background_None" xml:space="preserve">
+    <value>透明</value>
+  </data>
+  <data name="Settings_Background_NoneHint" xml:space="preserve">
+    <value>系统背板可用时桌面直接透出，不透明度决定叠加多少窗口底色；首页游戏背景可单独关闭。</value>
+  </data>
+  <data name="Settings_Background_Opacity" xml:space="preserve">
+    <value>不透明度</value>
+  </data>
+  <data name="Settings_Background_Pick" xml:space="preserve">
+    <value>选择图片</value>
+  </data>
+  <data name="Settings_Background_Remove" xml:space="preserve">
+    <value>移除图片</value>
+  </data>
+  <data name="Settings_Background_Replace" xml:space="preserve">
+    <value>更换图片</value>
+  </data>
+  <data name="Settings_Background_SaveFailed" xml:space="preserve">
+    <value>背景保存失败，存储空间可能不足。</value>
+  </data>
+  <data name="Settings_Background_Title" xml:space="preserve">
+    <value>背景</value>
+  </data>
+  <data name="Settings_Background_TooLarge" xml:space="preserve">
+    <value>图片超过 20 MB，换一张小一点的。</value>
+  </data>
+  <data name="Settings_Config_Desc" xml:space="preserve">
+    <value>游戏列表以 JSON 保存在本机，可直接编辑。</value>
+  </data>
+  <data name="Settings_Config_Loading" xml:space="preserve">
+    <value>读取中…</value>
+  </data>
+  <data name="Settings_Config_Open" xml:space="preserve">
+    <value>打开目录</value>
+  </data>
+  <data name="Settings_Config_Title" xml:space="preserve">
+    <value>配置文件</value>
+  </data>
+  <data name="Settings_HomeCopy_Desc" xml:space="preserve">
+    <value>标题与副标题显示在首页中央，留空时使用默认文案。</value>
+  </data>
+  <data name="Settings_HomeCopy_Hint" xml:space="preserve">
+    <value>文字会自动加深边缘，避免在背景图上看不清。</value>
+  </data>
+  <data name="Settings_HomeCopy_Reset" xml:space="preserve">
+    <value>恢复默认</value>
+  </data>
+  <data name="Settings_HomeCopy_TaglineLabel" xml:space="preserve">
+    <value>副标题</value>
+  </data>
+  <data name="Settings_HomeCopy_Title" xml:space="preserve">
+    <value>首页文字</value>
+  </data>
+  <data name="Settings_HomeCopy_TitleLabel" xml:space="preserve">
+    <value>标题</value>
+  </data>
+  <data name="Settings_Keys_Desc" xml:space="preserve">
+    <value>焦点在主区时生效。</value>
+  </data>
+  <data name="Settings_Keys_Edit" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="Settings_Keys_Launch" xml:space="preserve">
+    <value>启动</value>
+  </data>
+  <data name="Settings_Keys_Navigate" xml:space="preserve">
+    <value>切换游戏</value>
+  </data>
+  <data name="Settings_Keys_Title" xml:space="preserve">
+    <value>快捷键</value>
+  </data>
+  <data name="Settings_Language_Desc" xml:space="preserve">
+    <value>界面语言，切换后立即生效。</value>
+  </data>
+  <data name="Settings_Language_En" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Settings_Language_Title" xml:space="preserve">
+    <value>语言</value>
+  </data>
+  <data name="Settings_Language_Zh" xml:space="preserve">
+    <value>中文</value>
+  </data>
+  <data name="Settings_Library_AutoScan" xml:space="preserve">
+    <value>启动时自动扫描</value>
+  </data>
+  <data name="Settings_Library_AutoScanDesc" xml:space="preserve">
+    <value>每次打开启动器时静默扫描已安装的 Paradox 游戏，新发现自动入库。</value>
+  </data>
+  <data name="Settings_Library_Count_One" xml:space="preserve">
+    <value>{0} 个游戏</value>
+  </data>
+  <data name="Settings_Library_Count_Other" xml:space="preserve">
+    <value>{0} 个游戏</value>
+  </data>
+  <data name="Settings_Library_Desc" xml:space="preserve">
+    <value>自动探测 Steam 库中已安装的 Paradox 游戏；装了新游戏可随时重新扫描。</value>
+  </data>
+  <data name="Settings_Library_Scan" xml:space="preserve">
+    <value>扫描本机游戏</value>
+  </data>
+  <data name="Settings_Library_Scanning" xml:space="preserve">
+    <value>扫描中…</value>
+  </data>
+  <data name="Settings_Library_Title" xml:space="preserve">
+    <value>游戏库</value>
+  </data>
+  <data name="Settings_Material_Acrylic" xml:space="preserve">
+    <value>亚克力</value>
+  </data>
+  <data name="Settings_Material_Desc" xml:space="preserve">
+    <value>亚克力模糊最浅，磨砂更厚，实体关闭背景模糊。</value>
+  </data>
+  <data name="Settings_Material_Frosted" xml:space="preserve">
+    <value>磨砂</value>
+  </data>
+  <data name="Settings_Material_Solid" xml:space="preserve">
+    <value>实体</value>
+  </data>
+  <data name="Settings_Material_Title" xml:space="preserve">
+    <value>材质</value>
+  </data>
+  <data name="Settings_Nav_About" xml:space="preserve">
+    <value>关于</value>
+  </data>
+  <data name="Settings_Nav_Games" xml:space="preserve">
+    <value>游戏</value>
+  </data>
+  <data name="Settings_Nav_Launcher" xml:space="preserve">
+    <value>启动器</value>
+  </data>
+  <data name="Settings_Nav_Theme" xml:space="preserve">
+    <value>主题</value>
+  </data>
+  <data name="Settings_Subtitle" xml:space="preserve">
+    <value>外观、启动行为与游戏库都在这里调整。</value>
+  </data>
+  <data name="Settings_Theme_Dark" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="Settings_Theme_Desc" xml:space="preserve">
+    <value>默认浅色，切换后下次启动沿用。</value>
+  </data>
+  <data name="Settings_Theme_Light" xml:space="preserve">
+    <value>浅色</value>
+  </data>
+  <data name="Settings_Theme_Title" xml:space="preserve">
+    <value>外观</value>
+  </data>
+  <data name="Settings_Title" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="Settings_Version_Desc" xml:space="preserve">
+    <value>取自 Git 提交历史：打 tag 即发布，开发期间的构建带上提交号。</value>
+  </data>
+  <data name="Settings_Version_Dirty" xml:space="preserve">
+    <value>未提交改动</value>
+  </data>
+  <data name="Settings_Version_Title" xml:space="preserve">
+    <value>版本</value>
+  </data>
+  <data name="Sidebar_Collapse" xml:space="preserve">
+    <value>收起侧边栏</value>
+  </data>
+  <data name="Sidebar_Collection" xml:space="preserve">
+    <value>游戏库</value>
+  </data>
+  <data name="Sidebar_Expand" xml:space="preserve">
+    <value>展开侧边栏</value>
+  </data>
+  <data name="Sidebar_Home" xml:space="preserve">
+    <value>首页</value>
+  </data>
+  <data name="Sidebar_Nav" xml:space="preserve">
+    <value>主导航</value>
+  </data>
+  <data name="Sidebar_Resize" xml:space="preserve">
+    <value>拖动调整宽度，双击恢复默认</value>
+  </data>
+  <data name="Sidebar_Settings" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="Titlebar_Account" xml:space="preserve">
+    <value>账户</value>
+  </data>
+  <data name="Titlebar_AccountUnavailable" xml:space="preserve">
+    <value>账户模块不可用</value>
+  </data>
+  <data name="Titlebar_Close" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="Titlebar_DarkTheme" xml:space="preserve">
+    <value>深色外观</value>
+  </data>
+  <data name="Titlebar_LightTheme" xml:space="preserve">
+    <value>浅色外观</value>
+  </data>
+  <data name="Titlebar_Maximize" xml:space="preserve">
+    <value>最大化</value>
+  </data>
+  <data name="Titlebar_Minimize" xml:space="preserve">
+    <value>最小化</value>
+  </data>
+  <data name="Titlebar_Restore" xml:space="preserve">
+    <value>还原</value>
+  </data>
+  <data name="Titlebar_SignIn" xml:space="preserve">
+    <value>登录账户</value>
+  </data>
+  <data name="Titlebar_SignedIn" xml:space="preserve">
+    <value>已登录</value>
+  </data>
+  <data name="Titlebar_SwitchToDark" xml:space="preserve">
+    <value>切换到深色</value>
+  </data>
+  <data name="Titlebar_SwitchToLight" xml:space="preserve">
+    <value>切换到浅色</value>
+  </data>
+  <data name="Titlebar_Unavailable" xml:space="preserve">
+    <value>账户不可用</value>
+  </data>
+  <data name="Toast_ImportedMany_One" xml:space="preserve">
+    <value>已导入 {0} 款检测到的游戏</value>
+  </data>
+  <data name="Toast_ImportedMany_Other" xml:space="preserve">
+    <value>已导入 {0} 款检测到的游戏</value>
+  </data>
+  <data name="Toast_ImportedOne" xml:space="preserve">
+    <value>已导入「{0}」</value>
+  </data>
+  <data name="Toast_NoNewGames" xml:space="preserve">
+    <value>没有发现新的游戏</value>
+  </data>
+  <data name="Toast_Removed" xml:space="preserve">
+    <value>已移除</value>
+  </data>
+  <data name="Toast_Saved" xml:space="preserve">
+    <value>已保存</value>
+  </data>
+</root>

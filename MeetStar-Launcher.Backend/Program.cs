@@ -3,10 +3,20 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows;
+using System.Windows.Interop;
 
 namespace MeetStar_Launcher.Backend;
 
-internal static class Program
+/// <summary>
+/// 进程入口：单实例判定、系统版本检查、激活已有窗口。
+///
+/// 与原 WinForms 版本逻辑一致，只把 Form 换成 Window：
+/// 单实例靠回环端口做——bind 是原子的，抢到端口的进程就是主实例，后来的实例连上去
+/// 请求激活然后退出。这比命名 Mutex 多一个好处：请求本身可以携带「把窗口带到前台」的语义，
+/// 不需要主实例轮询。
+/// </summary>
+internal static partial class Program
 {
     private const int SW_RESTORE = 9;
 
@@ -21,12 +31,10 @@ internal static class Program
 
     // 握手内容带版本号：端口被无关程序占用时靠它区分，也留出后续携带参数（如打开文件）的余地。
     private const string ActivateRequest = "MEETSTAR/1 ACTIVATE";
-
     private const string ActivateAck = "MEETSTAR/1 OK";
 
-    /// <summary>
-    ///  The main entry point for the application.
-    /// </summary>
+    private static TcpListener? s_listener;
+
     [STAThread]
     private static void Main()
     {
@@ -35,35 +43,33 @@ internal static class Program
         {
             MessageBox.Show(
                 "MeetStar Launcher 需要 Windows 10（1809 及以上）或 Windows 11。",
-                "系统不支持", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "系统不支持", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        // 单实例靠回环端口做：bind 是原子的，抢到端口的那个进程就是主实例，
-        // 后来的实例连上去请求激活，然后自己退出。WebView2 的用户数据目录同一时刻
-        // 只认一个浏览器进程，第二个实例强行启动会拿到 0x800700AA（ERROR_BUSY）。
-        var listener = TryListen();
-        if (listener is null && TryActivatePrimary())
+        s_listener = TryListen();
+        if (s_listener is null && TryActivatePrimary())
         {
             return;
         }
 
-        ApplicationConfiguration.Initialize();
-        var form = new Forms.MainForm();
+        var app = new App();
+        app.InitializeComponent();
 
-        // 提前建好窗口句柄：次实例可能在消息循环启动前就连接上来，BeginInvoke 要求句柄已存在。
-        _ = form.Handle;
-
-        if (listener is not null)
+        if (s_listener is not null)
         {
-            _ = Task.Run(() => AcceptLoop(listener, form));
+            _ = Task.Run(() => AcceptLoop(s_listener));
         }
 
-        Application.Run(form);
-        listener?.Stop();
+        var exitCode = app.Run();
+
+        s_listener?.Stop();
+        s_listener = null;
+        Environment.ExitCode = exitCode;
     }
 
-    private static int InstancePort => InstancePortBase + (int)(Process.GetCurrentProcess().SessionId % InstancePortCount);
+    private static int InstancePort =>
+        InstancePortBase + (int)(Process.GetCurrentProcess().SessionId % InstancePortCount);
 
     /// <summary>
     /// 只监听 127.0.0.1：不暴露到局域网，也不会触发防火墙放行提示。
@@ -93,16 +99,10 @@ internal static class Program
     {
         for (var attempt = 0; attempt < 10; attempt++)
         {
-            if (attempt > 0)
-            {
-                Thread.Sleep(100);
-            }
+            if (attempt > 0) Thread.Sleep(100);
 
             var result = TryRequestActivation();
-            if (result.HasValue)
-            {
-                return result.Value;
-            }
+            if (result.HasValue) return result.Value;
         }
 
         return false;
@@ -130,10 +130,7 @@ internal static class Program
             while (read < buffer.Length)
             {
                 var count = stream.Read(buffer, read, buffer.Length - read);
-                if (count == 0)
-                {
-                    break;
-                }
+                if (count == 0) break;
 
                 read += count;
             }
@@ -150,7 +147,7 @@ internal static class Program
         }
     }
 
-    private static void AcceptLoop(TcpListener listener, Form form)
+    private static void AcceptLoop(TcpListener listener)
     {
         while (true)
         {
@@ -161,15 +158,15 @@ internal static class Program
             }
             catch (Exception ex) when (ex is SocketException or ObjectDisposedException or InvalidOperationException)
             {
-                // 监听器随 Application.Run 结束而停止
+                // 监听器随应用退出而停止
                 return;
             }
 
-            _ = Task.Run(() => HandleClient(client, form));
+            _ = Task.Run(() => HandleClient(client));
         }
     }
 
-    private static void HandleClient(TcpClient client, Form form)
+    private static void HandleClient(TcpClient client)
     {
         using (client)
         {
@@ -183,57 +180,58 @@ internal static class Program
                 while (read < buffer.Length)
                 {
                     var count = stream.Read(buffer, read, buffer.Length - read);
-                    if (count == 0)
-                    {
-                        return;
-                    }
+                    if (count == 0) return;
 
                     read += count;
                 }
 
-                if (Encoding.UTF8.GetString(buffer) != ActivateRequest)
-                {
-                    return;
-                }
+                if (Encoding.UTF8.GetString(buffer) != ActivateRequest) return;
 
                 var ack = Encoding.UTF8.GetBytes(ActivateAck);
                 stream.Write(ack, 0, ack.Length);
 
-                ActivateWindow(form);
+                ActivateWindow();
             }
-            catch (Exception ex) when (ex is SocketException or IOException or ObjectDisposedException or InvalidOperationException)
+            catch (Exception ex) when (ex is SocketException or IOException
+                                           or ObjectDisposedException or InvalidOperationException)
             {
-                // 对端提前断开或窗体已销毁：激活请求没有重试价值
+                // 对端提前断开或窗口已销毁：激活请求没有重试价值
             }
         }
     }
 
     /// <summary>
     /// 把已有窗口带到前台。Windows 会把后台进程的 SetForegroundWindow 降级成闪烁任务栏图标，
-    /// 所以先 BeginInvoke 回 UI 线程，再由 SW_RESTORE 处理最小化状态。
+    /// 所以先回 UI 线程，再由 SW_RESTORE 处理最小化状态。
     /// </summary>
-    private static void ActivateWindow(Form form)
+    private static void ActivateWindow()
     {
-        form.BeginInvoke((Action)(() =>
+        var window = Application.Current?.MainWindow;
+        if (window is null) return;
+
+        window.Dispatcher.BeginInvoke(() =>
         {
-            if (form.IsDisposed)
+            if (window.WindowState == WindowState.Minimized)
             {
-                return;
+                window.WindowState = WindowState.Normal;
             }
 
-            if (form.WindowState == FormWindowState.Minimized)
-            {
-                form.WindowState = FormWindowState.Normal;
-            }
+            window.Show();
+            window.Activate();
 
-            ShowWindow(form.Handle, SW_RESTORE);
-            SetForegroundWindow(form.Handle);
-        }));
+            var handle = new WindowInteropHelper(window).Handle;
+            if (handle == IntPtr.Zero) return;
+
+            _ = ShowWindow(handle, SW_RESTORE);
+            _ = SetForegroundWindow(handle);
+        });
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetForegroundWindow(IntPtr hWnd);
 }
