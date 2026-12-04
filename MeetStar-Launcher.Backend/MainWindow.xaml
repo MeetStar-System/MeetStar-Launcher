@@ -1,4 +1,4 @@
-﻿<Window x:Class="MeetStar_Launcher.Backend.MainWindow"
+<Window x:Class="MeetStar_Launcher.Backend.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:MeetStar_Launcher.Backend.Controls"
@@ -45,7 +45,7 @@
                 <Grid x:Name="BackdropLayer" ClipToBounds="True">
                     <Border Background="Transparent" />
 
-                    <!-- 网格：两级叠加，浓度按主题给。不用渐变——全站零渐变是硬性视觉约束。 -->
+                    <!-- 网格：两级叠加，浓度按主题给。用纯色描边的 DrawingBrush——梯度只留给首页底部暗角。 -->
                     <Border x:Name="GridMajorLayer"
                             Background="{StaticResource GridBrush.Major}"
                             Opacity="{Binding GridMajorOpacity}" />
@@ -87,26 +87,17 @@
                 <!-- 侧栏展开时压在主区上的遮蔽罩：点它收起侧栏 -->
                 <Border x:Name="SidebarScrim"
                         Margin="0,40,0,0"
-                        Background="#52000000"
                         Opacity="0"
                         IsHitTestVisible="False"
                         Panel.ZIndex="9"
                         MouseDown="OnSidebarScrimDown" />
 
-                <!-- ── 底部暗角：有底图时把左下卡牌与右下按钮收进同一个底部区域 ── -->
+                <!-- ── 底部暗角：有底图时把左下卡牌与右下按钮收进同一个底部区域 ──
+                     画刷在代码里按当前主题的 Brush.Scrim 建，见 BuildHomeScrim。 -->
                 <Border x:Name="HomeScrim"
                         VerticalAlignment="Bottom"
                         IsHitTestVisible="False"
-                        Panel.ZIndex="1">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
-                            <LinearGradientBrush.GradientStops>
-                                <GradientStop Color="#5C141A24" Offset="0" />
-                                <GradientStop Color="#00141A24" Offset="1" />
-                            </LinearGradientBrush.GradientStops>
-                        </LinearGradientBrush>
-                    </Border.Background>
-                </Border>
+                        Panel.ZIndex="1" />
 
                 <!-- ── 账户抽屉 ── -->
                 <views:AccountPanel x:Name="AccountDrawer" Panel.ZIndex="20" />

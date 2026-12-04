@@ -246,6 +246,34 @@ public partial class MainWindow : Window
         var scrimVisible = _vm.IsBackdropActive && image is not null;
         HomeScrim.Visibility = scrimVisible ? Visibility.Visible : Visibility.Collapsed;
         HomeScrim.Height = ActualHeight * 0.36;
+        RefreshScrims();
+    }
+
+    /// <summary>
+    /// 两层遮罩的画刷。侧栏抽屉的压暗层与底部暗角都用调色板的 Scrim，
+    /// 主题切换后必须重算：XAML 里写死的颜色会在切主题后留旧色。
+    /// </summary>
+    private void RefreshScrims()
+    {
+        var scrim = Application.Current.TryFindResource("Brush.Scrim") as SolidColorBrush
+                    ?? new SolidColorBrush(Colors.Black);
+
+        SidebarScrim.Background = scrim;
+
+        // 底部暗角是界面上唯一使用渐变的地方：遮罩要溶进底图，硬边会把人像与按钮割开。
+        // 用代码建而不是写在 XAML 里，是因为 GradientStop.Color 不是依赖属性，吃不到
+        // DynamicResource，主题切换时只能自己按当前调色板重建。
+        var transparent = Color.FromArgb(0, scrim.Color.R, scrim.Color.G, scrim.Color.B);
+        var fade = new LinearGradientBrush(
+            new GradientStopCollection
+            {
+                new GradientStop(transparent, 0),
+                new GradientStop(scrim.Color, 1),
+            },
+            new Point(0, 1),
+            new Point(0, 0));
+        fade.Freeze();
+        HomeScrim.Background = fade;
     }
 
     private BitmapImage? ResolveWallpaper(Models.AppearanceSettings settings)

@@ -10,7 +10,7 @@ MeetStar 桌面启动器 —— 纯 WPF 原生界面：.NET 10 一侧承担全�
 | 宿主能力 | 同进程服务层：配置、进程启动、Paradox 探测、Steam 库与美术资源、头像 |
 | 窗口材质 | DWM 系统背板 + `SetWindowCompositionAttribute` 亚克力互操作（`Interop/`） |
 | 账户 | 私有子模块 `MeetStar-Launcher.Accounts/`（本仓库不含账户逻辑），按「方法名 → 处理器」表装配 |
-| 多语言 | `.resx` + `ResourceManager`，由 `scripts/gen-resx.mjs` 从文案表生成强类型访问器 |
+| 多语言 | `.resx` + `ResourceManager`，由 `scripts/gen-strings.mjs` 从 `.resx` 生成强类型访问器 |
 
 ## 仓库结构
 
@@ -131,8 +131,8 @@ powershell -File scripts/build.ps1 -SelfContained  # 备选：裁剪+压缩单�
 
 - 文案源：`MeetStar-Launcher.Backend/Resources/Strings/Strings.resx`（默认中文）与
   `Strings.en.resx`，两份 key 必须一致
-- 强类型访问器由 `scripts/gen-resx.mjs` 生成（`Resources/Strings.g.cs`）：命名占位符
-  `{name}` 按出现顺序改写为 `{0}`，带占位符的 key 生成方法而不是属性
+- 强类型访问器由 `scripts/gen-strings.mjs` 从 `.resx` 生成（`Resources/Strings.g.cs`）：带
+  `{0}` 位置占位符的条目生成方法而不是属性，成对的 `_One`/`_Other` 生成带 `count` 的复数方法
 - **复数是跨语言并集**：某个 key 只要在任一语言里是复数形式，两份 `.resx` 都按
   `_One`/`_Other` 生成，否则单档语言会取到另一档的文案
 - 文案一律用语义 key（`Sidebar_Home`、`Account_Fields_Email`），源码不保留面向用户的字面量
@@ -189,7 +189,7 @@ powershell -File scripts/build.ps1 -SelfContained  # 备选：裁剪+压缩单�
 
 - 提交信息遵循 Conventional Commits（`feat:` / `fix:` / `chore:` / `docs:` …）
 - C# 代码风格由 `.editorconfig` 约束，构建时强制执行（`EnforceCodeStyleInBuild`）
-- 零渐变：界面不使用任何 `LinearGradientBrush` / CSS 渐变语法，层次靠底色浓度与描边表达
+- 零渐变：界面不使用任何 `LinearGradientBrush` / CSS 渐变语法，层次靠底色浓度与描边表达；唯一例外是首页底部暗角（`MainWindow.RefreshScrims`），遮罩需要溶进壁纸，硬边会把画面与按钮割开
 - 账户逻辑一律写进 `MeetStar-Launcher.Accounts/` 子模块，主仓不新增账户相关代码
   （唯一例外是装配模块方法表的那几行，受 `MEETSTAR_ACCOUNTS` 条件编译保护）
 
