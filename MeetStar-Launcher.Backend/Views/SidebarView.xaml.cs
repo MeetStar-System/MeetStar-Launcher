@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using MeetStar_Launcher.Backend.Services;
 using MeetStar_Launcher.Backend.ViewModels;
 
@@ -71,7 +73,7 @@ public partial class SidebarView : UserControl
     private void SetExpanded(bool expanded, bool persist)
     {
         IsExpanded = expanded;
-        ApplyExpanded(expanded);
+        ApplyExpanded(expanded, animate: true);
 
         if (persist && _appearance is not null)
         {
@@ -84,19 +86,81 @@ public partial class SidebarView : UserControl
     /// <summary>
     /// 落定展开态。收缩时文字整块折叠（Visibility 而不是 Opacity）：
     /// 只改透明度会让 64px 轨道被撑出横向滚动，也仍能被 Tab 聚焦。
+    /// 展开时反过来——先让文字可见再淡入，否则宽度动画期间标签是缺的。
     /// </summary>
-    private void ApplyExpanded(bool expanded)
+    private void ApplyExpanded(bool expanded, bool animate = false)
     {
-        Root.Width = expanded ? ClampWidth(_appearance?.Settings.SidebarWidth ?? DefaultWidth) : RailWidth;
-
-        var visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var label in FindLabels())
-        {
-            label.Visibility = visibility;
-        }
+        var target = expanded ? ClampWidth(_appearance?.Settings.SidebarWidth ?? DefaultWidth) : RailWidth;
+        var labels = FindLabels().ToList();
 
         ToggleLabel.Text = expanded ? "收起侧边栏" : "展开侧边栏";
         ToggleButton.ToolTip = ToggleLabel.Text;
+
+        if (!animate)
+        {
+            Root.BeginAnimation(WidthProperty, null);
+            Root.Width = target;
+            foreach (var label in labels)
+            {
+                label.BeginAnimation(OpacityProperty, null);
+                label.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+                label.Opacity = 1;
+            }
+
+            return;
+        }
+
+        // 宽度动画的起点取当前实际宽度：快速连点两次时不会从 64 跳回 264 再走一遍
+        var from = Root.ActualWidth > 0 ? Root.ActualWidth : Root.Width;
+        Root.Width = target;
+
+        foreach (var label in labels)
+        {
+            label.Visibility = Visibility.Visible;
+        }
+
+        var ease = FindResource("Ease.Out") as KeySpline;
+        Root.BeginAnimation(WidthProperty, Tween(from, target, DurationEnter, ease));
+
+        foreach (var label in labels)
+        {
+            // 收起时文字先退场，展开时等宽度走开一点再进，避免文字在 64px 里被压成一条
+            label.BeginAnimation(OpacityProperty, Tween(expanded ? 0 : 1, expanded ? 1 : 0, DurationFast, ease));
+        }
+
+        if (!expanded) CollapseLabelsLater(labels);
+    }
+
+    /// <summary>
+    /// 淡出走完再折叠。Visibility 和 Opacity 同时改会让文字瞬间消失，
+    /// 那时宽度动画还在走，看起来像侧栏先空掉一块再缩。
+    /// </summary>
+    private void CollapseLabelsLater(IReadOnlyList<TextBlock> labels)
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(DurationFast + 0.02) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (IsExpanded) return;
+
+            foreach (var label in labels)
+            {
+                label.Visibility = Visibility.Collapsed;
+                label.Opacity = 1;
+            }
+        };
+        timer.Start();
+    }
+
+    private const double DurationEnter = 0.21;
+    private const double DurationFast = 0.11;
+
+    private static DoubleAnimationUsingKeyFrames Tween(double from, double to, double seconds, KeySpline? spline)
+    {
+        var animation = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        animation.KeyFrames.Add(new SplineDoubleKeyFrame(to, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(seconds)), spline));
+        return animation;
     }
 
     private IEnumerable<TextBlock> FindLabels()

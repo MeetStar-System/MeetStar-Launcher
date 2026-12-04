@@ -140,7 +140,8 @@ public partial class MainWindow : Window
             WindowBackdrop.SetTransparentComposition(handle, transparent: true);
 
             var alpha = (byte)Math.Round(0xFF * Math.Clamp(_appearance.Settings.BackgroundOpacity, 0, 100) / 100d);
-            WindowComposition.EnableAcrylic(handle, alpha, palette.Canvas.R, palette.Canvas.G, palette.Canvas.B);
+            var tint = (byte)Math.Min(0xFF, alpha + BackdropTintFloor(ThemeEnumNames.ParseMaterial(_appearance.Settings.Material)));
+            WindowComposition.EnableAcrylic(handle, tint, palette.Canvas.R, palette.Canvas.G, palette.Canvas.B);
         }
         else
         {
@@ -151,6 +152,19 @@ public partial class MainWindow : Window
 
         WindowBackdrop.ApplyDarkMode(handle, dark);
     }
+
+    /// <summary>
+    /// 亚克力底色在「窗口底色透明度」之上再加的一层保底不透明度。
+    /// 设置里的背景不透明度 0 表示「完全透出桌面」，此时若合成层的染色也是 0，
+    /// 窗口就只剩桌面原样，既没有模糊也没有底色，透明档等于什么都没做。
+    /// 按材质给不同的保底值，让三档在同一个背景不透明度下有可见差异。
+    /// </summary>
+    private static byte BackdropTintFloor(MaterialKind material) => material switch
+    {
+        MaterialKind.Acrylic => 0x8C,
+        MaterialKind.Frosted => 0xA0,
+        _ => 0,
+    };
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -166,6 +180,7 @@ public partial class MainWindow : Window
         // 最大化时贴边，四角不留缝；否则系统的贴靠预览会在缝里露出桌面
         SurfaceFrame.CornerRadius = _maximized ? new CornerRadius(0) : new CornerRadius(12);
         SurfaceFrame.BorderThickness = _maximized ? new Thickness(0) : new Thickness(1);
+        InputFloor.CornerRadius = _maximized ? new CornerRadius(0) : new CornerRadius(12);
 
         // 最大化后窗口比工作区大 8px（阴影边框），把主体收回来
         BodyGrid.Margin = _maximized

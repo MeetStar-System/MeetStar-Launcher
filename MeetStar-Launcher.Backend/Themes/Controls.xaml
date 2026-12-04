@@ -18,7 +18,13 @@
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
           <Border Padding="8,0,8,0" CornerRadius="8,8,8,8" Background="{TemplateBinding Background}" x:Name="Surface">
-            <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentStringFormat="{TemplateBinding ContentStringFormat}" VerticalAlignment="Center" />
+            <Grid>
+              <!-- 悬停/选中的底色走一层叠加面淡入，而不是直接换 Background：
+                   颜色来自 DynamicResource 的冻结画刷，动画它的 Color 会抛异常，
+                   叠加一层 Opacity 0→1 的纯色面既能过渡又不用解冻主题画刷。 -->
+              <Border x:Name="Hover" CornerRadius="8,8,8,8" Background="{DynamicResource Brush.Face}" Opacity="0" />
+              <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" ContentStringFormat="{TemplateBinding ContentStringFormat}" VerticalAlignment="Center" />
+            </Grid>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
@@ -32,8 +38,31 @@
                 <Condition Property="IsMouseOver" Value="True" />
                 <Condition Property="IsChecked" Value="False" />
               </MultiTrigger.Conditions>
-              <Setter Property="Background" TargetName="Surface" Value="{DynamicResource Brush.Face}" />
               <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}" />
+              <MultiTrigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity"
+                                     To="1" Duration="0:0:0.11">
+                      <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </MultiTrigger.EnterActions>
+              <MultiTrigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity"
+                                     To="0" Duration="0:0:0.11">
+                      <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </MultiTrigger.ExitActions>
             </MultiTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

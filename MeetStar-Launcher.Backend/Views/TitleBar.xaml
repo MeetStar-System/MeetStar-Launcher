@@ -49,6 +49,9 @@
                     ToolTip="{Binding AccountTip}">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource Button.Pill}">
+                        <!-- 常驻底色：Button.Pill 的默认底是全透明，标题栏上会变成一段裸文字，
+                             看不出这是颗按钮 -->
+                        <Setter Property="Background" Value="{DynamicResource Brush.Face}" />
                         <Setter Property="Padding" Value="4,0,8,0" />
                         <Style.Triggers>
                             <!-- 登录后按钮收成方形：胶囊再宽就要挤掉窗口按钮，头像已足够指认账户 -->

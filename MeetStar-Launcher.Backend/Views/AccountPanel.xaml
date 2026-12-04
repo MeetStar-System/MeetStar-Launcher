@@ -16,11 +16,11 @@
         <controls:BackdropBlur x:Name="Drawer"
                                Width="400"
                                HorizontalAlignment="Right"
-                               Margin="0,40,0,0"
+                               Margin="0,40,8,8"
                                PanelBrush="{DynamicResource Brush.PopFill}"
                                BorderBrush="{DynamicResource Brush.LineStrong}"
-                               BorderThickness="1,0,0,0"
-                               CornerRadius="0">
+                               BorderThickness="1"
+                               CornerRadius="12">
             <Grid Margin="16">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

@@ -40,6 +40,13 @@
                 BorderBrush="{DynamicResource Brush.Line}"
                 BorderThickness="1">
             <Grid x:Name="SurfaceHost">
+                <!-- 命中地板：分层窗口按 alpha 通道决定鼠标归属，底色透明档的 alpha 是 0，
+                     空白处会把点击让给后面的窗口。这里铺一层 alpha=1 的不可见底色，
+                     让整块客户区都接得住鼠标。可见性上等于没画，视觉零影响。 -->
+                <Border x:Name="InputFloor"
+                        Background="#01000000"
+                        CornerRadius="12" />
+
                 <!-- ── 底层：画布 + 网格 + 底图 + 遮罩 ──
                      面板内模糊采样的是这一层，所以它必须是面板的兄弟而不是祖先。 -->
                 <Grid x:Name="BackdropLayer" ClipToBounds="True">

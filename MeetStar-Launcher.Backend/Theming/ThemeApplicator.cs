@@ -82,20 +82,26 @@ internal static class ThemeApplicator
         Set("Brush.LineStrong", palette.LineStrong);
         Set("Brush.LineTop", palette.LineTop);
 
-        // 材质只改「面的不透明度」：同一套面板色，三档只是往实色靠拢的程度不同
+        // 材质只改「面的不透明度」：同一套面板色，三档只是往实色靠拢的程度不同。
+        // 面板必须自己撑住可读性——窗口底色可以全透明（BackgroundOpacity=0），
+        // 那时面板底下什么都没有，直接拿 PaneTint 当底色等于没画，后窗的文字会透上来。
         var (paneFill, paneStrong, popFill, blurRadius) = material switch
         {
             MaterialKind.Frosted => (
-                Blend(palette.PaneSolid, palette.PaneTint, 0.24),
-                Blend(palette.PaneSolid, palette.PaneStrongTint, 0.12),
+                WithAlpha(Blend(palette.PaneSolid, palette.PaneTint, 0.24), 0xF0),
+                WithAlpha(Blend(palette.PaneSolid, palette.PaneStrongTint, 0.12), 0xF7),
                 Blend(palette.Raised, palette.PopTint, 0.12),
                 38d),
             MaterialKind.Solid => (
-                new Color { A = 0xFF, R = palette.PaneSolid.R, G = palette.PaneSolid.G, B = palette.PaneSolid.B },
-                new Color { A = 0xFF, R = palette.PaneSolid.R, G = palette.PaneSolid.G, B = palette.PaneSolid.B },
-                new Color { A = 0xFF, R = palette.Raised.R, G = palette.Raised.G, B = palette.Raised.B },
+                Opaque(palette.PaneSolid),
+                Opaque(palette.PaneSolid),
+                Opaque(palette.Raised),
                 0d),
-            _ => (palette.PaneTint, palette.PaneStrongTint, palette.PopTint, 20d),
+            _ => (
+                WithAlpha(Blend(palette.PaneSolid, palette.PaneTint, 0.32), 0xE6),
+                WithAlpha(Blend(palette.PaneSolid, palette.PaneStrongTint, 0.20), 0xEE),
+                Opaque(Blend(palette.Raised, palette.PopTint, 0.12)),
+                20d),
         };
 
         // 实体材质把模糊关掉：面板内的模糊层没内容可采，留着只是白付一份合成开销
@@ -173,6 +179,8 @@ internal static class ThemeApplicator
     }
 
     private static Color Opaque(Color color) => Color.FromArgb(0xFF, color.R, color.G, color.B);
+
+    private static Color WithAlpha(Color color, byte alpha) => Color.FromArgb(alpha, color.R, color.G, color.B);
 
     private static SolidColorBrush Freeze(SolidColorBrush brush)
     {
