@@ -1,0 +1,43 @@
+/* ─────────────────────────────────────────────────────────────
+   Tailwind v4：只引入 theme 与 utilities 两层，跳过 preflight——
+   基础重置由项目自己的样式负责，避免两套 reset 打架。
+   @theme inline 让工具类直接引用运行时 CSS 变量，
+   因此明暗切换（html[data-theme]）对工具类同样生效。
+   ───────────────────────────────────────────────────────────── */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme inline {
+  /* 表面色阶 */
+  --color-canvas: var(--canvas);
+  --color-pane: var(--pane-fill);
+  --color-pane-solid: var(--pane-solid);
+  --color-face: var(--face);
+  --color-face-hover: var(--face-hover);
+  --color-face-sunken: var(--face-sunken);
+  --color-raised: var(--raised);
+
+  /* 描边 */
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  /* 文字 */
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+
+  /* 强调色 */
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+
+  /* 字体与圆角 */
+  --font-ui: var(--font-ui);
+  --font-display: var(--font-display);
+  --font-mono: var(--font-mono);
+  --radius-control: var(--r-control);
+  --radius-card: var(--r-card);
+  --radius-panel: var(--r-panel);
+}

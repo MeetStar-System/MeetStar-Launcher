@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Convert the supplied game cover art into uniform 2:3 library covers.
@@ -31,7 +31,7 @@ param(
 
     [string] $ArtSuffix = '',
 
-    [string] $Destination = (Join-Path $PSScriptRoot '..\MeetStar-Launcher.Backend\Assets\covers'),
+    [string] $Destination = (Join-Path $PSScriptRoot '..\src-tauri\covers'),
 
     [int] $Width = 240,
     [int] $Height = 360,

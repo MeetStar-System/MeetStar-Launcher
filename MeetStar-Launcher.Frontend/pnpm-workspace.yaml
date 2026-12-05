@@ -1,0 +1,16 @@
+# Packages younger than the minimum release age are rejected on frozen installs
+# unless they are listed here. The entries below are patch releases of dev-only
+# tooling that were published hours before this lockfile was generated:
+# jsdom pulls undici, vite-plugin-vue-devtools pulls @babel/*. Drop an entry once
+# the package is older than the cutoff.
+minimumReleaseAgeExclude:
+  - vite@8.4.0
+  - undici@8.14.0
+  - '@babel/core@7.29.16'
+  - '@babel/generator@7.29.16'
+  - '@babel/helper-create-class-features-plugin@7.29.16'
+  - '@babel/helper-module-transforms@7.29.16'
+  - '@babel/helper-replace-supers@7.29.16'
+  - '@babel/helpers@7.29.16'
+  - '@babel/plugin-transform-typescript@7.29.16'
+  - '@babel/traverse@7.29.16'

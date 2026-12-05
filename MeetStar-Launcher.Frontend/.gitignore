@@ -1,0 +1,18 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+*.local
+
+# logs
+npm-debug.log*
+pnpm-debug.log*
+
+# editor
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# TypeScript 增量构建缓存（不该入库：每次构建都变，会让子模块长期 dirty）
+*.tsbuildinfo

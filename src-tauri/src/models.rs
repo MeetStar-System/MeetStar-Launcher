@@ -1,0 +1,105 @@
+//! 启动器中的一个可启动应用条目。
+//!
+//! JSON 序列化为 camelCase，配置文件字段名以此为准（见 README「配置存储」），
+//! 与 WPF 版 `Models/LauncherApp.cs` 的字段一一对应。
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LauncherApp {
+    /// 显示名称（唯一键）。
+    pub name: String,
+    /// 可执行文件路径。
+    pub executable_path: String,
+    /// 启动参数（可选）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arguments: Option<String>,
+    /// 工作目录（可选，默认取可执行文件所在目录）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub working_directory: Option<String>,
+    /// 图标路径（可选）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_path: Option<String>,
+}
+
+/// 一次启动记录。宿主没有运行状态通道，启动时刻由界面自己记。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchRecord {
+    pub name: String,
+    /// Unix 毫秒时间戳。
+    pub at: i64,
+}
+
+/// 外观与行为设置的持久化形状。写入 `%LOCALAPPDATA%\MeetStar-Launcher\appearance.json`，
+/// 字段与 WPF 版 `Models/AppearanceSettings.cs` 一致；新增字段必须带默认值，
+/// 旧配置文件缺字段时按默认档回落，不让损坏的数据挡住启动。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AppearanceSettings {
+    /// "light" / "dark"
+    pub theme: String,
+    /// "acrylic" / "frosted" / "solid"
+    pub material: String,
+    /// "transparent" / "opaque"
+    pub surface: String,
+    /// "default" 或 #rrggbb
+    pub accent: String,
+    /// "none" / "grid" / "image"
+    pub background_kind: String,
+    /// 透明档叠多少窗口底色（0–100），0 表示完全透出桌面。
+    pub background_opacity: i32,
+    /// 底图遮罩的不透明度（0–100），保证图片上的文字仍可读。
+    pub background_dim: i32,
+    /// 底图模糊半径（0–24px）。
+    pub background_blur: i32,
+    /// 用户选的本机背景图路径；空串表示没有选图。
+    pub wallpaper_path: String,
+    /// 首页是否用选中游戏的横版库背景图。
+    pub home_art: bool,
+    /// 自定义首页标题；空串表示用语言包默认值。
+    pub home_title: String,
+    /// 自定义首页副标题；空串表示用语言包默认值。
+    pub home_tagline: String,
+    /// 启动时静默扫描本机已装的 Paradox 游戏。
+    pub scan_on_start: bool,
+    /// "zh-CN" / "en-US"
+    pub locale: String,
+    /// 上次选中的游戏名；重启后回到同一次。
+    pub selected_game: String,
+    /// 侧栏是否展开。
+    pub sidebar_expanded: bool,
+    /// 侧栏展开时的宽度（208–380）。
+    pub sidebar_width: i32,
+    /// 设置页上次停留的分区。
+    pub settings_section: String,
+    /// 最近一次启动记录，最新的在前。
+    pub launches: Vec<LaunchRecord>,
+}
+
+impl Default for AppearanceSettings {
+    fn default() -> Self {
+        Self {
+            theme: "light".into(),
+            material: "acrylic".into(),
+            surface: "transparent".into(),
+            accent: "default".into(),
+            background_kind: "grid".into(),
+            background_opacity: 0,
+            background_dim: 35,
+            background_blur: 0,
+            wallpaper_path: String::new(),
+            home_art: true,
+            home_title: String::new(),
+            home_tagline: String::new(),
+            scan_on_start: true,
+            locale: String::new(),
+            selected_game: String::new(),
+            sidebar_expanded: false,
+            sidebar_width: 264,
+            settings_section: "theme".into(),
+            launches: Vec::new(),
+        }
+    }
+}

@@ -1,4 +1,4 @@
-"""Generate Assets/app.ico from the source artwork.
+﻿"""Generate Assets/app.ico from the source artwork.
 
 The shell picks the closest size out of the ICO at 100%-400% DPI, so the file
 carries every size Windows asks for. The artwork sits on a white canvas, so
@@ -67,7 +67,7 @@ def render(source: Image.Image, size: int) -> Image.Image:
 
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
-    assets = root / "MeetStar-Launcher.Backend" / "Assets"
+    assets = root / "src-tauri" / "icons"
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, default=assets / "app-source.jpg")
     parser.add_argument("--out", type=Path, default=assets / "app.ico")

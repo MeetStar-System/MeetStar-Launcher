@@ -1,0 +1,28 @@
+{
+  "productName": "MeetStar-Launcher",
+  "version": "0.1.0",
+  "identifier": "com.meetstar.launcher",
+  "build": {
+    "beforeDevCommand": "pnpm --dir ../MeetStar-Launcher.Frontend dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "pnpm --dir ../MeetStar-Launcher.Frontend build",
+    "frontendDist": "../MeetStar-Launcher.Frontend/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "MeetStar Launcher",
+        "width": 1280,
+        "height": 800
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "dmg"],
+    "icon": ["icons/icon.ico"]
+  }
+}

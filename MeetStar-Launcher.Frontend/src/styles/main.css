@@ -1,0 +1,1064 @@
+@import './tokens.css';
+@import './ui.css';
+
+/* ─────────────────────────────────────────────────────────────
+   基础
+   ───────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+html {
+  /* 内层滚到边界后不再把滚动冒泡到根，否则整块内容会被推着走 */
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  color: var(--ink);
+  background: var(--canvas);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  /* 桌面应用：文字默认不可选，只有输入框与显式标记的区域可选 */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 图片与图标不允许被拖出幽灵图 */
+img,
+svg {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable],
+.selectable {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+svg {
+  display: block;
+}
+
+/* 焦点：1px 紧贴元素的环，不用 2px 外扩描边（那会让卡片像被套了个表单框） */
+:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* 滚动条：6px，静止时低对比，悬停才加深 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ink-3) 70%, transparent);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   入场：位移 + 淡入，按 DOM 顺序 26ms 递进；超过 8 项不再叠加
+   ───────────────────────────────────────────────────────────── */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.stagger > * {
+  animation: rise-in var(--dur-enter) var(--ease-out) backwards;
+}
+
+/* 单个元素（如详情页）用同一套入场曲线，但没有递进 */
+.rise {
+  animation: rise-in var(--dur-enter) var(--ease-out) backwards;
+}
+
+/* 带 --i 序号的行级入场：列表自带的 stagger，重扫/过滤后重新播放 */
+.rise-in {
+  animation: rise-in var(--dur-enter) var(--ease-out) backwards;
+  animation-delay: calc(var(--stagger) * min(var(--i, 0), 10));
+}
+
+.stagger > *:nth-child(1) {
+  animation-delay: calc(var(--stagger) * 0);
+}
+.stagger > *:nth-child(2) {
+  animation-delay: calc(var(--stagger) * 1);
+}
+.stagger > *:nth-child(3) {
+  animation-delay: calc(var(--stagger) * 2);
+}
+.stagger > *:nth-child(4) {
+  animation-delay: calc(var(--stagger) * 3);
+}
+.stagger > *:nth-child(5) {
+  animation-delay: calc(var(--stagger) * 4);
+}
+.stagger > *:nth-child(6) {
+  animation-delay: calc(var(--stagger) * 5);
+}
+
+.stagger > *:nth-child(n + 7) {
+  animation-delay: calc(var(--stagger) * 5);
+}
+
+/* 系统要求减少动效时，一律退化为即时切换 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   窗口骨架：标题栏 / 侧栏 / 主区 / 状态栏
+   侧栏与浮层共用 --pane-fill，材质档位切换时整体一致。
+   ───────────────────────────────────────────────────────────── */
+.pane {
+  background-color: var(--pane-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+}
+
+.window {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--canvas);
+  isolation: isolate;
+  transition: box-shadow var(--dur-base) var(--ease);
+}
+
+/* 失焦时只加一圈很浅的内描边，作为「窗口不在前台」的提示 */
+.window.is-inactive {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 65%, transparent);
+}
+
+/* 底层：单色画布 + 两级网格 + 颗粒。刻意不用渐变，层次只靠材质、描边与阴影。
+   网格用 SVG 画线，缩放窗口时不会出现半像素糊边。 */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--canvas);
+  background-image: var(--grid-major), var(--grid-minor);
+  background-position: -1px -1px;
+  transition: filter var(--dur-base) var(--ease);
+}
+
+.backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: var(--noise-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+
+/* 自定义背景图或游戏封面取代网格铺底，遮罩与颗粒仍叠在图片上 */
+.backdrop.has-backdrop {
+  background-image: none;
+}
+
+/* 横版图是 3.1:1，直接 cover 到窗口会裁掉近一半并放大人物。
+   这里把同一张图拆成两层：底层放大模糊铺满，顶层按原比例完整显示，
+   上下用 mask 淡出到模糊层，既保留完整构图，又不出现硬边横幅。 */
+.backdrop-wallpaper-ambient {
+  position: absolute;
+  inset: -4%;
+  background-image: var(--wallpaper-image, none);
+  background-position: center;
+  background-size: cover;
+  filter: blur(34px) saturate(1.15) brightness(0.85);
+  transform: scale(1.06);
+}
+
+/* 负 inset 把绘制区域放大到模糊半径之外，避免图片边缘被虚化后透出底色 */
+.backdrop-wallpaper {
+  position: absolute;
+  inset: calc(var(--wallpaper-blur, 0px) * -2);
+  background-image: var(--wallpaper-image, none);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(var(--wallpaper-blur, 0px));
+}
+
+/* 横版图完整按宽度铺开，高度按 1920:620 走，居中作为主视觉带。
+   Steam 缓存图上下各有一条细金边，用 clip-path 裁掉，避免出现两条横线 */
+.backdrop-wallpaper.is-hero {
+  background-image: none;
+  overflow: hidden;
+}
+
+.backdrop-wallpaper.is-hero::before {
+  content: '';
+  position: absolute;
+  left: -12.5%;
+  right: -12.5%;
+  top: 50%;
+  height: 40.4vw;
+  transform: translateY(-50%);
+  background-image: var(--wallpaper-image, none);
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 3px,
+    #000 12%,
+    #000 70%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    transparent 3px,
+    #000 12%,
+    #000 70%,
+    transparent 100%
+  );
+}
+
+.backdrop-shade {
+  position: absolute;
+  inset: 0;
+  background-color: var(--canvas);
+  opacity: var(--wallpaper-dim, 0.35);
+}
+
+/* 游戏横版图的最左侧做虚化过渡，避免图片边缘直接顶到侧栏。
+   虚化从贴边处最强，向右线性消失；mask 只负责让虚化淡出，不作为皮肤色使用。 */
+.backdrop-edge {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: clamp(180px, 30%, 340px);
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(26px) saturate(1.1);
+  backdrop-filter: blur(26px) saturate(1.1);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 0%, transparent 100%);
+}
+
+.body {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  /* 给收缩态轨道留位（--sb-rail）：侧栏绝对定位浮在上面，展开时不再把主区挤开。
+     该值与 Sidebar.vue 的 WIDTH_COLLAPSED 必须一致，否则收缩态会与内容差一条缝 */
+  padding-left: var(--sb-rail);
+}
+
+/* 侧栏展开时压在主区上的遮蔽罩。侧栏的展开态只有它自己知道（localStorage 里读的），
+   这里用 :has() 直接读侧栏的 .collapsed 类，遮蔽罩不另存一份展开状态。
+   :has() 不支持的运行时退化成只有视觉缺失：遮蔽罩不显、不接指针，点主区照旧收起侧栏。
+   固定混黑色：深色主题里 --ink 是浅色，拿它混出来会把内容提亮成一层雾 */
+.sb-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: color-mix(in srgb, #000 32%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+.body:has(.sidebar:not(.collapsed)) .sb-scrim {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 标题栏 */
+.titlebar {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  height: var(--h-titlebar);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  /* 15px 星标放在 24 起，中心落在 31.5，与侧栏图标列（轨道 8 + 行内边距 8 + 槽半宽 15）对齐 */
+  padding-left: 24px;
+  border-bottom: 1px solid var(--line);
+  background-color: var(--pane-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  user-select: none;
+  app-region: drag;
+  transition:
+    opacity var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease),
+    border-color var(--dur-base) var(--ease);
+}
+
+/* 失焦：标题栏、侧栏、主视觉一起退半档，不改变布局与可点击性 */
+.window.is-inactive .titlebar {
+  opacity: 0.82;
+}
+
+.window.is-inactive .sidebar {
+  opacity: 0.8;
+}
+
+.window.is-inactive .home-mark {
+  opacity: 0.8;
+}
+
+.window.is-inactive .home-launch,
+.window.is-inactive .home-version {
+  opacity: 0.7;
+}
+
+.window.is-inactive .backdrop {
+  filter: saturate(0.7) brightness(0.9);
+}
+
+.window.is-inactive .sb-pill {
+  opacity: 0.5;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-mark {
+  width: 15px;
+  height: 15px;
+  color: var(--accent-text);
+  background: currentColor;
+  -webkit-mask: url('../assets/mark.png') center / contain no-repeat;
+  mask: url('../assets/mark.png') center / contain no-repeat;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.titlebar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  app-region: no-drag;
+}
+
+.win-controls {
+  display: flex;
+  margin-left: 6px;
+}
+
+.win-btn {
+  width: 44px;
+  height: var(--h-titlebar);
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.win-btn:hover {
+  background: var(--face-hover);
+  color: var(--ink);
+}
+
+.win-btn:active {
+  background: var(--face-active);
+}
+
+.win-btn.close:hover {
+  background: var(--win-close);
+  color: #fff;
+}
+
+.win-btn.close:active {
+  background: var(--win-close-active);
+  color: #fff;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   侧栏：库
+   ───────────────────────────────────────────────────────────── */
+.sidebar {
+  /* 浮在内容之上：展开只改自己的宽度，主区不再被挤开（.body 的 padding 留出收缩态轨道） */
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 扫描中的雷达图标（设置页 / 主页共用） */
+.icon-spin {
+  animation: spin 900ms linear infinite;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   主区
+   ───────────────────────────────────────────────────────────── */
+.main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px 26px 26px;
+  /* 内容自成一层：页内元素带 z-index（如游戏夹的 2）也不会越过浮起来的侧栏 */
+  isolation: isolate;
+}
+
+/* 详情头：一块压住底图的实心玻璃，图标与主按钮是唯一的强元素 */
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-height: 176px;
+  padding: 22px 22px 22px 26px;
+  border-radius: var(--r-panel);
+  border: 1px solid var(--line);
+  background-color: var(--pane-fill-strong);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  box-shadow:
+    inset 0 1px 0 var(--line-top),
+    var(--shadow-card);
+}
+
+/* 卡片内衬细网格：给没有封面图的库一点「地图册」的质地，也不制造光晕 */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--grid-fine);
+  background-position: -1px -1px;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.hero-emblem {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--r-emblem);
+  border: 1px solid var(--line-strong);
+  background-color: var(--face-sunken);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 600;
+  letter-spacing: -1.2px;
+  box-shadow: inset 0 0 0 1px var(--line-top);
+}
+
+.hero-emblem img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.hero-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.hero-kicker b {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.hero-title {
+  margin-top: 7px;
+  font-family: var(--font-display);
+  font-size: var(--fs-display);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-sub {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  min-width: 0;
+}
+
+.hero-sub .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-actions {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+}
+
+.hero-actions .icon-btn {
+  color: var(--ink-2);
+}
+
+.hero-actions .icon-btn:hover {
+  color: var(--ink);
+}
+
+.dot {
+  width: 3px;
+  height: 3px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+/* 区块：标题用大写微字距标签，与正文拉开对照 */
+.block {
+  margin-top: 26px;
+}
+
+.block-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+
+.block-title {
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.block-note {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+}
+
+.block-head .spacer {
+  flex: 1;
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 11px 20px;
+  padding-top: 14px;
+}
+
+.kv dt {
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+
+.kv dd {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.kv dd.muted {
+  font-family: var(--font-ui);
+  color: var(--ink-3);
+}
+
+/* 最近启动：横向短列表，点一下把侧栏选中切过去，不直接启动 */
+.recent {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 6px;
+  padding-top: 12px;
+}
+
+.recent-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  height: 46px;
+  padding: 0 10px;
+  border-radius: var(--r-control);
+  border: 1px solid transparent;
+  color: var(--ink-2);
+  text-align: left;
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.recent-item:hover {
+  background: var(--face);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.recent-item:active {
+  background: var(--face-hover);
+}
+
+.recent-emblem {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--face-sunken);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.recent-emblem img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.recent-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.recent-name {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-time {
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 启动记录：只读的时间线，等宽数字对齐到分钟 */
+.history {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
+}
+
+.history li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+  padding: 0 2px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+
+.history li:last-child {
+  border-bottom: none;
+}
+
+.history .mono {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-rel {
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+}
+
+/* 主页：撑满主区内容盒，字标在盒内居中。左下角的游戏夹按内容盒定位，
+   所以这里要有确定高度，不能用 fixed：fixed 的定位基准是整个窗口，
+   会连侧栏宽度与状态栏一起算进去，夹子就贴到窗口边上了 */
+.home {
+  position: relative;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  /* 主页按窗口居中：把 .body 给侧栏轨道留的那一条抵掉，字标落在窗口中心。
+     游戏夹是绝对定位的子元素，跟着这块盒子左移了，由下方 .home .gf 挪回内容区左缘 */
+  margin-left: calc(-1 * var(--sb-rail));
+}
+
+/* 有背景图时压一条底部暗角，把左下卡牌与右下按钮收进同一个底部区域；
+   它只负责可读性，不参与皮肤配色。
+   定位基准是整窗而不是内容盒：.main 有内边距，暗角若留在里面就会在右缘与底缘
+   各让出 26px，接缝对着铺满整窗的背景图就是一条硬边。左缘仍从轨道边起，
+   收缩态侧栏是透明的，暗角伸进去会把设置齿轮那一列压暗。
+   层级压在 .body 之下：暗角只属于主区，不该盖住侧栏与内容 */
+.home-scrim {
+  position: absolute;
+  inset: auto 0 0 var(--sb-rail);
+  height: 36%;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--scrim), transparent 100%);
+}
+
+/* 三层类名压过 GameFolder 里 .gf[data-v-*] 的 left: 0 */
+.main .home .gf {
+  left: var(--sb-rail);
+  z-index: 1;
+}
+
+.home-mark {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  max-width: min(820px, 100%);
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding-inline: 24px;
+  text-align: center;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+/* 四芒星图形：以 alpha 通道做 CSS mask，颜色跟随 currentColor（明暗主题都可见） */
+.home-star {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 2px;
+  color: var(--accent-text);
+  background: currentColor;
+  -webkit-mask: url('../assets/mark.png') center / contain no-repeat;
+  mask: url('../assets/mark.png') center / contain no-repeat;
+}
+
+.home-mark h1 {
+  max-width: min(720px, 80vw);
+  font-family: var(--font-display);
+  font-size: clamp(30px, 4vw, 40px);
+  font-weight: 600;
+  letter-spacing: -0.6px;
+  line-height: 1.15;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.home-tagline {
+  max-width: min(600px, 72vw);
+  margin: -6px 0 0;
+  font-size: var(--fs-sm);
+  letter-spacing: 0.14em;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  color: var(--ink-3);
+}
+
+/* 背景图上的字改成白色并加深色边缘，浅色底与亮部都能保持轮廓 */
+.home.on-backdrop .home-mark h1 {
+  color: var(--text-on-backdrop);
+  text-shadow: var(--text-shadow-edge);
+}
+
+.home.on-backdrop .home-tagline {
+  color: color-mix(in srgb, var(--text-on-backdrop) 92%, transparent);
+  text-shadow: var(--text-shadow-edge-soft);
+}
+
+/* 版本号贴在窗口页面的右下角，压在主区留白之外 */
+.home-version {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 6;
+  max-width: min(260px, 60vw);
+  padding: 3px 7px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pane-solid) 55%, transparent);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+.home-version.on-backdrop {
+  background: color-mix(in srgb, var(--scrim) 82%, transparent);
+  color: color-mix(in srgb, var(--text-on-backdrop) 88%, transparent);
+  text-shadow: var(--text-shadow-edge-soft);
+}
+
+/* 选中游戏后右下角的启动按钮：从窗口边缘退开，避免贴角 */
+.home-launch {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3;
+}
+
+/* 按钮比常规大一号：图标与文字留出呼吸，右侧键帽提示 Enter 可直接启动 */
+.home-launch .btn {
+  height: 44px;
+  gap: 9px;
+  padding: 0 14px 0 17px;
+  border-radius: 12px;
+  font-size: var(--fs-body);
+  box-shadow: var(--shadow-pop);
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-base) var(--ease),
+    opacity var(--dur-base) var(--ease),
+    transform var(--dur-press) var(--ease);
+}
+
+.home-launch .btn:hover {
+  transform: translateY(-1px);
+}
+
+.home-launch .btn:active {
+  border-radius: 12px;
+  transform: translateY(0) scale(0.985);
+}
+
+.home-launch .btn:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+.home-launch-text {
+  letter-spacing: 0.01em;
+}
+
+/* 键帽只留一条分隔线和白字，浅紫底上不再压一块深色小方块 */
+.home-launch-key {
+  margin-left: 4px;
+  padding-left: 10px;
+  border-left: 1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent);
+  color: color-mix(in srgb, var(--accent-ink) 82%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   设置页
+   ───────────────────────────────────────────────────────────── */
+/* 主区比设置列宽得多，左对齐会让整块贴住侧栏、右侧空出一大片；
+   列宽固定后水平居中，标题与各行仍按同一左基线排。 */
+.settings {
+  max-width: 820px;
+  margin-inline: auto;
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  margin-bottom: 20px;
+}
+
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+}
+
+.set-copy {
+  min-width: 0;
+}
+
+.set-copy h3 {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.set-copy p {
+  margin-top: 3px;
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  line-height: 1.6;
+}
+
+.set-control {
+  margin-left: auto;
+  flex: none;
+}
+
+.set-path {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.set-path .mono {
+  max-width: 240px;
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+.set-version {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+  /* 英文文案更长，整块换行时按「版本 / 提交 / 脏标记」成组折行，不要拆到半个词 */
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.set-version-num,
+.set-version-meta,
+.set-version-flag {
+  white-space: nowrap;
+}
+
+.set-version-num {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.set-version-flag {
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ink-3);
+}
+
+.set-about {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+}

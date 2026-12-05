@@ -29,24 +29,23 @@
 
 | 层 | 技术 | 位置 |
 |---|---|---|
-| 界面 | WPF / .NET 10.0-windows，自建 ResourceDictionary | `MeetStar-Launcher.Backend/` |
-| 视图与逻辑 | XAML + `ViewModels/MainViewModel`（无第三方 MVVM 框架） | 同上 |
-| 窗口材质 | DWM 背板与 `SetWindowCompositionAttribute` 互操作 | `Interop/` |
+| 界面 | WebView 前端（将迁移到 radix-ui） | `MeetStar-Launcher.Frontend/` |
+| 宿主 | Rust + Tauri 2 | `src-tauri/` |
+| 业务模块 | config / library / launcher / detection / steam / covers / artwork / avatar / dialogs | `src-tauri/src/` |
 | 账户 | Paradox 账户模块（私有） | `MeetStar-Launcher.Accounts/`（私有仓库，子模块） |
-| 装配边界 | 「方法名 → 处理器」表，宿主不解释语义 | `Services/AccountClient.cs` |
+| 装配边界 | 「方法名 → 处理器」表，宿主不解释语义 | `src-tauri/src/commands.rs` 的 `account_invoke` |
 
-- 没有前端子模块，也没有 IPC 层：界面与服务层同进程，视图直接持有服务实例。
-- 解决方案文件为根目录 `MeetStar-Launcher.slnx`；不要在项目目录内创建重复 slnx。
-- `MeetStar-Launcher.slnx` **必须列出账户子模块的库与测试工程**：IDE 的 NuGet 还原只处理
-  解决方案内的工程，仅靠 `ProjectReference` 指向解决方案外会报 `NU1105`。因此该 slnx
-  需要账户子模块在位；没有子模块的环境（无凭据 CI、外部克隆）构建
-  `MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj` 而不是 slnx。
+- 平台范围：本阶段仅 Windows 与 macOS。`config.rs` / `steam.rs` 的其他目标直接 `compile_error!`。
 - **账户逻辑一律写在 `MeetStar-Launcher.Accounts/` 子模块内**：协议、数据形状、`account.*`
-  处理器、错误码都不得回流到主仓。主仓只保留装配（`App.xaml.cs` 里挂载模块方法表，受
-  `MEETSTAR_ACCOUNTS` 条件编译保护）。
-- 账户子模块缺席时应用必须仍能构建运行：`csproj` 用 `Exists()` 条件引用，
-  界面按 `AccountClient.IsAvailable` 判定可用性，不得靠捕获「方法不存在」兜底。
-- 模块方法表保持中立：宿主不认识具体方法名，也不解释 `ACCOUNT_*` 语义。
+  处理器、错误码都不得回流到主仓。主仓只保留装配（`commands.rs` 的方法名表与
+  `account_invoke` 装配位，受 `accounts` feature 门保护）。
+- 账户子模块缺席时应用必须仍能构建运行：`cargo build --no-default-features`，
+  `account_invoke` 报 `ACCOUNT_UNAVAILABLE`，界面按「账户模块不可用」降级，
+  不得靠捕获「方法不存在」兜底。
+- 模块方法表保持中立：宿主认识方法名（用于路由），业务语义全部在子模块桥接 crate 内。
+- C# 宿主（WPF / OrielWeb）已于 2026-12 移除，仓库里没有 .NET 工程；
+  `MeetStar-Launcher.Accounts` 子模块仍保留其 .NET 工程（子模块仓自行管理），
+  主仓 Rust 侧以桥接 crate 形式接入。
 
 ## 3. Git 与远端交付
 
@@ -57,25 +56,27 @@
 
 ## 4. 必跑命令
 
-### 宿主（.NET）
+### 宿主（Rust + Tauri）
 
 ```bash
-dotnet build MeetStar-Launcher.slnx     # 0 错误 0 警告为合格线
+cargo build --no-default-features --manifest-path src-tauri/Cargo.toml   # 0 错误 0 警告为合格线
+cargo test --no-default-features --manifest-path src-tauri/Cargo.toml
+cargo fmt --check --manifest-path src-tauri/Cargo.toml
 ```
 
-没有账户子模块时改构建工程：`dotnet build MeetStar-Launcher.Backend/MeetStar-Launcher.Backend.csproj`。
+有账户子模块桥接 crate 的环境可去掉 `--no-default-features` 构建 `accounts` feature。
 
 ## 5. 分层与边界
 
-- 视图（`Views/`）只做布局与绑定，不持有业务状态；业务状态由 `ViewModels/MainViewModel`
-  持有，服务（`Services/`）承担副作用。
-- 外观的唯一权威是 `Services/AppearanceService`：主题、材质、强调色、背景都经它持久化并
-  广播 `Changed`，视图不各自缓存一份设置。
-- 用户输入视为不可信：路径、参数在进入服务层前校验（绝对路径、存在性、上限）。
-- 业务失败由服务抛出带稳定语义的异常，视图映射成文案；错误码取自
-  `AccountClient` 抛出的 `AccountFault.Code`，不依赖 `Message` 文本。
-- 文案一律走 `Resources/Strings`：新增用户可见文本先在两个 `.resx` 里各加一条，再跑
-  `node scripts/gen-strings.mjs` 生成访问器，源码不写面向用户的字面量。
+- 前端只做布局与渲染，业务状态权威在 Rust 侧 `library.rs` 的 `Library`（Mutex 保护），
+  前端经 command 拉取与事件（`apps.changed` / `appearance.changed`）刷新。
+- 外观的唯一权威是 `Library.appearance` + `commands.rs` 的 `normalize` 守卫：
+  主题、材质、强调色、背景都经归一化后持久化，前端不各自缓存一份设置语义。
+- 用户输入视为不可信：路径、参数在进入服务模块前校验（绝对路径、存在性、上限）。
+- 业务失败由 command 返回带稳定码前缀的错误串（`APP_NOT_FOUND:`、
+  `EXECUTABLE_NOT_FOUND:`、`ACCOUNT_UNAVAILABLE`、`METHOD_NOT_FOUND`），前端按码分支，
+  不依赖错误文案。
+- 文案走前端语言包；Rust 侧 dialog 过滤器标题等宿主文案集中在 `dialogs.rs`。
 
 ## 6. 通用工程原则（摘录）
 
@@ -83,8 +84,8 @@ dotnet build MeetStar-Launcher.slnx     # 0 错误 0 警告为合格线
 - 不新增固定行数/嵌套门槛；以业务流程可读性为准，提前返回、语义化局部变量。
 - 新增抽象层必须指出当前调用方与解决的问题，"未来可能扩展"不作为依据。
 - 区分首次缺文件、未配置、数据损坏、网络失败与程序缺陷，不得用空数据掩盖失败；禁止无说明吞异常。
-- 日志走 `Diagnostics`（INFO/WARN/ERROR 双写宿主日志），不散落 `Console` 或 `Debug` 输出。
-- 界面不使用任何渐变：层次靠底色浓度、描边与阴影表达，颜色只有一个强调色。唯一例外是首页底部暗角，位置与理由见 `MainWindow.RefreshScrims` 的注释。
+- 日志统一走 `logs/host.log`（`launcher.rs` 的 `append_log`），不散落 `println!` / `eprintln!`。
+- 界面不使用任何渐变：层次靠底色浓度、描边与阴影表达，颜色只有一个强调色。唯一例外是首页底部暗角，遮罩需要溶进壁纸，硬边会把画面与按钮割开。
 
 ## 7. 表述纪律：禁用限定词
 

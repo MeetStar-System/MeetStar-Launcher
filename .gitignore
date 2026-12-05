@@ -1,5 +1,9 @@
-﻿# Visual Studio 本地缓存
-.vs/
+# Rust / Tauri build output
+src-tauri/target/
+
+# 本地构建与版本戳产物（wvprobe 调试工程、GitVersion 遗留）
+build/
+out/
 
 # WorkBuddy 本地工作数据（记忆、临时文件，含解包缓存）
 .workbuddy/
@@ -7,23 +11,10 @@
 # 调试截图（本地临时产物，不进版本库）
 .shots/
 
-# .NET build output
-bin/
-obj/
-out/
-publish/
-
-# 版本生成物（scripts/version.ps1 输出，见 GitVersion.yml）
-/build/
-
-# Visual Studio / Rider 用户文件
+# Visual Studio / Rider 用户文件（历史遗留目录）
+.vs/
 *.user
 *.suo
-*.userosscache
-*.sln.docstates
-
-# NuGet
-*.nupkg
 
 # OS files
 Thumbs.db
