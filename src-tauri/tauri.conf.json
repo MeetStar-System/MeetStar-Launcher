@@ -3,9 +3,15 @@
   "version": "0.1.0",
   "identifier": "com.meetstar.launcher",
   "build": {
-    "beforeDevCommand": "pnpm --dir ../MeetStar-Launcher.Frontend dev",
+    "beforeDevCommand": {
+      "script": "pnpm dev",
+      "cwd": "../MeetStar-Launcher.Frontend"
+    },
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "pnpm --dir ../MeetStar-Launcher.Frontend build",
+    "beforeBuildCommand": {
+      "script": "pnpm build",
+      "cwd": "../MeetStar-Launcher.Frontend"
+    },
     "frontendDist": "../MeetStar-Launcher.Frontend/dist"
   },
   "app": {
@@ -13,7 +19,9 @@
       {
         "title": "MeetStar Launcher",
         "width": 1280,
-        "height": 800
+        "height": 800,
+        "decorations": false,
+        "transparent": false
       }
     ],
     "security": {

@@ -166,6 +166,45 @@ pub fn config_path() -> String {
     config::config_file_path_for_display()
 }
 
+/// 在资源管理器里显示配置文件所在目录。目录不存在（首次运行前）时静默成功：
+/// 与 WPF 版 config.openFolder 语义一致，弹一个资源管理器窗口不保证结果。
+#[tauri::command]
+pub fn open_config_folder() -> Result<(), String> {
+    let path = config::config_file_path_for_display();
+    let target = if std::path::Path::new(&path).exists() {
+        path
+    } else {
+        // 文件还没创建时退到其父目录
+        match std::path::Path::new(&path).parent() {
+            Some(dir) if dir.exists() => dir.to_string_lossy().into_owned(),
+            _ => return Ok(()),
+        }
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg("/select,")
+            .arg(&target)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(&target)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        compile_error!("本阶段仅支持 Windows 与 macOS");
+    }
+}
+
 // ---------- 外观设置（旧协议 appearance.*） ----------
 
 /// 整份外观设置拉取（页面启动时初始化用）。

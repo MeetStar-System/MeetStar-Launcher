@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Avatar from './ui/Avatar.vue'
 import Icon from './ui/Icon.vue'
 import Tooltip from './ui/Tooltip.vue'
-import { isDesktop, minimizeWindow, toggleMaximizeWindow, closeWindow } from '../api/bridge'
+import { isDesktop } from '../api/bridge'
+import {
+  minimizeWindow,
+  toggleMaximizeWindow,
+  closeWindow,
+  onMaximizeChanged,
+} from '../api/windowApi'
 
 defineProps<{
   /** 未登录/模块不可用时的按钮文案；登录后不渲染成文字 */
@@ -24,6 +30,18 @@ const emit = defineEmits<{ account: []; 'toggle-theme': [] }>()
 const { t } = useI18n()
 const maximized = ref(false)
 const desktop = isDesktop()
+let unsubscribe: (() => void) | null = null
+
+onMounted(async () => {
+  // 双击拖拽区、系统贴靠都会改最大化状态；订阅后按钮图标与真实状态对齐
+  unsubscribe = await onMaximizeChanged((value) => {
+    maximized.value = value
+  })
+})
+
+onBeforeUnmount(() => {
+  unsubscribe?.()
+})
 
 async function onToggleMaximize() {
   maximized.value = (await toggleMaximizeWindow()) === 'maximized'
@@ -31,7 +49,9 @@ async function onToggleMaximize() {
 </script>
 
 <template>
-  <header class="titlebar">
+  <!-- data-tauri-drag-region：Tauri 运行时据此把整条 header 当标题栏拖拽区；
+       按钮自己有 click 处理，不会被拖拽劫持 -->
+  <header class="titlebar" data-tauri-drag-region>
     <div class="brand">
       <span class="brand-mark" aria-hidden="true" />
       <span class="brand-name">MeetStar Launcher</span>

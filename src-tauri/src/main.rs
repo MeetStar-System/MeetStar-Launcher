@@ -1,4 +1,4 @@
-﻿//! MeetStar Launcher — Tauri 2 宿主。
+//! MeetStar Launcher — Tauri 2 宿主。
 //!
 //! 平台范围：本阶段仅 Windows 与 macOS（见 README「架构」）。
 //! 命令层见 `commands.rs`，业务模块与 WPF 版服务一一对应：
@@ -39,6 +39,7 @@ fn main() {
             commands::launch_app,
             commands::app_version,
             commands::config_path,
+            commands::open_config_folder,
             commands::get_appearance,
             commands::save_appearance,
             commands::toggle_theme,

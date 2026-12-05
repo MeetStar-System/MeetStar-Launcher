@@ -1,11 +1,11 @@
 import type { LauncherApp } from '../types'
-import { mockIPC } from '@orielweb/api/mocks'
+import { setMockDispatcher } from './ipc'
 
 /**
  * 前端 mock 宿主：浏览器预览/单测时替换 IPC 传输层，让 UI 走完整的 invoke 链路
  * （而不是各 api 模块里的 `if (!hasHost()) return []` 空实现）。
  *
- * 从自研 postMessage mock 迁移到 @orielweb/api 的 mockIPC：
+ * 从自研 postMessage mock 迁到 ipc.ts 的 setMockDispatcher：
  * handler 收 (cmd, payload)，返回值即命令结果，抛出的异常变成 Promise reject。
  *
  * 数据只存在内存里，刷新页面即重置。假数据的形状必须与 contracts/README.md 一致，
@@ -95,8 +95,8 @@ function profile() {
 
 /** mock 支持的方法名（供测试断言），与 handlers 键一致 */
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
-  'apps.load': () => state.apps,
-  'apps.save': (params) => {
+  'list_apps': () => state.apps,
+  'save_app': (params) => {
     // 新契约：逐条保存（{ app, originalName? }）；整表数组仅旧协议兼容
     if (Array.isArray(params)) {
       state.apps = params as unknown as LauncherApp[]
@@ -110,24 +110,24 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     else state.apps.push(app)
     return null
   },
-  'apps.remove': (params) => {
+  'remove_app': (params) => {
     const name = String(params?.name ?? '')
     state.apps = state.apps.filter((a) => a.name !== name)
     return null
   },
-  'apps.detectParadox': () => [DEMO_APPS[0]],
-  'app.launch': (params) => {
+  'scan_games': () => [DEMO_APPS[0]],
+  'launch_app': (params) => {
     // 浏览器里没法真的启动进程，留个日志方便确认链路走通
     console.warn('[mock] app.launch', params)
     return null
   },
-  'config.getPath': () => 'C:\\Users\\tester\\AppData\\Roaming\\MeetStar-Launcher\\apps.json',
-  'config.openFolder': () => null,
-  'dialog.pickExecutable': () => 'C:\\Games\\Stellaris\\stellaris.exe',
-  'dialog.pickFolder': () => 'C:\\Games',
-  'dialog.pickImage': () => null,
-  'dialog.pickWallpaper': () => null,
-  'modules.list': () => ['accounts'],
+  'config_path': () => 'C:\\Users\\tester\\AppData\\Roaming\\MeetStar-Launcher\\apps.json',
+  'open_config_folder': () => null,
+  'dialog_pick_executable': () => 'C:\\Games\\Stellaris\\stellaris.exe',
+  'dialog_pick_folder': () => 'C:\\Games',
+  'dialog_pick_image': () => null,
+  'dialog_pick_wallpaper': () => null,
+  'modules_list': () => ['accounts'],
 
   'account.state': () => accountState(),
   'account.restore': () => (state.remember ? accountState() : null),
@@ -198,8 +198,19 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
   }),
 }
 
-/** 处理一条请求；未知方法按 METHOD_NOT_FOUND 报错 */
+/**
+ * 处理一条请求。账户命令走 account_invoke 通道（method/payload 拆包），
+ * 其余直接按命令名查表；未知命令按 METHOD_NOT_FOUND 报错。
+ */
 function dispatch(cmd: string, payload: Record<string, unknown> | null): unknown {
+  if (cmd === 'account_invoke') {
+    const method = String(payload?.method ?? '')
+    const inner = (payload?.payload ?? null) as Record<string, unknown> | null
+    const handler = mockHandlers[`account.${method}`]
+    if (!handler) throw { code: 'METHOD_NOT_FOUND', message: `未知方法 account.${method}` }
+    return handler(inner)
+  }
+
   const handler = mockHandlers[cmd]
   if (!handler) {
     throw { code: 'METHOD_NOT_FOUND', message: `未知方法 ${cmd}` }
@@ -213,9 +224,9 @@ export function mockMethods(): string[] {
 }
 
 /**
- * 把 mock 装到 @orielweb/api 的传输层上，必须在 createApp 之前调用：
- * 各 api 模块的 hasHost()（isTauri）在装上后返回 true，走完整 invoke 链路。
+ * 把 mock 装到 ipc.ts 的 invokeCommand 上，必须在 createApp 之前调用：
+ * 装上后 invokeCommand 全部走 mock 链路，UI 拿到完整功能而不依赖 Tauri 宿主。
  */
 export function installMockHost(): void {
-  mockIPC(dispatch)
+  setMockDispatcher(async (method, params) => dispatch(method, params as Record<string, unknown> | null))
 }

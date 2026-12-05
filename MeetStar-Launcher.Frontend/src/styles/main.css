@@ -1,4 +1,4 @@
-@import './tokens.css';
+﻿@import './tokens.css';
 @import './ui.css';
 
 /* ─────────────────────────────────────────────────────────────
@@ -352,7 +352,6 @@ svg {
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   user-select: none;
-  app-region: drag;
   transition:
     opacity var(--dur-base) var(--ease),
     background-color var(--dur-base) var(--ease),
@@ -412,7 +411,6 @@ svg {
   margin-left: auto;
   display: flex;
   align-items: center;
-  app-region: no-drag;
 }
 
 .win-controls {

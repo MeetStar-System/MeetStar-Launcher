@@ -3,7 +3,12 @@ import { invokeCommand, hasHost, IpcError } from './ipc'
 /**
  * 账户 IPC 封装（account.*）。契约见主仓 contracts/README.md。
  * 浏览器预览下（无宿主）返回未登录状态，界面可正常渲染。
+ *
+ * 账户统一走 account_invoke 通道：方法名表在 src-tauri 的装配位，宿主不解释语义。
  */
+async function accountInvoke<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+  return invokeCommand<T>('account_invoke', { method, payload: params ?? null })
+}
 
 /** 支持的第三方平台。Xbox 已移除（XSTS 需微软 GDK 的 MSIX 包身份，桌面进程拿不到）。 */
 export type AccountPlatform = 'steam' | 'epic'
@@ -75,13 +80,13 @@ export function isAccountUnavailable(error: unknown): boolean {
 
 export async function getAccountState(): Promise<AccountState> {
   if (!hasHost()) return { ...SIGNED_OUT }
-  return invokeCommand<AccountState>('account.state')
+  return accountInvoke<AccountState>('state')
 }
 
 /** 用本地记住的凭据静默续期；无存档/已失效时返回 null */
 export async function restoreAccount(): Promise<AccountState | null> {
   if (!hasHost()) return null
-  return invokeCommand<AccountState | null>('account.restore')
+  return accountInvoke<AccountState | null>('restore')
 }
 
 export async function signIn(
@@ -90,22 +95,22 @@ export async function signIn(
   remember: boolean,
 ): Promise<AccountState> {
   if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
-  return invokeCommand<AccountState>('account.signIn', { email, password, remember })
+  return accountInvoke<AccountState>('signIn', { email, password, remember })
 }
 
 export async function signOut(): Promise<void> {
   if (!hasHost()) return
-  await invokeCommand('account.signOut')
+  await accountInvoke('signOut')
 }
 
 export async function getAccountProfile(): Promise<AccountProfile> {
   if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
-  return invokeCommand<AccountProfile>('account.profile')
+  return accountInvoke<AccountProfile>('profile')
 }
 
 export async function getAccountBindings(): Promise<PlatformBinding[]> {
   if (!hasHost()) return []
-  return invokeCommand<PlatformBinding[]>('account.bindings')
+  return accountInvoke<PlatformBinding[]>('bindings')
 }
 
 export interface PlatformStatus {
@@ -139,34 +144,34 @@ export interface EpicAuthStatus {
 
 export async function getPlatformStatuses(): Promise<PlatformStatus[]> {
   if (!hasHost()) return []
-  return invokeCommand<PlatformStatus[]>('account.platforms')
+  return accountInvoke<PlatformStatus[]>('platforms')
 }
 
 export async function getSteamGames(): Promise<SteamGame[]> {
   if (!hasHost()) return []
-  return invokeCommand<SteamGame[]>('account.steam.games')
+  return accountInvoke<SteamGame[]>('steam.games')
 }
 
 /** 发起 Epic 绑定：拿到设备码后展示，后台会轮询并在用户完成授权时自动绑定 */
 export async function beginEpicSignIn(): Promise<EpicDeviceCode> {
   if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
-  return invokeCommand<EpicDeviceCode>('account.epic.begin')
+  return accountInvoke<EpicDeviceCode>('epic.begin')
 }
 
 export async function getEpicAuthStatus(): Promise<EpicAuthStatus> {
   if (!hasHost()) return { state: 'idle' }
-  return invokeCommand<EpicAuthStatus>('account.epic.status')
+  return accountInvoke<EpicAuthStatus>('epic.status')
 }
 
 export async function cancelEpicSignIn(): Promise<void> {
   if (!hasHost()) return
-  await invokeCommand('account.epic.cancel')
+  await accountInvoke('epic.cancel')
 }
 
 /** 重新打开 Epic 授权页（浏览器被误关时用） */
 export async function openEpicVerificationPage(): Promise<void> {
   if (!hasHost()) return
-  await invokeCommand('account.epic.open')
+  await accountInvoke('epic.open')
 }
 
 export async function bindPlatform(
@@ -174,30 +179,30 @@ export async function bindPlatform(
   ticket: PlatformTicket = {},
 ): Promise<void> {
   if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
-  await invokeCommand('account.bind', { platform, ...ticket })
+  await accountInvoke('bind', { platform, ...ticket })
 }
 
 export async function unbindPlatform(platform: AccountPlatform): Promise<void> {
   if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
-  await invokeCommand('account.unbind', { platform })
+  await accountInvoke('unbind', { platform })
 }
 
 export async function registerAccount(input: RegistrationInput): Promise<void> {
   if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
-  await invokeCommand('account.register', { ...input })
+  await accountInvoke('register', { ...input })
 }
 
 export async function getNewsletterStatus(): Promise<boolean> {
   if (!hasHost()) return false
-  return invokeCommand<boolean>('account.newsletter.get')
+  return accountInvoke<boolean>('newsletter.get')
 }
 
 export async function setNewsletterStatus(subscribed: boolean): Promise<void> {
   if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
-  await invokeCommand('account.newsletter.set', { subscribed })
+  await accountInvoke('newsletter.set', { subscribed })
 }
 
 export async function getEula(): Promise<EulaInfo> {
   if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
-  return invokeCommand<EulaInfo>('account.eula')
+  return accountInvoke<EulaInfo>('eula')
 }

@@ -1,1 +1,1 @@
-{}
+{"default":{"identifier":"default","description":"主窗口默认权限：核心命令全开 + 标题栏窗口控制 + 文件对话框","local":true,"windows":["main"],"permissions":["core:default","core:window:allow-minimize","core:window:allow-toggle-maximize","core:window:allow-close","core:window:allow-is-maximized","core:window:allow-start-dragging","core:event:default","dialog:allow-open"]}}

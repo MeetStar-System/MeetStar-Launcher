@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { installMockHost, mockMethods } from './mock'
-import { hasHost, invokeCommand, IpcError } from './ipc'
+import { invokeCommand, IpcError } from './ipc'
 
 describe('mock 宿主', () => {
   beforeAll(() => {
     installMockHost()
   })
 
-  it('装上后 hasHost() 为真，invoke 能拿到假数据', async () => {
-    expect(hasHost()).toBe(true)
+  it('装上 mock 后 invoke 走 mock 链路，能拿到假数据', async () => {
+    // hasHost() 反映真实环境（Node 单测里是 false），invokeCommand 的 mock 装载口独立于它
     const apps = await invokeCommand<{ name: string }[]>('apps.load')
     expect(apps.length).toBeGreaterThan(0)
     expect(apps[0].name).toBe('Stellaris')
@@ -38,10 +38,10 @@ describe('mock 宿主', () => {
   it('方法表覆盖契约里的核心通道', () => {
     expect(mockMethods()).toEqual(
       expect.arrayContaining([
-        'apps.load',
-        'apps.save',
-        'apps.remove',
-        'modules.list',
+        'list_apps',
+        'save_app',
+        'remove_app',
+        'modules_list',
         'account.state',
         'account.eula',
       ]),
