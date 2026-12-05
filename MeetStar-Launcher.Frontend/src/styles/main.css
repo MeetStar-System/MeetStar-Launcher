@@ -404,7 +404,6 @@ svg {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .titlebar-right {
@@ -554,7 +553,6 @@ svg {
   font-size: var(--fs-micro);
   font-weight: 600;
   letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 
@@ -634,7 +632,6 @@ svg {
   font-size: var(--fs-micro);
   font-weight: 600;
   letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
   color: var(--ink-2);
 }
 
