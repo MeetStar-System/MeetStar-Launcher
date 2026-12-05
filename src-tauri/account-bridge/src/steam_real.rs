@@ -1,7 +1,7 @@
 //! 装配壳的实机验证入口：`#[ignore]` 测试，显式 `cargo test -- --ignored` 时执行。
 //!
 //! 验证的是「随包分发的 steam_api64.dll 能加载、Steamworks 能初始化、票据能签发」
-//! 这条链（与 C# 版 SteamTicketProviderTests.Acquire_ReturnsHexTicket 同语义）。
+//! 这条链（断言口径：票据非空、appId 与请求一致、十六进制小写）。
 //! 环境不具备（无 Steam 客户端 / 无 DLL）时按不可用失败并写明缺什么；
 //! 本机跑通才有意义，CI 上跳过。
 
@@ -13,7 +13,7 @@ mod steam_real {
     #[test]
     #[ignore = "实机测试：需要 Steam 客户端运行与随包 steam_api64.dll"]
     fn acquire_ticket_returns_hex_when_steam_is_running() {
-        // 走 MEETSTAR_STEAM_DLL 显式指定（子模块仓里的随包副本）
+        // 走 MEETSTAR_STEAM_DLL 显式指定（子模块仓 bridge-rust/native/ 的随包副本）
         let Some(library) = bridge::steam::resolve_library_path() else {
             panic!("未解析到 steam_api64.dll：设置 MEETSTAR_STEAM_DLL 后重跑");
         };
