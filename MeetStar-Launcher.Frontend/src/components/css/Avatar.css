@@ -1,0 +1,25 @@
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  font-weight: 600;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.avatar.muted {
+  color: var(--ink-3);
+  background: var(--face-active);
+  border-color: var(--line);
+}
+
+/* 图片本身是方图，圆形由外框裁出来；width/height 100% 避免非正方形时变形 */
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

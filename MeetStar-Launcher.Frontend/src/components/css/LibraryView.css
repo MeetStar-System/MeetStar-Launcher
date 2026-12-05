@@ -1,0 +1,102 @@
+.collection {
+  padding-bottom: 12px;
+}
+
+.col-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.col-head .page-title {
+  margin-bottom: 0;
+}
+
+.col-count {
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+
+.col-scan {
+  margin-left: auto;
+}
+
+.col-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 22px 16px;
+}
+
+/* 卡片只有封面与标题：封面统一 2:3，标题在下方，悬停时整张抬起一点 */
+.col-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.col-art {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--face-sunken);
+  box-shadow: 0 1px 2px rgb(16 22 32 / 8%);
+  transition:
+    transform var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+
+.col-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.col-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.col-card:hover .col-art {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgb(16 22 32 / 14%);
+}
+
+.col-card:focus-visible {
+  outline: none;
+}
+
+.col-card:focus-visible .col-art {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.col-name {
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  color: var(--ink-2);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.col-empty {
+  margin-top: 40px;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}

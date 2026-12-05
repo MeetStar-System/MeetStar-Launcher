@@ -1,0 +1,306 @@
+.gf {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  z-index: 2;
+}
+
+/* ── 牌堆 ── */
+/* 容器就是悬停判定区：牌高 174 + 抽出 38，指针跟着抽出的牌往上走时仍在容器里 */
+.gf-pile {
+  position: relative;
+  width: 160px;
+  height: 212px;
+  /* 抽出的牌带的 z-index 只在堆内生效 */
+  isolation: isolate;
+  cursor: pointer;
+}
+
+/* 合着：一叠牌，每张错开 1.2px，看上去是叠着的而不是散开的 */
+.gf-pile-card {
+  position: absolute;
+  left: calc(50% - 58px);
+  bottom: 0;
+  width: 116px;
+  height: 174px;
+  padding: 0;
+  border: 0;
+  background: none;
+  /* 指针只认容器：牌自己接事件的话，牌一抽出指针就落到下层那张上，两张来回抽 */
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  transform: translateX(calc((var(--n) - 3.5) * 1.2px));
+  transition:
+    transform var(--dur-base) var(--ease-overshoot),
+    translate var(--dur-base) var(--ease-overshoot);
+}
+
+/* 叠在最后面的空白卡：合着时藏进牌堆里，悬停摊开才露出来，点它把这摞摊成横排。
+   命中区只用 clip-path 留下外侧那条，否则它会替整叠牌接走点击（牌自己是 pointer-events: none） */
+.gf-blank {
+  position: absolute;
+  left: calc(50% - 58px);
+  bottom: 0;
+  width: 116px;
+  height: 174px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(0 calc(100% - 26px) 0 0);
+  transform-origin: 50% 100%;
+  transform: translateX(-4px);
+  transition:
+    transform var(--dur-base) var(--ease-overshoot),
+    opacity var(--dur-fast) var(--ease);
+}
+
+.gf-pile.is-open .gf-blank {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-22px) rotate(-9deg);
+}
+
+/* 选中态：和牌一样往上抬一点，说明这张也是能点的 */
+.gf-pile.is-open .gf-blank.is-out {
+  transform: translate(-26px, -12px) rotate(-11deg);
+}
+
+.gf-blank.is-out .gf-blank-face {
+  box-shadow: var(--shadow-pop);
+}
+
+.gf-blank-face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: var(--face-sunken);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow var(--dur-fast) var(--ease);
+}
+
+/* 悬停：摊成扇形，每张错开 4px 并转 1.7° */
+.gf-pile.is-open .gf-pile-card {
+  transform: translateX(calc((var(--n) - 3.5) * 4px)) rotate(calc((var(--n) - 3.5) * 1.7deg));
+}
+
+/* 牌面单独一层：抽出的位移只作用在这里，按钮盒子不动，圆角裁切也留在这层上。
+   入场动画也放这层：按钮的 translate 留给悬停抽出，两套位移互不覆盖 */
+.gf-pile-face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: var(--face-sunken);
+  /* 合着时整叠压成黑白，摊开或抽出时才恢复彩色：首页角落不跟主视觉抢颜色 */
+  filter: grayscale(1);
+  transition:
+    box-shadow var(--dur-fast) var(--ease),
+    filter var(--dur-base) var(--ease);
+  animation: gf-rise var(--dur-enter) var(--ease-overshoot) backwards;
+  animation-delay: calc(var(--stagger) * var(--n, 0));
+}
+
+.gf-pile.is-open .gf-pile-face,
+.gf-pile-card.is-out .gf-pile-face {
+  filter: grayscale(0);
+}
+
+.gf-pile-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@keyframes gf-rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+/* 抽出用独立的 translate，不写 transform：扇形偏移与倾角还挂在 transform 上，
+   重写它就得把公式再抄一遍；这样抽出后牌仍保持原来的倾角 */
+.gf-pile-card.is-out {
+  translate: 0 -38px;
+  z-index: 2;
+}
+
+.gf-pile-card.is-out .gf-pile-face {
+  box-shadow: var(--shadow-pop);
+}
+
+.gf-pile-card:focus-visible {
+  outline: none;
+}
+
+/* ── 摊开的横排 ── */
+.gf-tray {
+  display: flex;
+  align-items: flex-end;
+  max-width: 100%;
+  /* 上方留出抬起的高度，否则悬停的牌被滚动容器裁掉 */
+  padding: 20px 6px 0 0;
+  margin-bottom: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.gf-tray::-webkit-scrollbar {
+  height: 0;
+}
+
+.gf-card {
+  position: relative;
+  flex: none;
+  width: 116px;
+  height: 174px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform var(--dur-base) var(--ease-overshoot);
+  animation: gf-deal var(--dur-enter) var(--ease-overshoot) backwards;
+  animation-delay: calc(var(--stagger) * min(var(--i, 0), 9));
+}
+
+/* 相邻牌只压一道边：压太多只剩一条竖缝，认不出是哪款游戏。
+   8 张牌 116 宽压 12 就是 964px，主区放得下，不用横向滚动 */
+.gf-card + .gf-card {
+  margin-left: -12px;
+}
+
+.gf-card:hover,
+.gf-card:focus-visible {
+  transform: translateY(-12px);
+  z-index: 3;
+}
+
+.gf-card:focus-visible {
+  outline: none;
+}
+
+.gf-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--face-sunken);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow var(--dur-fast) var(--ease);
+}
+
+.gf-card:hover .gf-art,
+.gf-card:focus-visible .gf-art {
+  box-shadow: var(--shadow-pop);
+}
+
+.gf-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gf-initial {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+/* 名字只给抽出或抬起的那张看：压在下面的牌只露几像素，常显一定被截断 */
+.gf-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 20px 9px 8px;
+  background: var(--pop-fill);
+  backdrop-filter: blur(10px) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(10px) saturate(var(--pane-sat));
+  color: var(--ink);
+  font-size: var(--fs-meta);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(6px);
+  /* 上缘淡出，玻璃底与封面之间不留一条直角横线；这里改的是透明度，不叠可见渐变 */
+  -webkit-mask-image: linear-gradient(to top, #000 52%, transparent);
+  mask-image: linear-gradient(to top, #000 52%, transparent);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.gf-card:hover .gf-name,
+.gf-card:focus-visible .gf-name,
+.gf-pile-card.is-out .gf-name,
+.gf-pile-card:focus-visible .gf-name {
+  opacity: 1;
+  transform: none;
+}
+
+.gf-card-more .gf-art {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  background-color: var(--face);
+  border-style: dashed;
+}
+
+.gf-more-num {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.gf-more-label {
+  font-size: var(--fs-micro);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+@keyframes gf-deal {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 24px, 0) rotate(-7deg);
+  }
+}
+
+/* 收起：整排下沉淡出，比整块直接消失更接近塞回牌堆 */
+.gf-tray-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.gf-tray-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
+}

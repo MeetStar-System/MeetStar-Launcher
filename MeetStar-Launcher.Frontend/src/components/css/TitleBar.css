@@ -1,0 +1,58 @@
+.title-account {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  max-width: 200px;
+  padding: 0 8px 0 4px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.title-account:hover {
+  background: var(--face-hover);
+  color: var(--ink);
+}
+
+.title-account:active {
+  background: var(--face-active);
+}
+
+/* 只有头像时收成正方形，视觉上是个圆钮，不再是胶囊 */
+.title-account.signed-in {
+  gap: 0;
+  padding: 0 3px;
+}
+
+.account-text {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 与账户胶囊同高，圆形；放在账户与窗口控制之间 */
+.title-theme {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 4px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.title-theme:hover {
+  background: var(--face-hover);
+  color: var(--ink);
+}
+
+.title-theme:active {
+  background: var(--face-active);
+}

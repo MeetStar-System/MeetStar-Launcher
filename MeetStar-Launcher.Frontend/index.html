@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- 四芒星图形按主题重上色：亮色主题黑星，深色主题白星，避免深色下隐身 -->
+    <!-- 四叶星图形按主题换上色：亮色主题黑星，深色主题白星，避免深色下隐身 -->
     <link rel="icon" type="image/png" href="/favicon.png" media="(prefers-color-scheme: light)" />
     <link rel="icon" type="image/png" href="/favicon-light.png" media="(prefers-color-scheme: dark)" />
     <title>MeetStar Launcher</title>
@@ -16,7 +16,7 @@
         if (material === 'acrylic' || material === 'frosted' || material === 'solid') {
           document.documentElement.dataset.material = material
         }
-        // 自定义强调色的派生变量由 JS 计算，这里先套缓存，避免首帧闪默认紫罗兰
+        // 自定义强调色的派生变量由 JS 计算，这里先套缓存，避免首帧闪一下默认紫罗兰
         const cached = localStorage.getItem('meetstar.accent.vars')
         if (cached) {
           const parsed = JSON.parse(cached)
@@ -44,8 +44,8 @@
     </script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="root"></div>
 
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

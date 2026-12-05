@@ -1,20 +1,27 @@
-import { createI18n } from 'vue-i18n'
 import zhCN from './locales/zh-CN'
 import enUS from './locales/en-US'
 
 /**
- * 界面语言。
+ * 界面语言（React 版，替代原 vue-i18n）。
  *
  * 文案全部走 key（`sidebar.home` 这种），中文与英文各自一份语言包；
- * 源码里不再出现面向用户的中文字面量，注释保持中文。
+ * 源码里不再出现面向用户的中文/英文字面量。
  *
- * 语言存在 localStorage，默认按 navigator.language 判一次：系统是中文就中文，
- * 其余一律英文——英文是兜底语言，缺翻译时 vue-i18n 会回落到它。
+ * 语言存在 localStorage，默认按 navigator.language 判一次：
+ * 系统是中文就中文，其余一律英文——英文是兜底语言，缺翻
+ * 译时直接回落英文包。
  */
 export const SUPPORTED_LOCALES = ['zh-CN', 'en-US'] as const
 export type AppLocale = (typeof SUPPORTED_LOCALES)[number]
 
 const STORAGE_KEY = 'meetstar.locale'
+
+type MessageTree = Record<string, unknown>
+
+const messages: Record<AppLocale, MessageTree> = {
+  'zh-CN': zhCN as unknown as MessageTree,
+  'en-US': enUS as unknown as MessageTree,
+}
 
 export function isAppLocale(value: unknown): value is AppLocale {
   return value === 'zh-CN' || value === 'en-US'
@@ -26,24 +33,30 @@ export function detectLocale(): AppLocale {
   return navigator.language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
 }
 
-export const i18n = createI18n({
-  legacy: false,
-  locale: detectLocale(),
-  // 英文兜底：任一语言包缺键时不会把 key 原样糊到界面上
-  fallbackLocale: 'en-US',
-  messages: { 'zh-CN': zhCN, 'en-US': enUS },
-})
+/** 按 `a.b.c` 点路径查语言包；任一层缺失时回落英文包，英文包也没有就显示 key 原样 */
+function lookup(locale: AppLocale, key: string): string {
+  let node: unknown = messages[locale]
+  for (const part of key.split('.')) {
+    if (node && typeof node === 'object' && part in (node as MessageTree)) {
+      node = (node as MessageTree)[part]
+    } else {
+      return ''
+    }
+  }
+  return typeof node === 'string' ? node : ''
+}
 
-/** 切换界面语言：同时更新 i18n、<html lang> 与记忆项 */
-export function setLocale(locale: AppLocale): void {
-  i18n.global.locale.value = locale
+export function translate(locale: AppLocale, key: string): string {
+  return lookup(locale, key) || lookup('en-US', key) || key
+}
+
+/** 切换界面语言：更新记忆项、localStorage 与 <html lang>，组件经 useLocale 订阅 */
+export function persistLocale(locale: AppLocale): void {
   localStorage.setItem(STORAGE_KEY, locale)
   document.documentElement.lang = locale
 }
 
-/** 当前语言（响应式），组件之外的调用方用得上 */
 export function currentLocale(): AppLocale {
-  return i18n.global.locale.value as AppLocale
+  const saved = localStorage.getItem(STORAGE_KEY)
+  return isAppLocale(saved) ? saved : detectLocale()
 }
-
-document.documentElement.lang = currentLocale()

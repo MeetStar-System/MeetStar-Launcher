@@ -1,12 +1,12 @@
 # MeetStar-Launcher
 
-MeetStar 桌面启动器 —— Rust + Tauri 2 宿主：全部后端能力（进程启动、游戏探测、配置读写、封面与 Steam 美术资源、账户装配）落在 `src-tauri/` 的 Rust 服务层，界面用 WebView 承载（前端将迁移到 radix-ui，当前复用现有 dist）。目标平台：Windows 与 macOS。
+MeetStar 桌面启动器 —— Rust + Tauri 2 宿主：全部后端能力（进程启动、游戏探测、配置读写、封面与 Steam 美术资源、账户装配）落在 `src-tauri/` 的 Rust 服务层，界面用 WebView 承载，前端为 React 19 + radix-ui（`MeetStar-Launcher.Frontend/`）。目标平台：Windows 与 macOS。
 
 ## 技术栈
 
 | 层 | 技术 |
 |---|---|
-| 界面 | WebView（Windows: WebView2 / macOS: WKWebView），前端将迁移到 radix-ui |
+| 界面 | WebView（Windows: WebView2 / macOS: WKWebView），前端 React 19 + radix-ui + Tailwind CSS 4 |
 | 宿主能力 | Rust + Tauri 2：`src-tauri/`（配置、进程启动、Paradox 探测、Steam 库、封面、hero 图、Cravatar 头像） |
 | 原生对话框 | tauri-plugin-dialog |
 | 账户 | 私有子模块 `MeetStar-Launcher.Accounts/`（本仓库不含账户逻辑），按「方法名 → 处理器」表装配；Rust 侧经 `accounts` feature 接入桥接 crate |
@@ -23,7 +23,7 @@ MeetStar 桌面启动器 —— Rust + Tauri 2 宿主：全部后端能力（进
 MeetStar-Launcher/                  ← 主仓
 ├─ src-tauri/                       Rust + Tauri 2 宿主（唯一的可执行工程）
 │  ├─ Cargo.toml                    release profile 按体积调优（opt-level=s + fat LTO）
-│  ├─ tauri.conf.json               窗口与打包配置（frontendDist 指向现有前端 dist）
+│  ├─ tauri.conf.json               窗口与打包配置（frontendDist 指向前端 dist）
 │  ├─ icons/icon.ico                应用图标（Windows 资源段）
 │  └─ src/
 │     ├─ main.rs                    Builder 装配 + command 注册表 + 初始状态推送
@@ -80,15 +80,14 @@ git submodule update --init MeetStar-Launcher.Accounts   # 需要私有仓访问
 
 ```bash
 cd src-tauri
-cargo build --release --no-default-features   # 裸 exe（当前实测 4.83 MB）
+cargo build --release --no-default-features   # 裸 exe
 cargo tauri build                             # NSIS / DMG 安装包
 ```
 
 - release profile 按体积调优：`codegen-units=1` + `lto="fat"` + `opt-level="s"` + `panic="abort"` + `strip=true`
 - WebView 用系统组件（Windows: WebView2，macOS: WKWebView），不捆绑浏览器内核
-- 裸 exe 下限实测：空应用 2.64 MB（`opt-level="z"` 可达）；当前项目 4.83 MB
-- `removeUnusedCommands`（tauri ≥ 2.4）按 capability 白名单进一步裁剪 IPC 面，接入前端后开启
-- macOS 体积未实测（缺构建环境），`tauri build` 的 DMG 数字以首次 macOS 构建为准
+- `removeUnusedCommands`（tauri ≥ 2.4）按 capability 白名单进一步裁剪 IPC 面；该开关目前未启用，评估启用时机时见第 11.4 节自查的验证前提
+- macOS 构建未验证（缺构建环境），DMG 产物以首次 macOS 构建为准
 
 ## 游戏封面
 

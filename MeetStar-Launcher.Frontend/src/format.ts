@@ -1,32 +1,35 @@
 /** 展示层的格式化：路径拆分与相对时间，供侧栏、详情页共用 */
 
-import { i18n } from './i18n'
+import { currentLocale, translate } from './i18n'
 
 /**
- * 模块级的取词入口：这些函数在模板之外被调用，拿不到组件里的 useI18n。
- * 走全局 composer，语言切换后下一次调用就跟着变。
+ * 模块级的取词入口：这些函数在组件渲染循环之外被调用，拿不到 React
+ * context。走当前语言直查语言包，语言切换后下一次调用就跟着变。
+ * 语言包的复数形态用 {count} 占位替换（文案表里已带 count）。
  */
-function translate(key: string, named?: Record<string, unknown>, plural?: number): string {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const t = i18n.global.t as any
-  return plural === undefined ? t(key, named ?? {}) : t(key, named ?? {}, plural)
+function t(key: string, named?: Record<string, unknown>): string {
+  const raw = translate(currentLocale(), key)
+  if (!named) return raw
+  return raw.replace(/\{(\w+)\}/g, (whole, name: string) =>
+    name in named ? String(named[name]) : whole,
+  )
 }
 
 export function relativeTime(at: number, now = Date.now()): string {
   const minutes = Math.round((now - at) / 60000)
-  if (minutes < 1) return translate('format.justNow')
-  if (minutes < 60) return translate('format.minutesAgo', { count: minutes }, minutes)
+  if (minutes < 1) return t('format.justNow')
+  if (minutes < 60) return t('format.minutesAgo', { count: minutes })
   const hours = Math.round(minutes / 60)
-  if (hours < 24) return translate('format.hoursAgo', { count: hours }, hours)
+  if (hours < 24) return t('format.hoursAgo', { count: hours })
   const days = Math.round(hours / 24)
-  if (days === 1) return translate('format.yesterday')
-  if (days < 30) return translate('format.daysAgo', { count: days }, days)
-  return new Date(at).toLocaleDateString(i18n.global.locale.value)
+  if (days === 1) return t('format.yesterday')
+  if (days < 30) return t('format.daysAgo', { count: days })
+  return new Date(at).toLocaleDateString(currentLocale())
 }
 
 /** 「2026/11/28 14:32」这种完整时刻，用于启动记录 */
 export function absoluteTime(at: number): string {
-  return new Date(at).toLocaleString(i18n.global.locale.value, {
+  return new Date(at).toLocaleString(currentLocale(), {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

@@ -167,7 +167,7 @@ pub fn config_path() -> String {
 }
 
 /// 在资源管理器里显示配置文件所在目录。目录不存在（首次运行前）时静默成功：
-/// 与 WPF 版 config.openFolder 语义一致，弹一个资源管理器窗口不保证结果。
+/// 与 WPF 版 config.openFolder 语义一致：弹出资源管理器窗口即返回，窗口是否成功打开由系统处置，宿主不跟进。
 #[tauri::command]
 pub fn open_config_folder() -> Result<(), String> {
     let path = config::config_file_path_for_display();

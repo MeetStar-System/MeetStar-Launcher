@@ -572,8 +572,9 @@
    提示气泡：替代原生 title。定位由组件写入 left/top，
    这里只负责观感；动画只动 opacity，避免与定位 transform 打架。
    ───────────────────────────────────────────────────────────── */
+/* 提示气泡：radix 定位（data-side 碰撞翻转），这里只负责观感；
+   动画只动 opacity，避免与定位 transform 打架 */
 .tooltip {
-  position: fixed;
   z-index: 90;
   max-width: 280px;
   padding: 5px 8px;
@@ -644,4 +645,120 @@
 .segmented button[aria-checked='true'] {
   color: var(--ink);
   font-weight: 600;
+}
+
+/* —————— radix 适配（React 迁移）—————— */
+/* radix Tooltip/Dialog/Switch 挂 data-state；类名沿用旧视觉，属性只补差异 */
+
+/* radix Dialog：Overlay 即旧 .scrim，Content 即旧 .dialog；
+   radix 默认渲染在 Portal，position:fixed 语义不变 */
+.radix-dialog-scrim {
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+  animation: fade-in var(--dur-fast) var(--ease);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* radix Switch 视觉与旧 .switch 相同轨道；radix 的 Thumb 由 ::before 承担 */
+span.switch[data-state] {
+  display: inline-block;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  position: relative;
+  background: var(--line-strong);
+  transition: background var(--dur-fast) var(--ease);
+}
+
+span.switch[data-state='checked'] {
+  background: var(--accent);
+}
+
+span.switch[data-state]::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--raised);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+span.switch[data-state='checked']::before {
+  transform: translateX(14px);
+}
+
+/* AccountView 抽屉里的 switch 用按钮形态（role=switch 的 button.switch 原样式保留） */
+button.switch {
+  display: inline-block;
+  width: 34px;
+  height: 20px;
+  border-radius: 999px;
+  position: relative;
+  border: 0;
+  padding: 0;
+  background: var(--line-strong);
+  transition: background var(--dur-fast) var(--ease);
+  flex: none;
+}
+
+button.switch[aria-checked='true'] {
+  background: var(--accent);
+}
+
+button.switch::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--raised);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+button.switch[aria-checked='true']::before {
+  transform: translateX(14px);
+}
+
+/* 登录/注册页签（替代 naive NTabs 的 line 形态） */
+.seg-tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--sp-4);
+}
+
+.seg-tabs button {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 8px 2px 10px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-3);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.seg-tabs button.active {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.seg-tabs button:hover {
+  color: var(--ink);
 }

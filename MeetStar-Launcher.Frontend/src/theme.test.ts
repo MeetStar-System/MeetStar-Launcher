@@ -4,7 +4,6 @@ import {
   DEFAULT_ACCENT,
   accentTokens,
   contrastRatio,
-  createThemeOverrides,
   defaultAccentColor,
   normalizeAccent,
   readableInk,
@@ -61,23 +60,5 @@ describe('readableInk', () => {
     expect(readableInk('#a5a3e8')).toBe('#ffffff')
     expect(readableInk('#ffe08a')).toBe('#14113d')
     expect(readableInk('#ffffff')).toBe('#14113d')
-  })
-})
-
-describe('createThemeOverrides', () => {
-  it('applies a custom accent to naive colors', () => {
-    const overrides = createThemeOverrides('light', '#5b8def')
-    expect(overrides.common?.primaryColor).toBe('#5b8def')
-    expect(overrides.Button?.textColorPrimary).toBe(readableInk('#5b8def'))
-  })
-
-  it('keeps the token palette for the default accent', () => {
-    const light = createThemeOverrides('light')
-    expect(light.common?.primaryColor).toBe('#8e8cd8')
-    expect(light.Button?.textColorPrimary).toBe('#ffffff')
-
-    const dark = createThemeOverrides('dark')
-    expect(dark.common?.primaryColor).toBe('#8c8bc5')
-    expect(dark.Button?.textColorPrimary).toBe('#ffffff')
   })
 })

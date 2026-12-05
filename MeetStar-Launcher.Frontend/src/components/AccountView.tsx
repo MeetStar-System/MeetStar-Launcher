@@ -1,0 +1,973 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocale } from '../i18n/react'
+import { IpcError } from '../api/ipc'
+import {
+  beginEpicSignIn,
+  bindPlatform,
+  cancelEpicSignIn,
+  getAccountBindings,
+  getAccountProfile,
+  getAccountState,
+  getEpicAuthStatus,
+  getEula,
+  getNewsletterStatus,
+  getPlatformStatuses,
+  getSteamGames,
+  isAccountUnavailable,
+  openEpicVerificationPage,
+  registerAccount,
+  setNewsletterStatus,
+  signIn,
+  signOut,
+  unbindPlatform,
+  type AccountPlatform,
+  type AccountProfile,
+  type AccountState,
+  type EpicDeviceCode,
+  type EulaInfo,
+  type PlatformBinding,
+  type PlatformStatus,
+  type SteamGame,
+} from '../api/account'
+import {
+  clearAccountCache,
+  isAccountCacheStale,
+  readAccountCache,
+  writeAccountCache,
+  type AccountCache,
+} from '../api/accountCache'
+import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
+import { countryOptions, type CountryOption } from '../countries'
+import EulaDocument from './EulaDocument'
+import Avatar from './ui/Avatar'
+import Icon from './ui/Icon'
+import { notify } from './ui/toast'
+import './css/AccountView.css'
+
+interface AccountViewProps {
+  open: boolean
+  onClose: () => void
+  onChanged: (state: AccountState | null) => void
+}
+
+/**
+ * 账户抽屉（React 版）：登录/注册/绑定平台/订阅/法务文档。
+ * naive-ui 原件换成自绘 + radix 语义；视觉类名沿用全局样式（drawer/row/form 系列）。
+ */
+const PLATFORM_LABELS: Record<AccountPlatform, string> = {
+  steam: 'Steam',
+  epic: 'Epic Games',
+}
+
+const PLATFORM_GLYPHS: Record<AccountPlatform, string> = {
+  steam: 'S',
+  epic: 'E',
+}
+
+const EPIC_POLL_INTERVAL = 2500
+
+export default function AccountView({ open, onClose, onChanged }: AccountViewProps) {
+  const { t, locale } = useLocale()
+
+  /** 国家/地区选项：名称与排序都交给 Intl，跟随当前界面语言 */
+  const countryList = useMemo<CountryOption[]>(() => countryOptions(locale), [locale])
+
+  const panelRef = useRef<HTMLElement>(null)
+
+  const [ready, setReady] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
+  const [profile, setProfile] = useState<AccountProfile | null>(null)
+  const [bindings, setBindings] = useState<PlatformBinding[]>([])
+  const [platformStatuses, setPlatformStatuses] = useState<Record<string, PlatformStatus>>({})
+  const [newsletter, setNewsletter] = useState(false)
+  const [steamGames, setSteamGames] = useState<SteamGame[]>([])
+  const [selectedSteamAppId, setSelectedSteamAppId] = useState<number | null>(null)
+  const [rememberedEmail, setRememberedEmail] = useState<string | null>(null)
+  /** 缓存时刻：有的话页面头部显示「数据缓存于 x 前」，回源后刷新 */
+  /** 缓存时刻：原 Vue 版也只记不渲染；保留写入，供后续调试读取 */
+  const cachedAtRef = useRef<number | null>(null)
+
+  const [tab, setTab] = useState<'signIn' | 'register'>('signIn')
+  const [eula, setEula] = useState<EulaInfo | null>(null)
+  const [eulaVisible, setEulaVisible] = useState(false)
+
+  /** 本机 Steam 库里识别到的游戏；多于一次时让用户选 */
+  const [epicCode, setEpicCode] = useState<EpicDeviceCode | null>(null)
+  const [epicDialogVisible, setEpicDialogVisible] = useState(false)
+  const [epicMessage, setEpicMessage] = useState<string | null>(null)
+  const epicTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const [loginEmail, setLoginEmail] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginRemember, setLoginRemember] = useState(true)
+
+  const [regEmail, setRegEmail] = useState('')
+  const [regPassword, setRegPassword] = useState('')
+  const [regConfirm, setRegConfirm] = useState('')
+  const [regCountry, setRegCountry] = useState('CN')
+  const [regBirth, setRegBirth] = useState('')
+  const [regMarketing, setRegMarketing] = useState(false)
+
+  const displayName =
+    profile?.displayName || profile?.email || rememberedEmail || t('account.fallbackName')
+  const avatarLetter = displayName.trim().charAt(0).toUpperCase() || 'P'
+
+  const registerError = (() => {
+    if (regConfirm !== '' && regPassword !== regConfirm) {
+      return t('account.errors.passwordMismatch')
+    }
+    if (regPassword !== '' && regPassword.length < 8) {
+      return t('account.errors.passwordTooShort')
+    }
+    return ''
+  })()
+
+  const canRegister =
+    regEmail.trim() !== '' &&
+    regPassword !== '' &&
+    regCountry.trim() !== '' &&
+    regBirth !== '' &&
+    registerError === ''
+
+  function stopEpicPolling() {
+    if (epicTimerRef.current !== null) {
+      clearInterval(epicTimerRef.current)
+      epicTimerRef.current = null
+    }
+  }
+
+  async function closeEpicDialog() {
+    setEpicDialogVisible((visible) => {
+      if (!visible) {
+        stopEpicPolling()
+        return visible
+      }
+      return visible
+    })
+    stopEpicPolling()
+    setEpicDialogVisible(false)
+    // 用户主动关窗：撤销后台轮询，避免留下一个还会突然绑定成功的任务
+    await cancelEpicSignIn().catch(() => undefined)
+  }
+
+  /** Esc 分层：内层弹窗（EULA / Epic 设备码）开着时先关内层 */
+  useEffect(() => {
+    if (!open) return
+    function onKeydown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      if (eulaVisible) {
+        setEulaVisible(false)
+      } else if (epicDialogVisible) {
+        void closeEpicDialog()
+      } else {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeydown, true)
+    return () => window.removeEventListener('keydown', onKeydown, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, eulaVisible, epicDialogVisible, onClose])
+
+  // 开页流程：有缓存先渲染缓存（零网络请求），过期或没有缓存才回源
+  useEffect(() => {
+    if (!open) return
+    void initialize()
+    panelRef.current?.focus()
+    return () => {
+      stopEpicPolling()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  function toastError(error: unknown) {
+    notify(accountErrorMessage(error), { dismissible: true })
+  }
+
+  function accountErrorMessage(error: unknown): string {
+    if (!(error instanceof IpcError)) return t('error.actionFailed')
+    switch (error.code) {
+      case 'ACCOUNT_UNAVAILABLE':
+        return t('account.errors.unavailable')
+      case 'ACCOUNT_INVALID_CREDENTIALS':
+        return t('account.errors.invalidCredentials')
+      case 'ACCOUNT_SESSION_EXPIRED':
+        return t('account.errors.sessionExpired')
+      case 'ACCOUNT_NETWORK':
+        return t('account.errors.network')
+      case 'ACCOUNT_VERIFICATION_REQUIRED':
+        return t('account.errors.verificationRequired')
+      case 'ACCOUNT_UNSUPPORTED':
+        return error.message || t('account.errors.unsupported')
+      case 'ACCOUNT_STORAGE':
+        return t('account.errors.storage')
+      default:
+        return error.message || t('error.actionFailed')
+    }
+  }
+
+  function emitState(
+    overrides: Partial<{
+      signedIn: boolean
+      profile: AccountProfile | null
+      rememberedEmail: string | null
+    }> = {},
+  ) {
+    const nextSignedIn = overrides.signedIn ?? signedIn
+    const nextProfile = overrides.profile ?? profile
+    const nextEmail = overrides.rememberedEmail ?? rememberedEmail
+    onChanged({
+      signedIn: nextSignedIn,
+      userId: nextProfile?.userId ?? null,
+      trustLevel: null,
+      expiresAt: null,
+      provider: null,
+      remembered: nextSignedIn,
+      rememberedEmail: nextEmail,
+    })
+  }
+
+  function persist(
+    snapshot: Partial<{
+      signedIn: boolean
+      rememberedEmail: string | null
+      profile: AccountProfile | null
+      bindings: PlatformBinding[]
+      newsletter: boolean | null
+      platformStatuses: PlatformStatus[]
+      steamGames: SteamGame[]
+    }> = {},
+  ) {
+    writeAccountCache({
+      signedIn: snapshot.signedIn ?? signedIn,
+      rememberedEmail: snapshot.rememberedEmail ?? rememberedEmail,
+      profile: (snapshot.signedIn ?? signedIn) ? (snapshot.profile ?? profile) : null,
+      bindings: snapshot.bindings ?? bindings,
+      newsletter: (snapshot.signedIn ?? signedIn)
+        ? (snapshot.newsletter ?? newsletter)
+        : null,
+      platformStatuses:
+        snapshot.platformStatuses ?? Object.values(platformStatuses),
+      steamGames: snapshot.steamGames ?? steamGames,
+    })
+  }
+
+  function hydrate(cache: AccountCache) {
+    setSignedIn(cache.signedIn)
+    setRememberedEmail(cache.rememberedEmail)
+    setProfile(cache.signedIn ? cache.profile : null)
+    setBindings(cache.bindings)
+    setNewsletter(cache.newsletter === true)
+    setPlatformStatuses(Object.fromEntries(cache.platformStatuses.map((s) => [s.platform, s])))
+    setSteamGames(cache.steamGames)
+    if (cache.steamGames.length > 0) {
+      setSelectedSteamAppId((current) => current ?? cache.steamGames[0].appId)
+    }
+    cachedAtRef.current = cache.savedAt
+    emitState({
+      signedIn: cache.signedIn,
+      profile: cache.signedIn ? cache.profile : null,
+      rememberedEmail: cache.rememberedEmail,
+    })
+  }
+
+  /** 回源：模块可用性 → 登录态 → 已登录则拉全套账户数据，成功后写回缓存 */
+  async function refresh(options: { silent: boolean }) {
+    if (!options.silent) {
+      setReady(false)
+      setUnavailable(false)
+    }
+
+    try {
+      // 账户逻辑由私有子模块提供并在宿主启动时自注册；子模块缺中时 account.* 根本不存在
+      if (!(await isModuleAvailable(MODULE_ACCOUNTS))) {
+        setUnavailable(true)
+        setReady(true)
+        return
+      }
+
+      const state = await getAccountState()
+      setRememberedEmail(state.rememberedEmail ?? rememberedEmail)
+      setLoginEmail((current) => current || state.rememberedEmail || '')
+
+      if (!state.signedIn) {
+        setSignedIn(false)
+        dropAccountData()
+        setReady(true)
+        persist({ signedIn: false })
+        return
+      }
+
+      setSignedIn(true)
+      await loadAccountData()
+      setReady(true)
+      persist({ signedIn: true })
+    } catch (error) {
+      setReady(true)
+      if (isAccountUnavailable(error)) {
+        setUnavailable(true)
+        return
+      }
+      if (options.silent) {
+        // 后台回源失败不打扰用户：缓存里的数据还能看
+        return
+      }
+      toastError(error)
+    }
+  }
+
+  async function initialize() {
+    const cache = readAccountCache()
+    if (cache) {
+      hydrate(cache)
+      setReady(true)
+      if (!isAccountCacheStale(cache)) return
+      await refresh({ silent: true })
+      return
+    }
+
+    setReady(false)
+    await refresh({ silent: false })
+  }
+
+  async function loadAccountData() {
+    try {
+      const [accountProfile, accountBindings, subscribed, statuses, games] = await Promise.all([
+        getAccountProfile(),
+        getAccountBindings(),
+        getNewsletterStatus(),
+        getPlatformStatuses(),
+        getSteamGames(),
+      ])
+      setProfile(accountProfile)
+      setBindings(accountBindings)
+      setNewsletter(subscribed)
+      setPlatformStatuses(Object.fromEntries(statuses.map((item) => [item.platform, item])))
+      setSteamGames(games)
+      cachedAtRef.current = Date.now()
+      // 先落缓存再广播：标题栏文案吃的是缓存里的资料，顺序反了会先看到「已登录」再补上邮箱
+      persist({ profile: accountProfile, bindings: accountBindings })
+      emitState({ profile: accountProfile })
+    } catch (error) {
+      // 会话失效要从登录态退回表单，其他错误只提示
+      if (error instanceof IpcError && error.code === 'ACCOUNT_SESSION_EXPIRED') {
+        setSignedIn(false)
+        dropAccountData()
+        clearAccountCache()
+        notify(t('account.errors.sessionExpired'))
+        return
+      }
+      throw error
+    }
+  }
+
+  function dropAccountData() {
+    setProfile(null)
+    setBindings([])
+    setPlatformStatuses({})
+    setNewsletter(false)
+    setSteamGames([])
+    cachedAtRef.current = null
+    emitState({ signedIn: false, profile: null })
+  }
+
+  function statusOf(platform: AccountPlatform): PlatformStatus | undefined {
+    return platformStatuses[platform]
+  }
+
+  function bindBlocked(platform: AccountPlatform): boolean {
+    return statusOf(platform)?.ready !== true
+  }
+
+  async function doSignIn() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await signIn(loginEmail.trim(), loginPassword, loginRemember)
+      setSignedIn(true)
+      setLoginPassword('')
+      notify(t('account.notice.signedIn'))
+      await loadAccountData()
+      persist({ signedIn: true })
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function doRegister() {
+    if (busy || !canRegister) return
+    setBusy(true)
+    try {
+      await registerAccount({
+        email: regEmail.trim(),
+        password: regPassword,
+        country: regCountry.trim().toUpperCase(),
+        dateOfBirth: regBirth,
+        marketingPermission: regMarketing,
+        loyaltyProgram: false,
+        partnerAdvertising: false,
+      })
+      notify(t('account.notice.registered'))
+      setLoginEmail(regEmail.trim())
+      setRegPassword('')
+      setRegConfirm('')
+      setTab('signIn')
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function doSignOut() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await signOut()
+      setSignedIn(false)
+      dropAccountData()
+      clearAccountCache()
+      notify(t('account.notice.signedOut'))
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function doUnbind(platform: AccountPlatform) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await unbindPlatform(platform)
+      const next = await getAccountBindings()
+      setBindings(next)
+      persist({ bindings: next })
+      notify(t('account.notice.unbound').replace('{platform}', PLATFORM_LABELS[platform]))
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function doBind(platform: AccountPlatform) {
+    // 票据尽量由模块在本机平台上下文取（Steam / Epic 已接入）；不可用时按钮本就禁用，
+    // 这里再挡一次，避免程序化调用绕过界面
+    const status = statusOf(platform)
+    if (!status?.ready) {
+      notify(
+        status?.reason ?? t('account.notice.platformUnavailable').replace('{platform}', PLATFORM_LABELS[platform]),
+        { dismissible: true },
+      )
+      return
+    }
+    if (busy) return
+
+    // Epic 走设备码授权：先拿短码弹窗，用户完成授权后由后台自动绑定
+    if (platform === 'epic') {
+      await beginEpic()
+      return
+    }
+
+    setBusy(true)
+    try {
+      const ticket = platform === 'steam' && selectedSteamAppId ? { appId: selectedSteamAppId } : {}
+      await bindPlatform(platform, ticket)
+      const next = await getAccountBindings()
+      setBindings(next)
+      persist({ bindings: next })
+      notify(t('account.notice.bound').replace('{platform}', PLATFORM_LABELS[platform]))
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function beginEpic() {
+    setBusy(true)
+    try {
+      const code = await beginEpicSignIn()
+      setEpicCode(code)
+      setEpicMessage(null)
+      setEpicDialogVisible(true)
+      startEpicPolling()
+    } catch (error) {
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function startEpicPolling() {
+    stopEpicPolling()
+    epicTimerRef.current = setInterval(async () => {
+      try {
+        const status = await getEpicAuthStatus()
+        if (status.state === 'succeeded') {
+          stopEpicPolling()
+          setEpicDialogVisible(false)
+          const next = await getAccountBindings()
+          setBindings(next)
+          persist({ bindings: next })
+          notify(t('account.notice.epicBound'))
+        } else if (status.state === 'failed') {
+          stopEpicPolling()
+          setEpicMessage(status.message ?? t('account.epic.failed'))
+        }
+      } catch {
+        // 轮询偶发失败不打断：下一拍再试
+      }
+    }, EPIC_POLL_INTERVAL)
+  }
+
+  async function toggleNewsletter(value: boolean) {
+    if (busy) return
+    const previous = newsletter
+    // 先切界面再发请求：开关是本地状态，网络失败再退回去
+    setNewsletter(value)
+    setBusy(true)
+    try {
+      await setNewsletterStatus(value)
+      persist({ newsletter: value })
+      notify(
+        value ? t('account.notice.newsletterSubscribed') : t('account.notice.newsletterUnsubscribed'),
+      )
+    } catch (error) {
+      setNewsletter(previous)
+      toastError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function openEula() {
+    try {
+      const info = await getEula()
+      setEula(info)
+      setEulaVisible(true)
+    } catch (error) {
+      toastError(error)
+    }
+  }
+
+  return (
+    <div className={`drawer-root${open ? ' open' : ''}`} inert={!open}>
+      <div className="drawer-scrim" onClick={onClose} />
+
+      <aside ref={panelRef} className="drawer" role="dialog" aria-label={t('account.title')} tabIndex={-1}>
+        <header className="drawer-head">
+          <h2 className="drawer-title">{t('account.title')}</h2>
+          <button type="button" className="icon-btn" aria-label={t('common.close')} onClick={onClose}>
+            <Icon name="x" size={15} />
+          </button>
+        </header>
+
+        {!ready && !unavailable && (
+          <div className="account-loading">
+            <span className="btn-spinner" aria-hidden="true" />
+          </div>
+        )}
+
+        {unavailable && <p className="notice">{t('account.unavailable')}</p>}
+
+        {/* 已登录 */}
+        {ready && !unavailable && signedIn && (
+          <div className="page-body">
+            <div className="profile surface">
+              <Avatar email={profile?.email || rememberedEmail} letter={avatarLetter} size={40} />
+              <div className="profile-text">
+                <span className="profile-name">{displayName}</span>
+                <span className="profile-mail">{profile?.email || rememberedEmail || '—'}</span>
+              </div>
+              {profile?.country && <span className="chip active">{profile.country}</span>}
+            </div>
+
+            <section className="block">
+              <h3 className="section-label">{t('account.bindings.title')}</h3>
+              <div className="rows">
+                {bindings.map((item) => (
+                  <div key={item.platform} className="row-wrap">
+                    <div className="row">
+                      <span className="brand-glyph">{PLATFORM_GLYPHS[item.platform]}</span>
+                      <div className="row-body">
+                        <div className="row-title">{PLATFORM_LABELS[item.platform]}</div>
+                        <div className={`row-sub${item.linked ? '' : ' warn'}`}>
+                          {item.linked
+                            ? t('account.bindings.linked').replace('{id}', item.platformUserId ?? '')
+                            : (statusOf(item.platform)?.reason ?? t('account.bindings.unlinked'))}
+                        </div>
+                      </div>
+                      {item.linked ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={busy}
+                          onClick={() => void doUnbind(item.platform)}
+                        >
+                          {t('account.bindings.unbind')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          disabled={busy || bindBlocked(item.platform)}
+                          onClick={() => void doBind(item.platform)}
+                        >
+                          {t('account.bindings.bind')}
+                        </button>
+                      )}
+                    </div>
+
+                    {item.platform === 'steam' && !item.linked && steamGames.length > 0 && (
+                      <div className="row-extra">
+                        <span className="row-sub">{t('account.bindings.steamGame')}</span>
+                        {steamGames.map((game) => (
+                          <button
+                            key={game.appId}
+                            type="button"
+                            className={`chip${selectedSteamAppId === game.appId ? ' active' : ''}`}
+                            onClick={() => setSelectedSteamAppId(game.appId)}
+                          >
+                            {game.name}
+                            <span className="mono"> {game.appId}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="block">
+              <h3 className="section-label">{t('account.newsletter.title')}</h3>
+              <div className="rows">
+                <div className="row">
+                  <div className="row-body">
+                    <div className="row-title">{t('account.newsletter.label')}</div>
+                    <div className="row-sub">
+                      {newsletter
+                        ? t('account.newsletter.subscribed')
+                        : t('account.newsletter.unsubscribed')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`switch${newsletter ? ' on' : ''}`}
+                    role="switch"
+                    aria-checked={newsletter}
+                    aria-label={t('account.newsletter.label')}
+                    disabled={busy}
+                    style={busy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
+                    onClick={() => void toggleNewsletter(!newsletter)}
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className="block">
+              <h3 className="section-label">{t('account.legal.title')}</h3>
+              <div className="rows">
+                <button type="button" className="row row-button" onClick={() => void openEula()}>
+                  <span className="brand-glyph">
+                    <Icon name="shield" size={14} />
+                  </span>
+                  <span className="row-body">
+                    <span className="row-title">{t('account.legal.eula')}</span>
+                  </span>
+                  <Icon name="chevron-right" size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="row row-button"
+                  disabled={busy}
+                  onClick={() => void doSignOut()}
+                >
+                  <span className="brand-glyph">
+                    <Icon name="user" size={14} />
+                  </span>
+                  <span className="row-body">
+                    <span className="row-title">{t('account.actions.signOut')}</span>
+                  </span>
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 未登录 */}
+        {ready && !unavailable && !signedIn && (
+          <div className="page-body narrow">
+            <div className="seg-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'signIn'}
+                className={tab === 'signIn' ? 'active' : ''}
+                onClick={() => setTab('signIn')}
+              >
+                {t('account.tabs.signIn')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'register'}
+                className={tab === 'register' ? 'active' : ''}
+                onClick={() => setTab('register')}
+              >
+                {t('account.tabs.register')}
+              </button>
+            </div>
+
+            {tab === 'signIn' && (
+              <div className="form">
+                <div className="field">
+                  <label className="field-label" htmlFor="login-email">
+                    {t('account.fields.email')}
+                  </label>
+                  <input
+                    id="login-email"
+                    className="input"
+                    value={loginEmail}
+                    onChange={(event) => setLoginEmail(event.target.value)}
+                    placeholder="you@example.com"
+                    autoComplete="username"
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="login-password">
+                    {t('account.fields.password')}
+                  </label>
+                  <input
+                    id="login-password"
+                    className="input"
+                    type="password"
+                    value={loginPassword}
+                    onChange={(event) => setLoginPassword(event.target.value)}
+                    placeholder={t('account.fields.passwordPlaceholder')}
+                    autoComplete="current-password"
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void doSignIn()
+                    }}
+                  />
+                </div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={loginRemember}
+                    onChange={(event) => setLoginRemember(event.target.checked)}
+                  />
+                  <span>{t('account.fields.remember')}</span>
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy || loginEmail.trim() === '' || loginPassword === ''}
+                  onClick={() => void doSignIn()}
+                >
+                  {busy && <span className="btn-spinner" aria-hidden="true" />}
+                  {t('account.actions.signIn')}
+                </button>
+                <p className="note">{t('account.signInNote')}</p>
+              </div>
+            )}
+
+            {tab === 'register' && (
+              <div className="form">
+                <div className="field">
+                  <label className="field-label" htmlFor="reg-email">
+                    {t('account.fields.email')}
+                  </label>
+                  <input
+                    id="reg-email"
+                    className="input"
+                    value={regEmail}
+                    onChange={(event) => setRegEmail(event.target.value)}
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="reg-password">
+                    {t('account.fields.password')}
+                  </label>
+                  <input
+                    id="reg-password"
+                    className="input"
+                    type="password"
+                    value={regPassword}
+                    onChange={(event) => setRegPassword(event.target.value)}
+                    placeholder={t('account.fields.passwordHint')}
+                    autoComplete="new-password"
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="reg-confirm">
+                    {t('account.fields.confirmPassword')}
+                  </label>
+                  <input
+                    id="reg-confirm"
+                    className="input"
+                    type="password"
+                    value={regConfirm}
+                    onChange={(event) => setRegConfirm(event.target.value)}
+                    placeholder={t('account.fields.confirmPlaceholder')}
+                    aria-invalid={registerError !== '' || undefined}
+                    autoComplete="new-password"
+                  />
+                  {registerError && <span className="field-error">{registerError}</span>}
+                </div>
+                <div className="field-pair">
+                  <div className="field">
+                    <label className="field-label" htmlFor="reg-country">
+                      {t('account.fields.country')}
+                    </label>
+                    <select
+                      id="reg-country"
+                      className="input"
+                      value={regCountry}
+                      onChange={(event) => setRegCountry(event.target.value)}
+                    >
+                      {countryList.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="reg-birth">
+                      {t('account.fields.dateOfBirth')}
+                    </label>
+                    <input
+                      id="reg-birth"
+                      className="input"
+                      type="date"
+                      value={regBirth}
+                      onChange={(event) => setRegBirth(event.target.value)}
+                    />
+                  </div>
+                </div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={regMarketing}
+                    onChange={(event) => setRegMarketing(event.target.checked)}
+                  />
+                  <span>{t('account.fields.marketing')}</span>
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy || !canRegister}
+                  onClick={() => void doRegister()}
+                >
+                  {busy && <span className="btn-spinner" aria-hidden="true" />}
+                  {t('account.actions.createAccount')}
+                </button>
+                <p className="note">{t('account.registerNote')}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* EULA 弹窗 */}
+        {eulaVisible && (
+          <div className="scrim" onClick={() => setEulaVisible(false)}>
+            <div
+              className="dialog eula-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={eula?.title || t('account.legal.eula')}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="dialog-head">
+                <h2>{eula?.title || t('account.legal.eula')}</h2>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={t('common.close')}
+                  onClick={() => setEulaVisible(false)}
+                >
+                  <Icon name="x" size={15} />
+                </button>
+              </div>
+              <div className="dialog-body">
+                {eula?.version && (
+                  <p className="note">{t('account.legal.version').replace('{version}', eula.version)}</p>
+                )}
+                {eula?.body ? (
+                  <div className="eula-body">
+                    <EulaDocument text={eula.body} />
+                  </div>
+                ) : (
+                  <p className="note">{t('account.legal.empty')}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Epic 设备码弹窗 */}
+        {epicDialogVisible && (
+          <div className="scrim" onClick={() => void closeEpicDialog()}>
+            <div
+              className="dialog epic-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('account.epic.title')}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="dialog-head">
+                <h2>{t('account.epic.title')}</h2>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={t('common.close')}
+                  onClick={() => void closeEpicDialog()}
+                >
+                  <Icon name="x" size={15} />
+                </button>
+              </div>
+              <div className="dialog-body">
+                <p className="note">{t('account.epic.note')}</p>
+                <p className="epic-code mono">{epicCode?.userCode}</p>
+                <p className="epic-uri mono">{epicCode?.verificationUriComplete}</p>
+                {epicMessage ? (
+                  <p className="field-error">{epicMessage}</p>
+                ) : (
+                  <p className="note">
+                    {t('account.epic.waiting').replace('{seconds}', String(epicCode?.expiresIn ?? 0))}
+                  </p>
+                )}
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void openEpicVerificationPage()}
+                  >
+                    {t('account.epic.reopen')}
+                  </button>
+                  <span className="spacer" />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void closeEpicDialog()}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </aside>
+    </div>
+  )
+}

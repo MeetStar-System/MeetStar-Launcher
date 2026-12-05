@@ -1,13 +1,11 @@
 import { defineConfig } from 'vitest/config'
-import vue from '@vitejs/plugin-vue'
+import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import vueDevTools from 'vite-plugin-vue-devtools'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-// 版本信息由仓库根的 scripts/version.ps1 从 GitVersion 生成到 ../build/version.json。
-// 前端是独立仓库，单独检出时没有这个文件：此时退回开发占位值，界面靠「开发构建」标记
-// 区分，而不是伪装成某个发布版本。
+// 版本信息由仓库根的构建脚本从 GitVersion 生成到 ../build/version.json。
+// 前端单独检出时没有这个文件：此时退回开发占位，界面靠「开发构建」标记区分。
 interface VersionStamp {
   version?: string
   commit?: string
@@ -26,13 +24,8 @@ const appCommit = stamp.commit ?? 'unknown'
 const appCommitDate = stamp.commitDate ?? ''
 const appDirty = stamp.dirty ?? true
 
-export default defineConfig(({ command }) => ({
-  plugins: [
-    vue(),
-    tailwindcss(),
-    // 组件树/状态检查面板只存在于 dev server；构建时注册会往产物里塞调试代码
-    ...(command === 'serve' && !process.env.VITEST ? [vueDevTools()] : []),
-  ],
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_COMMIT__: JSON.stringify(appCommit),
@@ -42,7 +35,7 @@ export default defineConfig(({ command }) => ({
     __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   server: {
-    // 与 WinForms 宿主的开发模式导航地址保持一致
+    // 与 Tauri 宿主的开发模式导航地址保持一致
     port: 5173,
     strictPort: true,
   },
@@ -52,6 +45,6 @@ export default defineConfig(({ command }) => ({
   },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
-}))
+})

@@ -1,4 +1,4 @@
-﻿@import './tokens.css';
+@import './tokens.css';
 @import './ui.css';
 
 /* ─────────────────────────────────────────────────────────────
@@ -14,7 +14,7 @@
 
 html,
 body,
-#app {
+#root {
   height: 100%;
 }
 

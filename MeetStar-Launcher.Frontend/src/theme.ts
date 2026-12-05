@@ -1,12 +1,9 @@
-import type { GlobalThemeOverrides } from 'naive-ui'
-
 /**
- * naive-ui 主题桥。
+ * 主题令牌（React 版）。
  *
- * naive 在 JS 里用 seemly 解析颜色并派生 hover/pressed 变体，
- * 不认 var() 和 color-mix()——传 CSS 变量会直接抛
- * "[seemly/rgba]: Invalid color value" 并让部分组件渲染失败。
- * 所以这里按明暗两档给具体色值，数值与 tokens.css 保持一致。
+ * 原先给 naive-ui 的 createThemeOverrides 随组件库一起移除：
+ * 界面颜色现在全部走 tokens.css 的 CSS 变量，由 accentTokens +
+ * appearance.applyAccent 在运行时写入，组件库不再需要 JS 侧的主题对象。
  */
 
 export type ThemeMode = 'light' | 'dark'
@@ -215,139 +212,6 @@ export function contrastRatio(foreground: string, background: string): number {
   const second = parseHex(background)
   if (!first || !second) return 1
   return contrastRgb(first, second)
-}
-
-export function createThemeOverrides(
-  mode: ThemeMode,
-  accent: string = DEFAULT_ACCENT,
-): GlobalThemeOverrides {
-  const base = mode === 'dark' ? DARK : LIGHT
-  const tokens = accentTokens(mode, accent)
-  const p: Palette = tokens
-    ? {
-        ...base,
-        accent: tokens.accent,
-        accentHover: tokens.accentHover,
-        accentPressed: tokens.accentPressed,
-        accentText: tokens.accentText,
-        accentSoft: tokens.accentSoft,
-        accentBorderHover: tokens.accentBorderHover,
-        accentSolid: tokens.accentSolid,
-        accentSolidHover: tokens.accentSolidHover,
-        accentSolidPressed: tokens.accentSolidPressed,
-        accentInk: tokens.accentInk,
-      }
-    : base
-
-  return {
-    common: {
-      fontFamily: 'var(--font-ui)',
-      fontSize: '13px',
-      fontSizeMedium: '13px',
-      fontSizeSmall: '12px',
-      borderRadius: '8px',
-      borderRadiusSmall: '6px',
-
-      primaryColor: p.accentSolid,
-      primaryColorHover: p.accentSolidHover,
-      primaryColorPressed: p.accentSolidPressed,
-      primaryColorSuppl: p.accentSolid,
-      errorColor: p.danger,
-      errorColorHover: p.dangerHover,
-      errorColorPressed: p.dangerPressed,
-      errorColorSuppl: p.danger,
-      warningColor: p.warning,
-      warningColorHover: p.warning,
-      warningColorPressed: p.warning,
-      warningColorSuppl: p.warning,
-      successColor: p.success,
-      successColorHover: p.success,
-      successColorPressed: p.success,
-      successColorSuppl: p.success,
-      infoColor: p.info,
-      infoColorHover: p.info,
-      infoColorPressed: p.info,
-      infoColorSuppl: p.info,
-
-      textColorBase: p.ink,
-      textColor1: p.ink,
-      textColor2: p.ink2,
-      textColor3: p.ink3,
-      placeholderColor: p.ink3,
-      placeholderColorDisabled: p.ink3,
-      iconColor: p.ink2,
-      iconColorHover: p.ink,
-      iconColorPressed: p.ink,
-      closeIconColor: p.ink2,
-      closeIconColorHover: p.ink,
-      closeIconColorPressed: p.ink,
-
-      dividerColor: p.line,
-      borderColor: p.lineStrong,
-      bodyColor: 'transparent',
-      cardColor: 'transparent',
-      modalColor: p.popFill,
-      popoverColor: p.popFill,
-      tableColor: 'transparent',
-      inputColor: p.faceSunken,
-      inputColorDisabled: p.faceSunken,
-      actionColor: 'transparent',
-      hoverColor: p.faceHover,
-      clearColor: 'transparent',
-      scrollbarColor: p.lineStrong,
-      scrollbarColorHover: p.ink3,
-    },
-    Button: {
-      // 主按钮用加深后的实色底配白字；浅色底的深墨字由 accentInk 决定
-      textColorPrimary: p.accentInk,
-      textColorPrimaryHover: p.accentInk,
-      textColorPrimaryPressed: p.accentInk,
-      textColorPrimaryFocus: p.accentInk,
-      textColorDisabled: p.ink3,
-      borderDisabled: `1px solid ${p.line}`,
-      colorDisabled: p.faceSunken,
-      weight: '600',
-    },
-    Input: {
-      color: p.faceSunken,
-      colorFocus: p.faceSunken,
-      colorDisabled: p.faceSunken,
-      border: `1px solid ${p.lineStrong}`,
-      borderHover: `1px solid ${p.accentBorderHover}`,
-      borderFocus: `1px solid ${p.accent}`,
-      boxShadowFocus: p.accentSoft,
-      caretColor: p.accentText,
-    },
-    Switch: {
-      railColor: p.lineStrong,
-      railColorActive: p.accent,
-      loadingColor: p.accent,
-      boxShadowFocus: p.accentSoft,
-    },
-    Tabs: {
-      tabFontWeightActive: '600',
-      tabTextColorActiveColor: p.accentText,
-      tabTextColorHoverColor: p.ink,
-      barColor: p.accent,
-    },
-    Tag: {
-      colorPrimary: p.accentSoft,
-      textColorPrimary: p.accentText,
-      borderPrimary: `1px solid ${p.accent}`,
-    },
-    Form: {
-      labelTextColor: p.ink2,
-      labelFontSizeTop: '12px',
-      blankHeight: '0px',
-    },
-    Modal: {
-      color: p.popFill,
-      textColor: p.ink,
-    },
-    Spin: {
-      color: p.accentText,
-    },
-  }
 }
 
 function parseHex(value: string): Rgb | null {
