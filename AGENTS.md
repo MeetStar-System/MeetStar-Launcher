@@ -45,8 +45,8 @@
   不得靠捕获「方法不存在」兜底。
 - 模块方法表保持中立：宿主认识方法名（用于路由），业务语义全部在子模块桥接 crate 内。
 - C# 宿主（WPF / OrielWeb）已于 2026-12 移除，仓库里没有 .NET 工程；
-  `MeetStar-Launcher.Accounts` 子模块的账户实现也已是 Rust（`bridge-rust/`），
-  它同样没有 .NET 工程，主仓以桥接 crate 形式接入。
+  `MeetStar-Launcher.Accounts` 子模块的账户实现也是 Rust（`bridge-rust/`），
+  主仓以桥接 crate 形式接入。
 
 ## 3. 代码风格与命名
 
