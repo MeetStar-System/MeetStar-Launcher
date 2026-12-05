@@ -62,17 +62,24 @@ export default function TitleBar({
     }
   }, [])
 
-  // 品牌字标入场：轻微上浮 + 淡入，一次即止
+  // 品牌字标入场：轻微上浮 + 淡入，一次即止。
+  // 用 to() 显式从起始态到终态，cleanup 里恢复内联样式：React StrictMode 下
+  // effect 会双调用，gsap.from 的 immediateRender 把元素停在 opacity:0，
+  // 第一次 cleanup kill 后第二次渲染就再也回不来——标题会凭空消失。
   useEffect(() => {
-    if (!brandRef.current) return
-    const anim = gsap.from(brandRef.current, {
-      y: -6,
-      opacity: 0,
+    const el = brandRef.current
+    if (!el) return
+    gsap.set(el, { y: -6, opacity: 0 })
+    const anim = gsap.to(el, {
+      y: 0,
+      opacity: 1,
       duration: 0.45,
       ease: 'power2.out',
     })
     return () => {
       anim.kill()
+      gsap.killTweensOf(el)
+      gsap.set(el, { clearProps: 'y,opacity' })
     }
   }, [])
 
