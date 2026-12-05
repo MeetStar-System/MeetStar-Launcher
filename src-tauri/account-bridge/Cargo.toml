@@ -1,0 +1,41 @@
+[package]
+name = "account-bridge"
+version = "0.1.0"
+edition = "2021"
+description = "账户模块装配壳：子模块检出时编译其 Rust 实现，缺席时降级为不可用"
+
+# 装配机制（README「账户模块」节）：本 crate 永远存在、永远可解析，
+# `accounts` feature 打开时经 #[path] 把子模块仓的 bridge-rust/src 编译进本 crate；
+# 子模块目录缺席时 cargo 解析依旧成功（源码路径分支在编译期选择），
+# 这是 AGENTS 第 2 节「缺席仍能构建」的落点。
+#
+# 依赖声明与子模块 bridge-rust/Cargo.toml 保持一致（账户依赖只在 features 后面），
+# 改动两边同步。
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls"] }
+sha2 = "0.10"
+chrono = "0.4"
+base64 = "0.22"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+libloading = "0.8"
+winreg = "0.55"
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Memory",
+] }
+
+[features]
+default = []
+# 打开即编译子模块实现；依赖按需生效（不打开时 reqwest 等账户依赖零编译）
+accounts = []
+
+[dev-dependencies]
+# 子模块源码的 #[cfg(test)] 测试随编译期包含进入本 crate 的测试构建
+tempfile = "3"

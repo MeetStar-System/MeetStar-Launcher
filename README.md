@@ -1,6 +1,6 @@
 # MeetStar-Launcher
 
-MeetStar 桌面启动器 —— Rust + Tauri 2 宿主：全部后端能力（进程启动、游戏探测、配置读写、封面与 Steam 美术资源、账户装配）落在 `src-tauri/` 的 Rust 服务层，界面用 WebView 承载，前端为 React 19 + radix-ui（`MeetStar-Launcher.Frontend/`）。目标平台：Windows 与 macOS。
+MeetStar 桌面启动器 —— Rust + Tauri 2 宿主：全部后端能力（进程启动、游戏探测、配置读写、封面与 Steam 美术资源、账户装配）在 `src-tauri/` 的 Rust 服务层，界面用 WebView 承载，前端为 React 19 + radix-ui（`MeetStar-Launcher.Frontend/`）。目标平台：Windows 与 macOS。
 
 ## 技术栈
 
@@ -9,12 +9,12 @@ MeetStar 桌面启动器 —— Rust + Tauri 2 宿主：全部后端能力（进
 | 界面 | WebView（Windows: WebView2 / macOS: WKWebView），前端 React 19 + radix-ui + Tailwind CSS 4 |
 | 宿主能力 | Rust + Tauri 2：`src-tauri/`（配置、进程启动、Paradox 探测、Steam 库、封面、hero 图、Cravatar 头像） |
 | 原生对话框 | tauri-plugin-dialog |
-| 账户 | 私有子模块 `MeetStar-Launcher.Accounts/`（本仓库不含账户逻辑），按「方法名 → 处理器」表装配；Rust 侧经 `accounts` feature 接入桥接 crate |
+| 账户 | 私有子模块 `MeetStar-Launcher.Accounts/`（本仓库不含账户逻辑），Rust 实现经装配壳 `src-tauri/account-bridge` 编译期接入；按「方法名 → 处理器」表装配 |
 | 多语言 | 前端语言包 |
 
-### 平台范围（本阶段）
+### 平台范围
 
-仅 Windows 10 (1809+) / 11 与 macOS。Linux 不在本阶段范围内：
+仅 Windows 10 (1809+) / 11 与 macOS。Linux 不在支持范围内：
 `config.rs` / `steam.rs` 的非 Windows/macOS 分支直接 `compile_error!`，防止误编译出半支持的目标。
 
 ## 仓库结构
@@ -25,6 +25,7 @@ MeetStar-Launcher/                  ← 主仓
 │  ├─ Cargo.toml                    release profile 按体积调优（opt-level=s + fat LTO）
 │  ├─ tauri.conf.json               窗口与打包配置（frontendDist 指向前端 dist）
 │  ├─ icons/icon.ico                应用图标（Windows 资源段）
+│  ├─ account-bridge/               账户装配壳：feature 开时编译期包含子模块 Rust 实现
 │  └─ src/
 │     ├─ main.rs                    Builder 装配 + command 注册表 + 初始状态推送
 │     ├─ commands.rs                命令层：前端唯一调用面 + 归一化守卫 + 账户路由 + 单测
@@ -57,17 +58,19 @@ cargo tauri dev                        # 需要 @tauri-apps/cli（pnpm dlx tauri
 ### 账户模块（子模块，私有）
 
 Paradox 账户（登录、会话续期、资料、三方绑定、注册、订阅、EULA）的**全部实现**位于
-私有子模块 `MeetStar-Launcher.Accounts/`，本仓库不保留任何账户逻辑——协议、数据形状、
-`account.*` 处理器与错误码都在子模块内。宿主只按「方法名 → 处理器」表把它挂到
-`commands.rs` 的 `account_invoke` 装配位上（方法名全集也在那里维护）。
+私有子模块 `MeetStar-Launcher.Accounts/`（Rust 侧在其 `bridge-rust/`），本仓库不保留
+任何账户逻辑——协议、数据形状、`account.*` 处理器与错误码都在子模块内。宿主只按
+「方法名 → 处理器」表把它挂到 `commands.rs` 的 `account_invoke` 装配位上（方法名全集也在那里维护）。
 
 ```bash
 git submodule update --init MeetStar-Launcher.Accounts   # 需要私有仓访问权限
 ```
 
-- 子模块已检出：以桥接 crate 形式接入 Cargo 条件依赖，`cargo build`（默认 feature）构建完整功能
-- 子模块缺席（外部克隆、无凭据的 CI）：`cargo build --no-default-features`，
-  `account_invoke` 报 `ACCOUNT_UNAVAILABLE`，界面按「账户模块不可用」降级，其余功能不受影响
+- 子模块已检出：`cargo build`（默认 feature）经 `account-bridge` 把子模块 Rust 源码
+  编译期包含进来，账户功能完整可用
+- 子模块缺席（外部克隆、无凭据的 CI）：`account-bridge` 壳 crate 永远可解析，
+  `cargo build --no-default-features` 照常构建，`account_invoke` 报
+  `ACCOUNT_UNAVAILABLE`，界面按「账户模块不可用」降级，其余功能不受影响
 - 子模块指针要与主仓同批提交
 
 ### 跨端改动流程
