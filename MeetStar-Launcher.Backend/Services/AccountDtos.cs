@@ -112,4 +112,6 @@ public sealed class EpicAuthStatusDto
 [JsonSerializable(typeof(string))]
 internal partial class AccountJsonContext : JsonSerializerContext
 {
+    // 源生成按声明类型生成 TypeInfo 属性：List<PlatformBindingDto> 生成 ListPlatformBindingDto，
+    // 命名规则为「剥掉泛型 List 前缀后的类型名」，与 AccountClient.InvokeAsync 的调用约定一致。
 }

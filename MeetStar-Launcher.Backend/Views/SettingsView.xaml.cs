@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using MeetStar_Launcher.Backend.Resources;
 using MeetStar_Launcher.Backend.Services;
 using MeetStar_Launcher.Backend.Theming;
 using MeetStar_Launcher.Backend.ViewModels;
@@ -271,10 +272,8 @@ public partial class SettingsView : UserControl
         {
             window.Dispatcher.BeginInvoke(() =>
                 MessageBox.Show(
-                    "窗口材质已保存，重启 MeetStar Launcher 后生效。\n\n" +
-                    "WPF 的窗口透明属性只能在建窗时设定，运行中改不了；" +
-                    "这一档不改会把窗口留在半透明状态却不显示底图。",
-                    "需要重启",
+                    Strings.Settings_Surface_RestartBody,
+                    Strings.Settings_Surface_RestartTitle,
                     MessageBoxButton.OK,
                     MessageBoxImage.Information));
         }
@@ -350,10 +349,10 @@ public partial class SettingsView : UserControl
         var custom = new Button
         {
             Style = (Style)Application.Current.Resources["Button.Small"],
-            Content = "自定义",
+            Content = Strings.Settings_Accent_Custom,
             Margin = new Thickness(4, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = "输入 #rrggbb",
+            ToolTip = Strings.Settings_Accent_CustomHint,
         };
 
         custom.Click += (_, _) => PromptCustomAccent();
@@ -376,12 +375,12 @@ public partial class SettingsView : UserControl
 
     private static string PresetName(string id) => id switch
     {
-        "violet" => "紫罗兰",
-        "blue" => "湖蓝",
-        "teal" => "青碧",
-        "amber" => "琥珀",
-        "coral" => "珊瑚",
-        "moss" => "苔绿",
+        "violet" => Strings.Settings_Accent_Presets_Violet,
+        "blue" => Strings.Settings_Accent_Presets_Blue,
+        "teal" => Strings.Settings_Accent_Presets_Teal,
+        "amber" => Strings.Settings_Accent_Presets_Amber,
+        "coral" => Strings.Settings_Accent_Presets_Coral,
+        "moss" => Strings.Settings_Accent_Presets_Moss,
         _ => id,
     };
 
@@ -418,7 +417,7 @@ public partial class SettingsView : UserControl
     {
         var dialog = new Window
         {
-            Title = "自定义强调色",
+            Title = Strings.Settings_Accent_Custom,
             Width = 320,
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -439,7 +438,7 @@ public partial class SettingsView : UserControl
         var stack = new StackPanel { Margin = new Thickness(16) };
         stack.Children.Add(new TextBlock
         {
-            Text = "输入六位十六进制色值，例如 #8e8cd8",
+            Text = Strings.Settings_Accent_CustomPrompt,
             Margin = new Thickness(0, 0, 0, 8),
             Foreground = (Brush)Application.Current.Resources["Brush.Ink2"],
         });
@@ -454,7 +453,7 @@ public partial class SettingsView : UserControl
         var cancel = new Button
         {
             Style = (Style)Application.Current.Resources["ButtonBase"],
-            Content = "取消",
+            Content = Strings.Common_Cancel,
             Margin = new Thickness(0, 0, 8, 0),
             IsCancel = true,
         };
@@ -462,7 +461,7 @@ public partial class SettingsView : UserControl
         var ok = new Button
         {
             Style = (Style)Application.Current.Resources["Button.Primary"],
-            Content = "确定",
+            Content = Strings.Common_Confirm,
             IsDefault = true,
         };
 

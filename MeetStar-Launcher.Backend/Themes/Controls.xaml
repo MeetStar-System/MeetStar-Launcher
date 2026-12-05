@@ -1288,4 +1288,194 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <!-- ── ComboBox ──
+       只有注册表单在用（国家/地区选择）。模板对齐 TextBox：同一底色、描边、聚焦光晕；
+       下拉列表用弹层 + 实底面板，滚动条由 ScrollViewer 默认样式给。
+       组合框项目用 ListBoxItem 原始视觉会带系统蓝，因此给 ItemContainerStyle 一个简单模板。 -->
+  <Style TargetType="ComboBox" x:Key="{x:Type ComboBox}">
+    <Setter Property="OverridesDefaultStyle" Value="True" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.FaceSunken}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.LineStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="9,0,4,0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="MaxDropDownHeight" Value="260" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ComboBox">
+          <Grid>
+            <Border x:Name="Ring"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="8"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    Background="{TemplateBinding Background}" />
+            <Border x:Name="Glow"
+                    BorderThickness="3" CornerRadius="8"
+                    BorderBrush="#00FFFFFF" Margin="-3,-3,-3,-3" Opacity="0" />
+            <ToggleButton x:Name="Toggle"
+                          Focusable="False"
+                          ClickMode="Press"
+                          OverridesDefaultStyle="True"
+                          Background="Transparent">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border Background="Transparent" />
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+            <Grid Margin="{TemplateBinding Padding}" Background="Transparent" IsHitTestVisible="False">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <ContentPresenter Grid.Column="0"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Left" />
+              <Path Grid.Column="1"
+                    Data="m6 9l6 6l6-6"
+                    Stroke="{DynamicResource Brush.Ink3}"
+                    StrokeThickness="1.6"
+                    StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round"
+                    Width="18" Height="18"
+                    Stretch="None"
+                    VerticalAlignment="Center"
+                    Margin="4,0,6,0" />
+            </Grid>
+            <Popup x:Name="PART_Popup"
+                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                   Placement="Bottom"
+                   AllowsTransparency="True"
+                   PopupAnimation="None">
+              <Border Margin="0,4,0,0"
+                      MinWidth="{TemplateBinding ActualWidth}"
+                      MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                      Background="{DynamicResource Brush.PopFill}"
+                      BorderBrush="{DynamicResource Brush.LineStrong}"
+                      BorderThickness="1"
+                      CornerRadius="10"
+                      Padding="4">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <ItemsPresenter />
+                </ScrollViewer>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter Property="BorderBrush" TargetName="Ring" Value="{DynamicResource Brush.Ink3}" />
+            </Trigger>
+            <Trigger Property="IsDropDownOpen" Value="True">
+              <Setter Property="BorderBrush" TargetName="Ring" Value="{DynamicResource Brush.Accent}" />
+              <Setter Property="BorderBrush" TargetName="Glow" Value="{DynamicResource Brush.AccentSoft}" />
+              <Setter Property="Opacity" TargetName="Glow" Value="1" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="ItemContainerStyle">
+      <Setter.Value>
+        <Style TargetType="ComboBoxItem">
+          <Setter Property="OverridesDefaultStyle" Value="True" />
+          <Setter Property="Cursor" Value="Hand" />
+          <Setter Property="Padding" Value="9,5,9,5" />
+          <Setter Property="Template">
+            <Setter.Value>
+              <ControlTemplate TargetType="ComboBoxItem">
+                <Border x:Name="Surface"
+                        Padding="{TemplateBinding Padding}"
+                        CornerRadius="6"
+                        Background="Transparent">
+                  <ContentPresenter VerticalAlignment="Center" />
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsHighlighted" Value="True">
+                    <Setter Property="Background" TargetName="Surface" Value="{DynamicResource Brush.FaceHover}" />
+                  </Trigger>
+                  <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" TargetName="Surface" Value="{DynamicResource Brush.FaceActive}" />
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Style>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ── DatePicker ──
+       注册表单用。日历弹层与输入框只做主题化：底色描边与 TextBox 同套，日历本体用实底面板。
+       DatePicker 内部的 Calendar 控件样式很深，这里只覆盖到「可用、可读」的程度：
+       文本框、日历按钮、弹层底色走主题色，日历内的年份/月份切换沿用默认视觉。 -->
+  <Style TargetType="DatePicker" x:Key="{x:Type DatePicker}">
+    <Setter Property="OverridesDefaultStyle" Value="True" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Ink}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.FaceSunken}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.LineStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="9,5,9,5" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="DatePicker">
+          <Grid>
+            <Border x:Name="Ring"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="8"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    Background="{TemplateBinding Background}" />
+            <ToggleButton x:Name="PART_Button"
+                          Focusable="False"
+                          ClickMode="Press"
+                          OverridesDefaultStyle="True">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border Background="Transparent" />
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+            <DatePickerTextBox x:Name="PART_TextBox"
+                               Margin="{TemplateBinding Padding}"
+                               Background="Transparent"
+                               BorderThickness="0"
+                               Foreground="{TemplateBinding Foreground}"
+                               CaretBrush="{DynamicResource Brush.AccentText}"
+                               VerticalContentAlignment="Center" />
+            <Popup x:Name="PART_Popup"
+                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                   Placement="Bottom"
+                   AllowsTransparency="True"
+                   PopupAnimation="None"
+                   StaysOpen="False" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter Property="BorderBrush" TargetName="Ring" Value="{DynamicResource Brush.Ink3}" />
+            </Trigger>
+            <Trigger Property="IsDropDownOpen" Value="True">
+              <Setter Property="BorderBrush" TargetName="Ring" Value="{DynamicResource Brush.Accent}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

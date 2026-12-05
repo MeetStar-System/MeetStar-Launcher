@@ -1,9 +1,10 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using MeetStar_Launcher.Backend.Models;
 using MeetStar_Launcher.Backend.Services;
+using MeetStar_Launcher.Backend.Resources;
 using MeetStar_Launcher.Backend.ViewModels;
 
 namespace MeetStar_Launcher.Backend.Views;
@@ -45,7 +46,7 @@ public partial class AppEditor : UserControl
         try
         {
             var source = item?.App;
-            DialogTitle.Text = item is null ? "添加游戏" : "编辑游戏";
+            DialogTitle.Text = item is null ? Strings.Editor_AddTitle : Strings.Editor_EditTitle;
             NameBox.Text = source?.Name ?? string.Empty;
             ExecutableBox.Text = source?.ExecutablePath ?? string.Empty;
             ArgumentsBox.Text = source?.Arguments ?? string.Empty;
@@ -144,7 +145,7 @@ public partial class AppEditor : UserControl
         MoreChevron.RenderTransform = expanded
             ? new RotateTransform(90)
             : Transform.Identity;
-        MoreToggle.ToolTip = expanded ? null : "启动参数、工作目录、图标";
+        MoreToggle.ToolTip = expanded ? null : Strings.Editor_MoreOptionsHint;
     }
 
     // ───────────────────────── 浏览 ─────────────────────────
@@ -204,7 +205,7 @@ public partial class AppEditor : UserControl
                         && name.Length > 0
                         && (Vm?.Games.Any(item => string.Equals(item.Name, name, StringComparison.Ordinal)) ?? false);
 
-        NameError.Text = duplicate ? "名称已存在" : string.Empty;
+        NameError.Text = duplicate ? Strings.Editor_NameTaken : string.Empty;
         NameError.Visibility = duplicate ? Visibility.Visible : Visibility.Collapsed;
 
         SaveButton.IsEnabled = name.Length > 0 && executable.Length > 0 && !duplicate;

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using MeetStar_Launcher.Backend.Resources;
 using MeetStar_Launcher.Backend.ViewModels;
 
 namespace MeetStar_Launcher.Backend.Views;
@@ -76,7 +77,7 @@ public partial class TitleBar : UserControl
 
         MaxGlyph.Visibility = maximized ? Visibility.Collapsed : Visibility.Visible;
         RestoreGlyph.Visibility = maximized ? Visibility.Visible : Visibility.Collapsed;
-        MaximizeButton.ToolTip = maximized ? "还原" : "最大化";
+        MaximizeButton.ToolTip = maximized ? Strings.Titlebar_Restore : Strings.Titlebar_Maximize;
     }
 
     private static T? FindAncestor<T>(DependencyObject? start)

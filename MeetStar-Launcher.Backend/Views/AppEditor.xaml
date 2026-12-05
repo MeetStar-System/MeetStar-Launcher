@@ -1,7 +1,8 @@
-<UserControl x:Class="MeetStar_Launcher.Backend.Views.AppEditor"
+﻿<UserControl x:Class="MeetStar_Launcher.Backend.Views.AppEditor"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:controls="clr-namespace:MeetStar_Launcher.Backend.Controls">
+             xmlns:controls="clr-namespace:MeetStar_Launcher.Backend.Controls"
+             xmlns:loc="clr-namespace:MeetStar_Launcher.Backend.Resources">
 
     <!--
         编辑对话框：盖住整窗的遮罩 + 居中的卡片。
@@ -30,11 +31,11 @@
                 <!-- ── 标题行 ── -->
                 <Grid Grid.Row="0" Margin="0,0,0,12">
                     <TextBlock x:Name="DialogTitle" Style="{StaticResource Text.Title}"
-                               VerticalAlignment="Center" Text="添加游戏" />
+                               VerticalAlignment="Center" Text="{x:Static loc:Strings.Editor_AddTitle}" />
                     <Button Style="{StaticResource Button.Icon}"
                             HorizontalAlignment="Right"
                             Click="OnCancel"
-                            ToolTip="关闭">
+                            ToolTip="{x:Static loc:Strings.Common_Close}">
                         <controls:IconGlyph Kind="x" Size="14"
                                             Foreground="{DynamicResource Brush.Ink2}" />
                     </Button>
@@ -44,7 +45,7 @@
                     <StackPanel>
                         <!-- ══ 表单 ══ -->
                         <StackPanel x:Name="FormPanel">
-                            <TextBlock Style="{StaticResource Text.Meta}" Text="游戏名称"
+                            <TextBlock Style="{StaticResource Text.Meta}" Text="{x:Static loc:Strings.Editor_Name}"
                                        Margin="0,0,0,6" Foreground="{DynamicResource Brush.Ink2}" />
                             <TextBox x:Name="NameBox" MaxLength="120" TextChanged="OnNameChanged" />
                             <TextBlock x:Name="NameError" Style="{StaticResource Text.Meta}"
@@ -52,7 +53,7 @@
                                        Foreground="{DynamicResource Brush.Danger}"
                                        Visibility="Collapsed" />
 
-                            <TextBlock Style="{StaticResource Text.Meta}" Text="可执行文件"
+                            <TextBlock Style="{StaticResource Text.Meta}" Text="{x:Static loc:Strings.Editor_Executable}"
                                        Margin="0,12,0,6" Foreground="{DynamicResource Brush.Ink2}" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -61,7 +62,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBox Grid.Column="0" x:Name="ExecutableBox" />
                                 <Button Grid.Column="1" Style="{StaticResource ButtonBase}"
-                                        Margin="8,0,0,0" Content="浏览"
+                                        Margin="8,0,0,0" Content="{x:Static loc:Strings.Editor_Browse}"
                                         Click="OnBrowseExecutable" />
                             </Grid>
 
@@ -74,16 +75,16 @@
                                     <controls:IconGlyph x:Name="MoreChevron" Kind="chevron-right" Size="12"
                                                         VerticalAlignment="Center"
                                                         Foreground="{DynamicResource Brush.Ink2}" />
-                                    <TextBlock Text="更多选项" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{x:Static loc:Strings.Editor_MoreOptions}" Margin="6,0,0,0" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
 
                             <StackPanel x:Name="MorePanel" Visibility="Collapsed">
-                                <TextBlock Style="{StaticResource Text.Meta}" Text="启动参数"
+                                <TextBlock Style="{StaticResource Text.Meta}" Text="{x:Static loc:Strings.Editor_Arguments}"
                                            Margin="0,12,0,6" Foreground="{DynamicResource Brush.Ink2}" />
                                 <TextBox x:Name="ArgumentsBox" MaxLength="1024" />
 
-                                <TextBlock Style="{StaticResource Text.Meta}" Text="工作目录"
+                                <TextBlock Style="{StaticResource Text.Meta}" Text="{x:Static loc:Strings.Editor_WorkingDirectory}"
                                            Margin="0,12,0,6" Foreground="{DynamicResource Brush.Ink2}" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -92,11 +93,11 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBox Grid.Column="0" x:Name="WorkdirBox" />
                                     <Button Grid.Column="1" Style="{StaticResource ButtonBase}"
-                                            Margin="8,0,0,0" Content="浏览"
+                                            Margin="8,0,0,0" Content="{x:Static loc:Strings.Editor_Browse}"
                                             Click="OnBrowseWorkdir" />
                                 </Grid>
 
-                                <TextBlock Style="{StaticResource Text.Meta}" Text="图标"
+                                <TextBlock Style="{StaticResource Text.Meta}" Text="{x:Static loc:Strings.Editor_Icon}"
                                            Margin="0,12,0,6" Foreground="{DynamicResource Brush.Ink2}" />
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -120,13 +121,13 @@
                                     <TextBox Grid.Column="1" x:Name="IconBox" Margin="8,0,0,0"
                                              TextChanged="OnIconChanged" />
                                     <Button Grid.Column="2" Style="{StaticResource ButtonBase}"
-                                            Margin="8,0,0,0" Content="浏览"
+                                            Margin="8,0,0,0" Content="{x:Static loc:Strings.Editor_Browse}"
                                             Click="OnBrowseIcon" />
                                 </Grid>
                                 <TextBlock Style="{StaticResource Text.Meta}"
                                            Margin="0,4,0,0"
                                            Foreground="{DynamicResource Brush.Ink3}"
-                                           Text="留空时用名称首字。" />
+                                           Text="{x:Static loc:Strings.Editor_IconHint}" />
                             </StackPanel>
                         </StackPanel>
 
@@ -152,21 +153,21 @@
 
                     <Button x:Name="DeleteButton" Grid.Column="0"
                             Style="{StaticResource Button.Danger}"
-                            Content="移除"
+                            Content="{x:Static loc:Strings.Editor_Remove}"
                             Click="OnDelete"
                             Visibility="Collapsed" />
 
                     <Button Grid.Column="2" Style="{StaticResource ButtonBase}"
-                            Content="取消" Click="OnCancel" />
+                            Content="{x:Static loc:Strings.Common_Cancel}" Click="OnCancel" />
                     <Button x:Name="SaveButton" Grid.Column="3"
                             Style="{StaticResource Button.Primary}"
                             Margin="8,0,0,0"
-                            Content="保存"
+                            Content="{x:Static loc:Strings.Common_Save}"
                             Click="OnSave" />
                     <Button x:Name="ConfirmDeleteButton" Grid.Column="3"
                             Style="{StaticResource Button.Primary}"
                             Margin="8,0,0,0"
-                            Content="移除" Click="OnConfirmDelete"
+                            Content="{x:Static loc:Strings.Editor_Remove}" Click="OnConfirmDelete"
                             Visibility="Collapsed" />
                 </Grid>
             </Grid>

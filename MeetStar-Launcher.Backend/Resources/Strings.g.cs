@@ -326,6 +326,10 @@ public static class Strings
 
     public static string Settings_Accent_Custom => Get(nameof(Settings_Accent_Custom));
 
+    public static string Settings_Accent_CustomHint => Get(nameof(Settings_Accent_CustomHint));
+
+    public static string Settings_Accent_CustomPrompt => Get(nameof(Settings_Accent_CustomPrompt));
+
     public static string Settings_Accent_Desc => Get(nameof(Settings_Accent_Desc));
 
     public static string Settings_Accent_Presets_Amber => Get(nameof(Settings_Accent_Presets_Amber));
@@ -454,6 +458,14 @@ public static class Strings
     public static string Settings_Nav_Theme => Get(nameof(Settings_Nav_Theme));
 
     public static string Settings_Subtitle => Get(nameof(Settings_Subtitle));
+
+    public static string Settings_Surface_Desc => Get(nameof(Settings_Surface_Desc));
+
+    public static string Settings_Surface_RestartBody => Get(nameof(Settings_Surface_RestartBody));
+
+    public static string Settings_Surface_RestartTitle => Get(nameof(Settings_Surface_RestartTitle));
+
+    public static string Settings_Surface_True => Get(nameof(Settings_Surface_True));
 
     public static string Settings_Theme_Dark => Get(nameof(Settings_Theme_Dark));
 

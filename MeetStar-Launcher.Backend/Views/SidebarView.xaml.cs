@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using MeetStar_Launcher.Backend.Resources;
 using MeetStar_Launcher.Backend.Services;
 using MeetStar_Launcher.Backend.ViewModels;
 
@@ -93,7 +94,7 @@ public partial class SidebarView : UserControl
         var target = expanded ? ClampWidth(_appearance?.Settings.SidebarWidth ?? DefaultWidth) : RailWidth;
         var labels = FindLabels().ToList();
 
-        ToggleLabel.Text = expanded ? "收起侧边栏" : "展开侧边栏";
+        ToggleLabel.Text = expanded ? Strings.Sidebar_Collapse : Strings.Sidebar_Expand;
         ToggleButton.ToolTip = ToggleLabel.Text;
 
         if (!animate)

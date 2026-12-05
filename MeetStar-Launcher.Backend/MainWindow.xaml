@@ -109,6 +109,9 @@
                 <!-- ── 账户抽屉 ── -->
                 <views:AccountPanel x:Name="AccountDrawer" Panel.ZIndex="20" />
 
+                <!-- ── EULA 查看对话框：叠在账户抽屉上 ── -->
+                <views:EulaDialog x:Name="Eula" Panel.ZIndex="30" />
+
                 <!-- ── 编辑对话框与删除确认 ── -->
                 <views:AppEditor x:Name="Editor" Panel.ZIndex="40" />
 

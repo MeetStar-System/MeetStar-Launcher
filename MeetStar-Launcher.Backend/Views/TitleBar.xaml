@@ -1,4 +1,4 @@
-<UserControl x:Class="MeetStar_Launcher.Backend.Views.TitleBar"
+﻿<UserControl x:Class="MeetStar_Launcher.Backend.Views.TitleBar"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:MeetStar_Launcher.Backend.Controls"
@@ -124,7 +124,7 @@
             <StackPanel Orientation="Horizontal" Margin="6,0,0,0">
                 <Button Style="{StaticResource Button.WindowControl}"
                         Click="OnMinimize"
-                        ToolTip="最小化">
+                        ToolTip="{x:Static loc:Strings.Titlebar_Minimize}">
                     <Path Data="M1 5h8"
                           Stroke="{DynamicResource Brush.Ink2}"
                           StrokeThickness="1.1"
@@ -136,7 +136,7 @@
                 <Button x:Name="MaximizeButton"
                         Style="{StaticResource Button.WindowControl}"
                         Click="OnToggleMaximize"
-                        ToolTip="最大化">
+                        ToolTip="{x:Static loc:Strings.Titlebar_Maximize}">
                     <Grid Width="10" Height="10">
                         <Rectangle x:Name="MaxGlyph"
                                    Width="7.6" Height="7.6"
@@ -154,7 +154,7 @@
                 <!-- 关闭钮单独一档：悬停变 Windows 的固定红 -->
                 <Button Style="{StaticResource Button.WindowClose}"
                         Click="OnClose"
-                        ToolTip="关闭">
+                        ToolTip="{x:Static loc:Strings.Titlebar_Close}">
                     <Path Data="M1.4 1.4l7.2 7.2M8.6 1.4L1.4 8.6"
                           Stroke="{DynamicResource Brush.Ink2}"
                           StrokeThickness="1.1"

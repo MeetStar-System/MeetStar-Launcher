@@ -1,4 +1,5 @@
-using System.Windows;
+﻿using System.Windows;
+using MeetStar_Launcher.Backend.Resources;
 using Microsoft.Win32;
 
 namespace MeetStar_Launcher.Backend.Services;
@@ -14,8 +15,8 @@ public class DialogService
     {
         var dialog = new OpenFileDialog
         {
-            Title = "选择可执行文件",
-            Filter = "可执行文件 (*.exe;*.lnk)|*.exe;*.lnk|所有文件 (*.*)|*.*",
+            Title = Strings.Editor_Executable,
+            Filter = $"{Strings.Editor_Executable} (*.exe;*.lnk)|*.exe;*.lnk|*|*.*",
             CheckFileExists = true,
         };
 
@@ -27,7 +28,7 @@ public class DialogService
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "选择工作目录",
+            Title = Strings.Editor_WorkingDirectory,
             Multiselect = false,
         };
 
@@ -39,8 +40,8 @@ public class DialogService
     {
         var dialog = new OpenFileDialog
         {
-            Title = "选择图标图片",
-            Filter = "图片 (*.png;*.ico;*.jpg;*.jpeg;*.webp)|*.png;*.ico;*.jpg;*.jpeg;*.webp|所有文件 (*.*)|*.*",
+            Title = Strings.Editor_Icon,
+            Filter = $"{Strings.Editor_Icon} (*.png;*.ico;*.jpg;*.jpeg;*.webp)|*.png;*.ico;*.jpg;*.jpeg;*.webp|*|*.*",
             CheckFileExists = true,
         };
 
@@ -52,8 +53,8 @@ public class DialogService
     {
         var dialog = new OpenFileDialog
         {
-            Title = "选择背景图片",
-            Filter = "图片 (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp",
+            Title = Strings.Settings_Background_Pick,
+            Filter = $"{Strings.Editor_Icon} (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp",
             CheckFileExists = true,
         };
 

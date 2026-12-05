@@ -41,6 +41,9 @@ public partial class MainWindow : Window
 
     private bool _maximized;
 
+    /// <summary>EULA 查看对话框。账户抽屉需要往里塞内容，所以暴露成属性而不是只留在窗口内。</summary>
+    public EulaDialog EulaDialog => Eula;
+
     public MainWindow(MainViewModel viewModel, AppearanceService appearance)
     {
         _vm = viewModel;
@@ -306,6 +309,7 @@ public partial class MainWindow : Window
             Sidebar.RefreshBlur();
             TitleBar.RefreshBlur();
             Editor.RefreshBlur();
+            Eula.RefreshBlur();
         });
     }
 
@@ -349,8 +353,8 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        // 浮层优先：对话框自己处理 Esc 与 Enter
-        if (Editor.IsOpen || AccountDrawer.IsOpen) return;
+        // 浮层优先：对话框自己处理 Esc 与 Enter（EULA 叠在账户抽屉上，也要先让给它）
+        if (Editor.IsOpen || Eula.IsOpen || AccountDrawer.IsOpen) return;
 
         if (e.Key == Key.Escape)
         {

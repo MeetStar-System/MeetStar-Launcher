@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 界面文案的唯一来源。改文案直接改本文件，再跑 node scripts/gen-strings.mjs 更新访问器。 -->
   <resheader name="resmimetype">
@@ -486,6 +486,24 @@
   </data>
   <data name="Settings_Background_NoneHint" xml:space="preserve">
     <value>The desktop shows through the system backdrop; opacity sets how much window tint sits on top. Home game artwork has its own switch.</value>
+  </data>
+  <data name="Settings_Accent_CustomHint" xml:space="preserve">
+    <value>Type #rrggbb</value>
+  </data>
+  <data name="Settings_Accent_CustomPrompt" xml:space="preserve">
+    <value>Type a six-digit hex color, e.g. #8e8cd8</value>
+  </data>
+  <data name="Settings_Surface_RestartTitle" xml:space="preserve">
+    <value>Restart needed</value>
+  </data>
+  <data name="Settings_Surface_RestartBody" xml:space="preserve">
+    <value>The window material is saved and applies after restarting MeetStar Launcher.&#x000A;&#x000A;WPF can only set window transparency while the window is created; leaving it unchanged would keep the window half transparent with no backdrop image.</value>
+  </data>
+  <data name="Settings_Surface_True" xml:space="preserve">
+    <value>True transparent</value>
+  </data>
+  <data name="Settings_Surface_Desc" xml:space="preserve">
+    <value>Transparent blurs the desktop behind the window and switches small text to grayscale antialiasing; opaque draws the backdrop in-process and keeps text sharp. Changing it needs a restart.</value>
   </data>
   <data name="Settings_Background_Opacity" xml:space="preserve">
     <value>Opacity</value>

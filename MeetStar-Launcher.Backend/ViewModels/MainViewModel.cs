@@ -1048,6 +1048,74 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _toasts.Notify(Strings.Account_Notice_SignedOut);
     }
 
+    /// <summary>当前登录账户的三方绑定状态。未登录时模块会报错，调用方先看 <see cref="IsSignedIn"/>。</summary>
+    public async Task<List<PlatformBindingDto>?> GetBindingsAsync() =>
+        await _account.InvokeAsync("account.bindings", AccountJsonContext.Default.ListPlatformBindingDto);
+
+    /// <summary>各三方平台的可用性（本机有没有装 Steam / Epic 客户端等）。</summary>
+    public async Task<List<PlatformStatusDto>?> GetPlatformStatusesAsync() =>
+        await _account.InvokeAsync("account.platforms", AccountJsonContext.Default.ListPlatformStatusDto);
+
+    /// <summary>本机 Steam 库里扫到的 Paradox 游戏，供 Steam 绑定时选择。</summary>
+    public async Task<List<SteamGameDto>?> GetSteamGamesAsync() =>
+        await _account.InvokeAsync("account.steam.games", AccountJsonContext.Default.ListSteamGameDto);    /// <summary>
+    /// 绑定平台。Steam 绑定可带 <paramref name="appId"/> 指定用哪款游戏出票据；
+    /// Epic 绑定走设备码完成后由模块自动落库，这里只在显式传 idToken 时使用。
+    /// </summary>
+    public async Task BindPlatformAsync(string platform, int? appId = null)
+    {
+        await _account.InvokeAsync("account.bind", new { platform, appId });
+    }
+
+    public async Task UnbindPlatformAsync(string platform)
+    {
+        await _account.InvokeAsync("account.unbind", new { platform });
+    }
+
+    public async Task RegisterAsync(
+        string email, string password, string country, string dateOfBirth, bool marketing)
+    {
+        await _account.InvokeAsync("account.register", new
+        {
+            email,
+            password,
+            country,
+            dateOfBirth,
+            marketingPermission = marketing,
+        });
+    }
+
+    /// <summary>读取邮件订阅状态。返回 null 表示模块未给出结果。</summary>
+    public async Task<bool?> GetNewsletterAsync()
+    {
+        var element = await _account.InvokeAsync("account.newsletter.get");
+        return element is { ValueKind: System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False }
+            ? element.Value.GetBoolean()
+            : null;
+    }
+
+    public async Task SetNewsletterAsync(bool subscribed)
+    {
+        await _account.InvokeAsync("account.newsletter.set", new { subscribed });
+    }
+
+    public async Task<EulaInfoDto?> GetEulaAsync() =>
+        await _account.InvokeAsync("account.eula", AccountJsonContext.Default.EulaInfoDto);
+
+    /// <summary>发起 Epic 设备码授权。返回的 short code 与验证地址由界面呈现。</summary>
+    public async Task<EpicDeviceCodeDto?> BeginEpicAsync() =>
+        await _account.InvokeAsync("account.epic.begin", AccountJsonContext.Default.EpicDeviceCodeDto);
+
+    public async Task<EpicAuthStatusDto?> GetEpicStatusAsync() =>
+        await _account.InvokeAsync("account.epic.status", AccountJsonContext.Default.EpicAuthStatusDto);
+
+    /// <summary>用系统浏览器打开 Epic 验证页（账户模块拼好的 verificationUriComplete）。</summary>
+    public async Task OpenEpicPageAsync() =>
+        await _account.InvokeAsync("account.epic.open");
+
+    public async Task CancelEpicAsync() =>
+        await _account.InvokeAsync("account.epic.cancel");
+
     // ───────────────────────── 时间格式 ─────────────────────────
 
     /// <summary>

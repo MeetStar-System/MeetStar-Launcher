@@ -1,0 +1,54 @@
+<UserControl x:Class="MeetStar_Launcher.Backend.Views.EulaDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:MeetStar_Launcher.Backend.Controls"
+             xmlns:loc="clr-namespace:MeetStar_Launcher.Backend.Resources">
+
+    <!--
+        EULA 查看对话框：盖住账户抽屉的居中卡片。
+        只承担呈现——Markdown 子集解析在 EulaMarkdown.cs，内容加载在 AccountPanel 里。
+    -->
+    <Grid x:Name="Root" Visibility="Collapsed">
+        <Border Background="{DynamicResource Brush.Scrim}" MouseLeftButtonDown="OnScrimDown" />
+
+        <controls:BackdropBlur x:Name="Dialog"
+                               Width="560"
+                               MaxHeight="620"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               PanelBrush="{DynamicResource Brush.PopFill}"
+                               BorderBrush="{DynamicResource Brush.LineStrong}"
+                               BorderThickness="1"
+                               CornerRadius="{StaticResource Radius.Modal}">
+            <Grid Margin="18,14,18,18">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- ── 标题行：协议名 + 版本 ── -->
+                <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="TitleText" Style="{StaticResource Text.Title}" />
+                        <TextBlock x:Name="VersionText" Style="{StaticResource Text.Meta}"
+                                   Margin="10,0,0,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Brush.Ink3}"
+                                   FontFamily="{StaticResource Font.Mono}" />
+                    </StackPanel>
+                    <Button Style="{StaticResource Button.Icon}"
+                            HorizontalAlignment="Right"
+                            Click="OnClose"
+                            ToolTip="{x:Static loc:Strings.Common_Close}">
+                        <controls:IconGlyph Kind="x" Size="14"
+                                            Foreground="{DynamicResource Brush.Ink2}" />
+                    </Button>
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="ContentHost" />
+                </ScrollViewer>
+            </Grid>
+        </controls:BackdropBlur>
+    </Grid>
+</UserControl>

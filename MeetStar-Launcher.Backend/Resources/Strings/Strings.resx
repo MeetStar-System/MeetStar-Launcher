@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 界面文案的唯一来源。改文案直接改本文件，再跑 node scripts/gen-strings.mjs 更新访问器。 -->
   <resheader name="resmimetype">
@@ -486,6 +486,24 @@
   </data>
   <data name="Settings_Background_NoneHint" xml:space="preserve">
     <value>系统背板可用时桌面直接透出，不透明度决定叠加多少窗口底色；首页游戏背景可单独关闭。</value>
+  </data>
+  <data name="Settings_Accent_CustomHint" xml:space="preserve">
+    <value>输入 #rrggbb</value>
+  </data>
+  <data name="Settings_Accent_CustomPrompt" xml:space="preserve">
+    <value>输入六位十六进制色值，例如 #8e8cd8</value>
+  </data>
+  <data name="Settings_Surface_RestartTitle" xml:space="preserve">
+    <value>需要重启</value>
+  </data>
+  <data name="Settings_Surface_RestartBody" xml:space="preserve">
+    <value>窗口材质已保存，重启 MeetStar Launcher 后生效。&#x000A;&#x000A;WPF 的窗口透明属性只能在建窗时设定，运行中改不了；这一档不改会把窗口留在半透明状态却不显示底图。</value>
+  </data>
+  <data name="Settings_Surface_True" xml:space="preserve">
+    <value>真透明</value>
+  </data>
+  <data name="Settings_Surface_Desc" xml:space="preserve">
+    <value>真透明让桌面内容透出并被模糊，小字转为灰度抗锯齿；不透明在本进程内绘制底图，文字保持锐利。切换需重启启动器。</value>
   </data>
   <data name="Settings_Background_Opacity" xml:space="preserve">
     <value>不透明度</value>

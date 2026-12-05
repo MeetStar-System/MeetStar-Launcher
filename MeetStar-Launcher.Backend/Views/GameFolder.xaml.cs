@@ -1,9 +1,10 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using MeetStar_Launcher.Backend.Services;
+using MeetStar_Launcher.Backend.Resources;
 using MeetStar_Launcher.Backend.ViewModels;
 
 namespace MeetStar_Launcher.Backend.Views;
@@ -193,7 +194,7 @@ public partial class GameFolder : UserControl
 
         face.Children.Add(new TextBlock
         {
-            Text = "更多游戏",
+            Text = Strings.Home_Folder_More,
             FontSize = Resource<double>("Font.Micro"),
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 2, 0, 0),
@@ -210,7 +211,7 @@ public partial class GameFolder : UserControl
             Background = Resource<Brush>("Brush.Face"),
             Child = face,
             Cursor = Cursors.Hand,
-            ToolTip = "更多游戏",
+            ToolTip = Strings.Home_Folder_More,
         };
 
         card.MouseLeftButtonUp += (_, e) =>
@@ -435,7 +436,7 @@ public partial class GameFolder : UserControl
             Background = Resource<Brush>("Brush.FaceSunken"),
             RenderTransformOrigin = new Point(0.5, 1),
             Cursor = Cursors.Hand,
-            ToolTip = "摊开全部",
+            ToolTip = Strings.Home_Folder_Fan,
         };
 
         // 命中区只留左外侧一条：整张卡都接事件的话它会把牌堆的点击全吃掉
