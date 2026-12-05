@@ -86,7 +86,7 @@ cargo tauri build                             # NSIS / DMG 安装包
 
 - release profile 按体积调优：`codegen-units=1` + `lto="fat"` + `opt-level="s"` + `panic="abort"` + `strip=true`
 - WebView 用系统组件（Windows: WebView2，macOS: WKWebView），不捆绑浏览器内核
-- `removeUnusedCommands`（tauri ≥ 2.4）按 capability 白名单进一步裁剪 IPC 面；该开关目前未启用，评估启用时机时见第 11.4 节自查的验证前提
+- `removeUnusedCommands`（tauri ≥ 2.4）按 capability 白名单裁剪 IPC 面；该开关当前未启用，启用属构建配置变更，须先在 NSIS 构建上验证 IPC 全通再合入
 - macOS 构建未验证（缺构建环境），DMG 产物以首次 macOS 构建为准
 
 ## 游戏封面
