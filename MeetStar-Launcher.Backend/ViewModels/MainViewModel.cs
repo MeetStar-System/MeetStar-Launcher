@@ -138,6 +138,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>最近启动（最多 6 条），详情页与首页都用。</summary>
     public ObservableCollection<LaunchEntry> RecentLaunches { get; } = [];
 
+    /// <summary>
+    /// 选中游戏的启动记录（最多 5 条，最新的在前）。旧前端 GameDetail 的历史时间线：
+    /// 绝对时间做主键，相对时间放右侧对照。
+    /// </summary>
+    public ObservableCollection<LaunchStamp> SelectedHistory { get; } = [];
+
+    /// <summary>最近启动过的其它游戏（最多 4 款），点一下切过去。与旧前端的 recent 区一致。</summary>
+    public ObservableCollection<LaunchEntry> RecentOtherGames { get; } = [];
+
     // ───────────────────────── 视图状态 ─────────────────────────
 
     public MainView View
@@ -175,7 +184,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (!SetField(ref _launching, value)) return;
 
-            Raise(nameof(IsLaunching), nameof(LaunchLabel), nameof(LaunchGlyph));
+            Raise(nameof(IsLaunching), nameof(LaunchLabel), nameof(LaunchGlyph),
+                nameof(HasSelectedAndNotLaunching));
             (LaunchSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
         }
     }
@@ -378,6 +388,37 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string SelectedVersion => Selected?.Version ?? Strings.Detail_NotSet;
 
     public bool HasSelectedVersion => Selected?.Version is not null;
+
+    // ───────────────────────── 详情卡（旧前端 GameDetail 的投影） ─────────────────────────
+
+    public string SelectedName => Selected?.Name ?? string.Empty;
+
+    public string SelectedInitial => Selected?.Initial ?? string.Empty;
+
+    public BitmapImage? SelectedCover => Selected?.Cover;
+
+    public bool SelectedHasCover => Selected?.Cover is not null;
+
+    public string SelectedExecutablePath => Selected?.ExecutablePath ?? string.Empty;
+
+    /// <summary>exe 所在目录；没有配置工作目录时 kv 表与 hero 副标共用这一个值。</summary>
+    public string SelectedDirectory =>
+        Selected?.App.WorkingDirectory is { Length: > 0 } dir
+            ? dir
+            : Selected is null
+                ? string.Empty
+                : Path.GetDirectoryName(Selected.ExecutablePath) ?? string.Empty;
+
+    /// <summary>hero 启动键的悬浮提示：启动哪一款，与旧前端 home.launchNamed 一致。</summary>
+    public string LaunchSelectedTip =>
+        Selected is null ? string.Empty : Strings.Home_LaunchNamed(Selected.Name);
+
+    /// <summary>首页字标与游戏夹在「没有选中游戏」时显示；详情卡吃掉相反状态。</summary>
+    public bool HasSelected => Selected is not null;
+
+    public bool HasGamesAndNoSelected => Games.Count > 0 && Selected is null;
+
+    public bool HasSelectedAndNotLaunching => Selected is not null && Launching is null;
 
     // ───────────────────────── 账户 ─────────────────────────
 
@@ -735,7 +776,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         Raise(nameof(SelectedExecutableName), nameof(SelectedWorkdir), nameof(SelectedArguments),
             nameof(HasSelectedArguments), nameof(SelectedLastLaunch), nameof(SelectedVersion),
-            nameof(HasSelectedVersion));
+            nameof(HasSelectedVersion), nameof(SelectedName), nameof(SelectedInitial),
+            nameof(SelectedCover), nameof(SelectedHasCover), nameof(SelectedExecutablePath),
+            nameof(SelectedDirectory), nameof(LaunchSelectedTip), nameof(SelectedLaunchCountLabel),
+            nameof(HasSelected), nameof(HasGamesAndNoSelected), nameof(HasSelectedAndNotLaunching));
 
         (EditSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
         (RemoveSelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
@@ -797,6 +841,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void RefreshRecentLaunches()
     {
         RecentLaunches.Clear();
+        SelectedHistory.Clear();
+        RecentOtherGames.Clear();
+
+        var selectedName = Selected?.Name;
+        var otherSeen = 0;
 
         foreach (var record in Settings.Launches.OrderByDescending(item => item.At).Take(MaxRecentLaunches))
         {
@@ -809,10 +858,47 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 FormatAbsolute(DateTimeOffset.FromUnixTimeMilliseconds(record.At))));
         }
 
-        Raise(nameof(HasRecentLaunches));
+        // 详情卡的两块列表：选中游戏的完整时间线 + 其它游戏的快捷切换
+        foreach (var record in Settings.Launches.OrderByDescending(item => item.At))
+        {
+            var at = DateTimeOffset.FromUnixTimeMilliseconds(record.At);
+
+            if (selectedName is not null
+                && string.Equals(record.Name, selectedName, StringComparison.Ordinal))
+            {
+                if (SelectedHistory.Count < 5) SelectedHistory.Add(new LaunchStamp(at, FormatAbsolute(at), FormatRelative(at)));
+                continue;
+            }
+
+            if (selectedName is not null && otherSeen < 4 && _library.Find(record.Name) is { } other)
+            {
+                // 同一款游戏连续启动多次只占一个坑：详情卡要的是「最近玩过的别的游戏」
+                if (RecentOtherGames.Any(entry => entry.Name == other.Name)) continue;
+
+                RecentOtherGames.Add(new LaunchEntry(
+                    other,
+                    FormatRelative(at),
+                    FormatAbsolute(at)));
+                otherSeen++;
+            }
+        }
+
+        Raise(nameof(HasRecentLaunches), nameof(HasSelectedHistory),
+            nameof(HasRecentOtherGames), nameof(SelectedLaunchCountLabel));
     }
 
     public bool HasRecentLaunches => RecentLaunches.Count > 0;
+
+    public bool HasSelectedHistory => SelectedHistory.Count > 0;
+
+    public bool HasRecentOtherGames => RecentOtherGames.Count > 0;
+
+    /// <summary>选中游戏的累计启动次数（全部历史，非截断后的 5 条）。</summary>
+    public string SelectedLaunchCountLabel =>
+        Selected is null
+            ? string.Empty
+            : Strings.Detail_Times(Settings.Launches.Count(item =>
+                string.Equals(item.Name, Selected.Name, StringComparison.Ordinal)));
 
     // ───────────────────────── 库操作 ─────────────────────────
 
@@ -820,7 +906,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         RefreshFolderCards();
         RefreshRecentLaunches();
-        Raise(nameof(HasGames), nameof(IsLibraryEmpty), nameof(GameCountLabel));
+        Raise(nameof(HasGames), nameof(IsLibraryEmpty), nameof(GameCountLabel),
+            nameof(HasGamesAndNoSelected));
 
         // 选中的游戏被别人删掉（或扫描时库被替换）时清掉选中，避免主区停在一个不存在的条目上
         if (Selected is not null && !Games.Contains(Selected))
@@ -966,6 +1053,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             Launching = null;
             NodeSelectedLastLaunch();
+            // 启动会写记录：详情卡的历史与「最近玩过」要跟着走
+            RefreshRecentLaunches();
         }
     }
 
@@ -1173,4 +1262,17 @@ public sealed class LaunchEntry(GameItem game, string relative, string absolute)
     public string Relative { get; } = relative;
 
     public string Absolute { get; } = absolute;
+}
+
+/// <summary>
+/// 详情卡历史时间线上的一行：同一款游戏只换时间，不需要再带条目引用。
+/// 保留原始时刻以便排序或未来的悬停提示直接取用。
+/// </summary>
+public sealed class LaunchStamp(DateTimeOffset at, string absolute, string relative)
+{
+    public DateTimeOffset At { get; } = at;
+
+    public string Absolute { get; } = absolute;
+
+    public string Relative { get; } = relative;
 }

@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -33,6 +33,7 @@ public partial class MainContentView : UserControl
     public void RefreshBlur()
     {
         Settings?.RefreshBlur();
+        Detail?.RefreshBlur();
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)

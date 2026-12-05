@@ -1,4 +1,4 @@
-<UserControl x:Class="MeetStar_Launcher.Backend.Views.MainContentView"
+﻿<UserControl x:Class="MeetStar_Launcher.Backend.Views.MainContentView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:MeetStar_Launcher.Backend.Controls"
@@ -11,17 +11,22 @@
     <Grid x:Name="Root">
 
         <!-- ══════════════ 首页 ══════════════
-             字标固定在窗口正中，游戏夹在左下，启动键在右下。
-             「按窗口居中」靠抵消侧栏轨道那 64px：主区被侧栏占掉一条，
-             不抵掉的话字标会整体右偏。 -->
+             未选中游戏：字标居中 + 游戏夹在左下。
+             选中游戏：详情卡（旧前端 GameDetail 设计）占满主区，游戏夹与启动键让位。 -->
         <Grid x:Name="HomeView" Visibility="{Binding IsHome, Converter={StaticResource BoolToVisibility}}">
 
-            <!-- 字标：四芒星 + 标题 + 副标题 -->
+            <!-- 详情卡：有选中游戏时显示 -->
+            <views:DetailCard x:Name="Detail"
+                              Margin="26,18,26,18"
+                              Visibility="{Binding HasSelected, Converter={StaticResource BoolToVisibility}}" />
+
+            <!-- 字标：四芒星 + 标题 + 副标题。有选中游戏时收起，把主区让给详情卡 -->
             <StackPanel HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         MaxWidth="820"
                         Margin="-64,0,0,0"
-                        IsHitTestVisible="False">
+                        IsHitTestVisible="False"
+                        Visibility="{Binding HasSelected, Converter={StaticResource InverseBoolToVisibility}}">
 
                 <Grid Width="72" Height="72" HorizontalAlignment="Center" Margin="0,0,0,14">
                     <Rectangle Fill="{DynamicResource Brush.AccentText}">
@@ -84,21 +89,22 @@
                 </TextBlock>
             </StackPanel>
 
-            <!-- 游戏夹：左下角一叠牌，悬停摊成扇形，点空白卡摊成横排 -->
+            <!-- 游戏夹：左下角一叠牌，悬停摊成扇形，点空白卡摊成横排。
+                 选中游戏后藏起：详情卡自己带启动与最近列表，牌堆再挂着会打架 -->
             <views:GameFolder x:Name="Folder"
                               HorizontalAlignment="Left"
                               VerticalAlignment="Bottom"
                               Margin="24,0,0,16"
-                              Visibility="{Binding HasGames, Converter={StaticResource BoolToVisibility}}" />
+                              Visibility="{Binding HasGamesAndNoSelected, Converter={StaticResource BoolToVisibility}}" />
 
-            <!-- 启动键：右下角，仅选中游戏时出现 -->
+            <!-- 启动键：右下角，仅选中游戏时出现（详情卡自带启动键的补充：悬浮快捷位） -->
             <Button x:Name="LaunchButton"
                     Style="{StaticResource Button.Launch}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Bottom"
                     Margin="0,0,16,16"
                     Command="{Binding LaunchSelectedCommand}"
-                    Visibility="{Binding Selected, Converter={StaticResource NotNullToVisibility}}">
+                    Visibility="{Binding HasSelectedAndNotLaunching, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel Orientation="Horizontal">
                     <controls:IconGlyph Kind="{Binding LaunchGlyph}" Size="14" Filled="True"
                                         VerticalAlignment="Center"
@@ -122,6 +128,21 @@
                     </Border>
                 </StackPanel>
             </Button>
+
+            <!-- 版本行：右下角小胶囊（旧 .home-version）。等宽字；v 前缀在 GameVersionService.Label 里已统一 -->
+            <Border HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,12,4"
+                    Padding="7,3"
+                    CornerRadius="{StaticResource Radius.Sm}"
+                    Background="{DynamicResource Brush.PaneFill}"
+                    IsHitTestVisible="False"
+                    Visibility="{Binding HasSelectedVersion, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding SelectedVersion}"
+                           FontFamily="{StaticResource Font.Mono}"
+                           FontSize="{StaticResource Font.Meta}"
+                           Foreground="{DynamicResource Brush.Ink3}" />
+            </Border>
         </Grid>
 
         <!-- ══════════════ 游戏库 ══════════════ -->
