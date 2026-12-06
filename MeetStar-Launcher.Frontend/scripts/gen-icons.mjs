@@ -32,6 +32,7 @@ const ICONS = [
   'info-circle',
   'photo',
   'check',
+  'puzzle',
 ]
 
 const src = JSON.parse(

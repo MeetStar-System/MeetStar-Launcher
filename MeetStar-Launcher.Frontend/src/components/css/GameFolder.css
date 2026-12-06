@@ -93,7 +93,7 @@
 }
 
 /* 牌面单独一层：抽出的位移只作用在这里，按钮盒子不动，圆角裁切也留在这层上。
-   入场动画也放这层：按钮的 translate 留给悬停抽出，两套位移互不覆盖 */
+   牌堆入场（gf-rise 关键帧）已改为 GSAP 编排（GameFolder.tsx），此处只留静态观感 */
 .gf-pile-face {
   position: absolute;
   inset: 0;
@@ -107,8 +107,6 @@
   transition:
     box-shadow var(--dur-fast) var(--ease),
     filter var(--dur-base) var(--ease);
-  animation: gf-rise var(--dur-enter) var(--ease-overshoot) backwards;
-  animation-delay: calc(var(--stagger) * var(--n, 0));
 }
 
 .gf-pile.is-open .gf-pile-face,
@@ -121,13 +119,6 @@
   height: 100%;
   object-fit: cover;
   display: block;
-}
-
-@keyframes gf-rise {
-  from {
-    opacity: 0;
-    translate: 0 14px;
-  }
 }
 
 /* 抽出用独立的 translate，不写 transform：扇形偏移与倾角还挂在 transform 上，
@@ -172,8 +163,11 @@
   background: none;
   cursor: pointer;
   transition: transform var(--dur-base) var(--ease-overshoot);
-  animation: gf-deal var(--dur-enter) var(--ease-overshoot) backwards;
-  animation-delay: calc(var(--stagger) * min(var(--i, 0), 9));
+}
+
+/* 发牌入场由 GSAP 逐卡 stagger（GameFolder.tsx）；收起时禁指针防误点 */
+.gf-tray.is-closing {
+  pointer-events: none;
 }
 
 /* 相邻牌只压一道边：压太多只剩一条竖缝，认不出是哪款游戏。
@@ -286,21 +280,4 @@
   color: var(--ink-3);
 }
 
-@keyframes gf-deal {
-  from {
-    opacity: 0;
-    transform: translate3d(-16px, 24px, 0) rotate(-7deg);
-  }
-}
-
-/* 收起：整排下沉淡出，比整块直接消失更接近塞回牌堆 */
-.gf-tray-leave-active {
-  transition:
-    opacity var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
-}
-
-.gf-tray-leave-to {
-  opacity: 0;
-  transform: translateY(10px);
-}
+/* 收起（下沉淡出）由 GSAP 编排：playExit + is-closing 禁指针，播完卸载横排 */

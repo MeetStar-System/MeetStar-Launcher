@@ -64,6 +64,10 @@
   --dur-enter: 210ms;
   --dur-drawer: 460ms;
   --stagger: 26ms;
+  /* 骨架占位：呼吸周期与 opacity 两端。占位块用纯色 + opacity 呼吸，不用渐变扫光 */
+  --dur-skeleton: 1100ms;
+  --skeleton-min: 0.45;
+  --skeleton-max: 1;
   --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   /* 弹簧：终点回弹约 4%，用于选中指示条与分段控件滑块 */

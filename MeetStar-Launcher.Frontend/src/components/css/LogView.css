@@ -1,0 +1,73 @@
+/* 日志查看面板：工具栏固定，行列表在对话框内容区里独立滚动。 */
+.log-toolbar {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+}
+
+.log-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.log-level {
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--face);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+}
+
+.log-level:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.log-truncated {
+  flex: none;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-panel);
+  background: var(--face-sunken);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.log-lines {
+  flex: 1;
+  min-height: 260px;
+  max-height: 52vh;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--face-sunken);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  line-height: 1.65;
+}
+
+.log-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+
+.log-line-error {
+  color: var(--danger);
+}
+
+.log-line-warn {
+  color: #b07a12;
+}
+
+.log-empty {
+  color: var(--ink-3);
+  font-family: inherit;
+  text-align: center;
+}

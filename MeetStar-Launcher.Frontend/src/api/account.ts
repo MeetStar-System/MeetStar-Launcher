@@ -94,7 +94,7 @@ export async function signIn(
   password: string,
   remember: boolean,
 ): Promise<AccountState> {
-  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 Tauri 宿主中运行')
   return accountInvoke<AccountState>('signIn', { email, password, remember })
 }
 
@@ -104,7 +104,7 @@ export async function signOut(): Promise<void> {
 }
 
 export async function getAccountProfile(): Promise<AccountProfile> {
-  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 Tauri 宿主中运行')
   return accountInvoke<AccountProfile>('profile')
 }
 
@@ -154,7 +154,7 @@ export async function getSteamGames(): Promise<SteamGame[]> {
 
 /** 发起 Epic 绑定：拿到设备码后展示，后台会轮询并在用户完成授权时自动绑定 */
 export async function beginEpicSignIn(): Promise<EpicDeviceCode> {
-  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 Tauri 宿主中运行')
   return accountInvoke<EpicDeviceCode>('epic.begin')
 }
 
@@ -178,17 +178,17 @@ export async function bindPlatform(
   platform: AccountPlatform,
   ticket: PlatformTicket = {},
 ): Promise<void> {
-  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 Tauri 宿主中运行')
   await accountInvoke('bind', { platform, ...ticket })
 }
 
 export async function unbindPlatform(platform: AccountPlatform): Promise<void> {
-  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 Tauri 宿主中运行')
   await accountInvoke('unbind', { platform })
 }
 
 export async function registerAccount(input: RegistrationInput): Promise<void> {
-  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 Tauri 宿主中运行')
   await accountInvoke('register', { ...input })
 }
 
@@ -198,11 +198,11 @@ export async function getNewsletterStatus(): Promise<boolean> {
 }
 
 export async function setNewsletterStatus(subscribed: boolean): Promise<void> {
-  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 Tauri 宿主中运行')
   await accountInvoke('newsletter.set', { subscribed })
 }
 
 export async function getEula(): Promise<EulaInfo> {
-  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 OrielWeb 宿主中运行')
+  if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 Tauri 宿主中运行')
   return accountInvoke<EulaInfo>('eula')
 }

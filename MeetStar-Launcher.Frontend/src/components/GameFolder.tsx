@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocale } from '../i18n/react'
 import { coverFor } from '../game-covers'
 import type { LauncherApp } from '../types'
+import { playExit, playStaggerEnter, prefersReducedMotion } from '../motion'
+import { playJelly, resizeJellyAmplitude } from '../resize-jelly'
 import './css/GameFolder.css'
 
 interface GameFolderProps {
@@ -12,7 +14,7 @@ interface GameFolderProps {
 }
 
 /**
- * 首页左下角的游戏夹（React 版）：没有外壳，就是左下角一叠牌。
+ * 首页左下角的游戏夹：没有外壳，就是左下角一叠牌。
  * 当前选中的游戏排在最后一张，合着时露出的就是它的封面；
  * 鼠标移上来搧成扇形（最多 8 张，指针指着哪张就把它抽出来，点它进游戏），
  * 点牌堆左边那张空白卡把这摞牌摊成横排，横排上点哪张进哪个游戏。
@@ -77,10 +79,40 @@ export default function GameFolder({ apps, selectedName, onSelect, onMore }: Gam
     })
   }
 
+  /**
+   * 收牌：整排下沉淡出（比整块直接消失更接近塞回牌堆），播完才真正切回 closed。
+   * closing 期间横排仍挂载，pointer-events 关掉防误点。
+   */
+  const [closing, setClosing] = useState(false)
+
+  /**
+   * 收起。横排要播出场再卸载，牌堆/合着态直接切。
+   * stage 必须是当前值：全局事件（Esc / 点空白）只绑定一次，
+   * 闭包里读到的是首帧 stage，所以这里经 stageRef 取实时值。
+   */
+  const stageRef = useRef(stage)
+  stageRef.current = stage
+
   function close() {
     cancelClose()
     setHovered(null)
-    setStage('closed')
+    if (stageRef.current !== 'row') {
+      setStage('closed')
+      return
+    }
+    if (closing) return
+    const tray = trayRef.current
+    if (!tray) {
+      setStage('closed')
+      return
+    }
+    setClosing(true)
+    playExit(tray, 'rise', {
+      onDone: () => {
+        setClosing(false)
+        setStage('closed')
+      },
+    })
   }
 
   /** 移开鼠标后延时收起：牌堆靠左，指针只是路过就立刻合上会让人抓不住 */
@@ -137,7 +169,27 @@ export default function GameFolder({ apps, selectedName, onSelect, onMore }: Gam
       document.removeEventListener('pointerdown', onOutside, true)
       window.removeEventListener('keydown', onKey)
     }
+    // close 读 stage/closing 派生行为，事件只挂一次；空依赖是有意的
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // 横排挂载：逐张发牌，节奏与库网格共用 motion.ts 的错落原语
+  useEffect(() => {
+    if (stage !== 'row' || closing) return
+    const tray = trayRef.current
+    if (!tray) return
+    const tweens = playStaggerEnter(tray, '.gf-card', 'deal')
+    if (prefersReducedMotion()) return
+    // 摊开是从牌堆拉出一整排：给横排本体补一次轻微果冻。宽度用实际牌数换算，
+    // 幅度只取主轴，两个维度里没有尺寸变化，所以给高度一个正常基数即可。
+    const width = tray.clientWidth || 600
+    const amplitude = resizeJellyAmplitude(24, 0, width, width * 0.6)
+    const jelly = amplitude ? playJelly(tray, amplitude) : null
+    return () => {
+      tweens.forEach((tween) => tween.kill())
+      jelly?.kill()
+    }
+  }, [stage, closing])
 
   return (
     <div
@@ -160,10 +212,13 @@ export default function GameFolder({ apps, selectedName, onSelect, onMore }: Gam
         close()
       }}
     >
-      {/* 摊开：从牌堆往右发牌，逐张递进 */}
+      {/* 摊开：从牌堆往右发牌，逐张递进（GSAP 逐卡 stagger，见下方 effect） */}
       {stage === 'row' && (
-        <div ref={trayRef} className="gf-tray gf-tray-in" aria-label={t('home.folder.label')}>
-          {cards.map((card) => (
+        <div
+          ref={trayRef}
+          className={`gf-tray${closing ? ' is-closing' : ''}`}
+          aria-label={t('home.folder.label')}
+        >          {cards.map((card) => (
             <button
               key={card.app.name}
               type="button"

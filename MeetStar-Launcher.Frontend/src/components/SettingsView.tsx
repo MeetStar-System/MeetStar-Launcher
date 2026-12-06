@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useLocale } from '../i18n/react'
+import { playFadeIn, useChangeTween, useCountUp, useEnter, useViewPresence } from '../motion'
 import { persistLocale, SUPPORTED_LOCALES, currentLocale, translate } from '../i18n'
 import type { AppLocale } from '../i18n'
 import Btn from './ui/Btn'
@@ -7,6 +8,7 @@ import Icon from './ui/Icon'
 import Input from './ui/Input'
 import Segmented from './ui/Segmented'
 import Switch from './ui/Switch'
+import { SkeletonGroup } from './ui/Skeleton'
 import {
   ACCENT_PRESETS,
   DEFAULT_ACCENT,
@@ -36,6 +38,10 @@ interface SettingsViewProps {
   scanning: boolean
   gameCount: number
   scanOnStart: boolean
+  /** 日志落盘阈值：'debug' / 'info' / 'warn' / 'error' */
+  logLevel: string
+  /** 首次拉取未结束：数量与配置路径显示骨架 */
+  loading: boolean
   onUpdateTheme: (value: 'light' | 'dark') => void
   onUpdateMaterial: (value: 'acrylic' | 'frosted' | 'solid') => void
   onUpdateAccent: (value: string) => void
@@ -44,6 +50,7 @@ interface SettingsViewProps {
   onUpdateHomeTagline: (value: string) => void
   onResetHomeCopy: () => void
   onUpdateScanOnStart: (value: boolean) => void
+  onUpdateLogLevel: (value: string) => void
   onOpenFolder: () => void
   onScan: () => void
   onBackgroundFile: (file: File) => void
@@ -100,6 +107,13 @@ export default function SettingsView(props: SettingsViewProps) {
   const themeOptions = [
     { value: 'light', label: t('settings.theme.light') },
     { value: 'dark', label: t('settings.theme.dark') },
+  ]
+
+  const logLevelOptions = [
+    { value: 'error', label: t('settings.logLevel.error') },
+    { value: 'warn', label: t('settings.logLevel.warn') },
+    { value: 'info', label: t('settings.logLevel.info') },
+    { value: 'debug', label: t('settings.logLevel.debug') },
   ]
 
   const materialOptions = [
@@ -182,10 +196,26 @@ export default function SettingsView(props: SettingsViewProps) {
     }
   })()
 
-  const countText = t('settings.library.count').replace('{count}', String(props.gameCount))
+  /** 英文语言包用 `单数 | 复数` 两条候选，按数量选一条；中文包只有一条 */
+  const formatCount = (value: number): string => {
+    const template = t('settings.library.count')
+    const choice = template.includes('|')
+      ? template.split('|')[value === 1 ? 0 : 1].trim()
+      : template
+    return choice.replace('{count}', String(value))
+  }
+  const countRef = useCountUp(props.gameCount, formatCount)
+
+  /** 分区切换走同一套交叉淡入淡出：旧面板淡出后再挂载新面板 */
+  const [displayedSection, sectionLeaving, panelRef] = useViewPresence(section)
+
+  /** 壁纸图换源后淡入；空 → 图、图 → 替换图都算一次变化 */
+  const wallpaperRef = useChangeTween<HTMLImageElement>(props.wallpaperUrl, (el) => playFadeIn(el, 0))
+
+  const riseRef = useEnter<HTMLElement>('rise')
 
   return (
-    <section className="settings rise">
+    <section ref={riseRef} className="settings">
       <header className="settings-head">
         <h1 className="page-title">{t('settings.title')}</h1>
         <p className="settings-sub">{t('settings.subtitle')}</p>
@@ -206,8 +236,11 @@ export default function SettingsView(props: SettingsViewProps) {
           ))}
         </nav>
 
-        <div className="settings-panel">
-          {section === 'theme' && (
+        <div
+          ref={panelRef}
+          className={`settings-panel${sectionLeaving ? ' is-leaving' : ''}`}
+        >
+          {displayedSection === 'theme' && (
             <div className="set-group">
               <div className="set-row">
                 <div className="set-copy">
@@ -311,6 +344,7 @@ export default function SettingsView(props: SettingsViewProps) {
                     >
                       {hasWallpaper ? (
                         <img
+                          ref={wallpaperRef}
                           src={props.wallpaperUrl ?? undefined}
                           alt={t('settings.background.image')}
                         />
@@ -418,7 +452,7 @@ export default function SettingsView(props: SettingsViewProps) {
             </div>
           )}
 
-          {section === 'launcher' && (
+          {displayedSection === 'launcher' && (
             <div className="set-group">
               <div className="set-row">
                 <div className="set-copy">
@@ -442,12 +476,27 @@ export default function SettingsView(props: SettingsViewProps) {
                 </div>
                 <div className="set-path">
                   <span className="mono" title={props.configPath}>
-                    {props.configPath || t('common.loading')}
+                    {props.configPath || (props.loading ? <SkeletonGroup shapes={['text']} /> : t('common.loading'))}
                   </span>
                   <Btn disabled={!props.desktop} onClick={props.onOpenFolder}>
                     <Icon name="folder" size={13} />
                     {t('settings.config.open')}
                   </Btn>
+                </div>
+              </div>
+
+              <div className="set-row">
+                <div className="set-copy">
+                  <h3>{t('settings.logLevel.title')}</h3>
+                  <p>{t('settings.logLevel.desc')}</p>
+                </div>
+                <div className="set-control">
+                  <Segmented
+                    label={t('settings.logLevel.title')}
+                    value={props.logLevel}
+                    options={logLevelOptions}
+                    onChange={props.onUpdateLogLevel}
+                  />
                 </div>
               </div>
 
@@ -472,7 +521,7 @@ export default function SettingsView(props: SettingsViewProps) {
             </div>
           )}
 
-          {section === 'games' && (
+          {displayedSection === 'games' && (
             <div className="set-group">
               <div className="set-row">
                 <div className="set-copy">
@@ -480,7 +529,13 @@ export default function SettingsView(props: SettingsViewProps) {
                   <p>{t('settings.library.desc')}</p>
                 </div>
                 <div className="set-control set-actions">
-                  <span className="set-count">{countText}</span>
+                  {props.loading ? (
+                    <SkeletonGroup shapes={['text']} />
+                  ) : (
+                    <span ref={countRef} className="set-count">
+                      {formatCount(props.gameCount)}
+                    </span>
+                  )}
                   <Btn disabled={props.scanning || !props.desktop} onClick={props.onScan}>
                     <Icon
                       name={props.scanning ? 'radar-2' : 'refresh'}
@@ -509,7 +564,7 @@ export default function SettingsView(props: SettingsViewProps) {
             </div>
           )}
 
-          {section === 'about' && (
+          {displayedSection === 'about' && (
             <div className="set-group">
               <div className="set-block">
                 <div className="about-head">

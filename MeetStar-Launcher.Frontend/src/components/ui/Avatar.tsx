@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { cravatarUrl } from '../../avatar'
 import '../css/Avatar.css'
@@ -28,12 +28,10 @@ export default function Avatar({
   muted = false,
   children,
 }: AvatarProps) {
-  const [broken, setBroken] = useState(false)
-
-  // 换账户（或退出登录）要重新给图片一次机会，否则上一张的失败会一直压着
-  useEffect(() => {
-    setBroken(false)
-  }, [email])
+  // broken 记的是「哪个邮箱的图挂了」：换账户时旧记录自动失效，图片重新给机会，
+  // 无需 effect 里同步 setState（react-hooks/set-state-in-effect）
+  const [brokenFor, setBrokenFor] = useState<string | null>(null)
+  const broken = email != null && brokenFor === email
 
   // 请求尺寸按设备像素乘一次：20px 的头像在 150% 缩放的屏幕上用原尺寸请求会糊。
   // Cravatar 的 s 上限 2048，由 cravatarUrl 夹取。
@@ -46,7 +44,14 @@ export default function Avatar({
       className={`avatar${muted ? ' muted' : ''}`}
       style={{ width: `${size}px`, height: `${size}px`, fontSize }}
     >
-      {url && <img src={url} alt="" decoding="async" onError={() => setBroken(true)} />}
+      {url && (
+        <img
+          src={url}
+          alt=""
+          decoding="async"
+          onError={() => setBrokenFor(email ?? null)}
+        />
+      )}
       {!url && letter}
       {!url && !letter && children}
     </span>

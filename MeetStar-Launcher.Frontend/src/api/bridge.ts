@@ -1,8 +1,8 @@
 import { invokeCommand, hasHost } from './ipc'
-import type { LauncherApp } from '../types'
+import type { AppearanceSettings, LauncherApp } from '../types'
 
 /**
- * 启动器宿主 API 的类型化封装（命令名与 src-tauri/src/commands.rs 一一对应）。
+ * 启动器宿主 API 的类型化封装（命令名与 src-tauri/src/commands/ 一一对应）。
  * 浏览器预览时降级为空实现，不影响 UI 预览。
  */
 export const isDesktop = hasHost
@@ -18,7 +18,7 @@ export async function saveApp(app: LauncherApp, originalName?: string): Promise<
   await invokeCommand('save_app', { app, originalName })
 }
 
-/** 整表保存（兼容旧调用点）：内部逐条提交，改名条目按 originalName 定位 */
+/** 整表保存（内部逐条提交，改名条目按 originalName 定位） */
 export async function saveApps(apps: LauncherApp[]): Promise<void> {
   if (!hasHost()) return
   for (const app of apps) {
@@ -87,6 +87,22 @@ export async function pickImage(): Promise<string | null> {
 }
 
 // ---- 窗口命令（自定义标题栏用，实现在 windowApi.ts）----
+
+/**
+ * 整份外观设置拉取。宿主缺席时返回 null，调用方按本地缓存与预览降级启动。
+ */
+export async function loadAppearance(): Promise<AppearanceSettings | null> {
+  if (!hasHost()) return null
+  return invokeCommand<AppearanceSettings>('get_appearance')
+}
+
+/**
+ * 整份外观设置保存。宿主逐字段归一化后落盘并广播 appearance.changed。
+ */
+export async function saveAppearance(settings: AppearanceSettings): Promise<void> {
+  if (!hasHost()) return
+  await invokeCommand('save_appearance', { settings })
+}
 
 export { minimizeWindow, toggleMaximizeWindow, closeWindow } from './windowApi'
 

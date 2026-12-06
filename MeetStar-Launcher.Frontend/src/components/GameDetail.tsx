@@ -1,4 +1,5 @@
 import { useLocale } from '../i18n/react'
+import { playFadeIn, useChangeTween, useEnter } from '../motion'
 import Btn from './ui/Btn'
 import Icon from './ui/Icon'
 import { Tooltip } from './ui/Tooltip'
@@ -43,8 +44,14 @@ export default function GameDetail({
     onMenu(rect.right - 168, rect.bottom + 4)
   }
 
+  const riseRef = useEnter<HTMLElement>('rise')
+  /** 封面换源后淡入：切游戏时 .detail 整体不重挂载，靠 src 变化触发 */
+  const coverRef = useChangeTween<HTMLImageElement>(app.iconPath ?? null, (el) => playFadeIn(el, 0))
+  /** 启动忙碌态出现时淡入，避免 spinner 从无到有硬切 */
+  const busyRef = useChangeTween<HTMLSpanElement>(busy ? 'busy' : null, (el) => playFadeIn(el, 0))
+
   return (
-    <article className="detail rise">
+    <article ref={riseRef} className="detail">
       <header
         className="hero"
         onContextMenu={(event) => {
@@ -53,7 +60,7 @@ export default function GameDetail({
         }}
       >
         <span className="hero-emblem">
-          {app.iconPath ? <img src={app.iconPath} alt="" /> : initial}
+          {app.iconPath ? <img ref={coverRef} src={app.iconPath} alt="" /> : initial}
         </span>
 
         <div className="hero-body">
@@ -79,7 +86,9 @@ export default function GameDetail({
         <div className="hero-actions">
           <Btn variant="primary" size="lg" disabled={launching !== null} onClick={onLaunch}>
             {busy ? (
-              <span className="btn-spinner" aria-hidden="true" />
+              <span ref={busyRef} className="detail-btn-busy">
+                <span className="btn-spinner" aria-hidden="true" />
+              </span>
             ) : (
               <Icon name="player-play-filled" size={12} />
             )}

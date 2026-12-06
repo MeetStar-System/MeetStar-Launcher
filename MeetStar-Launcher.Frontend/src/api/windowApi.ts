@@ -1,9 +1,10 @@
 /**
- * 窗口命令封装。宿主换成 Tauri 2 后走 @tauri-apps/api/webviewWindow；
- * 浏览器预览下降级为空操作。
+ * 窗口命令封装，走 @tauri-apps/api/webviewWindow；浏览器预览下降级为空操作。
  *
- * 自定义标题栏配套：原生边框由 tauri.conf.json 的 decorations:false 关闭，
- * 拖拽区靠模板上的 data-tauri-drag-region 属性（Tauri 运行时注入的行为）。
+ * 自定义标题栏配套：原生边框由 tauri.conf.json 的 decorations:false 关闭。
+ * 拖拽不依赖模板上的 data-tauri-drag-region：Tauri 的 drag.js 注入脚本运行在
+ * 隔离世界，它调用的 start_dragging 与页面主世界的 IPC 不是同一套对象，
+ * 实机表现为标题栏按住后窗口不动。改由组件在主世界显式调用 startDragging。
  */
 
 import { hasHost } from './ipc'
@@ -14,6 +15,15 @@ const currentWindow = () => getCurrentWebviewWindow()
 export async function minimizeWindow(): Promise<void> {
   if (!hasHost()) return
   await currentWindow().minimize()
+}
+
+/**
+ * 开始拖动窗口。必须在 mousedown 的同步调用栈里发起：
+ * 平台实现依赖「鼠标按键仍处于按下状态」，异步延后一拍就会退化成无效调用。
+ */
+export async function startDraggingWindow(): Promise<void> {
+  if (!hasHost()) return
+  await currentWindow().startDragging()
 }
 
 /** 切换最大化/还原，返回切换后的状态。 */

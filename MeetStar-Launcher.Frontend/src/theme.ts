@@ -1,9 +1,8 @@
 /**
- * 主题令牌（React 版）。
+ * 主题令牌。
  *
- * 原先给 naive-ui 的 createThemeOverrides 随组件库一起移除：
- * 界面颜色现在全部走 tokens.css 的 CSS 变量，由 accentTokens +
- * appearance.applyAccent 在运行时写入，组件库不再需要 JS 侧的主题对象。
+ * 界面颜色全部走 tokens.css 的 CSS 变量，由 accentTokens +
+ * appearance.applyAccent 在运行时写入，JS 侧不维护主题对象。
  */
 
 export type ThemeMode = 'light' | 'dark'

@@ -1,10 +1,7 @@
 /**
  * Tauri IPC 通道。
  *
- * 从 @orielweb/api 迁移到 @tauri-apps/api：宿主已换成 Tauri 2（src-tauri/），
- * OrielWeb 的 window.oriel 全局在 Tauri 宿主里不存在。
- *
- * 命令名与 src-tauri/src/commands.rs 的 #[tauri::command] 一一对应；
+ * 命令名与 src-tauri/src/commands/ 下的 #[tauri::command] 一一对应；
  * 失败值是 Rust Result::Err 的序列化串，稳定码前缀（APP_NOT_FOUND: 等）
  * 在这里剥出来挂到 IpcError.code，前端按 code 分支不依赖文案。
  */
@@ -34,6 +31,36 @@ export const IpcErrorCode = {
   ACCOUNT_STORAGE: 'ACCOUNT_STORAGE',
   ACCOUNT_UNSUPPORTED: 'ACCOUNT_UNSUPPORTED',
   ACCOUNT_VERIFICATION_REQUIRED: 'ACCOUNT_VERIFICATION_REQUIRED',
+
+  // 下载器（downloader_invoke）
+  DOWNLOADER_UNAVAILABLE: 'DOWNLOADER_UNAVAILABLE',
+  DOWNLOADER_INVALID_URL: 'DOWNLOADER_INVALID_URL',
+  DOWNLOADER_INVALID_PATH: 'DOWNLOADER_INVALID_PATH',
+  DOWNLOADER_INVALID_PARAMS: 'DOWNLOADER_INVALID_PARAMS',
+  DOWNLOADER_NETWORK: 'DOWNLOADER_NETWORK',
+  DOWNLOADER_SERVER: 'DOWNLOADER_SERVER',
+  DOWNLOADER_IO: 'DOWNLOADER_IO',
+  DOWNLOADER_TASK_NOT_FOUND: 'DOWNLOADER_TASK_NOT_FOUND',
+  DOWNLOADER_TARGET_EXISTS: 'DOWNLOADER_TARGET_EXISTS',
+  DOWNLOADER_CHECKSUM_MISMATCH: 'DOWNLOADER_CHECKSUM_MISMATCH',
+  DOWNLOADER_CANCELLED: 'DOWNLOADER_CANCELLED',
+  DOWNLOADER_INTERNAL: 'DOWNLOADER_INTERNAL',
+
+  // 插件（第二期接入，本期先登记错误码）
+  PLUGIN_PACKAGE_INVALID: 'PLUGIN_PACKAGE_INVALID',
+  PLUGIN_MANIFEST_INVALID: 'PLUGIN_MANIFEST_INVALID',
+  PLUGIN_ALREADY_INSTALLED: 'PLUGIN_ALREADY_INSTALLED',
+  PLUGIN_NOT_FOUND: 'PLUGIN_NOT_FOUND',
+  PLUGIN_USER_REJECTED: 'PLUGIN_USER_REJECTED',
+  PLUGIN_PERMISSION_DENIED: 'PLUGIN_PERMISSION_DENIED',
+  PLUGIN_DEPENDENCY_MISSING: 'PLUGIN_DEPENDENCY_MISSING',
+  PLUGIN_DEPENDENCY_CONFLICT: 'PLUGIN_DEPENDENCY_CONFLICT',
+  PLUGIN_DEPENDENCY_CYCLE: 'PLUGIN_DEPENDENCY_CYCLE',
+  PLUGIN_LAUNCHER_VERSION: 'PLUGIN_LAUNCHER_VERSION',
+  PLUGIN_WASM_FAILED: 'PLUGIN_WASM_FAILED',
+
+  // 日志
+  LOG_READ_DENIED: 'LOG_READ_DENIED',
 } as const
 
 /** 宿主错误：message 是文案，code 是机器可判错误码（宿主没给时 undefined）。 */
@@ -66,6 +93,30 @@ const STABLE_CODES: readonly string[] = [
   IpcErrorCode.ACCOUNT_STORAGE,
   IpcErrorCode.ACCOUNT_UNSUPPORTED,
   IpcErrorCode.ACCOUNT_VERIFICATION_REQUIRED,
+  IpcErrorCode.DOWNLOADER_UNAVAILABLE,
+  IpcErrorCode.DOWNLOADER_INVALID_URL,
+  IpcErrorCode.DOWNLOADER_INVALID_PATH,
+  IpcErrorCode.DOWNLOADER_INVALID_PARAMS,
+  IpcErrorCode.DOWNLOADER_NETWORK,
+  IpcErrorCode.DOWNLOADER_SERVER,
+  IpcErrorCode.DOWNLOADER_IO,
+  IpcErrorCode.DOWNLOADER_TASK_NOT_FOUND,
+  IpcErrorCode.DOWNLOADER_TARGET_EXISTS,
+  IpcErrorCode.DOWNLOADER_CHECKSUM_MISMATCH,
+  IpcErrorCode.DOWNLOADER_CANCELLED,
+  IpcErrorCode.DOWNLOADER_INTERNAL,
+  IpcErrorCode.PLUGIN_PACKAGE_INVALID,
+  IpcErrorCode.PLUGIN_MANIFEST_INVALID,
+  IpcErrorCode.PLUGIN_ALREADY_INSTALLED,
+  IpcErrorCode.PLUGIN_NOT_FOUND,
+  IpcErrorCode.PLUGIN_USER_REJECTED,
+  IpcErrorCode.PLUGIN_PERMISSION_DENIED,
+  IpcErrorCode.PLUGIN_DEPENDENCY_MISSING,
+  IpcErrorCode.PLUGIN_DEPENDENCY_CONFLICT,
+  IpcErrorCode.PLUGIN_DEPENDENCY_CYCLE,
+  IpcErrorCode.PLUGIN_LAUNCHER_VERSION,
+  IpcErrorCode.PLUGIN_WASM_FAILED,
+  IpcErrorCode.LOG_READ_DENIED,
 ]
 
 function parseHostError(raw: string): IpcError {
@@ -103,7 +154,7 @@ export async function invokeCommand<T>(method: string, params?: unknown): Promis
   if (mockDispatcher) {
     // mock 宿主已装（浏览器预览/单测）：UI 走完整 invoke 链路而非各 api 模块的空实现
     try {
-      return await mockDispatcher(method, params) as T
+      return (await mockDispatcher(method, params)) as T
     } catch (error) {
       throw wrapError(error)
     }

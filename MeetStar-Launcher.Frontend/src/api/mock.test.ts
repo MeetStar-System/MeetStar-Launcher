@@ -9,7 +9,7 @@ describe('mock 宿主', () => {
 
   it('装上 mock 后 invoke 走 mock 链路，能拿到假数据', async () => {
     // hasHost() 反映真实环境（Node 单测里是 false），invokeCommand 的 mock 装载口独立于它
-    const apps = await invokeCommand<{ name: string }[]>('apps.load')
+    const apps = await invokeCommand<{ name: string }[]>('list_apps')
     expect(apps.length).toBeGreaterThan(0)
     expect(apps[0].name).toBe('Stellaris')
   })

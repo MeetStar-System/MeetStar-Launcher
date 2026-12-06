@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from './Icon'
 import type { MenuItem } from './menu-types'
+import { playEnter, playExit } from '../../motion'
 
 interface MenuProps {
   x: number
@@ -12,19 +13,33 @@ interface MenuProps {
 }
 
 /**
- * 上下文菜单（React 版）：给游戏卡片用（右键 / 更多按钮）。
+ * 上下文菜单：给游戏卡片用（右键 / 更多按钮）。
  * 定位到鼠标处，越界时收回到窗口内；点外部、Esc、窗口尺寸变化都关闭。
  * 键盘上下键在可聚焦项之间循环。
+ * 入出场由 GSAP 编排：关闭时先播出场补间再真正卸载（exiting 相位）。
  */
 export default function Menu({ x, y, items, onSelect, onClose }: MenuProps) {
   const elRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ left: x, top: y })
+  const [exiting, setExiting] = useState(false)
+  // 渲染期不写 ref（react-hooks/refs）：useRef 初值已是最新 onClose，后续由 effect 跟进
   const closeRef = useRef(onClose)
-  closeRef.current = onClose
 
   useEffect(() => {
     closeRef.current = onClose
   }, [onClose])
+
+  function requestClose() {
+    // 已在出场相位就别重复触发：第二次 Esc / 第二次点外部到达时动画还在跑
+    if (exiting) return
+    const el = elRef.current
+    if (!el) {
+      closeRef.current()
+      return
+    }
+    setExiting(true)
+    playExit(el, 'menu', { onDone: () => closeRef.current() })
+  }
 
   useEffect(() => {
     const el = elRef.current
@@ -38,7 +53,7 @@ export default function Menu({ x, y, items, onSelect, onClose }: MenuProps) {
     })
 
     function onDocPointerDown(event: MouseEvent) {
-      if (!el?.contains(event.target as Node)) closeRef.current()
+      if (!el?.contains(event.target as Node)) requestClose()
     }
 
     function focusItem(offset: number) {
@@ -52,7 +67,7 @@ export default function Menu({ x, y, items, onSelect, onClose }: MenuProps) {
     function onKeydown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault()
-        closeRef.current()
+        requestClose()
         return
       }
       if (event.key === 'ArrowDown') {
@@ -66,16 +81,27 @@ export default function Menu({ x, y, items, onSelect, onClose }: MenuProps) {
 
     document.addEventListener('mousedown', onDocPointerDown, true)
     el.addEventListener('keydown', onKeydown)
-    window.addEventListener('resize', closeRef.current)
-    window.addEventListener('blur', closeRef.current)
+    window.addEventListener('resize', requestClose)
+    window.addEventListener('blur', requestClose)
     el.focus()
     return () => {
       document.removeEventListener('mousedown', onDocPointerDown, true)
       el.removeEventListener('keydown', onKeydown)
-      window.removeEventListener('resize', closeRef.current)
-      window.removeEventListener('blur', closeRef.current)
+      window.removeEventListener('resize', requestClose)
+      window.removeEventListener('blur', requestClose)
     }
+    // requestClose 每渲染重建，事件只挂一次；闭包里读到的 exiting/ref 都是最新值
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [x, y])
+
+  useEffect(() => {
+    const el = elRef.current
+    if (!el || exiting) return
+    const tween = playEnter(el, 'menu', { delay: 0 })
+    return () => {
+      tween.kill()
+    }
+  }, [exiting])
 
   return createPortal(
     <div
@@ -87,7 +113,7 @@ export default function Menu({ x, y, items, onSelect, onClose }: MenuProps) {
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault()
-          onClose()
+          requestClose()
         }
       }}
     >

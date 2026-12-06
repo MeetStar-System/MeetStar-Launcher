@@ -69,6 +69,11 @@
   min-width: 0;
 }
 
+/* 分区交叉淡入淡出期间旧面板仍挂载，关掉指针防连点落到旧分区的控件 */
+.settings-panel.is-leaving {
+  pointer-events: none;
+}
+
 .set-group {
   border-bottom: 1px solid var(--line);
 }

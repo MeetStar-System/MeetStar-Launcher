@@ -1,0 +1,110 @@
+/* 插件安装确认对话框：元数据、权限清单、依赖解析三段，层次靠底色与描边。 */
+.plugin-install-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--face-sunken);
+}
+
+.plugin-install-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.plugin-install-label {
+  flex: none;
+  min-width: 96px;
+  color: var(--ink-3);
+  font-size: var(--fs-meta);
+}
+
+.plugin-install-value {
+  color: var(--ink);
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+
+.plugin-install-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+.plugin-install-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.plugin-install-block-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.plugin-install-hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  line-height: 1.55;
+}
+
+.plugin-perm-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.plugin-perm-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--face);
+  cursor: pointer;
+}
+
+.plugin-perm-row:hover {
+  background: var(--face-hover);
+}
+
+.plugin-perm-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.plugin-perm-name {
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.plugin-perm-desc {
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+
+.plugin-perm-row .switch {
+  flex: none;
+}
+
+.plugin-install-dep {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--face-sunken);
+}

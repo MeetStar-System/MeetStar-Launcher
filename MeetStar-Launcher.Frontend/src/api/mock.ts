@@ -5,7 +5,6 @@ import { setMockDispatcher } from './ipc'
  * 前端 mock 宿主：浏览器预览/单测时替换 IPC 传输层，让 UI 走完整的 invoke 链路
  * （而不是各 api 模块里的 `if (!hasHost()) return []` 空实现）。
  *
- * 从自研 postMessage mock 迁到 ipc.ts 的 setMockDispatcher：
  * handler 收 (cmd, payload)，返回值即命令结果，抛出的异常变成 Promise reject。
  *
  * 数据只存在内存里，刷新页面即重置。假数据的形状必须与 contracts/README.md 一致，
@@ -97,7 +96,7 @@ function profile() {
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
   'list_apps': () => state.apps,
   'save_app': (params) => {
-    // 新契约：逐条保存（{ app, originalName? }）；整表数组仅旧协议兼容
+    // 逐条保存（{ app, originalName? }）；整表数组是历史调用形状，兼容保留
     if (Array.isArray(params)) {
       state.apps = params as unknown as LauncherApp[]
       return null
@@ -121,7 +120,7 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     console.warn('[mock] app.launch', params)
     return null
   },
-  'config_path': () => 'C:\\Users\\tester\\AppData\\Roaming\\MeetStar-Launcher\\apps.json',
+  'config_path': () => 'C:\\Users\\tester\\AppData\\Local\\MeetStar-Launcher\\config.json',
   'open_config_folder': () => null,
   'dialog_pick_executable': () => 'C:\\Games\\Stellaris\\stellaris.exe',
   'dialog_pick_folder': () => 'C:\\Games',

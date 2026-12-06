@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useLocale } from '../i18n/react'
 import { pickExecutable, pickFolder, pickImage } from '../api/bridge'
 import Input from './ui/Input'
@@ -42,8 +42,28 @@ export default function AppEditDialog({
   onDelete,
 }: AppEditDialogProps) {
   const { t } = useLocale()
-  const [form, setForm] = useState<FormState>({ name: '', executablePath: '', arguments: '', workingDirectory: '', iconPath: '' })
-  const [showMore, setShowMore] = useState(false)
+  // 表单以「上一次灌入时的 visible/app」为身份：打开对话框（或换编辑对象）时
+  // 在渲染期重置，不走 effect setState（react-hooks/set-state-in-effect）。
+  // 未打开时不重置，让关闭前的输入保留到下次打开被覆盖。
+  const [stale, setStale] = useState<{ visible: boolean; app: LauncherApp | null }>({ visible, app })
+  const needsReset = visible && (stale.visible !== visible || stale.app !== app)
+  if (needsReset) {
+    setStale({ visible, app })
+  }
+  const initial = needsReset ? app ?? emptyForm() : null
+  const [form, setForm] = useState<FormState>(() => {
+    const source = initial ?? { name: '', executablePath: '', arguments: '', workingDirectory: '', iconPath: '' }
+    return {
+      name: source.name,
+      executablePath: source.executablePath,
+      arguments: source.arguments ?? '',
+      workingDirectory: source.workingDirectory ?? '',
+      iconPath: source.iconPath ?? '',
+    }
+  })
+  const [showMore, setShowMore] = useState(
+    Boolean(initial && (initial.arguments || initial.workingDirectory || initial.iconPath)),
+  )
 
   const isNew = app === null
 
@@ -55,20 +75,6 @@ export default function AppEditDialog({
   const canSave = form.name.trim() !== '' && form.executablePath.trim() !== '' && nameError === ''
 
   const iconPreview = form.iconPath?.trim() ?? ''
-
-  // 打开时从被编辑对象灌表单；编辑已有应用时，可选字段有值就直接展开
-  useEffect(() => {
-    if (!visible) return
-    const source = app ?? emptyForm()
-    setForm({
-      name: source.name,
-      executablePath: source.executablePath,
-      arguments: source.arguments ?? '',
-      workingDirectory: source.workingDirectory ?? '',
-      iconPath: source.iconPath ?? '',
-    })
-    setShowMore(Boolean(source.arguments || source.workingDirectory || source.iconPath))
-  }, [visible, app])
 
   function patch(partial: Partial<FormState>) {
     setForm((current) => ({ ...current, ...partial }))

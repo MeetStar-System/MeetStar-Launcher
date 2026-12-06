@@ -38,6 +38,8 @@ import {
 } from '../api/accountCache'
 import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
 import { countryOptions, type CountryOption } from '../countries'
+import { useInnerDialog } from '../motion'
+import { SkeletonGroup } from './ui/Skeleton'
 import EulaDocument from './EulaDocument'
 import Avatar from './ui/Avatar'
 import Icon from './ui/Icon'
@@ -51,8 +53,8 @@ interface AccountViewProps {
 }
 
 /**
- * 账户抽屉（React 版）：登录/注册/绑定平台/订阅/法务文档。
- * naive-ui 原件换成自绘 + radix 语义；视觉类名沿用全局样式（drawer/row/form 系列）。
+ * 账户抽屉：登录/注册/绑定平台/订阅/法务文档。
+ * 视觉类名沿用全局样式（drawer/row/form 系列）。
  */
 const PLATFORM_LABELS: Record<AccountPlatform, string> = {
   steam: 'Steam',
@@ -86,7 +88,6 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
   const [selectedSteamAppId, setSelectedSteamAppId] = useState<number | null>(null)
   const [rememberedEmail, setRememberedEmail] = useState<string | null>(null)
   /** 缓存时刻：有的话页面头部显示「数据缓存于 x 前」，回源后刷新 */
-  /** 缓存时刻：原 Vue 版也只记不渲染；保留写入，供后续调试读取 */
   const cachedAtRef = useRef<number | null>(null)
 
   const [tab, setTab] = useState<'signIn' | 'register'>('signIn')
@@ -98,6 +99,10 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
   const [epicDialogVisible, setEpicDialogVisible] = useState(false)
   const [epicMessage, setEpicMessage] = useState<string | null>(null)
   const epicTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  // 内层弹窗出入场：关闭时 GSAP 播完补间才真正卸载（keep 相位）
+  const eulaPresence = useInnerDialog(eulaVisible)
+  const epicPresence = useInnerDialog(epicDialogVisible)
 
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
@@ -215,9 +220,11 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
       rememberedEmail: string | null
     }> = {},
   ) {
-    const nextSignedIn = overrides.signedIn ?? signedIn
-    const nextProfile = overrides.profile ?? profile
-    const nextEmail = overrides.rememberedEmail ?? rememberedEmail
+    // 与 persist 同一取舍：null 表示「清空」，只有 undefined 才回落闭包值
+    const nextSignedIn = overrides.signedIn === undefined ? signedIn : overrides.signedIn
+    const nextProfile = overrides.profile === undefined ? profile : overrides.profile
+    const nextEmail =
+      overrides.rememberedEmail === undefined ? rememberedEmail : overrides.rememberedEmail
     onChanged({
       signedIn: nextSignedIn,
       userId: nextProfile?.userId ?? null,
@@ -240,13 +247,23 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
       steamGames: SteamGame[]
     }> = {},
   ) {
+    // 按 undefined 判缺省：null 是有效值（清空邮箱、未登录时清空资料），
+    // 用 ?? 回落会把「显式清空」变成「沿用旧闭包值」
+    const nextSignedIn = snapshot.signedIn === undefined ? signedIn : snapshot.signedIn
     writeAccountCache({
-      signedIn: snapshot.signedIn ?? signedIn,
-      rememberedEmail: snapshot.rememberedEmail ?? rememberedEmail,
-      profile: (snapshot.signedIn ?? signedIn) ? (snapshot.profile ?? profile) : null,
+      signedIn: nextSignedIn,
+      rememberedEmail:
+        snapshot.rememberedEmail === undefined ? rememberedEmail : snapshot.rememberedEmail,
+      profile: nextSignedIn
+        ? snapshot.profile === undefined
+          ? profile
+          : snapshot.profile
+        : null,
       bindings: snapshot.bindings ?? bindings,
-      newsletter: (snapshot.signedIn ?? signedIn)
-        ? (snapshot.newsletter ?? newsletter)
+      newsletter: nextSignedIn
+        ? snapshot.newsletter === undefined
+          ? newsletter
+          : snapshot.newsletter
         : null,
       platformStatuses:
         snapshot.platformStatuses ?? Object.values(platformStatuses),
@@ -281,7 +298,7 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
     }
 
     try {
-      // 账户逻辑由私有子模块提供并在宿主启动时自注册；子模块缺中时 account.* 根本不存在
+      // 账户逻辑由私有子模块提供并在宿主启动时自注册；子模块缺席时 account.* 根本不存在
       if (!(await isModuleAvailable(MODULE_ACCOUNTS))) {
         setUnavailable(true)
         setReady(true)
@@ -289,21 +306,20 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
       }
 
       const state = await getAccountState()
-      setRememberedEmail(state.rememberedEmail ?? rememberedEmail)
+      setRememberedEmail(state.rememberedEmail)
       setLoginEmail((current) => current || state.rememberedEmail || '')
 
       if (!state.signedIn) {
         setSignedIn(false)
         dropAccountData()
         setReady(true)
-        persist({ signedIn: false })
+        persist({ signedIn: false, rememberedEmail: state.rememberedEmail })
         return
       }
 
       setSignedIn(true)
-      await loadAccountData()
+      await loadAccountData(state.rememberedEmail)
       setReady(true)
-      persist({ signedIn: true })
     } catch (error) {
       setReady(true)
       if (isAccountUnavailable(error)) {
@@ -332,7 +348,7 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
     await refresh({ silent: false })
   }
 
-  async function loadAccountData() {
+  async function loadAccountData(rememberedEmailOverride?: string | null) {
     try {
       const [accountProfile, accountBindings, subscribed, statuses, games] = await Promise.all([
         getAccountProfile(),
@@ -346,10 +362,23 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
       setNewsletter(subscribed)
       setPlatformStatuses(Object.fromEntries(statuses.map((item) => [item.platform, item])))
       setSteamGames(games)
+      if (rememberedEmailOverride !== undefined) setRememberedEmail(rememberedEmailOverride)
       cachedAtRef.current = Date.now()
-      // 先落缓存再广播：标题栏文案吃的是缓存里的资料，顺序反了会先看到「已登录」再补上邮箱
-      persist({ profile: accountProfile, bindings: accountBindings })
-      emitState({ profile: accountProfile })
+      // 先落缓存再广播：标题栏文案吃的是缓存里的资料，顺序反了会先看到「已登录」再补上邮箱。
+      // 这里把刚取到的一整套都传进去：setState 不更新本次渲染的闭包变量，
+      // 依赖闭包取默认值会把刚拉到的资料又写成空。
+      persist({
+        signedIn: true,
+        profile: accountProfile,
+        bindings: accountBindings,
+        newsletter: subscribed,
+        platformStatuses: statuses,
+        steamGames: games,
+        ...(rememberedEmailOverride === undefined
+          ? {}
+          : { rememberedEmail: rememberedEmailOverride }),
+      })
+      emitState({ signedIn: true, profile: accountProfile })
     } catch (error) {
       // 会话失效要从登录态退回表单，其他错误只提示
       if (error instanceof IpcError && error.code === 'ACCOUNT_SESSION_EXPIRED') {
@@ -385,12 +414,15 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
     if (busy) return
     setBusy(true)
     try {
-      await signIn(loginEmail.trim(), loginPassword, loginRemember)
+      const state = await signIn(loginEmail.trim(), loginPassword, loginRemember)
       setSignedIn(true)
+      setRememberedEmail(state.rememberedEmail)
+      setLoginEmail((current) => current || state.rememberedEmail || '')
       setLoginPassword('')
       notify(t('account.notice.signedIn'))
-      await loadAccountData()
-      persist({ signedIn: true })
+      // 缓存由 loadAccountData 整体写入：这里再 persist 一次会读到本次渲染的旧闭包，
+      // 把刚拉到的资料覆盖成空
+      await loadAccountData(state.rememberedEmail)
     } catch (error) {
       toastError(error)
     } finally {
@@ -569,8 +601,8 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
         </header>
 
         {!ready && !unavailable && (
-          <div className="account-loading">
-            <span className="btn-spinner" aria-hidden="true" />
+          <div className="account-loading" aria-busy="true" aria-label={t('common.loading')}>
+            <SkeletonGroup shapes={['title', 'circle', 'line', 'line', 'block']} className="account-skeleton" />
           </div>
         )}
 
@@ -726,18 +758,24 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
             </div>
 
             {tab === 'signIn' && (
-              <div className="form">
+              <form className="form" autoComplete="off" onSubmit={(event) => event.preventDefault()}>
                 <div className="field">
                   <label className="field-label" htmlFor="login-email">
                     {t('account.fields.email')}
                   </label>
+                  {/* 账户凭据由应用自己的「记住登录状态」管理（加密落盘到 session.dat）。
+                      浏览器侧自动填充会再记一份明文历史，并弹「保存密码」气泡，
+                      因此这里显式关掉：autoComplete=off + 非语义化 name 让 Chromium
+                      的字段启发式匹配不到账号/密码槽位。 */}
                   <input
                     id="login-email"
                     className="input"
                     value={loginEmail}
                     onChange={(event) => setLoginEmail(event.target.value)}
                     placeholder="you@example.com"
-                    autoComplete="username"
+                    autoComplete="off"
+                    name="msl-account-id"
+                    spellCheck={false}
                   />
                 </div>
                 <div className="field">
@@ -751,7 +789,9 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
                     value={loginPassword}
                     onChange={(event) => setLoginPassword(event.target.value)}
                     placeholder={t('account.fields.passwordPlaceholder')}
-                    autoComplete="current-password"
+                    autoComplete="off"
+                    name="msl-account-secret"
+                    spellCheck={false}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') void doSignIn()
                     }}
@@ -775,22 +815,25 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
                   {t('account.actions.signIn')}
                 </button>
                 <p className="note">{t('account.signInNote')}</p>
-              </div>
+              </form>
             )}
 
             {tab === 'register' && (
-              <div className="form">
+              <form className="form" autoComplete="off" onSubmit={(event) => event.preventDefault()}>
                 <div className="field">
                   <label className="field-label" htmlFor="reg-email">
                     {t('account.fields.email')}
                   </label>
+                  {/* 与登录表单同理：注册流程的凭据由应用保管，不让浏览器再存一份 */}
                   <input
                     id="reg-email"
                     className="input"
                     value={regEmail}
                     onChange={(event) => setRegEmail(event.target.value)}
                     placeholder="you@example.com"
-                    autoComplete="email"
+                    autoComplete="off"
+                    name="msl-register-id"
+                    spellCheck={false}
                   />
                 </div>
                 <div className="field">
@@ -804,7 +847,9 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
                     value={regPassword}
                     onChange={(event) => setRegPassword(event.target.value)}
                     placeholder={t('account.fields.passwordHint')}
-                    autoComplete="new-password"
+                    autoComplete="off"
+                    name="msl-register-secret"
+                    spellCheck={false}
                   />
                 </div>
                 <div className="field">
@@ -819,7 +864,9 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
                     onChange={(event) => setRegConfirm(event.target.value)}
                     placeholder={t('account.fields.confirmPlaceholder')}
                     aria-invalid={registerError !== '' || undefined}
-                    autoComplete="new-password"
+                    autoComplete="off"
+                    name="msl-register-secret-confirm"
+                    spellCheck={false}
                   />
                   {registerError && <span className="field-error">{registerError}</span>}
                 </div>
@@ -872,15 +919,16 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
                   {t('account.actions.createAccount')}
                 </button>
                 <p className="note">{t('account.registerNote')}</p>
-              </div>
+              </form>
             )}
           </div>
         )}
 
-        {/* EULA 弹窗 */}
-        {eulaVisible && (
-          <div className="scrim" onClick={() => setEulaVisible(false)}>
+        {/* EULA 弹窗：keeping 相位期间 DOM 还在，GSAP 播完出场才卸载 */}
+        {(eulaVisible || eulaPresence.keeping) && (
+          <div ref={eulaPresence.scrimRef} className="scrim" onClick={() => setEulaVisible(false)}>
             <div
+              ref={eulaPresence.dialogRef}
               className="dialog eula-modal"
               role="dialog"
               aria-modal="true"
@@ -914,10 +962,11 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
           </div>
         )}
 
-        {/* Epic 设备码弹窗 */}
-        {epicDialogVisible && (
-          <div className="scrim" onClick={() => void closeEpicDialog()}>
+        {/* Epic 设备码弹窗：同 EULA，出场播完才卸载 */}
+        {(epicDialogVisible || epicPresence.keeping) && (
+          <div ref={epicPresence.scrimRef} className="scrim" onClick={() => void closeEpicDialog()}>
             <div
+              ref={epicPresence.dialogRef}
               className="dialog epic-modal"
               role="dialog"
               aria-modal="true"

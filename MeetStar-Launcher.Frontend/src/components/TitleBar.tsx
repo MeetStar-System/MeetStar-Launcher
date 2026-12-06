@@ -9,8 +9,10 @@ import {
   toggleMaximizeWindow,
   closeWindow,
   onMaximizeChanged,
+  startDraggingWindow,
 } from '../api/windowApi'
 import { gsap } from 'gsap'
+import { durations, easeOf } from '../motion'
 import './css/TitleBar.css'
 
 interface TitleBarProps {
@@ -66,6 +68,7 @@ export default function TitleBar({
   // 用 to() 显式从起始态到终态，cleanup 里恢复内联样式：React StrictMode 下
   // effect 会双调用，gsap.from 的 immediateRender 把元素停在 opacity:0，
   // 第一次 cleanup kill 后第二次渲染就再也回不来——标题会凭空消失。
+  // 时长与缓动读 tokens.css 令牌，与其余入场动画共用同一套节奏。
   useEffect(() => {
     const el = brandRef.current
     if (!el) return
@@ -73,8 +76,8 @@ export default function TitleBar({
     const anim = gsap.to(el, {
       y: 0,
       opacity: 1,
-      duration: 0.45,
-      ease: 'power2.out',
+      duration: durations().drawer / 1000,
+      ease: easeOf('--ease-out'),
     })
     return () => {
       anim.kill()
@@ -87,10 +90,30 @@ export default function TitleBar({
     setMaximized((await toggleMaximizeWindow()) === 'maximized')
   }
 
+  /**
+   * 标题栏拖拽。不依赖 data-tauri-drag-region：Tauri 注入的 drag.js 跑在隔离世界，
+   * 它发出的 start_dragging 与主世界 IPC 不同源，实机按不住窗口。
+   * 这里在主世界直接调用，且必须在 mousedown 同步栈内发起（平台实现要求按键仍按下）。
+   * 双击最大化另由 onDoubleClick 处理，与拖拽互斥。
+   */
+  function onTitlebarMouseDown(event: React.MouseEvent<HTMLElement>) {
+    if (event.button !== 0) return
+    // 按钮/链接等可交互元素自己处理点击，不抢作拖拽区
+    const target = event.target as HTMLElement | null
+    if (target?.closest('button, a, input, select, textarea, label')) return
+    void startDraggingWindow()
+  }
+
   return (
-    // data-tauri-drag-region：Tauri 运行时据此把整条 header 当标题栏拖拽区；
-    // 按钮自己有 click 处理，不会被拖拽劫持
-    <header className="titlebar" data-tauri-drag-region>
+    <header
+      className="titlebar"
+      onMouseDown={onTitlebarMouseDown}
+      onDoubleClick={(event) => {
+        const target = event.target as HTMLElement | null
+        if (target?.closest('button, a, input, select, textarea, label')) return
+        void onToggleMaximize()
+      }}
+    >
       <div className="brand" ref={brandRef}>
         <span className="brand-mark" aria-hidden="true" />
         <span className="brand-name">MeetStar Launcher</span>

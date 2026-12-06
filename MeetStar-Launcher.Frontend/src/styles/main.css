@@ -111,52 +111,9 @@ svg {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   入场：位移 + 淡入，按 DOM 顺序 26ms 递进；超过 8 项不再叠加
+   入场动画由 src/motion.ts 用 GSAP 编排（视图挂载、弹窗出入场）；
+   这里不再保留声明式入场规则。系统要求减少动效时 GSAP 侧同步归零。
    ───────────────────────────────────────────────────────────── */
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-.stagger > * {
-  animation: rise-in var(--dur-enter) var(--ease-out) backwards;
-}
-
-/* 单个元素（如详情页）用同一套入场曲线，但没有递进 */
-.rise {
-  animation: rise-in var(--dur-enter) var(--ease-out) backwards;
-}
-
-/* 带 --i 序号的行级入场：列表自带的 stagger，重扫/过滤后重新播放 */
-.rise-in {
-  animation: rise-in var(--dur-enter) var(--ease-out) backwards;
-  animation-delay: calc(var(--stagger) * min(var(--i, 0), 10));
-}
-
-.stagger > *:nth-child(1) {
-  animation-delay: calc(var(--stagger) * 0);
-}
-.stagger > *:nth-child(2) {
-  animation-delay: calc(var(--stagger) * 1);
-}
-.stagger > *:nth-child(3) {
-  animation-delay: calc(var(--stagger) * 2);
-}
-.stagger > *:nth-child(4) {
-  animation-delay: calc(var(--stagger) * 3);
-}
-.stagger > *:nth-child(5) {
-  animation-delay: calc(var(--stagger) * 4);
-}
-.stagger > *:nth-child(6) {
-  animation-delay: calc(var(--stagger) * 5);
-}
-
-.stagger > *:nth-child(n + 7) {
-  animation-delay: calc(var(--stagger) * 5);
-}
 
 /* 系统要求减少动效时，一律退化为即时切换 */
 @media (prefers-reduced-motion: reduce) {
@@ -198,8 +155,8 @@ svg {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-strong) 65%, transparent);
 }
 
-/* 底层：单色画布 + 两级网格 + 颗粒。刻意不用渐变，层次只靠材质、描边与阴影。
-   网格用 SVG 画线，缩放窗口时不会出现半像素糊边。 */
+/* 底层：单色画布 + 两级网格 + 颗粒。不用渐变是项目约定（AGENTS.md 第 10 节），
+   层次只靠材质、描边与阴影。网格用 SVG 画线，缩放窗口时不会出现半像素糊边。 */
 .backdrop {
   position: absolute;
   inset: 0;
@@ -313,7 +270,7 @@ svg {
   min-height: 0;
   display: flex;
   /* 给收缩态轨道留位（--sb-rail）：侧栏绝对定位浮在上面，展开时不再把主区挤开。
-     该值与 Sidebar.vue 的 WIDTH_COLLAPSED 必须一致，否则收缩态会与内容差一条缝 */
+     该值与 Sidebar.tsx 的 WIDTH_COLLAPSED 必须一致，否则收缩态会与内容差一条缝 */
   padding-left: var(--sb-rail);
 }
 
@@ -345,7 +302,7 @@ svg {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  /* 15px 星标放在 24 起，中心落在 31.5，与侧栏图标列（轨道 8 + 行内边距 8 + 槽半宽 15）对齐 */
+  /* 15px 星标放在 24 起，中心在 31.5，与侧栏图标列（轨道 8 + 行内边距 8 + 槽半宽 15）对齐 */
   padding-left: 24px;
   border-bottom: 1px solid var(--line);
   background-color: var(--pane-fill);
@@ -401,7 +358,7 @@ svg {
 
 .brand-name {
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.1em;
 }
@@ -483,6 +440,20 @@ svg {
   padding: 22px 26px 26px;
   /* 内容自成一层：页内元素带 z-index（如游戏夹的 2）也不会越过浮起来的侧栏 */
   isolation: isolate;
+  /* 窗口尺寸停稳后的果冻回弹（resize-jelly.ts）按这个原点缩放。
+     必须是左上角：客户区的原点恒在左上，默认的中心原点会让主区左缘在放大时
+     向左探进侧栏轨道，而侧栏底是半透明玻璃，被压住的内容会透上来。 */
+  transform-origin: 0 0;
+}
+
+/* 视图舞台：交叉淡入淡出期间新旧视图共占一层，淡出阶段关掉指针防误点。
+   舞台与 .main 分开，后者的 transform 由 resize-jelly.ts 独占。 */
+.view-stage {
+  min-height: 100%;
+}
+
+.view-stage.is-leaving {
+  pointer-events: none;
 }
 
 /* 详情头：一块压住底图的实心玻璃，图标与主按钮是唯一的强元素 */
@@ -788,7 +759,7 @@ svg {
   height: 100%;
   display: grid;
   place-items: center;
-  /* 主页按窗口居中：把 .body 给侧栏轨道留的那一条抵掉，字标落在窗口中心。
+  /* 主页按窗口居中：把 .body 给侧栏轨道留的那一条抵掉，字标正好在窗口中心。
      游戏夹是绝对定位的子元素，跟着这块盒子左移了，由下方 .home .gf 挪回内容区左缘 */
   margin-left: calc(-1 * var(--sb-rail));
 }
@@ -812,6 +783,31 @@ svg {
 .main .home .gf {
   left: var(--sb-rail);
   z-index: 1;
+}
+
+/* 首页首次拉取期间：占位块放在游戏夹的位置，避免在屏幕正中另起一块 */
+.home-loading {
+  position: absolute;
+  left: var(--sb-rail);
+  bottom: 26px;
+  width: 180px;
+  z-index: 1;
+}
+
+.home-loading .skeleton-group {
+  flex-direction: row;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.home-loading .skeleton--circle {
+  width: 64px;
+  height: 88px;
+  border-radius: var(--r-card);
+}
+
+.home-loading .skeleton--line {
+  width: 84px;
 }
 
 .home-mark {

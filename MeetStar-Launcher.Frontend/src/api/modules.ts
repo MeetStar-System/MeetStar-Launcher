@@ -11,11 +11,14 @@ import { invokeCommand, hasHost } from './ipc'
 /** 账户模块标识（私有子模块 MeetStar-Launcher.Accounts 注册） */
 export const MODULE_ACCOUNTS = 'accounts'
 
+/** 下载器模块标识（私有子模块 MeetStar-Launcher.Downloader 注册） */
+export const MODULE_DOWNLOADER = 'downloader'
+
 export async function listModules(): Promise<string[]> {
   if (!hasHost()) return []
 
   try {
-    const modules = await invokeCommand<string[]>('modules.list')
+    const modules = await invokeCommand<string[]>('modules_list')
     return Array.isArray(modules) ? modules : []
   } catch (error) {
     // 宿主缺少该通道（旧版本）时按“无模块”处理，各功能自行回退到内置提示

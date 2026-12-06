@@ -23,7 +23,7 @@
     border-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease),
     border-radius var(--dur-press) var(--ease),
-    transform var(--dur-press) var(--ease);
+    transform var(--dur-press) var(--ease-spring);
 }
 
 .btn:hover {
@@ -112,7 +112,7 @@
   transition:
     background var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease),
-    transform var(--dur-press) var(--ease);
+    transform var(--dur-press) var(--ease-spring);
 }
 
 .icon-btn:hover {
@@ -226,7 +226,9 @@
   color: var(--ink-3);
 }
 
-/* 遮罩与对话框：动作栏固定，内容再长也不把按钮顶出去 */
+/* 遮罩与对话框：动作栏固定，内容再长也不把按钮顶出去。
+   入出场由 GSAP 编排（ModalDialog / AccountView 内层弹窗），
+   可见性由 hidden 属性控制：出场补间结束才置 hidden，补间期间仍可见。 */
 .scrim {
   position: fixed;
   inset: 0;
@@ -235,16 +237,24 @@
   place-items: center;
   background: var(--scrim);
   backdrop-filter: blur(1.5px);
-  animation: scrim-in var(--dur-fast) var(--ease);
 }
 
-@keyframes scrim-in {
-  from {
-    opacity: 0;
-  }
+/* hidden 属性被上面的 display 作者样式盖掉，UA 的 [hidden]{display:none} 不生效；
+   forceMount 的浮层靠它真正退出命中区，必须显式声明 */
+.scrim[hidden],
+.dialog[hidden] {
+  display: none;
 }
 
 .dialog {
+  /* radix Portal 把 Overlay 与 Content 渲染成兄弟节点，.dialog 不再是 .scrim 的子元素：
+     居中与层级要自己承担，否则会贴左上角并被遮罩盖住。
+     用 translate 负偏移而非 transform——GSAP 的入场补间占用 transform，两者互不覆盖。 */
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  z-index: 41;
   width: 440px;
   max-width: calc(100vw - 48px);
   max-height: calc(100vh - 80px);
@@ -258,16 +268,6 @@
   box-shadow:
     inset 0 1px 0 var(--line-top),
     var(--shadow-pop);
-  /* 弹簧过冲：上浮 + 放大越过终值再回正，比纯 ease-out 更有实体感 */
-  animation: dialog-in var(--dur-drawer) var(--ease-overshoot);
-  will-change: transform, opacity;
-}
-
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.94);
-  }
 }
 
 .dialog-head {
@@ -310,7 +310,7 @@
   flex: 1;
 }
 
-/* 抽屉 */
+/* 抽屉（ui.css 的 .drawer 只有 AccountView.css 在用：入口动效走 transition，不在此重复） */
 .drawer {
   position: absolute;
   z-index: 20;
@@ -325,14 +325,6 @@
   backdrop-filter: blur(calc(var(--pane-blur) + 6px)) saturate(var(--pane-sat));
   -webkit-backdrop-filter: blur(calc(var(--pane-blur) + 6px)) saturate(var(--pane-sat));
   box-shadow: var(--shadow-edge);
-  animation: drawer-in var(--dur-base) var(--ease-out);
-}
-
-@keyframes drawer-in {
-  from {
-    transform: translateX(16px);
-    opacity: 0;
-  }
 }
 
 .drawer-head {
@@ -365,7 +357,7 @@
   gap: 18px;
 }
 
-/* 右键 / 更多菜单 */
+/* 右键 / 更多菜单：入场由 GSAP 编排（Menu.tsx），此处只保留观感 */
 .menu {
   position: fixed;
   z-index: 60;
@@ -380,18 +372,10 @@
     inset 0 1px 0 var(--line-top),
     0 4px 10px -6px rgba(0, 0, 0, 0.22),
     var(--shadow-pop);
-  animation: menu-in var(--dur-fast) var(--ease-out);
 }
 
 .menu:focus {
   outline: none;
-}
-
-@keyframes menu-in {
-  from {
-    opacity: 0;
-    transform: scale(0.98);
-  }
 }
 
 .menu-item {
@@ -471,7 +455,16 @@
   color: var(--ink);
   font-size: var(--fs-sm);
   pointer-events: auto;
-  animation: snackbar-in var(--dur-base) var(--ease-out);
+  cursor: default;
+}
+
+/* 可关闭条目：整条可点，悬停给反馈；入场与出场由 GSAP 编排（ToastHost.tsx） */
+.snackbar.dismissible {
+  cursor: pointer;
+}
+
+.snackbar.dismissible:hover {
+  border-color: var(--ink-3);
 }
 
 .snackbar-message {
@@ -491,13 +484,6 @@
 
 .snackbar-action:hover {
   background: var(--accent-soft);
-}
-
-@keyframes snackbar-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
 }
 
 /* 开关 */
@@ -647,25 +633,12 @@
   font-weight: 600;
 }
 
-/* —————— radix 适配（React 迁移）—————— */
-/* radix Tooltip/Dialog/Switch 挂 data-state；类名沿用旧视觉，属性只补差异 */
+/* —————— radix 组件观感映射 —————— */
+/* radix Tooltip/Dialog/Switch 挂 data-state；视觉沿用全局类名，属性只补差异 */
 
-/* radix Dialog：Overlay 即旧 .scrim，Content 即旧 .dialog；
-   radix 默认渲染在 Portal，position:fixed 语义不变 */
-.radix-dialog-scrim {
-  position: fixed;
-  inset: 0;
-  background: color-mix(in srgb, var(--ink) 35%, transparent);
-  animation: fade-in var(--dur-fast) var(--ease);
-}
+/* radix Dialog 观感已并入 .scrim/.dialog（GSAP 编排出入场），无独立映射 */
 
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-/* radix Switch 视觉与旧 .switch 相同轨道；radix 的 Thumb 由 ::before 承担 */
+/* radix Switch 与 .switch 同一轨道观感；radix 的 Thumb 由 ::before 承担 */
 span.switch[data-state] {
   display: inline-block;
   width: 34px;
@@ -689,14 +662,14 @@ span.switch[data-state]::before {
   height: 16px;
   border-radius: 50%;
   background: var(--raised);
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform var(--dur-fast) var(--ease-spring);
 }
 
 span.switch[data-state='checked']::before {
   transform: translateX(14px);
 }
 
-/* AccountView 抽屉里的 switch 用按钮形态（role=switch 的 button.switch 原样式保留） */
+/* AccountView 抽屉里的 switch 用按钮形态（role=switch 的 button.switch） */
 button.switch {
   display: inline-block;
   width: 34px;
@@ -723,14 +696,14 @@ button.switch::before {
   height: 16px;
   border-radius: 50%;
   background: var(--raised);
-  transition: transform var(--dur-fast) var(--ease);
+  transition: transform var(--dur-fast) var(--ease-spring);
 }
 
 button.switch[aria-checked='true']::before {
   transform: translateX(14px);
 }
 
-/* 登录/注册页签（替代 naive NTabs 的 line 形态） */
+/* 登录/注册页签（下划线形态） */
 .seg-tabs {
   display: flex;
   gap: 18px;
@@ -761,4 +734,87 @@ button.switch[aria-checked='true']::before {
 
 .seg-tabs button:hover {
   color: var(--ink);
+}
+
+/* ---------- 加载占位 ---------- */
+
+/* 纯色块 + 整组 opacity 呼吸（motion.ts 的 useSkeletonPulse）；不用渐变扫光。
+   --face-sunken 在深浅两档各自存在，占位块跟着主题走。 */
+.skeleton {
+  display: block;
+  flex: none;
+  background-color: var(--face-sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  /* 呼吸由 GSAP 写在组容器上；单块不自带动画，避免两条时间轴叠加 */
+  opacity: var(--skeleton-max, 1);
+}
+
+.skeleton--text {
+  width: 72px;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.skeleton--title {
+  width: 180px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.skeleton--line {
+  width: 100%;
+  height: 14px;
+  border-radius: 5px;
+}
+
+.skeleton--block {
+  width: 100%;
+  height: 88px;
+  border-radius: var(--r-card);
+}
+
+.skeleton--card {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--r-card);
+}
+
+.skeleton--circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.skeleton-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 视图内的占位网格：卡片形状按真实库网格的 2:3 排布，切换后不跳版 */
+.skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 22px 16px;
+}
+
+.skeleton-grid > .skeleton {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--r-card);
+}
+
+/* 抽屉加载态：标题、头像与两行资料 */
+.account-skeleton {
+  padding: 18px 4px;
+  gap: 16px;
+}
+
+.account-skeleton .skeleton--title {
+  width: 140px;
+}
+
+.account-skeleton .skeleton--circle + .skeleton--line {
+  width: 60%;
 }

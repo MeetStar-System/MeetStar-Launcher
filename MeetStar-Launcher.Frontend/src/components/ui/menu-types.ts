@@ -1,4 +1,4 @@
-/** 菜单项定义：与 Menu.vue 分离，避免在 <script setup> 里写导出 */
+/** 菜单项定义（Menu.tsx 与 App.tsx 共用） */
 export interface MenuItem {
   id: string
   label: string

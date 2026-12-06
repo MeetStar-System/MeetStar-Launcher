@@ -14,6 +14,10 @@ interface SidebarProps {
   onHome: () => void
   onCollection: () => void
   onSettings: () => void
+  /** 打开日志查看面板 */
+  onOpenLog: () => void
+  /** 打开插件管理面板 */
+  onOpenPlugins: () => void
   /** 父组件用来在主区被点击时收起侧栏 */
   ref?: Ref<SidebarHandle>
 }
@@ -77,6 +81,8 @@ export default function Sidebar({
   onHome,
   onCollection,
   onSettings,
+  onOpenLog,
+  onOpenPlugins,
   ref,
 }: SidebarProps) {
   const { t } = useLocale()
@@ -207,7 +213,11 @@ export default function Sidebar({
   return (
     <aside
       className={`sidebar pane${size.collapsed ? ' collapsed' : ''}${dragging ? ' dragging' : ''}`}
-      style={{ '--sb-w': size.collapsed ? `${WIDTH_COLLAPSED}px` : `${size.width}px` } as React.CSSProperties}
+      style={
+        {
+          '--sb-w': size.collapsed ? `${WIDTH_COLLAPSED}px` : `${size.width}px`,
+        } as React.CSSProperties
+      }
     >
       {/* 列表：展开开关 / 首页 / 游戏库 / 设置，全部同一套行样式，展开与收缩只差文字 */}
       <nav ref={listRef} className="sb-nav" role="listbox" aria-label={t('sidebar.nav')}>
@@ -249,7 +259,7 @@ export default function Sidebar({
           </button>
         ))}
 
-        {/* 设置固定在列表底部；外层只负责占位，胶图仍按内部的行定位 */}
+        {/* 设置、日志与插件固定在列表底部；外层只负责占位，胶图仍按内部的行定位 */}
         <div className="sb-settings-slot" role="presentation">
           <button
             type="button"
@@ -264,6 +274,32 @@ export default function Sidebar({
             </span>
             <span className="row-body">
               <span className="row-name">{t('sidebar.settings')}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="game-row sb-log"
+            title={size.collapsed ? t('logView.open') : undefined}
+            onClick={onOpenLog}
+          >
+            <span className="row-emblem">
+              <Icon name="info-circle" size={20} />
+            </span>
+            <span className="row-body">
+              <span className="row-name">{t('logView.open')}</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="game-row sb-plugins"
+            title={size.collapsed ? t('sidebar.plugins') : undefined}
+            onClick={onOpenPlugins}
+          >
+            <span className="row-emblem">
+              <Icon name="puzzle" size={20} />
+            </span>
+            <span className="row-body">
+              <span className="row-name">{t('sidebar.plugins')}</span>
             </span>
           </button>
         </div>

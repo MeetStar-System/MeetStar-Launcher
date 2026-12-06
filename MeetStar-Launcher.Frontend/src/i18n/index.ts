@@ -2,7 +2,7 @@ import zhCN from './locales/zh-CN'
 import enUS from './locales/en-US'
 
 /**
- * 界面语言（React 版，替代原 vue-i18n）。
+ * 界面语言。
  *
  * 文案全部走 key（`sidebar.home` 这种），中文与英文各自一份语言包；
  * 源码里不再出现面向用户的中文/英文字面量。
