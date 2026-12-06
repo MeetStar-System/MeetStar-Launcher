@@ -3,3 +3,8 @@
 [submodule "MeetStar-Launcher.Accounts"]
 	path = MeetStar-Launcher.Accounts
 	url = https://github.com/MeetStar-System/MeetStar-Launcher.ParadoxLogin.git
+# 下载器内核（子模块）。子模块缺席时 --no-default-features 构建，
+# downloader_invoke 报 DOWNLOADER_UNAVAILABLE，应用主体不受影响。
+[submodule "MeetStar-Launcher.Downloader"]
+	path = MeetStar-Launcher.Downloader
+	url = https://github.com/MeetStar-System/MeetStar-Launcher.Downloader.git
