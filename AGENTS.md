@@ -23,7 +23,7 @@
 3. **分析变更**：评估改动难度、发生位置与修改是否全面，识别副作用与关联依赖（归一化守卫、IPC 契约、语言包、封面 slug 规则）。
 4. **询问用户并总结多套方案**：给出可选方案及权衡，由用户选择或调整；重大变更不得只给单方案直接实施。
 5. **制定实施文档**：将选定方案整理为可执行步骤（改动点、实施顺序、测试计划）。新增功能、结构性与跨模块变更必须落成文字供用户审阅；缺陷修复与小改动可在对话中给出方案，用户确认即实施。
-6. **确认后实施**：用户要求修改则回到第 4/5 步；用户选择暂缓则停止并保留结论，不得擅自继续。实施时结构性变化先更新 `README.md` 的架构与边界章节再动实现。
+6. **确认后实施**：用户要求修改则回到第 4/5 步；用户选择暂缓则停止并保留结论，不得擅自继续。实施时结构性变化先更新 `docs/development.md` 的架构与边界章节再动实现。
 7. **总结工程**：变更内容、实际执行的验证与结果、影响范围、后续注意点。
 
 ## 2. 技术栈与项目结构
@@ -32,13 +32,20 @@
 |---|---|---|
 | 界面 | WebView 前端（React 19 + radix-ui） | `MeetStar-Launcher.Frontend/` |
 | 宿主 | Rust + Tauri 2 | `src-tauri/` |
-| 业务模块 | config / library / launcher / detection / steam / covers / artwork / avatar / dialogs | `src-tauri/src/` |
+| 业务模块 | config / library / launcher / detection / steam / covers / artwork / avatar / dialogs | `src-tauri/src/domain/` |
+| 命令层 | list_apps / save_app / get_appearance 等 Tauri command | `src-tauri/src/commands/` |
+| 事件总线 | 领域事件发布与订阅分发 | `src-tauri/src/bus/` |
+| 日志 | 分级落盘、轮转、依赖库桥接 | `src-tauri/src/logging/` |
+| WASM 插件 | 清单、权限、依赖、运行时、宿主能力 | `src-tauri/src/plugins/` |
+| 单实例与外部打开 | 第二实例 argv 转交、文件关联路径队列 | `src-tauri/src/second_instance.rs` |
+| 示例插件 | `wasm32-wasip1` 源码与构建脚本 | `scripts/example-plugin/`、`scripts/build-example-plugin.mjs` |
 | 账户 | Paradox 账户模块（私有） | `MeetStar-Launcher.Accounts/`（私有仓库，子模块） |
-| 装配边界 | 「方法名 → 处理器」表，宿主不解释语义 | `src-tauri/src/commands.rs` 的 `account_invoke` |
+| 装配边界 | 「方法名 → 处理器」表，宿主不解释语义 | `src-tauri/src/commands/account.rs` 的 `account_invoke` |
+| 项目文档 | 架构、契约、指南等说明文档 | `docs/`（索引 `docs/README.md`） |
 
 - 平台范围：仅 Windows 与 macOS。`config.rs` / `steam.rs` 的其他目标直接 `compile_error!`。
 - **账户逻辑一律写在 `MeetStar-Launcher.Accounts/` 子模块内**：协议、数据形状、`account.*`
-  处理器、错误码都不得回流到主仓。主仓只保留装配（`commands.rs` 的方法名表与
+  处理器、错误码都不得回流到主仓。主仓只保留装配（`commands/account.rs` 的方法名表与
   `account_invoke` 装配位，受 `accounts` feature 门保护）。
 - 账户子模块缺席时应用必须仍能构建运行：`cargo build --no-default-features`，
   `account_invoke` 报 `ACCOUNT_UNAVAILABLE`，界面按「账户模块不可用」降级，
@@ -58,8 +65,8 @@
 - 命名沿用 Rust 惯例：模块、函数、局部变量 `snake_case`；类型与 trait `PascalCase`；常量 `SCREAMING_SNAKE`。
 - 名称直接表达业务对象、动作与结果：禁止项目自造缩写、无定义的隐喻和无法说明职责的泛化名称；`Manager` / `Context` / `Helper` 类名称必须对应真实职责。
 - 布尔名以 `is_` / `has_` / `can_` / `should_` 开头；集合用复数名；映射名体现键与值（如 `app_by_name`）；路径变量带 `_path` / `_dir` / `_file` 后缀，禁用 `path1` / `temp` / `data` 等模糊名。
-- 配置与 IPC 数据形状以 serde camelCase 为准（`models.rs`）：`LauncherApp` / `AppearanceSettings` 新增字段必须带 `#[serde(default)]`，旧配置缺字段按默认回落，并在 README「配置存储」登记字段。
-- 错误码前缀（`APP_NOT_FOUND:`、`EXECUTABLE_NOT_FOUND:`、`ACCOUNT_UNAVAILABLE`、`METHOD_NOT_FOUND`）是对外协议：新增前缀必须在同一变更中更新第 9 节清单与前端按码分支处。
+- 配置与 IPC 数据形状以 serde camelCase 为准（`models.rs`）：`LauncherApp` / `AppearanceSettings` 新增字段必须带 `#[serde(default)]`，旧配置缺字段按默认回落，并在 `docs/development.md`「配置存储」登记字段。
+- 错误码前缀（`APP_NOT_FOUND:`、`EXECUTABLE_NOT_FOUND:`、`ACCOUNT_UNAVAILABLE`、`METHOD_NOT_FOUND` 及 `PLUGIN_*` / `LOG_READ_DENIED`）是对外协议：新增前缀必须在同一变更中更新 `docs/development.md`「契约」清单与前端按码分支处。
 
 ### 3.2 前端（TypeScript + React）
 
@@ -81,10 +88,13 @@
 
 ## 5. 目录与文件结构
 
-- 结构权威在 README「仓库结构」与本文件第 2 节：新建、移动或删除文件与目录必须同步这两处，只改一处视为变更未完成。
-- 宿主按业务域一文件组织（`src-tauri/src/` 现有布局）：新能力先判断能否归入现有模块；确无归属再新建文件，文件头按第 4 节写明职责。
+- 结构权威在 `docs/development.md`「仓库结构」与本文件第 2 节：新建、移动或删除文件与目录必须同步这两处，只改一处视为变更未完成。
+- 项目文档（架构、契约、指南等开发说明）统一放在根目录 `docs/` 下，索引写在 `docs/README.md`
+  并在新增文档时登记；README 面向用户，不在其「仓库结构」中登记开发文档目录。
+- 宿主按技术层分目录、按业务域分文件（`src-tauri/src/` 下 `commands/` / `domain/` / `bus/` / `logging/` / `plugins/`）：新能力先判断能否归入现有模块；确无归属再新建文件，文件头按第 4 节写明职责。结构以 `docs/development.md`「仓库结构」为准。
 - 前端目录职责：`src/api/` 只放 IPC 桥接与数据获取；`src/components/ui/` 放跨视图复用的公共组件；`src/components/` 放业务视图；纯函数工具为单文件模块；语言包集中在 `src/i18n/`；样式集中在 `src/styles/`。
-- 测试跟实现走：Rust 单测用 `#[cfg(test)]` 放在实现文件内（现有 `commands.rs` 归一化守卫、`covers.rs` 的 `slug` 均如此）；前端 `.test.ts` 与源文件同目录。
+- 动效归口 `src/motion.ts`：时长与缓动读 `styles/tokens.css` 的 `--dur-*` / `--ease-*` 令牌，入场与出场补间只走它的 `playEnter` / `playExit` 与 `useEnter` / `useInnerDialog` / `useForceMountPresence`。组件内不写 GSAP 时序常量，也不新增生命周期类 `@keyframes`；hover、press 等 micro-transition 仍写在 CSS 里。
+- 测试跟实现走：Rust 单测用 `#[cfg(test)]` 放在实现文件内（现有 `commands/normalize.rs` 归一化守卫、`domain/covers.rs` 的 `slug` 均如此）；前端 `.test.ts` 与源文件同目录。
 - 生成资源以脚本为准：`src-tauri/covers/` 由 `scripts/prepare-covers.ps1` 生成并经 rust-embed 嵌入，手工改动视为损坏资源；图标与文案辅助脚本同理（`scripts/`）。
 - 账户逻辑禁入主仓（第 2 节边界）：涉及账户的新目录先回到子模块仓实现。
 
@@ -94,7 +104,7 @@
 - 收录标准：读者能否据此完成安装、构建、开发、发布，或据此理解架构边界与行为契约；按此标准筛选，其余删除。
 - 禁止收录：开发过程流水账（实测数字、阶段对比、调试记录）、没有触发条件与执行者的未来计划、营销性形容词、与仓库现状脱节的承诺。
 - 变更历史归 `CHANGELOG.md` 与提交信息；实测数据归验证记录与提交正文，对外文档只写读者需要的事实。
-- 契约同步义务：配置字段、错误码、command 名、事件名、构建入口发生变化时，同一变更内更新 README 对应章节。
+- 契约同步义务：配置字段、错误码、command 名、事件名、构建入口发生变化时，同一变更内更新 `docs/development.md` 对应章节。
 
 ## 7. Git 与远端交付
 
@@ -117,15 +127,16 @@ cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
 ## 9. 分层与边界
 
-- 前端只做布局与渲染，业务状态权威在 Rust 侧 `library.rs` 的 `Library`（Mutex 保护），
+- 前端只做布局与渲染，业务状态权威在 Rust 侧 `domain/library.rs` 的 `Library`（Mutex 保护），
   前端经 command 拉取与事件（`apps.changed` / `appearance.changed`）刷新。
-- 外观的唯一权威是 `Library.appearance` + `commands.rs` 的 `normalize` 守卫：
+- 外观的唯一权威是 `Library.appearance` + `commands/normalize.rs` 的归一化守卫：
   主题、材质、强调色、背景都经归一化后持久化，前端不各自缓存一份设置语义。
+- 领域服务改状态后由 `bus/` 发布事件，总线分发到 Rust 订阅者、前端订阅者与插件订阅者；
+  事件名与载荷登记在 `docs/development.md`「契约」。
 - 用户输入视为不可信：路径、参数在进入服务模块前校验（绝对路径、存在性、上限）。
-- 业务失败由 command 返回带稳定码前缀的错误串（`APP_NOT_FOUND:`、
-  `EXECUTABLE_NOT_FOUND:`、`ACCOUNT_UNAVAILABLE`、`METHOD_NOT_FOUND`），前端按码分支，
-  不依赖错误文案。
-- 文案走前端语言包；Rust 侧 dialog 过滤器标题等宿主文案集中在 `dialogs.rs`。
+- 业务失败由 command 返回带稳定码前缀的错误串，前端按码分支，
+  不依赖错误文案。错误码清单见 `docs/development.md`「契约」。
+- 文案走前端语言包；Rust 侧 dialog 过滤器标题等宿主文案集中在 `domain/dialogs.rs`。
 
 ## 10. 通用工程原则（摘录）
 
@@ -133,7 +144,7 @@ cargo fmt --check --manifest-path src-tauri/Cargo.toml
 - 不新增固定行数/嵌套门槛；以业务流程可读性为准，提前返回、语义化局部变量。
 - 新增抽象层必须指出当前调用方与解决的问题，"未来可能扩展"不作为依据。
 - 区分首次缺文件、未配置、数据损坏、网络失败与程序缺陷，不得用空数据掩盖失败；禁止无说明吞异常。
-- 日志统一走 `logs/host.log`（`launcher.rs` 的 `append_log`），不散落 `println!` / `eprintln!`。
+- 日志统一走 `logs/host.log`（`logging/` 模块，分级落盘与轮转），不散落 `println!` / `eprintln!`。
 - 界面不使用任何渐变：层次靠底色浓度、描边与阴影表达，颜色只有一个强调色。唯一例外是首页底部暗角，遮罩需要溶进壁纸，硬边会把画面与按钮割开。
 
 ## 11. 表述纪律：禁用限定词

@@ -1,7 +1,7 @@
 # Rust / Tauri build output
 src-tauri/target/
 
-# 本地构建与版本戳产物（wvprobe 调试工程、GitVersion 遗留）
+# 本地构建与版本戳产物（version.json / version.g.props 由 scripts/version.ps1 生成，构建脚本与 vite.config.ts 依赖）
 build/
 out/
 

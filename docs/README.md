@@ -1,0 +1,23 @@
+# 项目文档
+
+主仓新增的项目文档统一存放在根目录 `docs/` 下，本文件是该目录的索引。仓库根目录保留四个入口文件：
+`README.md`（面向用户的介绍与快速开始）、`CHANGELOG.md`（版本变更记录）、
+`AGENTS.md`（项目规范与协作约束）、`LICENSE`（许可证）。
+
+## 文档索引
+
+| 文件 | 内容 |
+|---|---|
+| [README.md](../README.md) | 面向用户的介绍：关于、功能、快速开始、参与贡献 |
+| [CHANGELOG.md](../CHANGELOG.md) | 用户可见的变更历史与版本规则 |
+| [AGENTS.md](../AGENTS.md) | 项目规范：变更流程、代码风格、注释、文档纪律、分层边界 |
+| [development.md](development.md) | 开发说明：技术栈、仓库结构、构建、配置存储、工程约定 |
+| [MeetStar-Launcher.Accounts/docs/README.md](../MeetStar-Launcher.Accounts/docs/README.md) | 账户子模块的 Paradox Launcher v2 逆向拆解文档（12 篇） |
+| [MeetStar-Launcher.Downloader/README.md](../MeetStar-Launcher.Downloader/README.md) | 下载器子模块说明：职责边界、目录、落盘布局与构建验证 |
+| [plugin-system-plan.md](plugin-system-plan.md) | WASM 插件系统与总线化改造实施计划（方案 C，两期，含补齐验收口径） |
+| [scripts/example-plugin/README.md](../scripts/example-plugin/README.md) | `wasm32-wasip1` 示例插件源码与构建方式 |
+
+## 新增文档
+
+新增项目文档写入本目录，并在上表登记一行。文档内容遵守 `AGENTS.md` 第 6 节的文档纪律。
+账户子模块的文档写在子模块仓的 `docs/` 下，由子模块自行维护。
