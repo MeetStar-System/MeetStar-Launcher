@@ -14,7 +14,7 @@ use rust_embed::RustEmbed;
 #[folder = "covers"]
 struct Covers;
 
-/// 已读出的封面。条目数就是封面数（81 张，合计约 1.4 MB），全留在内存里没有代价。
+/// 已读出的封面。条目数就是封面数，全留在内存里没有代价（单张十几 KB 级）。
 static CACHE: OnceLock<Mutex<HashMap<String, Option<Vec<u8>>>>> = OnceLock::new();
 
 fn cache() -> &'static Mutex<HashMap<String, Option<Vec<u8>>>> {

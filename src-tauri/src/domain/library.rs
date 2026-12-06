@@ -1,11 +1,10 @@
 //! 游戏库：加载、保存、探测、启动的唯一入口。
 //!
-//! 移植自 WPF 版 `Services/GameLibrary.cs`。界面（前端）不直接调
-//! config / detection / launcher 各模块，否则「保存失败」与「启动失败」的
-//! 提示会各写一遍，且顺序容易错（先改内存后落盘 vs 反过来）。
+//! 界面（前端）不直接调 config / detection / launcher 各模块，否则「保存失败」
+//! 与「启动失败」的提示会各写一遍，且顺序容易错（先改内存后落盘 vs 反过来）。
 //!
-//! WPF 版曾是带变更通知的视图模型投影；Tauri 版界面状态由前端持有，
-//! 宿主只在每次库变更时把整表序列化推给页面。
+//! 库状态变更后由 `crate::bus` 发布 `apps.changed` / `appearance.changed`，
+//! 前端经订阅刷新；初始整表由 `bus::bridge::push_initial_state` 推送。
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,9 +12,10 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
-use crate::config;
-use crate::detection;
-use crate::launcher;
+use crate::bus::event::{Event, APPEARANCE_CHANGED, APPS_CHANGED};
+use crate::domain::config;
+use crate::domain::detection;
+use crate::domain::launcher;
 use crate::models::{AppearanceSettings, LauncherApp};
 
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
@@ -67,8 +67,7 @@ impl GameItem {
 }
 
 /// 游戏库状态：条目表 + 外观设置（含启动记录）共用一把锁。
-/// WPF 版拆在 GameLibrary 与 AppearanceService 两处；Tauri 版命令都在
-/// 单线程 command 上下文执行，这里用 Mutex 保护跨命令一致性。
+/// Tauri command 都在单线程 command 上下文执行，Mutex 保护跨命令一致性。
 pub struct Library {
     pub items: Vec<GameItem>,
     pub appearance: AppearanceSettings,
@@ -94,12 +93,19 @@ impl Library {
 /// 全局库状态。Tauri command 经 `State<Mutex<Library>>` 访问。
 pub type SharedLibrary = Mutex<Library>;
 
+/// 装配库状态：加载配置与外观，并应用外观里持久化的日志阈值。
+///
+/// 阈值必须在任何依赖库产生日志之前生效（`logging::init` 先注册 backend），
+/// 所以放在这里而不是 `save_appearance`：冷启动时没有保存动作。
 pub fn init_library() -> SharedLibrary {
     let apps = config::load_apps().unwrap_or_else(|e| {
-        eprintln!("config.json 读取失败，按空库处理: {e}");
+        crate::logging::warn("library", &format!("config.json 读取失败，按空库处理: {e}"));
         Vec::new()
     });
     let appearance = config::load_appearance();
+    if let Some(level) = crate::logging::LogLevel::parse(&appearance.log_level) {
+        crate::logging::set_level(level);
+    }
 
     let items: Vec<GameItem> = apps
         .iter()
@@ -147,6 +153,7 @@ pub fn save(
     }
 
     lib.persist_apps()?;
+    crate::bus::publish(Event::host(APPS_CHANGED, &lib.items));
     Ok(item)
 }
 
@@ -157,6 +164,7 @@ pub fn remove(lib: &mut Library, name: &str) -> Result<bool, String> {
     };
     lib.items.remove(index);
     lib.persist_apps()?;
+    crate::bus::publish(Event::host(APPS_CHANGED, &lib.items));
     Ok(true)
 }
 
@@ -181,6 +189,7 @@ pub fn scan(lib: &mut Library) -> Result<Vec<GameItem>, String> {
 
     if !fresh.is_empty() {
         lib.persist_apps()?;
+        crate::bus::publish(Event::host(APPS_CHANGED, &lib.items));
     }
 
     Ok(fresh)
@@ -215,11 +224,12 @@ pub fn launch(lib: &mut Library, name: &str) -> Result<launcher::LaunchOutcome, 
     );
     // 启动记录随 appearance.json 落盘；写失败不影响已拉起的游戏
     if let Err(e) = config::save_appearance(&lib.appearance) {
-        eprintln!("启动记录落盘失败: {e}");
+        crate::logging::warn("library", &format!("启动记录落盘失败: {e}"));
     }
     if let Some(index) = find_index(&lib.items, name) {
         lib.items[index].last_launch = Some(now);
     }
+    crate::bus::publish(Event::host(APPEARANCE_CHANGED, &lib.appearance));
     Ok(outcome)
 }
 

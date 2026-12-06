@@ -1,0 +1,26 @@
+[package]
+name = "downloader-bridge"
+version = "0.1.0"
+edition = "2021"
+description = "下载器装配壳：子模块检出时编译其 Rust 实现，缺席时降级为不可用"
+
+# 装配机制对齐 account-bridge：本 crate 永远存在、永远可解析，
+# `downloader` feature 打开时经 #[path] 把子模块仓 src/*.rs 编译进本 crate；
+# 子模块目录缺席时用 --no-default-features 构建，invoke 返回 DOWNLOADER_UNAVAILABLE。
+# 依赖声明与子模块 MeetStar-Launcher.Downloader/Cargo.toml 保持一致，改动两边同步。
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = { version = "0.4", features = ["std"] }
+tauri = { version = "2", features = [] }
+reqwest = { version = "0.12", default-features = false, features = ["stream", "native-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs", "io-util", "net"] }
+sha2 = "0.10"
+
+[features]
+default = []
+downloader = []
+
+[dev-dependencies]
+tempfile = "3"

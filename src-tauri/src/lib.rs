@@ -1,0 +1,93 @@
+//! Tauri 宿主装配：Builder、插件、托管状态、command 注册表与事件桥接。
+//!
+//! `generate_handler!` 是 command 名的唯一登记点，新增 command 时同步
+//! `docs/development.md`「契约」与前端 `src/api/`。
+//! 总线句柄在 `setup` 阶段绑定，领域服务随后可经 `bus::publish` 推事件给前端。
+
+mod bus;
+mod commands;
+mod domain;
+mod logging;
+mod models;
+mod plugins;
+mod second_instance;
+
+/// 启动 Tauri 应用；`main.rs` 只做这一件事。
+///
+/// 用 `build` + `run` 而非 `run` 直连：macOS 的文件打开经 `RunEvent::Opened`
+/// 送入，需要在事件循环里接一手（见 `second_instance::on_run_event`）。
+pub fn run() {
+    crate::logging::init();
+
+    let library: domain::library::SharedLibrary = domain::library::init_library();
+
+    let app = tauri::Builder::default()
+        // 单实例必须是**第一个**注册的插件：插件按注册顺序执行，第二次启动要在其余
+        // 初始化跑起来之前就被截住并转交 argv，否则会先建库状态、写日志、再退出。
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            second_instance::claim_argv(app, &argv);
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .manage(library)
+        .manage(second_instance::PendingPluginPath::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::app::list_apps,
+            commands::app::save_app,
+            commands::app::remove_app,
+            commands::app::scan_games,
+            commands::app::launch_app,
+            commands::app::app_version,
+            commands::appearance::config_path,
+            commands::appearance::open_config_folder,
+            commands::appearance::get_appearance,
+            commands::appearance::save_appearance,
+            commands::appearance::toggle_theme,
+            commands::appearance::set_locale,
+            commands::appearance::set_selected_game,
+            commands::appearance::record_launch,
+            commands::media::artwork_get,
+            commands::media::cover_get,
+            commands::media::avatar_resolve,
+            commands::media::image_read,
+            commands::dialogs::dialog_pick_executable,
+            commands::dialogs::dialog_pick_folder,
+            commands::dialogs::dialog_pick_image,
+            commands::dialogs::dialog_pick_wallpaper,
+            commands::dialogs::dialog_pick_plugin,
+            commands::modules::modules_list,
+            commands::account::account_invoke,
+            commands::downloader::downloader_invoke,
+            commands::logs::log_read,
+            commands::logs::log_list,
+            commands::plugins::plugin_install_prepare,
+            commands::plugins::plugin_install_confirm,
+            commands::plugins::plugin_install_reject,
+            commands::plugins::plugin_list,
+            commands::plugins::plugin_uninstall,
+            commands::plugins::plugin_invoke,
+            commands::plugins::plugin_take_pending_path,
+            commands::plugins::plugin_take_complete,
+        ])
+        .setup(|app| {
+            bus::bridge::attach(app.handle());
+            downloader_bridge::attach(app.handle());
+            plugins::subscription::refresh();
+            // 冷启动的双击路径：本进程就是第一个实例，argv 由自己消费。
+            // 放在 setup 里而非 main 之前：队列状态要先 manage 好。
+            second_instance::seed_from_env(app.handle());
+            Ok(())
+        })
+        .on_page_load(|window, _payload| {
+            // 页面加载后推一次库整表 + 外观设置，首帧不闪；后续刷新走订阅
+            bus::bridge::push_initial_state(&window);
+        })
+        .build(tauri::generate_context!())
+        .expect("Tauri 应用启动失败");
+
+    app.run(|handle, event| {
+        second_instance::on_run_event(handle, &event);
+        if let tauri::RunEvent::Exit = event {
+            crate::logging::flush();
+        }
+    });
+}

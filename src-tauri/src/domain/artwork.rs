@@ -1,14 +1,14 @@
 //! 读取 Steam 客户端缓存的库背景图（librarycache 下的 library_hero）。
 //!
-//! 移植自 WPF 版 `Services/SteamArtworkService.cs`。背景图属于 Steam 客户端资源，
-//! 不在游戏安装目录里；只按 manifest 反查 AppId 后读缓存，不接受界面传入任意文件路径。
+//! 背景图属于 Steam 客户端资源，不在游戏安装目录里；只按 manifest 反查 AppId 后读缓存，
+//! 不接受界面传入任意文件路径。
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 
-use crate::steam;
+use crate::domain::steam;
 
 /// 单张背景图上限；实际 hero 约 200–300 KB，上限只用于挡住异常大文件。
 const MAX_ARTWORK_BYTES: u64 = 8 * 1024 * 1024;
@@ -17,8 +17,8 @@ const HERO_FILE_NAME: &str = "library_hero.jpg";
 const HERO_CHINESE_FILE_NAME: &str = "library_hero_schinese.jpg";
 
 /// 一张 hero 图会被反复取用（切游戏、切语言），按 AppId + 语言缓存。
-/// 满条清空与 WPF 版一致：命中与非命中都缓存，磁盘 IO 失败下次还可能成功，
-/// 但那条路径极少见，记下来也能避免反复扫库。
+/// 命中与非命中都缓存：磁盘 IO 失败下次还可能成功，但那条路径极少见，
+/// 记下来也能避免反复扫库。
 static CACHE: OnceLock<Mutex<HashMap<String, Option<Vec<u8>>>>> = OnceLock::new();
 
 fn cache() -> &'static Mutex<HashMap<String, Option<Vec<u8>>>> {

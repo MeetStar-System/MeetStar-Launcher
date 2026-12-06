@@ -4,6 +4,10 @@ version = "0.1.0"
 description = "MeetStar Launcher"
 edition = "2021"
 
+[lib]
+name = "meetstar_launcher_lib"
+path = "src/lib.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -12,17 +16,33 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+log = { version = "0.4", features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 winreg = "0.55"
 md-5 = "0.10"
 rust-embed = { version = "8" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+semver = "1"
+wasmtime = "26"
+wasmtime-wasi = "26"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls"] }
+arboard = "3.6"
+tauri-plugin-single-instance = "2.3"
+downloader-bridge = { path = "downloader-bridge" }
 account-bridge = { path = "account-bridge" }
 
+[dev-dependencies]
+wat = "1"
+
 [features]
-default = ["accounts"]
+default = ["accounts", "downloader"]
 # 账户边界：账户逻辑在私有子模块仓（Rust 侧 bridge-rust），主仓只留装配位。
 # 装配壳 account-bridge 永远可解析；子模块缺席时 `--no-default-features` 构建，
 # `account_invoke` 报 ACCOUNT_UNAVAILABLE，应用主体不受影响。
 accounts = ["account-bridge/accounts"]
+# 下载器边界：内核在 MeetStar-Launcher.Downloader/ 子模块仓，本仓只留装配位。
+# 子模块缺席时 --no-default-features 构建，downloader_invoke 报 DOWNLOADER_UNAVAILABLE。
+downloader = ["downloader-bridge/downloader"]
 
 [profile.release]
 codegen-units = 1

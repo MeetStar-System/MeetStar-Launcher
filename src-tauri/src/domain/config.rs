@@ -1,6 +1,7 @@
-//! 配置持久化：应用列表与外观设置，落在 `%LOCALAPPDATA%\MeetStar-Launcher\`。
+//! 配置持久化：应用列表与外观设置，存放在 `%LOCALAPPDATA%\MeetStar-Launcher\`（macOS 为
+//! `~/Library/Application Support/MeetStar-Launcher/`）。路径解析由本模块集中提供，
+//! `logging/` 与 `commands/account.rs` 都复用它，避免多套数据目录约定。
 //!
-//! 与 WPF 版 `Services/ConfigService.cs` 语义一致：
 //! - `config.json` 首次运行自动创建空数组；
 //! - `appearance.json` 缺席、损坏或不是对象时一律回落默认值——外观读不出来不该阻止启动；
 //! - 保存失败向上抛错，界面要能告出「设置没存住」而不是静默丢失。
@@ -17,7 +18,7 @@ const APPEARANCE_FILE: &str = "appearance.json";
 
 /// 设置文件的读写与配置文件同级：同一目录打包备份才有意义。
 pub fn default_directory() -> PathBuf {
-    // LOCALAPPDATA 在 Windows 上由环境变量给出；非 Windows 按惯例落到用户数据目录。
+    // LOCALAPPDATA 在 Windows 上由环境变量给出；非 Windows 按平台惯例用用户数据目录。
     #[cfg(target_os = "windows")]
     {
         let base = std::env::var("LOCALAPPDATA")
@@ -34,7 +35,7 @@ pub fn default_directory() -> PathBuf {
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        compile_error!("本阶段仅支持 Windows 与 macOS");
+        compile_error!("仅支持 Windows 与 macOS");
     }
 }
 

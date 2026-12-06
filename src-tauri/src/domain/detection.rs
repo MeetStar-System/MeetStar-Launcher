@@ -1,7 +1,6 @@
 //! Paradox Development Studio 作品的自动探测。
 //!
-//! 移植自 WPF 版 `Services/ParadoxDetectionService.cs`。探测只返回候选，不入库——
-//! 是否收录、如何改名仍由前端与用户决定。
+//! 探测只返回候选，不入库——是否收录、如何改名仍由前端与用户决定。
 //!
 //! 探测路径：定位 Steam → libraryfolders.vdf 枚举库 → 逐库两条匹配路径：
 //! 精确表按 AppId 命中后用官方 exe 名，标题表按 manifest 的 name / installdir 归一化比对。
@@ -10,11 +9,12 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
+use crate::domain::steam;
 use crate::models::LauncherApp;
-use crate::steam;
 
 /// PDS 正传作品清单（不含 DLC）。给了 AppId 就能拿到官方 exe 名，命中即用、不用猜，
-/// 所以这条路径先跑。EU5 的 exe 名按惯例先行假设，未装到就探测不到，无副作用。
+/// 所以这条路径先跑。EU5 的 exe 名沿用官方发布物的命名序列（eu4.exe → eu5.exe）先行假设，
+/// 未装到就探测不到，无副作用。
 const KNOWN_GAMES: &[(u32, &str, &str)] = &[
     (281990, "Stellaris", "stellaris.exe"),
     (1158310, "Crusader Kings III", "ck3.exe"),
@@ -115,7 +115,7 @@ const TITLES: &[&str] = &[
     "Warlock 2 The Exiled",
 ];
 
-/// 主程序可能落在这几处；空串代表安装根目录。
+/// 主程序可能出现在这几处；空串代表安装根目录。
 const EXE_SEARCH_SUB_DIRS: &[&str] = &["", "bin", "binaries", "win64", "binaries/win64"];
 
 /// 安装器/卸载器文件名前缀，这些 exe 体积常常最大，会被体积兜底误选。

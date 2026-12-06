@@ -1,7 +1,6 @@
 //! 启动器中的一个可启动应用条目。
 //!
-//! JSON 序列化为 camelCase，配置文件字段名以此为准（见 README「配置存储」），
-//! 与 WPF 版 `Models/LauncherApp.cs` 的字段一一对应。
+//! JSON 序列化为 camelCase，配置文件字段名以此为准（见 README「配置存储」）。
 
 use serde::{Deserialize, Serialize};
 
@@ -32,9 +31,8 @@ pub struct LaunchRecord {
     pub at: i64,
 }
 
-/// 外观与行为设置的持久化形状。写入 `%LOCALAPPDATA%\MeetStar-Launcher\appearance.json`，
-/// 字段与 WPF 版 `Models/AppearanceSettings.cs` 一致；新增字段必须带默认值，
-/// 旧配置文件缺字段时按默认档回落，不让损坏的数据挡住启动。
+/// 外观与行为设置的持久化形状。写入 `%LOCALAPPDATA%\MeetStar-Launcher\appearance.json`；
+/// 新增字段必须带默认值，旧配置文件缺字段时按默认档回落，不让损坏的数据挡住启动。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppearanceSettings {
@@ -74,6 +72,8 @@ pub struct AppearanceSettings {
     pub sidebar_width: i32,
     /// 设置页上次停留的分区。
     pub settings_section: String,
+    /// 日志落盘阈值："debug" / "info" / "warn" / "error"；低于它的行不落盘也不推前端。
+    pub log_level: String,
     /// 最近一次启动记录，最新的在前。
     pub launches: Vec<LaunchRecord>,
 }
@@ -99,6 +99,7 @@ impl Default for AppearanceSettings {
             sidebar_expanded: false,
             sidebar_width: 264,
             settings_section: "theme".into(),
+            log_level: "info".into(),
             launches: Vec::new(),
         }
     }

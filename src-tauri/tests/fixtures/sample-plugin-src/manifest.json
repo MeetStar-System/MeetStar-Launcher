@@ -1,0 +1,29 @@
+{
+  "id": "com.example.sample",
+  "name": "示例插件",
+  "version": "1.0.0",
+  "minLauncherVersion": "0.0.0",
+  "entry": {
+    "wasm": "plugin.wasm"
+  },
+  "permissions": [
+    "network:fetch",
+    "clipboard:read",
+    "filesystem:read",
+    "filesystem:write",
+    "bus:subscribe",
+    "bus:publish",
+    "log:write"
+  ],
+  "dependencies": [
+    {
+      "id": "com.example.core",
+      "version": "^1.0.0",
+      "optional": true
+    }
+  ],
+  "subscribes": [
+    "apps.changed",
+    "plugin.installed"
+  ]
+}

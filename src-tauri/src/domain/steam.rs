@@ -1,9 +1,8 @@
 //! Steam 安装位置、库列表与 appmanifest 的共享读取。
 //!
-//! 移植自 WPF 版 `Services/SteamLibrary.cs`。游戏探测和库背景图都要先定位 Steam，
-//! 再解析同一批 manifest，路径规则只留这一份。
+//! 游戏探测和库背景图都要先定位 Steam，再解析同一批 manifest，路径规则只留这一份。
 //!
-//! 差异点：注册表读取（`winreg`）只在 Windows 上存在；macOS 走固定路径
+//! 平台差异：注册表读取（`winreg`）只在 Windows 上存在；macOS 走固定路径
 //! `~/Library/Application Support/Steam`。
 
 use std::collections::HashSet;
@@ -94,7 +93,7 @@ pub fn read_steam_path() -> Option<PathBuf> {
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        compile_error!("本阶段仅支持 Windows 与 macOS");
+        compile_error!("仅支持 Windows 与 macOS");
     }
 }
 

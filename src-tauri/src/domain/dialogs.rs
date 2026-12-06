@@ -1,6 +1,5 @@
 //! 文件与目录选择，走 tauri-plugin-dialog 的原生对话框（宿主窗口模态）。
-//!
-//! 移植自 WPF 版 `Services/DialogService.cs`；过滤规则一一对应。
+//! 过滤器扩展名按调用场景各配一档。
 
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
@@ -28,6 +27,11 @@ pub async fn pick_image(app: &AppHandle) -> Option<String> {
 /// 壁纸图片单独一档：只收常见位图格式，不让用户选中 ico 之类会被缩放的源。
 pub async fn pick_wallpaper(app: &AppHandle) -> Option<String> {
     pick_file(app, "选择背景图", &["png", "jpg", "jpeg", "webp", "bmp"]).await
+}
+
+/// 选插件包；用户取消时返回 None。
+pub async fn pick_plugin(app: &AppHandle) -> Option<String> {
+    pick_file(app, "选择插件包", &["mslplugin"]).await
 }
 
 async fn pick_file(app: &AppHandle, title: &str, patterns: &[&str]) -> Option<String> {

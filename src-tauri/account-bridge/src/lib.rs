@@ -47,28 +47,62 @@ pub use bridge::{api, credentials, epic, errors, hawk, json, service, session_st
 #[path = "steam_real.rs"]
 mod steam_real;
 
-/// 分发一个 `account.*` 方法。`method` 不含 `account.` 前缀（前端传 `"signIn"`）。
-/// 同步入口：内部起一次性单线程运行时驱动；每次调用新建 `AccountService`，
-/// 会话状态由 service 内部管理（restore 走落盘存档续期，与进程生命周期解耦）。
+// ---------- 进程级共享状态 ----------
+//
+// 会话、资料缓存、Epic 授权进度都活在 `AccountService` 实例里，且 `signIn` 之后
+// 的 `profile`/`bindings` 依赖同一实例的 `current`。每次调用新建实例会让登录态
+// 立刻丢失（表现为「登录成功下一秒提示会话失效」）。因此 service 必须进程内单例。
+//
+// 运行时同样要单例：`epic.begin` 用 `tokio::spawn` 起后台轮询，一次性运行时的
+// `block_on` 返回后运行时被销毁，后端任务随之取消，授权永远停在 pending。
+
+/// 账户服务单例。数据目录只在首次调用时决定（宿主传的是固定的 %LOCALAPPDATA% 路径）。
+#[cfg(feature = "accounts")]
+pub fn service(data_directory: &str) -> &'static bridge::service::AccountService {
+    static INSTANCE: std::sync::OnceLock<bridge::service::AccountService> = std::sync::OnceLock::new();
+    INSTANCE.get_or_init(|| bridge::service::AccountService::new(data_directory))
+}
+
+/// 账户运行时单例：后台任务（Epic 轮询）要跨调用存活。
+#[cfg(feature = "accounts")]
+pub fn runtime() -> Result<&'static tokio::runtime::Runtime, String> {
+    static INSTANCE: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    if let Some(existing) = INSTANCE.get() {
+        return Ok(existing);
+    }
+    let created = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| format!("ACCOUNT_UNAVAILABLE: 账户运行时启动失败：{error}"))?;
+    // 并发首调时可能已被别人 set 成功，以先到者为准
+    let _ = INSTANCE.set(created);
+    Ok(INSTANCE.get().expect("OnceLock 在 set 之后必有值"))
+}
+
+/// 同步入口：给不能 await 的调用方（测试、非 async 命令）用。
+/// 走共享运行时的 `block_on`，后台任务不随调用结束而销毁。
 ///
-/// feature 关闭（或子模块缺席）时一律 `ACCOUNT_UNAVAILABLE`；
-/// 打开时错误串形如 `ACCOUNT_INVALID_CREDENTIALS: 邮箱或密码不正确`，
-/// 前端按冒号前的前缀分支。
+/// 宿主侧不要用它：同步命令在 Tauri 的主线程上执行，网络往返期间窗口会失去响应
+/// （标题栏拖拽失效同理）。Tauri command 用 [`invoke`]。
 pub fn invoke_sync(
     method: &str,
     payload: &serde_json::Value,
     data_directory: &str,
 ) -> Result<Option<serde_json::Value>, String> {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| format!("ACCOUNT_UNAVAILABLE: 账户运行时启动失败：{error}"))?
-            .block_on(invoke(method, payload, data_directory))
-    })) {
-        Ok(result) => result,
-        Err(_) => Err("ACCOUNT_UNAVAILABLE: 账户模块线程异常".into()),
-    }
+    #[cfg(feature = "accounts")]
+    let result = match runtime() {
+        Ok(rt) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            rt.block_on(invoke(method, payload, data_directory))
+        }))
+        .unwrap_or_else(|_| Err("ACCOUNT_UNAVAILABLE: 账户模块线程异常".into())),
+        Err(error) => Err(error),
+    };
+    #[cfg(not(feature = "accounts"))]
+    let result = {
+        let _ = (method, payload, data_directory);
+        Err("ACCOUNT_UNAVAILABLE: 当前构建未包含账户模块".to_string())
+    };
+    result
 }
 
 /// 异步分发（与 [`invoke_sync`] 同语义）。feature 关闭（或子模块缺席）时一律
@@ -81,7 +115,8 @@ pub async fn invoke(
 ) -> Result<Option<serde_json::Value>, String> {
     #[cfg(feature = "accounts")]
     {
-        let module = bridge::service::AccountService::new(data_directory);
+        // 单例：会话必须跨调用存活，否则 signIn 之后 profile 立刻报会话失效
+        let module = service(data_directory);
         // AccountModule 在子模块 lib.rs（经 #[path] 引入的那份没被编译进来），
         // 这里直接编排 service：invoke 的分发表逻辑内联在装配壳里
         let outcome: Result<Option<serde_json::Value>, bridge::errors::AccountError> = match method {
