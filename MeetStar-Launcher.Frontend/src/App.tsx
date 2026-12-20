@@ -591,7 +591,11 @@ function LauncherApp() {
   const usingCoverFallback = !hasWallpaper && !heroImage && !!gameCover
 
   const shadeGameBackdrop = isHome && selected !== null && hasBackdrop && !hasWallpaper
-  const backdropDim = hasWallpaper ? background.dim / 100 : shadeGameBackdrop ? GAME_BACKDROP_DIM : 0
+  const backdropDim = hasWallpaper
+    ? background.dim / 100
+    : shadeGameBackdrop
+      ? GAME_BACKDROP_DIM
+      : 0
   const backdropBlur = hasWallpaper
     ? background.blur
     : usingCoverFallback
