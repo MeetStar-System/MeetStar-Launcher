@@ -1,0 +1,301 @@
+//! 整合包依赖图与文件覆盖风险计算。分析只读，路径与内容来自游戏适配器。
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde::Serialize;
+
+use super::{content, hoi4::Entry};
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DependencyIssue {
+    pub kind: &'static str,
+    pub mod_id: String,
+    pub dependency: String,
+    pub candidates: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Conflict {
+    pub kind: &'static str,
+    pub path: String,
+    pub mod_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    pub issues: Vec<DependencyIssue>,
+    pub suggested_order: Option<Vec<String>>,
+    pub conflicts: Vec<Conflict>,
+    pub warnings: Vec<String>,
+}
+
+fn issue(
+    kind: &'static str,
+    id: &str,
+    dependency: &str,
+    candidates: Vec<String>,
+) -> DependencyIssue {
+    DependencyIssue {
+        kind,
+        mod_id: id.into(),
+        dependency: dependency.into(),
+        candidates,
+    }
+}
+
+pub(super) fn dependencies(entries: &[Entry], selected: &[String]) -> Report {
+    let by_id: HashMap<_, _> = entries
+        .iter()
+        .map(|entry| (entry.info.id.as_str(), entry))
+        .collect();
+    let mut by_name: HashMap<&str, Vec<&Entry>> = HashMap::new();
+    for entry in entries {
+        by_name.entry(&entry.info.name).or_default().push(entry);
+    }
+    let enabled: HashSet<_> = selected.iter().cloned().collect();
+    let mut nodes = selected.to_vec();
+    let mut seen = enabled.clone();
+    let mut edges: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut issues = Vec::new();
+    let mut index = 0;
+    while index < nodes.len() {
+        let id = nodes[index].clone();
+        index += 1;
+        let Some(entry) = by_id
+            .get(id.as_str())
+            .filter(|entry| entry.info.is_available)
+        else {
+            issues.push(issue("missing", &id, &id, vec![]));
+            continue;
+        };
+        let Some(deps) = &entry.details.dependencies else {
+            issues.push(issue("unknown", &id, "", vec![]));
+            continue;
+        };
+        for dependency in deps {
+            let mut candidates = by_name
+                .get(dependency.as_str())
+                .cloned()
+                .unwrap_or_default();
+            if candidates.len() > 1 {
+                let chosen: Vec<_> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|entry| enabled.contains(&entry.info.id))
+                    .collect();
+                if chosen.len() == 1 {
+                    candidates = chosen;
+                }
+            }
+            if candidates.len() != 1 {
+                issues.push(issue(
+                    if candidates.is_empty() {
+                        "missing"
+                    } else {
+                        "ambiguous"
+                    },
+                    &id,
+                    dependency,
+                    candidates.iter().map(|item| item.info.id.clone()).collect(),
+                ));
+                continue;
+            }
+            let prerequisite = &candidates[0].info;
+            if !prerequisite.is_available {
+                issues.push(issue(
+                    "missing",
+                    &id,
+                    dependency,
+                    vec![prerequisite.id.clone()],
+                ));
+                continue;
+            }
+            if !seen.contains(&prerequisite.id) && nodes.len() >= 2000 {
+                issues.push(issue("limit", &id, dependency, vec![]));
+                continue;
+            }
+            edges
+                .entry(id.clone())
+                .or_default()
+                .insert(prerequisite.id.clone());
+            if !enabled.contains(&prerequisite.id) {
+                issues.push(issue(
+                    "notEnabled",
+                    &id,
+                    dependency,
+                    vec![prerequisite.id.clone()],
+                ));
+            } else if selected.iter().position(|item| item == &prerequisite.id)
+                > selected.iter().position(|item| item == &id)
+            {
+                issues.push(issue(
+                    "order",
+                    &id,
+                    dependency,
+                    vec![prerequisite.id.clone()],
+                ));
+            }
+            if seen.insert(prerequisite.id.clone()) {
+                nodes.push(prerequisite.id.clone());
+            }
+        }
+    }
+    let mut emitted = HashSet::new();
+    let mut order = Vec::new();
+    while order.len() < nodes.len() {
+        let next = nodes.iter().find(|id| {
+            !emitted.contains(*id) && edges.get(*id).is_none_or(|deps| deps.is_subset(&emitted))
+        });
+        let Some(next) = next else {
+            let blocked: Vec<_> = nodes
+                .iter()
+                .filter(|id| !emitted.contains(*id))
+                .cloned()
+                .collect();
+            issues.push(issue("cycle", &blocked[0], "", blocked.clone()));
+            break;
+        };
+        emitted.insert(next.clone());
+        order.push(next.clone());
+    }
+    let suggested_order = (!issues
+        .iter()
+        .any(|issue| matches!(issue.kind, "missing" | "ambiguous" | "cycle" | "limit"))
+        && order.len() <= 2000)
+        .then_some(order);
+    Report {
+        issues,
+        suggested_order,
+        conflicts: vec![],
+        warnings: vec![],
+    }
+}
+
+impl Report {
+    pub(super) fn launch_check(&self) -> Result<(), String> {
+        if let Some(issue) = self.issues.iter().find(|issue| {
+            matches!(
+                issue.kind,
+                "missing" | "ambiguous" | "cycle" | "notEnabled" | "limit"
+            )
+        }) {
+            return Err(format!(
+                "MOD_MISSING: {}: {} ({})",
+                issue.mod_id, issue.dependency, issue.kind
+            ));
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn analyze(entries: &[Entry], selected: &[String]) -> Report {
+    let mut result = dependencies(entries, selected);
+    let by_id: HashMap<_, _> = entries
+        .iter()
+        .map(|entry| (&entry.info.id, entry))
+        .collect();
+    let mut index: BTreeMap<String, Vec<(String, String, String)>> = BTreeMap::new();
+    let mut replacements = Vec::new();
+    let mut count = 0usize;
+    let mut bytes = 0u64;
+    for id in selected {
+        let Some(entry) = by_id.get(id) else {
+            continue;
+        };
+        for path in &entry.details.replace_paths {
+            let path = path.trim_end_matches('/');
+            if content::safe_relative(path) {
+                replacements.push((id.clone(), path.to_ascii_lowercase()));
+            } else {
+                result.warnings.push(format!("{}: {path}", entry.info.id));
+            }
+        }
+        let Some(root) = &entry.content else {
+            result.warnings.push(id.clone());
+            continue;
+        };
+        match content::inventory(root, None) {
+            Ok(files) => {
+                count += files.len();
+                bytes += files.values().map(|record| record.bytes).sum::<u64>();
+                if count > 250_000 || bytes > 16 * 1024 * 1024 * 1024 {
+                    result
+                        .warnings
+                        .push("MOD_IO: 文件索引超过 250000 条或 16 GiB".into());
+                    break;
+                }
+                for (path, record) in files {
+                    if matches!(
+                        path.to_ascii_lowercase().as_str(),
+                        "descriptor.mod" | "thumbnail.png" | "thumbnail.jpg"
+                    ) {
+                        continue;
+                    }
+                    index.entry(path.to_ascii_lowercase()).or_default().push((
+                        id.clone(),
+                        path,
+                        record.sha256,
+                    ));
+                }
+            }
+            Err(error) => result.warnings.push(format!("{id}: {error}")),
+        }
+    }
+    for (path, files) in &index {
+        let ids: Vec<_> = files.iter().map(|(id, _, _)| id.clone()).collect();
+        if files.len() > 1 {
+            let kind = if files.iter().any(|(_, name, _)| name != &files[0].1) {
+                "case"
+            } else if files.iter().all(|(_, _, hash)| hash == &files[0].2) {
+                "duplicate"
+            } else {
+                "overwrite"
+            };
+            result.conflicts.push(Conflict {
+                kind,
+                path: path.clone(),
+                mod_ids: ids,
+            });
+        }
+        if result.conflicts.len() >= 2000 {
+            result.warnings.push("MOD_IO: 冲突结果超过 2000 条".into());
+            break;
+        }
+    }
+    for (id, prefix) in replacements {
+        let mut affected = HashSet::new();
+        for (path, files) in &index {
+            if path == &prefix
+                || path
+                    .strip_prefix(&prefix)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            {
+                affected.extend(
+                    files
+                        .iter()
+                        .map(|(other, _, _)| other.clone())
+                        .filter(|other| other != &id),
+                );
+            }
+        }
+        if !affected.is_empty() {
+            result.conflicts.push(Conflict {
+                kind: "replacePath",
+                path: prefix,
+                mod_ids: selected
+                    .iter()
+                    .filter(|other| *other == &id || affected.contains(*other))
+                    .cloned()
+                    .collect(),
+            });
+        }
+        if result.conflicts.len() >= 2000 {
+            result.warnings.push("MOD_IO: 冲突结果超过 2000 条".into());
+            break;
+        }
+    }
+    result
+}

@@ -208,7 +208,7 @@ export default function DownloadsView({ games, errorMessage }: Props) {
                         size="sm"
                         disabled={busy}
                         onClick={() =>
-                          void run(() => openModPage(job.source as 'steam' | 'paradox', job.itemId))
+                          void run(() => openModPage(job.game, job.source as 'steam' | 'paradox', job.itemId))
                         }
                       >
                         {t('mods.openPage')}

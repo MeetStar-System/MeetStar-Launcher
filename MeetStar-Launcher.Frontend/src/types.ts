@@ -7,6 +7,43 @@ export interface LauncherApp {
   iconPath?: string | null
 }
 
+export interface InstalledMod {
+  id: string
+  name: string
+  version: string | null
+  supportedVersion: string | null
+  source: 'local' | 'steam' | 'paradox'
+  isAvailable: boolean
+}
+
+/** 整合包保存启用模组 ID，数组顺序为加载顺序。 */
+export interface Modpack {
+  name: string
+  modIds: string[]
+}
+
+export interface ModState {
+  mods: InstalledMod[]
+  packs: Modpack[]
+  dataDirectory: string
+  warnings: string[]
+  lockedPacks?: string[]
+}
+
+export interface ModAnalysis {
+  issues: { kind: string; modId: string; dependency: string; candidates: string[] }[]
+  suggestedOrder: string[] | null
+  conflicts: { kind: string; path: string; modIds: string[] }[]
+  warnings: string[]
+}
+
+export interface ModpackRevision {
+  number: number
+  timestamp: number
+  pack: Modpack
+  locks: Record<string, string> | null
+}
+
 /** 游戏库事件载荷里的条目（serde camelCase，与 src-tauri/src/domain/library.rs 的 GameItem 同形） */
 export interface GameItem {
   name: string

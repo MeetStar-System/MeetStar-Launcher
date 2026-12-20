@@ -55,6 +55,7 @@ export interface PluginEventPayload {
 export const BUS_TOPICS = {
   APPS_CHANGED: 'apps.changed',
   APPEARANCE_CHANGED: 'appearance.changed',
+  MODPACKS_CHANGED: 'modpacks.changed',
   LOG_WRITTEN: 'log.written',
   PLUGIN_INSTALLED: 'plugin.installed',
   PLUGIN_UNINSTALLED: 'plugin.uninstalled',

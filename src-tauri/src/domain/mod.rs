@@ -12,4 +12,5 @@ pub mod detection;
 pub mod dialogs;
 pub mod launcher;
 pub mod library;
+pub mod mods;
 pub mod steam;

@@ -30,6 +30,7 @@ const ICONS = [
   'palette',
   'rocket',
   'info-circle',
+  'file-text',
   'photo',
   'check',
   'puzzle',

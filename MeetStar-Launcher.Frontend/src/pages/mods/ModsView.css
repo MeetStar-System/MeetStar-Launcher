@@ -1,7 +1,21 @@
+/* 全屏弹窗层：盖住主舞台（含侧栏之上的内容区），不遮挡全局导航条 */
+.mods-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-stage, 30);
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-5);
+  background: var(--pane-fill);
+  overflow: hidden;
+}
 .mods-view {
   width: min(100%, 1200px);
   margin-inline: auto;
   padding-bottom: var(--sp-6);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .mods-heading,
 .mods-panel-heading,
@@ -26,16 +40,11 @@
   color: var(--ink-3);
   font-size: var(--fs-sm);
 }
-.mods-layout {
-  display: grid;
-  grid-template-columns: minmax(150px, 230px) minmax(0, 1fr);
-  gap: var(--sp-4);
-  align-items: start;
-}
 .mods-panel {
   min-width: 0;
   padding: var(--sp-4);
-  background: var(--pane-fill-strong);
+  /* 卡片固定 90% 实底：内页卡片压住壁纸与桌面，不随材质档走到 100% 实体 */
+  background: color-mix(in srgb, var(--pane-solid) 90%, transparent);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
   box-shadow: var(--shadow-card);
@@ -49,32 +58,6 @@
   margin: 0;
   font-size: var(--fs-title);
   font-weight: 600;
-}
-.mods-pack {
-  color: var(--ink);
-  border: 1px solid transparent;
-  border-radius: var(--r-control);
-  background: transparent;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  text-align: left;
-  padding: var(--sp-3);
-  width: 100%;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-.mods-pack span {
-  color: var(--ink-3);
-  font-size: var(--fs-meta);
-}
-.mods-pack:hover {
-  background: var(--face-hover);
-}
-.mods-pack.is-selected {
-  background: var(--face);
-  border-color: var(--accent);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 .mods-field {
   display: flex;
@@ -173,7 +156,6 @@
   overflow-wrap: anywhere;
   margin-bottom: 0;
 }
-/* 首载骨架：块序对齐真实页面（标题+来源面板在上，模组清单块占满下方） */
 .mods-skeleton {
   display: flex;
   flex-direction: column;
@@ -192,7 +174,7 @@
 .downloads-card progress {
   width: 100%;
   height: 8px;
-  accent-color: var(--accent);
+  accent-color: var(--accent-text);
 }
 .downloads-card .mods-actions {
   margin: 0;
@@ -203,11 +185,256 @@
   align-items: flex-end;
   gap: var(--sp-2);
 }
-@media (max-width: 720px) {
-  .mods-heading {
+
+.mods-manager {
+  /* 卡片固定 90% 实底：内页卡片压住壁纸与桌面，不随材质档走到 100% 实体 */
+  --mods-card-fill: color-mix(in srgb, var(--pane-solid) 90%, transparent);
+  --ink-3: var(--ink-2);
+  container-type: inline-size;
+}
+
+.mods-panel.mods-manager {
+  padding: var(--sp-5);
+  border-color: var(--line-strong);
+  background: var(--mods-card-fill);
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+}
+
+.mods-manager .mods-heading {
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-4);
+}
+
+.mods-heading-copy {
+  min-width: 0;
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+
+.mods-manager .mods-notice {
+  border: 0;
+  border-inline-start: 2px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+}
+
+.mods-manager > .mods-notice,
+.mods-manager > .mods-subtitle,
+.mods-manager .mods-skeleton {
+  margin: var(--sp-4) 0 0;
+}
+
+.mods-manager .mods-notice.mods-error {
+  border-inline-start-color: var(--danger);
+}
+
+.mods-manager .mods-actions {
+  margin: 0;
+}
+
+.mods-manager .mods-actions > .btn:last-child {
+  margin-left: 0;
+}
+
+.mods-manager .mods-sources {
+  margin-bottom: 0;
+  padding-block: var(--sp-4);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.mods-manager .mods-sources .mods-subtitle {
+  margin-top: var(--sp-2);
+  line-height: 1.55;
+}
+
+.mods-manager .mods-source-result {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.mods-manager .mods-editor-actions {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+
+.mods-editor > .mods-notice,
+.mods-editor > .mods-subtitle {
+  margin: var(--sp-3) 0 0;
+}
+
+.mods-pack-state {
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.mods-manager .mods-field {
+  min-width: 0;
+  flex: 0 1 180px;
+}
+.mods-manager .mods-field input,
+.mods-pack,
+.mods-search {
+  height: var(--h-control);
+}
+.mods-pack {
+  max-width: min(210px, 100%);
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--face);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  padding-inline: var(--sp-2);
+}
+.mods-pack option {
+  background: var(--pane-solid);
+}
+.mods-toolbar,
+.mods-utilities,
+.mods-item-actions,
+.mods-links,
+.mods-item-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.mods-toolbar {
+  flex-wrap: wrap;
+  gap: var(--sp-5);
+  border-bottom: 1px solid var(--line-strong);
+}
+.mods-tab {
+  color: var(--ink-2);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: var(--sp-3) 0;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--dur-fast),
+    border-color var(--dur-fast);
+}
+.mods-tab span {
+  font-size: var(--fs-sm);
+  margin-inline-start: var(--sp-1);
+  font-variant-numeric: tabular-nums;
+}
+.mods-tab[aria-pressed='true'],
+.mods-tab:hover {
+  color: var(--accent-text);
+}
+.mods-tab[aria-pressed='true'] {
+  border-color: currentColor;
+}
+.mods-utilities {
+  margin-inline-start: auto;
+  min-width: 0;
+}
+.mods-search-control {
+  position: relative;
+  min-width: 0;
+  width: 220px;
+}
+.mods-search {
+  padding-inline-end: var(--h-control);
+  background: var(--face-sunken);
+  border-color: transparent;
+}
+.mods-search-clear {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--sp-1);
+  margin-block: auto;
+}
+.mods-manager .mods-list {
+  margin: 0;
+}
+.mods-item {
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-1);
+}
+.mods-item:hover,
+.mods-item:focus-within {
+  background: var(--face-hover);
+}
+.mods-item-heading {
+  gap: var(--sp-3);
+  flex: 1;
+  min-width: 0;
+}
+.mods-item-heading strong {
+  font-size: var(--fs-title);
+}
+.mods-item-icon,
+.mods-item-heading .mods-order {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: var(--r-control);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.mods-provider {
+  width: 132px;
+}
+.mods-links:empty {
+  display: none;
+}
+.mods-missing {
+  color: var(--danger);
+}
+@media (hover: hover) and (pointer: fine) {
+  .mods-item:not(:hover, :focus-within) .mods-links {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+@container (max-width:720px) {
+  .mods-toolbar {
+    gap: var(--sp-2) var(--sp-4);
+    padding-bottom: var(--sp-2);
+  }
+  .mods-utilities {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .mods-search-control {
+    flex: 1;
+  }
+  .mods-item {
+    position: relative;
+  }
+  .mods-item-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .mods-links {
+    position: absolute;
+    right: 48px;
+    background: var(--pane-solid);
+    z-index: 1;
+  }
+  .mods-provider {
+    display: none;
+  }
+}
+@media (hover: none) {
+  .mods-item {
     flex-wrap: wrap;
   }
-  .mods-layout {
-    grid-template-columns: 1fr;
+  .mods-links {
+    position: static;
+  }
+  .mods-item-actions {
+    margin-left: auto;
   }
 }

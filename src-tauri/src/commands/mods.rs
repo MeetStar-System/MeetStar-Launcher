@@ -1,0 +1,376 @@
+//! Mod 管理的 Tauri 命令。通过游戏库查找游戏并串行化整合包操作。
+
+use tauri::{AppHandle, Manager};
+
+use crate::commands::{with_library, LibState};
+use crate::domain::dialogs;
+use crate::domain::mods::{self, ModState, Modpack};
+use std::path::Path;
+
+/// 注册外部平台任务或公开 ZIP 直链，传输由下载引擎负责。
+#[tauri::command]
+pub async fn mods_task_add(
+    app: AppHandle,
+    game: String,
+    source: String,
+    item_id: String,
+    local_name: Option<String>,
+    url: Option<String>,
+) -> Result<impl serde::Serialize, String> {
+    {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| mods::require_game(lib, &game).map(|_| ()))?;
+    }
+    if source == "direct" && !downloader_bridge::is_available() {
+        return Err("DOWNLOADER_UNAVAILABLE: 当前构建未包含下载器模块".into());
+    }
+    let url = if source == "direct" {
+        Some(
+            url.filter(|url| {
+                url.len() <= 4096
+                    && reqwest::Url::parse(url).is_ok_and(|url| {
+                        matches!(url.scheme(), "http" | "https")
+                            && url.host_str().is_some()
+                            && url.username().is_empty()
+                            && url.password().is_none()
+                    })
+            })
+            .ok_or("MOD_INVALID: 下载链接无效")?,
+        )
+    } else {
+        None
+    };
+    let task = mods::tasks::register(&game, &source, &item_id, local_name, url.clone())?;
+    if let Some(url) = url {
+        let path = mods::tasks::archive(&task.id)?;
+        let data = crate::domain::config::default_directory()
+            .to_string_lossy()
+            .into_owned();
+        let payload = serde_json::json!({ "url": url, "targetPath": path, "taskId": task.id, "overwrite": false });
+        if let Err(error) = downloader_bridge::invoke("enqueue", &payload, &data).await {
+            mods::tasks::mark(&task.id, None, Some(error.clone()))?;
+            return Err(error);
+        }
+    }
+    Ok(task)
+}
+
+/// 下载引擎未恢复任务时重新入队；已登记的暂停/失败任务由引擎继续。
+#[tauri::command]
+pub async fn mods_task_retry(id: String) -> Result<(), String> {
+    let task = mods::tasks::get(&id)?;
+    if task.source != "direct"
+        || task.installed_id.is_some()
+        || mods::tasks::archive(&id)?.is_file()
+    {
+        return Err("MOD_INVALID: 该任务无需重新下载".into());
+    }
+    let data = crate::domain::config::default_directory()
+        .to_string_lossy()
+        .into_owned();
+    let request = serde_json::json!({"taskId": id});
+    mods::tasks::mark(&id, None, None)?;
+    let result = match downloader_bridge::invoke("status", &request, &data).await {
+        Ok(_) => downloader_bridge::invoke("resume", &request, &data).await,
+        Err(error) if error.starts_with("DOWNLOADER_TASK_NOT_FOUND:") => {
+            let url = task.download_url.ok_or("MOD_INVALID: 下载链接已丢失")?;
+            downloader_bridge::invoke("enqueue", &serde_json::json!({"taskId": id, "url": url, "targetPath": mods::tasks::archive(&id)?, "overwrite": false}), &data).await
+        }
+        Err(error) => Err(error),
+    };
+    match result {
+        Ok(_) => Ok(()),
+        Err(error) => {
+            mods::tasks::mark(&id, None, Some(error.clone()))?;
+            Err(error)
+        }
+    }
+}
+
+/// 监听下载器完成事件，只为宿主登记的 ZIP 执行安装。
+pub(crate) fn attach_download_install(app: &AppHandle) {
+    use tauri::Listener;
+    let handle = app.clone();
+    app.listen("downloader-completed", move |event| {
+        let Ok(payload) = serde_json::from_str::<serde_json::Value>(event.payload()) else {
+            return;
+        };
+        let Some(id) = payload.get("taskId").and_then(|value| value.as_str()) else {
+            return;
+        };
+        let Ok(task) = mods::tasks::get(id) else {
+            return;
+        };
+        if task.source != "direct" || task.installed_id.is_some() {
+            return;
+        }
+        let handle = handle.clone();
+        let id = id.to_owned();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = mods_task_install(handle, id).await {
+                log::warn!("下载模组安装失败：{error}");
+            }
+        });
+    });
+}
+
+/// 返回已登记任务与平台安装状态。
+#[tauri::command]
+pub async fn mods_tasks(app: AppHandle) -> Result<impl serde::Serialize, String> {
+    let documents = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || mods::tasks::list(&documents))
+        .await
+        .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 通过 ZIP 导入守卫安装直链任务；失败保留暂存文件。
+#[tauri::command]
+pub async fn mods_task_install(app: AppHandle, id: String) -> Result<String, String> {
+    let documents = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            let task = mods::tasks::get(&id)?;
+            if let Some(installed) = task.installed_id {
+                return Ok(installed);
+            }
+            if task.source != "direct" {
+                return Err("MOD_INVALID: 该任务由平台负责安装".into());
+            }
+            let path = mods::tasks::archive(&id)?;
+            if !path.is_file() {
+                return Err("MOD_MISSING: 下载文件尚未完成".into());
+            }
+            match mods::import_mod(
+                lib,
+                &task.game,
+                &documents,
+                &path,
+                task.local_name.as_deref(),
+                None,
+            ) {
+                Ok(installed) => {
+                    mods::tasks::mark(&id, Some(installed.clone()), None)?;
+                    Ok(installed)
+                }
+                Err(error) => {
+                    mods::tasks::mark(&id, None, Some(error.clone()))?;
+                    Err(error)
+                }
+            }
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 删除业务跟踪记录；下载器任务由下载器控制接口管理。
+#[tauri::command]
+pub fn mods_task_forget(state: LibState<'_>, id: String) -> Result<(), String> {
+    with_library(&state, |_| mods::tasks::forget(&id))
+}
+
+/// 检查整合包草稿；文件读取在后台执行，失败返回 MOD_IO 或 MOD_INVALID。
+#[tauri::command]
+pub async fn mods_analyze(
+    app: AppHandle,
+    game: String,
+    pack: Modpack,
+) -> Result<impl serde::Serialize, String> {
+    let documents = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| mods::require_game(lib, &game).map(|_| ()))?;
+    }
+    tauri::async_runtime::spawn_blocking(move || mods::analyze(&game, &documents, &pack))
+        .await
+        .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 获取整合包历史；未找到整合包时返回 MOD_INVALID。
+#[tauri::command]
+pub fn modpack_history(
+    state: LibState<'_>,
+    game: String,
+    name: String,
+) -> Result<impl serde::Serialize, String> {
+    with_library(&state, |lib| mods::history(lib, &game, &name))
+}
+
+/// 锁定当前修订。快照复制与校验在游戏库锁之外执行。
+#[tauri::command]
+pub async fn modpack_lock(
+    app: AppHandle,
+    game: String,
+    name: String,
+) -> Result<Vec<Modpack>, String> {
+    let documents = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    let (id, number, pack) = {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| mods::lock_start(lib, &game, &name))?
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let locks = {
+            let state: LibState<'_> = app.state();
+            with_library(&state, |lib| {
+                mods::lock_content(lib, &game, &documents, &pack)
+            })?
+        };
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            mods::lock_finish(lib, &game, &id, number, locks)
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 追加一条历史修订的恢复记录，返回当前整合包列表。
+#[tauri::command]
+pub fn modpack_rollback(
+    state: LibState<'_>,
+    game: String,
+    name: String,
+    number: u64,
+) -> Result<Vec<Modpack>, String> {
+    with_library(&state, |lib| mods::rollback(lib, &game, &name, number))
+}
+
+/// 获取游戏用户目录中的模组和已保存整合包，目录读取失败时返回 MOD_IO。
+#[tauri::command]
+pub fn mods_state(app: AppHandle, state: LibState<'_>, game: String) -> Result<ModState, String> {
+    let documents_dir = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    with_library(&state, |lib| mods::state(lib, &game, &documents_dir))
+}
+
+/// 创建、改名或修改整合包；返回持久化后的列表。
+#[tauri::command]
+pub fn modpack_save(
+    state: LibState<'_>,
+    game: String,
+    pack: Modpack,
+    original_name: Option<String>,
+) -> Result<Vec<Modpack>, String> {
+    with_library(&state, |lib| {
+        mods::save(lib, &game, pack, original_name.as_deref())
+    })
+}
+
+/// 删除整合包记录，返回持久化后的列表。
+#[tauri::command]
+pub fn modpack_delete(
+    state: LibState<'_>,
+    game: String,
+    name: String,
+) -> Result<Vec<Modpack>, String> {
+    with_library(&state, |lib| mods::remove(lib, &game, &name))
+}
+
+/// 选择并导入模组；取消返回 None，安装完成返回新模组 ID。
+#[tauri::command]
+pub async fn mods_import(
+    app: AppHandle,
+    game: String,
+    source_type: String,
+    local_name: Option<String>,
+    paradox_id: Option<String>,
+) -> Result<Option<String>, String> {
+    if !matches!(source_type.as_str(), "folder" | "zip") {
+        return Err("MOD_INVALID: 模组来源类型无效".into());
+    }
+    let Some(path) = dialogs::pick_mod(&app, &source_type).await else {
+        return Ok(None);
+    };
+    let documents = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            mods::import_mod(
+                lib,
+                &game,
+                &documents,
+                Path::new(&path),
+                local_name.as_deref(),
+                paradox_id.as_deref(),
+            )
+        })
+        .map(Some)
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 导入选中的整合包；取消返回 None。
+#[tauri::command]
+pub async fn modpack_import(
+    app: AppHandle,
+    state: LibState<'_>,
+    game: String,
+) -> Result<Option<Modpack>, String> {
+    let Some(path) = dialogs::pick_modpack(&app).await else {
+        return Ok(None);
+    };
+    with_library(&state, |lib| {
+        mods::import_pack(lib, &game, Path::new(&path))
+    })
+    .map(Some)
+}
+
+/// 导出整合包；取消返回 false。
+#[tauri::command]
+pub async fn modpack_export(
+    app: AppHandle,
+    state: LibState<'_>,
+    game: String,
+    name: String,
+    references_only: Option<bool>,
+) -> Result<bool, String> {
+    let Some(path) = dialogs::save_modpack(&app).await else {
+        return Ok(false);
+    };
+    with_library(&state, |lib| {
+        mods::export_pack(
+            lib,
+            &game,
+            &name,
+            Path::new(&path),
+            references_only.unwrap_or(false),
+        )
+    })?;
+    Ok(true)
+}
+
+/// 查询 Steam 公开条目详情；失败返回 MOD_IO 或 MOD_INVALID。
+#[tauri::command]
+pub async fn mods_workshop_lookup(
+    game: String,
+    id: String,
+) -> Result<mods::online::WorkshopDetails, String> {
+    tauri::async_runtime::spawn_blocking(move || mods::online::lookup(&game, &id))
+        .await
+        .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 打开官方模组来源页面；只接受已知来源和数字 ID。
+#[tauri::command]
+pub fn mods_open_page(game: String, source: String, id: Option<String>) -> Result<(), String> {
+    mods::online::open_page(&game, &source, id.as_deref())
+}

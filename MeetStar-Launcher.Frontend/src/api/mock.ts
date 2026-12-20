@@ -1,4 +1,4 @@
-import type { LauncherApp } from '../types'
+import type { InstalledMod, LauncherApp, Modpack } from '../types'
 import { setMockDispatcher } from './ipc'
 
 /**
@@ -53,6 +53,7 @@ The Services are licensed, not sold.
 
 interface MockState {
   apps: LauncherApp[]
+  packs: Modpack[]
   signedIn: boolean
   email: string
   remember: boolean
@@ -62,12 +63,18 @@ interface MockState {
 
 const state: MockState = {
   apps: DEMO_APPS.map((app) => ({ ...app })),
+  packs: [{ name: 'Demo', modIds: ['steam:1001'] }],
   signedIn: true,
   email: 'tester@example.com',
   remember: true,
   newsletter: false,
   bindings: { steam: true, epic: false },
 }
+
+const DEMO_MODS: InstalledMod[] = [
+  { id: 'steam:1001', name: 'Demo expansion', version: '1.0', supportedVersion: '1.16.*', source: 'steam', isAvailable: true },
+  { id: 'local:demo.mod', name: 'Demo interface', version: '2.0', supportedVersion: '1.16.*', source: 'local', isAvailable: true },
+]
 
 function accountState() {
   return {
@@ -94,7 +101,40 @@ function profile() {
 
 /** mock 支持的方法名（供测试断言），与 handlers 键一致 */
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
-  'list_apps': () => state.apps,
+  'list_apps': () => [...state.apps],
+  'mods_state': () => ({
+    mods: DEMO_MODS,
+    packs: state.packs,
+    warnings: [],
+    dataDirectory: 'C:\\Users\\tester\\Documents\\Paradox Interactive\\Hearts of Iron IV',
+  }),
+  'modpack_save': (params) => {
+    const pack = params?.pack as Modpack
+    const original = params?.originalName
+    if (!pack?.name.trim() || state.packs.some((item) => item.name.toLowerCase() === pack.name.toLowerCase() && item.name !== original)) {
+      throw 'MOD_INVALID: Invalid modpack'
+    }
+    state.packs = [...state.packs.filter((item) => item.name !== original), { ...pack, modIds: [...pack.modIds] }]
+    return state.packs
+  },
+  'modpack_delete': (params) => {
+    state.packs = state.packs.filter((pack) => pack.name !== params?.name)
+    return state.packs
+  },
+  'mods_import': () => null,
+  'mods_analyze': (params) => ({ issues: [], conflicts: [], warnings: [], suggestedOrder: (params?.pack as Modpack).modIds }),
+  'modpack_history': (params) => state.packs.filter((pack) => pack.name === params?.name).map((pack) => ({ number: 1, timestamp: 0, pack, locks: null })),
+  'modpack_lock': () => state.packs,
+  'modpack_rollback': () => state.packs,
+  'mods_tasks': () => [],
+  'mods_task_add': (params) => ({ id: 'mock-task', ...params, installedId: null, error: null, hasArchive: false }),
+  'mods_task_forget': () => null,
+  'mods_task_retry': () => null,
+  'mods_task_install': () => 'local:mock.mod',
+  'modpack_import': () => null,
+  'modpack_export': () => false,
+  'mods_open_page': () => undefined,
+  'mods_workshop_lookup': (params) => ({ id: String(params?.id), title: 'Workshop example' }),
   'save_app': (params) => {
     // 逐条保存（{ app, originalName? }）；整表数组是历史调用形状，兼容保留
     if (Array.isArray(params)) {
@@ -114,7 +154,12 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     state.apps = state.apps.filter((a) => a.name !== name)
     return null
   },
-  'scan_games': () => [DEMO_APPS[0]],
+  'scan_games': () => {
+    const known = new Set(state.apps.map((app) => app.executablePath.toLowerCase()))
+    const fresh = DEMO_APPS.filter((app) => !known.has(app.executablePath.toLowerCase()))
+    state.apps.push(...fresh)
+    return fresh
+  },
   'launch_app': (params) => {
     // 浏览器里没法真的启动进程，留个日志方便确认链路走通
     console.warn('[mock] app.launch', params)

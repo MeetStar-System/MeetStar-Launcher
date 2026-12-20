@@ -20,9 +20,7 @@ interface ModalDialogProps {
  * 焦点陷阱、Esc 关闭与焦点归还交给 radix（焦点圈定在面板内、
  * 关闭后自动回到触发元素），视觉沿用全局 .scrim/.dialog 样式。
  *
- * 入场与出场由 GSAP 编排：radix forceMount 让面板在关闭后仍挂载，
- * 可见性由 hidden 属性派生（关闭补间结束才置 true），
- * 不用 data-closed 命令式属性——React 重渲染会把字面量属性写回去，出场补间期间又会被清掉。
+ * 出场期间由 forceMount 保留 Portal；出场结束后卸载，避免隐藏的遮罩继续拦截背景滚轮。
  */
 export default function ModalDialog({
   open,
@@ -43,6 +41,8 @@ export default function ModalDialog({
 
   const [contentHidden, contentRef] = useForceMountPresence(open, 'pop')
   const [overlayHidden, overlayRef] = useForceMountPresence(open, 'scrim')
+
+  if (!open && contentHidden && overlayHidden) return null
 
   return (
     <RadixDialog.Root open={open} onOpenChange={(next) => { if (!next) closeRef.current() }}>

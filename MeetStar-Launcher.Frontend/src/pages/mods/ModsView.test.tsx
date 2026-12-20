@@ -7,6 +7,7 @@ import ModsView from './ModsView'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
+  useChangeTween: () => null,
   useEnter: () => null,
   useSkeletonPulse: () => ({ current: null }),
 }))
@@ -75,6 +76,12 @@ it('Steam lookup adds a reference and keeps launch disabled until the mod is ins
         />,
       ),
     )
+    const panel = host.querySelector<HTMLElement>('#mods-sources')!
+    expect(panel.hidden).toBe(true)
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-controls="mods-sources"]')!.click(),
+    )
+    expect(panel.hidden).toBe(false)
     const select = host.querySelector<HTMLSelectElement>('.mods-sources select')!
     await act(async () => {
       select.value = 'steam'
@@ -95,6 +102,9 @@ it('Steam lookup adds a reference and keeps launch disabled until the mod is ins
     await act(async () => button('mods.addReference').click())
     expect(host.textContent).toContain('steam:987654321')
     expect(host.textContent).toContain('mods.missingCount')
+    const missing = host.querySelector<HTMLButtonElement>('.mods-installed [aria-checked="true"]')!
+    await act(async () => missing.click())
+    expect(host.textContent).not.toContain('mods.missingCount')
     expect(button('mods.launch').disabled).toBe(true)
   } finally {
     await act(async () => root.unmount())
@@ -126,11 +136,40 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
       )
     })
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('.mods-pack')!.click()
+      const select = host.querySelector<HTMLSelectElement>('.mods-pack')!
+      select.value = pack.name
+      select.dispatchEvent(new Event('change', { bubbles: true }))
     })
+    const panel = host.querySelector<HTMLElement>('#mods-tools')!
+    expect(panel.hidden).toBe(true)
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[aria-controls="mods-tools"]')!.click(),
+    )
+    expect(panel.hidden).toBe(false)
     await act(async () => button('mods.analyze').click())
     expect(host.textContent).toContain('mods.analysisCounts')
-    await act(async () => button('mods.enable').click())
+    const enable = host.querySelector<HTMLButtonElement>(
+      '.mods-installed [role="switch"][aria-checked="false"]',
+    )!
+    expect(enable.getAttribute('aria-checked')).toBe('false')
+    const search = host.querySelector<HTMLInputElement>('.mods-search')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        search,
+        initial.mods[1].id,
+      )
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(host.querySelectorAll('.mods-installed li')).toHaveLength(1)
+    await act(async () => enable.click())
+    expect(host.querySelector('.mods-installed [role="switch"]')).toBe(enable)
+    await act(async () => host.querySelector<HTMLButtonElement>('.mods-search-clear')!.click())
+    expect(
+      host.querySelectorAll('.mods-installed [role="switch"][aria-checked="true"]'),
+    ).toHaveLength(2)
+    expect(host.querySelectorAll('.mods-installed [role="switch"]')[1]).toBe(enable)
+    await act(async () => host.querySelectorAll<HTMLButtonElement>('.mods-tab')[1].click())
+    expect(host.querySelectorAll('.mods-enabled li')).toHaveLength(2)
     expect(host.textContent).toContain('mods.analysisStale')
     expect(button('mods.launch').disabled).toBe(true)
     await act(async () =>

@@ -1,0 +1,195 @@
+//! 有界模组内容读取：目录与 ZIP 使用统一的可移植相对路径和内容哈希。
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::path::Path;
+
+use sha2::{Digest, Sha256};
+
+const MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_ENTRIES: usize = 100_000;
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub(super) struct FileRecord {
+    pub bytes: u64,
+    pub sha256: String,
+}
+
+pub(super) type Inventory = BTreeMap<String, FileRecord>;
+
+fn error(e: impl std::fmt::Display) -> String {
+    format!("MOD_IO: {e}")
+}
+
+pub(super) fn safe_relative(name: &str) -> bool {
+    let parts: Vec<_> = name.split('/').collect();
+    parts.len() <= 64
+        && parts
+            .iter()
+            .all(|part| super::import::portable_component(part))
+}
+
+struct Scan<'a> {
+    inventory: Inventory,
+    entries: usize,
+    bytes: u64,
+    target: Option<&'a Path>,
+}
+
+impl Scan<'_> {
+    fn check(&mut self, name: &str) -> Result<(), String> {
+        self.entries += 1;
+        if self.entries > MAX_ENTRIES || !safe_relative(name) {
+            return Err(error("模组内容路径或条目上限无效"));
+        }
+        Ok(())
+    }
+
+    fn file(&mut self, name: String, mut input: impl Read, expected: u64) -> Result<(), String> {
+        if self.inventory.contains_key(&name) || expected > MAX_BYTES - self.bytes {
+            return Err(error("模组内容重复或超过 4 GiB"));
+        }
+        let mut output = if let Some(target) = self.target {
+            let path = target.join(&name);
+            fs::create_dir_all(path.parent().ok_or_else(|| error("无效路径"))?).map_err(error)?;
+            Some(
+                fs::OpenOptions::new()
+                    .create_new(true)
+                    .write(true)
+                    .open(path)
+                    .map_err(error)?,
+            )
+        } else {
+            None
+        };
+        let mut hash = Sha256::new();
+        let mut bytes = 0;
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let count = input.read(&mut buffer).map_err(error)?;
+            if count == 0 {
+                break;
+            }
+            bytes += count as u64;
+            if bytes > expected || bytes > MAX_BYTES - self.bytes {
+                return Err(error("模组内容读取期间发生变化或超限"));
+            }
+            hash.update(&buffer[..count]);
+            if let Some(output) = &mut output {
+                output.write_all(&buffer[..count]).map_err(error)?;
+            }
+        }
+        if bytes != expected {
+            return Err(error("模组文件长度变化"));
+        }
+        if let Some(output) = output {
+            output.sync_all().map_err(error)?;
+        }
+        self.bytes += bytes;
+        self.inventory.insert(
+            name,
+            FileRecord {
+                bytes,
+                sha256: format!("{:x}", hash.finalize()),
+            },
+        );
+        Ok(())
+    }
+
+    fn folder(&mut self, root: &Path, relative: &str) -> Result<(), String> {
+        for entry in fs::read_dir(root).map_err(error)? {
+            let entry = entry.map_err(error)?;
+            let file_name = entry.file_name();
+            let name = file_name
+                .to_str()
+                .ok_or_else(|| error("模组文件名编码无效"))?;
+            let name = if relative.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{relative}/{name}")
+            };
+            self.check(&name)?;
+            let metadata = fs::symlink_metadata(entry.path()).map_err(error)?;
+            if super::import::is_link(&metadata) {
+                return Err(error("模组含符号链接"));
+            }
+            if metadata.is_dir() {
+                self.folder(&entry.path(), &name)?;
+            } else if metadata.is_file() {
+                let modified = metadata.modified().map_err(error)?;
+                self.file(
+                    name,
+                    fs::File::open(entry.path()).map_err(error)?,
+                    metadata.len(),
+                )?;
+                let after = fs::metadata(entry.path()).map_err(error)?;
+                if after.modified().map_err(error)? != modified || after.len() != metadata.len() {
+                    return Err(error("模组文件在扫描期间变化"));
+                }
+            } else {
+                return Err(error("模组包含特殊文件"));
+            }
+        }
+        Ok(())
+    }
+
+    fn zip(&mut self, path: &Path) -> Result<(), String> {
+        let mut archive =
+            zip::ZipArchive::new(fs::File::open(path).map_err(error)?).map_err(error)?;
+        if archive.len() > MAX_ENTRIES {
+            return Err(error("ZIP 条目超限"));
+        }
+        for index in 0..archive.len() {
+            let file = archive.by_index(index).map_err(error)?;
+            let name = file.name().trim_end_matches('/').to_owned();
+            self.check(&name)?;
+            if file.enclosed_name().is_none()
+                || file
+                    .unix_mode()
+                    .is_some_and(|mode| !matches!(mode & 0o170000, 0 | 0o100000 | 0o040000))
+            {
+                return Err(error("ZIP 含非法路径或特殊文件"));
+            }
+            if !file.is_dir() {
+                let size = file.size();
+                self.file(name, file, size)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// 读取完整内容，可同时复制到已创建的空暂存目录；失败时调用方销毁暂存。
+pub(super) fn inventory(source: &Path, target: Option<&Path>) -> Result<Inventory, String> {
+    let metadata = fs::symlink_metadata(source).map_err(error)?;
+    if super::import::is_link(&metadata) {
+        return Err(error("内容根为符号链接"));
+    }
+    let mut scan = Scan {
+        inventory: BTreeMap::new(),
+        entries: 0,
+        bytes: 0,
+        target,
+    };
+    if metadata.is_dir() {
+        scan.folder(source, "")?;
+    } else if metadata.is_file() {
+        scan.zip(source)?;
+    } else {
+        return Err(error("内容根无效"));
+    }
+    Ok(scan.inventory)
+}
+
+pub(super) fn digest(inventory: &Inventory, descriptor: &str) -> Result<String, String> {
+    let bytes = serde_json::to_vec(&(descriptor, inventory)).map_err(error)?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
+pub(super) fn is_hash(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}

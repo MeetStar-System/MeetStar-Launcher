@@ -12,6 +12,7 @@ pub mod dialogs;
 pub mod downloader;
 pub mod logs;
 pub mod media;
+pub mod mods;
 pub mod modules;
 pub mod normalize;
 pub mod plugins;

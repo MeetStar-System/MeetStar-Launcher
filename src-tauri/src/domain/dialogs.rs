@@ -48,3 +48,32 @@ async fn pick_file(app: &AppHandle, title: &str, patterns: &[&str]) -> Option<St
     });
     rx.recv().ok().flatten().map(|p| p.to_string())
 }
+
+/// 选择本地模组来源，取消时返回 None。
+pub async fn pick_mod(app: &AppHandle, source_type: &str) -> Option<String> {
+    if source_type == "folder" {
+        app.dialog()
+            .file()
+            .set_title("选择模组目录")
+            .blocking_pick_folder()
+            .map(|path| path.to_string())
+    } else {
+        pick_file(app, "选择模组 ZIP", &["zip"]).await
+    }
+}
+
+/// 选择社区整合包文件，取消时返回 None。
+pub async fn pick_modpack(app: &AppHandle) -> Option<String> {
+    pick_file(app, "导入整合包", &["mslmodpack"]).await
+}
+
+/// 选择整合包导出路径，取消时返回 None。
+pub async fn save_modpack(app: &AppHandle) -> Option<String> {
+    app.dialog()
+        .file()
+        .set_title("导出整合包")
+        .set_file_name("modpack.mslmodpack")
+        .add_filter("MeetStar 整合包", &["mslmodpack"])
+        .blocking_save_file()
+        .map(|path| path.to_string())
+}

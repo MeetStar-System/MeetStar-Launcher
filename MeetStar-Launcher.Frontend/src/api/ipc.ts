@@ -19,6 +19,10 @@ export const IpcErrorCode = {
   APP_NOT_FOUND: 'APP_NOT_FOUND',
   EXECUTABLE_NOT_FOUND: 'EXECUTABLE_NOT_FOUND',
   CONFIG_IO: 'CONFIG_IO',
+  MOD_IO: 'MOD_IO',
+  MOD_INVALID: 'MOD_INVALID',
+  MOD_MISSING: 'MOD_MISSING',
+  MOD_UNSUPPORTED: 'MOD_UNSUPPORTED',
   INTERNAL: 'INTERNAL',
   NOT_IN_WEBVIEW: 'NOT_IN_WEBVIEW',
 
@@ -84,6 +88,10 @@ const STABLE_CODES: readonly string[] = [
   IpcErrorCode.APP_NOT_FOUND,
   IpcErrorCode.EXECUTABLE_NOT_FOUND,
   IpcErrorCode.CONFIG_IO,
+  IpcErrorCode.MOD_IO,
+  IpcErrorCode.MOD_INVALID,
+  IpcErrorCode.MOD_MISSING,
+  IpcErrorCode.MOD_UNSUPPORTED,
   IpcErrorCode.METHOD_NOT_FOUND,
   IpcErrorCode.ACCOUNT_UNAVAILABLE,
   IpcErrorCode.ACCOUNT_INVALID_CREDENTIALS,
@@ -147,6 +155,11 @@ function wrapError(error: unknown): IpcError {
 /** 是否运行在 Tauri 宿主内（浏览器预览时 false，走降级分支）。 */
 export function hasHost(): boolean {
   return isTauri()
+}
+
+/** 原生宿主和浏览器模拟宿主都可接收业务命令。 */
+export function hasCommandTransport(): boolean {
+  return hasHost() || mockDispatcher !== null
 }
 
 /** 调用一个 command；命令名与 src-tauri 的 #[tauri::command] 契约一致。失败 reject IpcError。 */

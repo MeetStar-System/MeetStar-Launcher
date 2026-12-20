@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { installMockHost, mockMethods } from './mock'
 import { invokeCommand, IpcError } from './ipc'
+import { loadApps, removeApp, saveApp } from './bridge'
+import { deleteModpack, loadMods, saveModpack, supportsMods } from './mods'
 
 describe('mock 宿主', () => {
   beforeAll(() => {
@@ -46,5 +48,45 @@ describe('mock 宿主', () => {
         'account.eula',
       ]),
     )
+  })
+
+  it('游戏库经模拟命令读取、改名和移除条目', async () => {
+    const initial = await loadApps()
+    expect(initial).not.toHaveLength(0)
+    const added = { ...initial[0], name: '测试条目' }
+    const renamed = { ...added, name: '改名后的测试条目' }
+
+    try {
+      await saveApp(added)
+      await saveApp(renamed, added.name)
+      expect(await loadApps()).toEqual([...initial, renamed])
+
+      await removeApp(renamed.name)
+      expect(await loadApps()).toEqual(initial)
+    } finally {
+      await removeApp(added.name)
+      await removeApp(renamed.name)
+    }
+  })
+
+  it('整合包经 IPC 保存顺序、改名、删除', async () => {
+    const apps = await loadApps()
+    expect(supportsMods(apps[0])).toBe(false)
+    const game = apps.find(supportsMods)!.name
+    const initial = await loadMods(game)
+    const ids = initial.mods.map((mod) => mod.id).reverse()
+    const pack = { name: 'Test modpack', modIds: ids }
+    const renamed = { ...pack, name: 'Renamed modpack' }
+    try {
+      await saveModpack(game, pack)
+      await saveModpack(game, renamed, pack.name)
+      expect((await loadMods(game)).packs).toContainEqual(renamed)
+      await expect(saveModpack(game, renamed)).rejects.toMatchObject({ code: 'MOD_INVALID' })
+      await deleteModpack(game, renamed.name)
+      expect((await loadMods(game)).packs).toEqual(initial.packs)
+    } finally {
+      await deleteModpack(game, pack.name)
+      await deleteModpack(game, renamed.name)
+    }
   })
 })
