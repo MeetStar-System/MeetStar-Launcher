@@ -11,6 +11,7 @@ mod logging;
 mod models;
 mod plugins;
 mod second_instance;
+mod startup;
 
 /// 启动 Tauri 应用；`main.rs` 只做这一件事。
 ///
@@ -19,8 +20,6 @@ mod second_instance;
 pub fn run() {
     crate::logging::init();
 
-    let library: domain::library::SharedLibrary = domain::library::init_library();
-
     let app = tauri::Builder::default()
         // 单实例必须是**第一个**注册的插件：插件按注册顺序执行，第二次启动要在其余
         // 初始化跑起来之前就被截住并转交 argv，否则会先建库状态、写日志、再退出。
@@ -28,15 +27,32 @@ pub fn run() {
             second_instance::claim_argv(app, &argv);
         }))
         .plugin(tauri_plugin_dialog::init())
-        .manage(library)
         .manage(second_instance::PendingPluginPath::default())
         .invoke_handler(tauri::generate_handler![
+            startup::startup_ready,
             commands::app::list_apps,
             commands::app::save_app,
             commands::app::remove_app,
             commands::app::scan_games,
             commands::app::launch_app,
             commands::app::app_version,
+            commands::mods::mods_state,
+            commands::mods::mods_analyze,
+            commands::mods::mods_task_add,
+            commands::mods::mods_task_retry,
+            commands::mods::mods_tasks,
+            commands::mods::mods_task_install,
+            commands::mods::mods_task_forget,
+            commands::mods::modpack_history,
+            commands::mods::modpack_lock,
+            commands::mods::modpack_rollback,
+            commands::mods::modpack_save,
+            commands::mods::modpack_delete,
+            commands::mods::mods_import,
+            commands::mods::modpack_import,
+            commands::mods::modpack_export,
+            commands::mods::mods_workshop_lookup,
+            commands::mods::mods_open_page,
             commands::appearance::config_path,
             commands::appearance::open_config_folder,
             commands::appearance::get_appearance,
@@ -57,23 +73,6 @@ pub fn run() {
             commands::modules::modules_list,
             commands::account::account_invoke,
             commands::downloader::downloader_invoke,
-            commands::mods::mods_state,
-            commands::mods::mods_analyze,
-            commands::mods::mods_task_add,
-            commands::mods::mods_task_retry,
-            commands::mods::mods_tasks,
-            commands::mods::mods_task_install,
-            commands::mods::mods_task_forget,
-            commands::mods::modpack_history,
-            commands::mods::modpack_lock,
-            commands::mods::modpack_rollback,
-            commands::mods::modpack_save,
-            commands::mods::modpack_delete,
-            commands::mods::mods_import,
-            commands::mods::modpack_import,
-            commands::mods::modpack_export,
-            commands::mods::mods_workshop_lookup,
-            commands::mods::mods_open_page,
             commands::logs::log_read,
             commands::logs::log_list,
             commands::plugins::plugin_install_prepare,
@@ -86,14 +85,15 @@ pub fn run() {
             commands::plugins::plugin_take_complete,
         ])
         .setup(|app| {
-            bus::bridge::attach(app.handle());
-            downloader_bridge::attach(app.handle());
-            plugins::subscription::refresh();
+            if let Err(error) = startup::prepare(app.handle()) {
+                startup::fail(app.handle(), &format!("创建原生加载窗口失败：{error}"));
+            }
             // 冷启动的双击路径：本进程就是第一个实例，argv 由自己消费。
             // 放在 setup 里而非 main 之前：队列状态要先 manage 好。
             second_instance::seed_from_env(app.handle());
             Ok(())
         })
+        .on_window_event(startup::on_window_event)
         .on_page_load(|window, _payload| {
             // 页面加载后推一次库整表 + 外观设置，首帧不闪；后续刷新走订阅
             bus::bridge::push_initial_state(&window);
@@ -103,6 +103,9 @@ pub fn run() {
 
     app.run(|handle, event| {
         second_instance::on_run_event(handle, &event);
+        if let tauri::RunEvent::Ready = event {
+            startup::start(handle);
+        }
         if let tauri::RunEvent::Exit = event {
             crate::logging::flush();
         }

@@ -1,4 +1,4 @@
-import { invokeCommand, hasHost } from './ipc'
+import { invokeCommand, hasCommandTransport, hasHost } from './ipc'
 import type { AppearanceSettings, LauncherApp } from '../types'
 
 /**
@@ -8,43 +8,34 @@ import type { AppearanceSettings, LauncherApp } from '../types'
 export const isDesktop = hasHost
 
 export async function loadApps(): Promise<LauncherApp[]> {
-  if (!hasHost()) return []
+  if (!hasCommandTransport()) return []
   return invokeCommand<LauncherApp[]>('list_apps')
 }
 
 /** 逐条保存一条游戏条目；originalName 供「改名」场景定位旧条目 */
 export async function saveApp(app: LauncherApp, originalName?: string): Promise<void> {
-  if (!hasHost()) return
+  if (!hasCommandTransport()) return
   await invokeCommand('save_app', { app, originalName })
-}
-
-/** 整表保存（内部逐条提交，改名条目按 originalName 定位） */
-export async function saveApps(apps: LauncherApp[]): Promise<void> {
-  if (!hasHost()) return
-  for (const app of apps) {
-    await invokeCommand('save_app', { app })
-  }
 }
 
 /** 从库中移除一条游戏条目 */
 export async function removeApp(name: string): Promise<void> {
-  if (!hasHost()) return
+  if (!hasCommandTransport()) return
   await invokeCommand('remove_app', { name })
 }
 
-/** 探测本机已安装的 P 社游戏（Steam 库）；只返回候选，不写入配置 */
+/** 由宿主扫描并保存新发现的游戏，返回本次入库条目。 */
 export async function detectParadoxGames(): Promise<LauncherApp[]> {
-  if (!hasHost()) return []
-  const fresh = await invokeCommand<LauncherApp[]>('scan_games')
-  return fresh
+  if (!hasCommandTransport()) return []
+  return invokeCommand<LauncherApp[]>('scan_games')
 }
 
-export async function launchApp(name: string): Promise<void> {
-  if (!hasHost()) {
+export async function launchApp(name: string, modpack?: string): Promise<void> {
+  if (!hasCommandTransport()) {
     console.warn(`[browser] launchApp('${name}') 仅在宿主内可用`)
     return
   }
-  await invokeCommand('launch_app', { name })
+  await invokeCommand('launch_app', { name, ...(modpack === undefined ? {} : { modpack }) })
 }
 
 /** 读取游戏安装目录声明的版本串；没有 launcher-settings.json 时返回 null */
@@ -68,21 +59,26 @@ export async function getConfigPath(): Promise<string> {
   return invokeCommand<string>('config_path')
 }
 
+/** 通知原生宿主首屏已经渲染。浏览器预览由调用方跳过这次通知。 */
+export async function notifyStartupReady(): Promise<void> {
+  await invokeCommand<void>('startup_ready')
+}
+
 // ---- 对话框（tauri-plugin-dialog）----
 
 /** 弹出文件选择框；取消时返回 null */
 export async function pickExecutable(): Promise<string | null> {
-  if (!hasHost()) return null
+  if (!hasCommandTransport()) return null
   return invokeCommand<string | null>('dialog_pick_executable')
 }
 
 export async function pickFolder(): Promise<string | null> {
-  if (!hasHost()) return null
+  if (!hasCommandTransport()) return null
   return invokeCommand<string | null>('dialog_pick_folder')
 }
 
 export async function pickImage(): Promise<string | null> {
-  if (!hasHost()) return null
+  if (!hasCommandTransport()) return null
   return invokeCommand<string | null>('dialog_pick_image')
 }
 

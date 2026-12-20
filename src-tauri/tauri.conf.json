@@ -17,11 +17,14 @@
   "app": {
     "windows": [
       {
+        "label": "main",
+        "create": false,
+        "visible": false,
         "title": "MeetStar Launcher",
         "width": 1280,
         "height": 800,
         "decorations": false,
-        "transparent": false
+        "transparent": true
       }
     ],
     "security": {
@@ -31,7 +34,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "dmg"],
-    "icon": ["icons/icon.ico"],
+    "icon": ["icons/icon.ico", "icons/icon.png"],
     "fileAssociations": [
       {
         "ext": ["mslplugin"],

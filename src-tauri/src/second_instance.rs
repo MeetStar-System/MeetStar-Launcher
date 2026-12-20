@@ -140,6 +140,9 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
 
 /// 把主窗口拉回前台：用户在别处双击了插件包，窗口最小化或失焦时要先可见。
 fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
+    if !crate::startup::is_ready(app) {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
