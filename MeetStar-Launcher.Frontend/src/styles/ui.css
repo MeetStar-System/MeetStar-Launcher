@@ -487,40 +487,24 @@
 }
 
 /* 开关 */
+/* 所有使用者（radix Root 与 AccountView 手写）渲染为 <button class="switch">。
+   此前 .switch::after 还画过一个圆点，radix Root 会同时命中两组规则：
+   checked 时白色 thumb 与 accent 点错位 2px，看起来像月牙——已移除该残留组。 */
 .switch {
   position: relative;
-  width: 38px;
-  height: 22px;
+  width: 34px;
+  height: 20px;
   flex: none;
   border-radius: 999px;
-  background: var(--face-active);
-  border: 1px solid var(--line-strong);
+  background: var(--line-strong);
+  border: 0;
+  padding: 0;
   transition:
     background var(--dur-base) var(--ease),
     border-color var(--dur-base) var(--ease);
 }
 
-.switch::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--ink-3);
-  transition:
-    transform var(--dur-base) var(--ease),
-    background var(--dur-base) var(--ease);
-}
-
 .switch[aria-checked='true'] {
-  background: color-mix(in srgb, var(--accent) 32%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-.switch[aria-checked='true']::after {
-  transform: translateX(16px);
   background: var(--accent);
 }
 
@@ -638,22 +622,8 @@
 
 /* radix Dialog 观感已并入 .scrim/.dialog（GSAP 编排出入场），无独立映射 */
 
-/* radix Switch 与 .switch 同一轨道观感；radix 的 Thumb 由 ::before 承担 */
-span.switch[data-state] {
-  display: inline-block;
-  width: 34px;
-  height: 20px;
-  border-radius: 999px;
-  position: relative;
-  background: var(--line-strong);
-  transition: background var(--dur-fast) var(--ease);
-}
-
-span.switch[data-state='checked'] {
-  background: var(--accent);
-}
-
-span.switch[data-state]::before {
+/* 开关圆形滑块：radix Root（button.switch）与 AccountView 手写形态共用一份 */
+.switch::before {
   content: '';
   position: absolute;
   top: 2px;
@@ -665,42 +635,16 @@ span.switch[data-state]::before {
   transition: transform var(--dur-fast) var(--ease-spring);
 }
 
-span.switch[data-state='checked']::before {
+.switch[aria-checked='true']::before {
   transform: translateX(14px);
 }
 
-/* AccountView 抽屉里的 switch 用按钮形态（role=switch 的 button.switch） */
+/* AccountView 抽屉里的 switch 用按钮形态（role=switch 的 button.switch）。
+   radix Root 同样渲染为 button，上方 .switch 基础组与其共用；
+   此处只补 inline-block 与过渡时长差异。 */
 button.switch {
   display: inline-block;
-  width: 34px;
-  height: 20px;
-  border-radius: 999px;
-  position: relative;
-  border: 0;
-  padding: 0;
-  background: var(--line-strong);
   transition: background var(--dur-fast) var(--ease);
-  flex: none;
-}
-
-button.switch[aria-checked='true'] {
-  background: var(--accent);
-}
-
-button.switch::before {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--raised);
-  transition: transform var(--dur-fast) var(--ease-spring);
-}
-
-button.switch[aria-checked='true']::before {
-  transform: translateX(14px);
 }
 
 /* 登录/注册页签（下划线形态） */
