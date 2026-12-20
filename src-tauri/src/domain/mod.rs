@@ -15,3 +15,4 @@ pub mod launcher;
 pub mod library;
 pub mod mods;
 pub mod steam;
+pub mod window_effects;

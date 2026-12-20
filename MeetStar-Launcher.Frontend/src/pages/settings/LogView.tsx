@@ -5,21 +5,17 @@
  * `host.log`；切换文件即重新拉取全文。之后订阅 `log.written` 把新行追加到列表
  * （新行只属于当前文件，切到历史轮转产物时不再追加）。
  * 搜索框按子串过滤，级别下拉按 logLevelOf 过滤，ERROR/WARN 行单独着色。
- * 用户可见文案全部取 `logView.*` 语言包，面板复用 ModalDialog 的对话框骨架。
+ * 设置页负责分区导航，日志分区负责加载与筛选记录。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useLocale } from '../i18n/react'
-import { listLogFiles, logLevelOf, readLog, type ParsedLogLevel } from '../api/logs'
-import { onLogWritten } from '../api/bus'
-import Btn from './ui/Btn'
-import Icon from './ui/Icon'
-import Input from './ui/Input'
-import ModalDialog from './ui/ModalDialog'
-import './css/LogView.css'
-
-interface LogViewProps {
-  onClose: () => void
-}
+import { useLocale } from '../../i18n/react'
+import { listLogFiles, logLevelOf, readLog, type ParsedLogLevel } from '../../api/logs'
+import { onLogWritten } from '../../api/bus'
+import Btn from '../../components/ui/Btn'
+import Icon from '../../components/ui/Icon'
+import Input from '../../components/ui/Input'
+import { SkeletonGroup } from '../../components/ui/Skeleton'
+import './LogView.css'
 
 /** 当前日志文件名：轮转后的 host.log 仍是写入目标。 */
 const CURRENT_LOG = 'host.log'
@@ -50,7 +46,7 @@ function splitLines(content: string): string[] {
     .filter((line, index, all) => !(line === '' && index === all.length - 1))
 }
 
-export default function LogView({ onClose }: LogViewProps) {
+export default function LogView() {
   const { t } = useLocale()
   const [files, setFiles] = useState<string[]>([CURRENT_LOG])
   const [activeFile, setActiveFile] = useState(CURRENT_LOG)
@@ -60,6 +56,9 @@ export default function LogView({ onClose }: LogViewProps) {
   const [level, setLevel] = useState<LevelFilter>('ALL')
   /** 刷新按钮触发重新拉取：自增序号让 effect 重新执行。 */
   const [refreshToken, setRefreshToken] = useState(0)
+  const requestKey = `${refreshToken}:${activeFile}`
+  const [settledRead, setSettledRead] = useState<{ key: string; failed: boolean } | null>(null)
+  const loading = settledRead?.key !== requestKey
 
   // 文件清单只在挂载与手动刷新时变：轮转发生在写盘路径，不需实时跟随
   useEffect(() => {
@@ -86,8 +85,13 @@ export default function LogView({ onClose }: LogViewProps) {
         if (cancelled) return
         setLines(splitLines(content.content))
         setTruncated(content.truncated)
-      } catch {
-        // 读取失败时保留空列表与提示行，面板仍可订阅后续新行
+        setSettledRead({ key: requestKey, failed: false })
+      } catch (error) {
+        if (cancelled) return
+        console.warn('读取运行日志失败', error)
+        setLines([])
+        setTruncated(false)
+        setSettledRead({ key: requestKey, failed: true })
       }
     })()
 
@@ -112,7 +116,7 @@ export default function LogView({ onClose }: LogViewProps) {
       cancelled = true
       unlisten?.()
     }
-  }, [activeFile, refreshToken])
+  }, [activeFile, requestKey])
 
   const refresh = useCallback(() => {
     setRefreshToken((token) => token + 1)
@@ -136,24 +140,14 @@ export default function LogView({ onClose }: LogViewProps) {
   ]
 
   return (
-    <ModalDialog
-      open
-      title={t('logView.title')}
-      width={720}
-      onClose={onClose}
-      footer={
-        <>
-          <span className="spacer" />
-          <Btn onClick={refresh}>
-            <Icon name="refresh" size={13} />
-            {t('logView.refresh')}
-          </Btn>
-          <Btn variant="ghost" onClick={onClose}>
-            {t('logView.close')}
-          </Btn>
-        </>
-      }
-    >
+    <section className="log-view">
+      <header className="settings-panel-heading">
+        <h2>{t('logView.title')}</h2>
+        <Btn onClick={refresh}>
+          <Icon name="refresh" size={13} />
+          {t('logView.refresh')}
+        </Btn>
+      </header>
       <div className="log-toolbar">
         <div className="log-search">
           <Input
@@ -191,11 +185,17 @@ export default function LogView({ onClose }: LogViewProps) {
         </select>
       </div>
 
-      {truncated && <div className="log-truncated">{t('logView.truncated')}</div>}
+      {!loading && truncated && <div className="log-truncated">{t('logView.truncated')}</div>}
 
       <div className="log-lines" role="log" aria-label={t('logView.title')}>
-        {visibleLines.length === 0 ? (
-          <p className="log-empty">{t('logView.empty')}</p>
+        {loading ? (
+          <div role="status" aria-label={t('common.loading')}>
+            <SkeletonGroup shapes={5} />
+          </div>
+        ) : visibleLines.length === 0 ? (
+          <p className="log-empty">
+            {t(settledRead?.failed ? 'logView.readFailed' : 'logView.empty')}
+          </p>
         ) : (
           visibleLines.map((line, index) => {
             const parsed = logLevelOf(line)
@@ -208,6 +208,6 @@ export default function LogView({ onClose }: LogViewProps) {
           })
         )}
       </div>
-    </ModalDialog>
+    </section>
   )
 }

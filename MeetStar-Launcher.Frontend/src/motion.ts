@@ -134,7 +134,7 @@ export function easeOf(token: string): string {
 }
 
 /** 入场变体 → 起始态、时长与缓动。数值逐条对齐原 CSS 关键帧，改动节奏就改 tokens.css */
-type EnterVariant = 'rise' | 'deal' | 'pop' | 'menu' | 'toast' | 'scrim'
+type EnterVariant = 'rise' | 'page' | 'deal' | 'pop' | 'menu' | 'toast' | 'scrim'
 
 interface MotionPreset {
   from: gsap.TweenVars
@@ -149,6 +149,11 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
       from: { opacity: 0, y: 6 },
       duration: duration.enter,
       ease: easeOf('--ease-out'),
+    },
+    page: {
+      from: { opacity: 0, y: 12 },
+      duration: duration.enter,
+      ease: easeOf('--ease-swift'),
     },
     // 原 gf-deal：从牌堆方向发牌，210ms
     deal: {
@@ -246,7 +251,7 @@ export function playExit(
 
 /** 入场 hook：元素挂载后播一次入场；依赖数组默认空（一次性） */
 export function useEnter<E extends HTMLElement>(
-  variant: 'rise' | 'deal' | 'pop' = 'rise',
+  variant: 'rise' | 'page' | 'deal' | 'pop' = 'rise',
   options: { delay?: number } = {},
 ): React.RefObject<E | null> {
   const ref = useRef<E | null>(null)
@@ -601,7 +606,7 @@ export function useViewPresence<T extends string | object>(
       previousDisplayed.current = displayed
       if (!hasSwapped) gsap.set(el, { clearProps: 'transform' })
       const tween = hasSwapped
-        ? playEnter(el, 'rise')
+        ? playEnter(el, 'page')
         : playFadeIn(el, Number(gsap.getProperty(el, 'opacity')))
       return () => {
         tween.kill()
@@ -623,20 +628,35 @@ export function useViewPresence<T extends string | object>(
 
 // ---------- 首页标题与副标题切换 ----------
 
-/**
- * HomeMark 随视图切换整体重挂载，组件内 ref 记不住上一次的文本；
- * 用模块变量跨挂载保留「上次在首页展示的文本」：
- * 应用启动首挂载与文本未变的返回（如从设置页回首页）都跳过，只有切换游戏才播。
- *
- * StrictMode 会把每次挂载模拟成「effect → cleanup → effect」两轮：
- * 第一轮播放并更新文本记录，cleanup 杀掉补间，第二轮若按文本相等跳过，
- * 字符会永远停在 gsap.set 的隐藏态——所以用 lastPassPlayed 记住上一轮
- * 播过动画，同文本的第二轮照常重播（与 useInnerDialog 的 playedRef 同一问题）。
- */
-let lastShownTitle: string | undefined
-let lastTitlePassPlayed = false
-let lastShownTagline: string | undefined
-let lastTaglinePassPlayed = false
+// 首页卸载后保留最后显示的文字，返回同一内容时直接显示。
+type HomeText = 'title' | 'tagline'
+const lastShownHomeText: Partial<Record<HomeText, string>> = {}
+
+function useHomeChars<E extends HTMLElement>(
+  kind: HomeText,
+  text: string,
+  play: (element: HTMLElement) => gsap.core.Tween[],
+): React.RefObject<E | null> {
+  const ref = useRef<E | null>(null)
+  const animatedText = useRef<string | null>(null)
+
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const lastShown = lastShownHomeText[kind]
+    const changed = lastShown !== undefined && lastShown !== text
+    lastShownHomeText[kind] = text
+    // 只在同一次挂载内重播被 StrictMode 清理的补间，新挂载用自己的记录。
+    if (!changed && animatedText.current !== text) return
+    animatedText.current = text
+    const context = gsap.context(() => {
+      play(element)
+    }, element)
+    return () => context.revert()
+  }, [kind, text, play])
+
+  return ref
+}
 
 /**
  * 首页标题逐字符入场：按索引循环三式起始态（左入 / 上升 / 旋转），
@@ -668,23 +688,7 @@ export function playTitleChars(el: HTMLElement): gsap.core.Tween[] {
 
 /** 标题 hook：与上次在首页展示的标题不同才重播逐字入场（挂载即切换、常驻时值变化同理） */
 export function useTitleChars(title: string): React.RefObject<HTMLHeadingElement | null> {
-  const ref = useRef<HTMLHeadingElement | null>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const seen = lastShownTitle
-    const changed = seen !== undefined && seen !== title
-    // StrictMode 第二轮：文本与上一轮相同且上一轮播过，说明这轮补间被 cleanup 杀掉，需要重播
-    const replay = !changed && seen === title && lastTitlePassPlayed
-    lastShownTitle = title
-    lastTitlePassPlayed = changed
-    if (!changed && !replay) return
-    const tweens = playTitleChars(el)
-    return () => {
-      tweens.forEach((tween) => tween.kill())
-    }
-  }, [title])
-  return ref
+  return useHomeChars<HTMLHeadingElement>('title', title, playTitleChars)
 }
 
 /**
@@ -710,22 +714,7 @@ export function playTaglineChars(el: HTMLElement): gsap.core.Tween[] {
 
 /** 副标题 hook：与上次在首页展示的文本不同才重播逐字显现（判定逻辑与 useTitleChars 相同） */
 export function useTaglineChars(text: string): React.RefObject<HTMLParagraphElement | null> {
-  const ref = useRef<HTMLParagraphElement | null>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const seen = lastShownTagline
-    const changed = seen !== undefined && seen !== text
-    const replay = !changed && seen === text && lastTaglinePassPlayed
-    lastShownTagline = text
-    lastTaglinePassPlayed = changed
-    if (!changed && !replay) return
-    const tweens = playTaglineChars(el)
-    return () => {
-      tweens.forEach((tween) => tween.kill())
-    }
-  }, [text])
-  return ref
+  return useHomeChars<HTMLParagraphElement>('tagline', text, playTaglineChars)
 }
 
 // ---------- 小贴士打字机 ----------

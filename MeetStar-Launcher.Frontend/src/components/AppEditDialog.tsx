@@ -12,18 +12,11 @@ interface AppEditDialogProps {
   visible: boolean
   app: LauncherApp | null
   takenNames: string[]
+  saving: boolean
   onClose: () => void
   onSave: (app: LauncherApp) => void
   onDelete: (name: string) => void
 }
-
-const emptyForm = (): LauncherApp => ({
-  name: '',
-  executablePath: '',
-  arguments: '',
-  workingDirectory: '',
-  iconPath: '',
-})
 
 interface FormState {
   name: string
@@ -33,46 +26,51 @@ interface FormState {
   iconPath: string
 }
 
+function formForApp(app: LauncherApp | null): FormState {
+  return {
+    name: app?.name ?? '',
+    executablePath: app?.executablePath ?? '',
+    arguments: app?.arguments ?? '',
+    workingDirectory: app?.workingDirectory ?? '',
+    iconPath: app?.iconPath ?? '',
+  }
+}
+
 export default function AppEditDialog({
   visible,
   app,
   takenNames,
+  saving,
   onClose,
   onSave,
   onDelete,
 }: AppEditDialogProps) {
   const { t } = useLocale()
-  // 表单以「上一次灌入时的 visible/app」为身份：打开对话框（或换编辑对象）时
-  // 在渲染期重置，不走 effect setState（react-hooks/set-state-in-effect）。
-  // 未打开时不重置，让关闭前的输入保留到下次打开被覆盖。
-  const [stale, setStale] = useState<{ visible: boolean; app: LauncherApp | null }>({ visible, app })
-  const needsReset = visible && (stale.visible !== visible || stale.app !== app)
-  if (needsReset) {
-    setStale({ visible, app })
-  }
-  const initial = needsReset ? app ?? emptyForm() : null
-  const [form, setForm] = useState<FormState>(() => {
-    const source = initial ?? { name: '', executablePath: '', arguments: '', workingDirectory: '', iconPath: '' }
-    return {
-      name: source.name,
-      executablePath: source.executablePath,
-      arguments: source.arguments ?? '',
-      workingDirectory: source.workingDirectory ?? '',
-      iconPath: source.iconPath ?? '',
-    }
-  })
+  const [source, setSource] = useState({ visible, app })
+  const [form, setForm] = useState(() => formForApp(app))
   const [showMore, setShowMore] = useState(
-    Boolean(initial && (initial.arguments || initial.workingDirectory || initial.iconPath)),
+    Boolean(form.arguments || form.workingDirectory || form.iconPath),
   )
 
+  if (source.visible !== visible || source.app !== app) {
+    setSource({ visible, app })
+    // 出场动画期间保留输入，重开时从当前条目重新填表。
+    if (visible) {
+      const next = formForApp(app)
+      setForm(next)
+      setShowMore(Boolean(next.arguments || next.workingDirectory || next.iconPath))
+    }
+  }
+
   const isNew = app === null
+  const name = form.name.trim()
 
   const nameError =
-    isNew && form.name.trim() !== '' && takenNames.includes(form.name.trim())
+    name !== '' && name !== app?.name && takenNames.includes(name)
       ? t('editor.nameTaken')
       : ''
 
-  const canSave = form.name.trim() !== '' && form.executablePath.trim() !== '' && nameError === ''
+  const canSave = !saving && name !== '' && form.executablePath.trim() !== '' && nameError === ''
 
   const iconPreview = form.iconPath?.trim() ?? ''
 
@@ -84,7 +82,7 @@ export default function AppEditDialog({
     if (!canSave) return
     onSave({
       ...form,
-      name: form.name.trim(),
+      name,
       executablePath: form.executablePath.trim(),
       arguments: form.arguments?.trim() || null,
       workingDirectory: form.workingDirectory?.trim() || null,
@@ -116,13 +114,13 @@ export default function AppEditDialog({
       footer={
         <>
           {!isNew && (
-            <Btn variant="danger" onClick={() => onDelete(app?.name ?? form.name)}>
+            <Btn variant="danger" disabled={saving} onClick={() => onDelete(app?.name ?? form.name)}>
               {t('editor.remove')}
             </Btn>
           )}
           <span className="spacer" />
-          <Btn onClick={onClose}>{t('common.cancel')}</Btn>
-          <Btn variant="primary" disabled={!canSave} onClick={save}>
+          <Btn disabled={saving} onClick={onClose}>{t('common.cancel')}</Btn>
+          <Btn variant="primary" disabled={!canSave} aria-busy={saving} onClick={save}>
             {t('common.save')}
           </Btn>
         </>

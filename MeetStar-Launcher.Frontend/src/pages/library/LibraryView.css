@@ -42,6 +42,7 @@
 
 .col-art {
   position: relative;
+  opacity: 0.9;
   display: block;
   aspect-ratio: 2 / 3;
   overflow: hidden;

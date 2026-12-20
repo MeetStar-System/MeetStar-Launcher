@@ -1,4 +1,4 @@
-//! 读取 Steam 客户端缓存的库背景图（librarycache 下的 library_hero）。
+//! 读取 Steam 客户端 librarycache 中的库背景图与标题图。
 //!
 //! 背景图属于 Steam 客户端资源，不在游戏安装目录里；只按 manifest 反查 AppId 后读缓存，
 //! 不接受界面传入任意文件路径。
@@ -55,6 +55,16 @@ pub fn get_artwork(executable_path: &str, locale: Option<&str>) -> Option<Vec<u8
     image
 }
 
+/// 通过 Steam App ID 读取客户端缓存的 PNG 标题图；缺失时由前端显示文字标题。
+pub fn get_logo(executable_path: &str) -> Option<Vec<u8>> {
+    let app_id = steam::resolve_app_id(executable_path);
+    if app_id == 0 {
+        return None;
+    }
+    let bytes = find_artwork_path(app_id, &["logo.png"]).and_then(|path| try_load(&path))?;
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n").then_some(bytes)
+}
+
 /// 优先中文变体（界面为中文时），其次基准英文图；中文图缺失时也允许英文图兜底。
 /// Steam 的 librarycache 属于客户端主目录，但保留逐库查找以兼容自定义缓存布局。
 fn find_hero_path(app_id: u32, prefer_chinese: bool) -> Option<PathBuf> {
@@ -63,14 +73,17 @@ fn find_hero_path(app_id: u32, prefer_chinese: bool) -> Option<PathBuf> {
         names.push(HERO_CHINESE_FILE_NAME);
     }
     names.push(HERO_FILE_NAME);
+    find_artwork_path(app_id, &names)
+}
 
+fn find_artwork_path(app_id: u32, names: &[&str]) -> Option<PathBuf> {
     let app_id_text = app_id.to_string();
     for library in steam::libraries() {
         let cache_dir = library
             .join("appcache")
             .join("librarycache")
             .join(&app_id_text);
-        for name in &names {
+        for name in names {
             let path = cache_dir.join(name);
             if path.is_file() {
                 return Some(path);

@@ -1,14 +1,23 @@
-/* 日志查看面板：工具栏固定，行列表在对话框内容区里独立滚动。 */
+.log-view {
+  display: grid;
+  gap: 12px;
+}
+
 .log-toolbar {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
 }
 
 .log-search {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
+}
+
+.log-search .input {
+  width: 100%;
 }
 
 .log-level {

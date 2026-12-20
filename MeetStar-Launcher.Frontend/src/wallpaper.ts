@@ -1,14 +1,17 @@
-/** 背景设置：默认网格，或用户选的一张本地图片。 */
+/** 应用内背景设置。透明档透出窗口下方，图片档使用本机壁纸。 */
 export interface BackgroundSettings {
-  kind: 'grid' | 'image'
+  kind: 'none' | 'grid' | 'image'
+  /** 透明档叠多少窗口底色（0–100）：0 完全透出桌面，100 只剩窗口底色。 */
+  opacity: number
   /** 画布色遮罩的不透明度（0–80），保证图片上的文字仍可读 */
   dim: number
-  /** 图片模糊半径（0–24px） */
+  /** 在材质预设上追加的图片模糊半径（0–24px）。 */
   blur: number
 }
 
 export const DEFAULT_BACKGROUND: BackgroundSettings = {
   kind: 'grid',
+  opacity: 50,
   dim: 35,
   blur: 0,
 }
@@ -26,7 +29,8 @@ export function normalizeBackground(value: unknown): BackgroundSettings {
   if (typeof value !== 'object' || value === null) return { ...DEFAULT_BACKGROUND }
   const source = value as Record<string, unknown>
   return {
-    kind: source.kind === 'image' ? 'image' : 'grid',
+    kind: source.kind === 'image' || source.kind === 'none' ? source.kind : 'grid',
+    opacity: clamp(source.opacity, 0, 100, DEFAULT_BACKGROUND.opacity),
     dim: clamp(source.dim, 0, 80, DEFAULT_BACKGROUND.dim),
     blur: clamp(source.blur, 0, 24, DEFAULT_BACKGROUND.blur),
   }
@@ -81,11 +85,19 @@ function openDatabase(): Promise<IDBDatabase> {
       return
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION)
+    let blocked = false
+    request.onblocked = () => {
+      blocked = true
+      reject(new Error('Wallpaper database upgrade is blocked'))
+    }
     request.onupgradeneeded = () => {
       const db = request.result
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE)
     }
-    request.onsuccess = () => resolve(request.result)
+    request.onsuccess = () => {
+      if (blocked) request.result.close()
+      else resolve(request.result)
+    }
     request.onerror = () => reject(request.error ?? new Error('Could not open IndexedDB'))
   })
 }

@@ -1,5 +1,32 @@
 import { loadArtwork } from './api/bridge'
 
+/** 取出标题图的可见区域。空白图片返回 null，由游戏页使用文字标题。 */
+export function measureLogo(image: HTMLImageElement) {
+  const canvas = document.createElement('canvas')
+  const scale = 256 / Math.max(image.naturalWidth, image.naturalHeight)
+  const width = (canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)))
+  const height = (canvas.height = Math.max(1, Math.round(image.naturalHeight * scale)))
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return null
+  context.drawImage(image, 0, 0, width, height)
+  const pixels = context.getImageData(0, 0, width, height).data
+  let left = width
+  let top = height
+  let right = 0
+  let bottom = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (pixels[(y * width + x) * 4 + 3] === 0) continue
+      left = Math.min(left, x)
+      top = Math.min(top, y)
+      right = Math.max(right, x + 1)
+      bottom = Math.max(bottom, y + 1)
+    }
+  }
+  if (left >= right || top >= bottom) return null
+  return { width, height, left, top, visibleWidth: right - left, visibleHeight: bottom - top }
+}
+
 /**
  * 首页游戏背景图缓存。data URL 单张约 200–300 KB，只保留最近用到的几款，
  * 避免来回切换游戏时无限增长；同一路径与语言的并发请求合并成一次 IPC。

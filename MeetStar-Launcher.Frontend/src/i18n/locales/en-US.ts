@@ -13,40 +13,6 @@ export default {
     gotIt: 'Got it',
     loading: 'Loading…',
   },
-  titlebar: {
-    account: 'Account',
-    accountUnavailable: 'Account module unavailable',
-    unavailable: 'Account unavailable',
-    signIn: 'Sign in',
-    signedIn: 'Signed in',
-    minimize: 'Minimize',
-    maximize: 'Maximize',
-    restore: 'Restore',
-    close: 'Close',
-    darkTheme: 'Dark appearance',
-    lightTheme: 'Light appearance',
-    switchToDark: 'Switch to dark',
-    switchToLight: 'Switch to light',
-  },
-  menu: {
-    launch: 'Play',
-    edit: 'Edit',
-    remove: 'Remove from list',
-  },
-  toast: {
-    saved: 'Saved',
-    removed: 'Removed',
-    importedOne: 'Imported "{name}"',
-    importedMany: 'Imported {count} game | Imported {count} games',
-    noNewGames: 'No new games found',
-  },
-  dialog: {
-    remove: {
-      title: 'Remove game',
-      body: 'Remove "{name}" from the library? Files on disk are left untouched.',
-      confirm: 'Remove',
-    },
-  },
   mods: {
     analyze: 'Check dependencies and conflicts',
     analysis: 'Analysis report',
@@ -307,7 +273,6 @@ export default {
     home: 'Home',
     collection: 'Library',
     settings: 'Settings',
-    plugins: 'Plugins',
     resize: 'Drag to resize, double-click to reset',
   },
   home: {
@@ -327,7 +292,6 @@ export default {
   },
   settings: {
     title: 'Settings',
-    subtitle: 'Appearance, launch behaviour, and the game library live here.',
     nav: {
       theme: 'Theme',
       launcher: 'Launcher',
@@ -357,9 +321,11 @@ export default {
     },
     background: {
       title: 'Background',
-      desc: 'The grid is the default; you can also pick a local image that stays on this machine.',
+      desc: 'Choose transparency, a grid, or a local image. Wallpapers stay on this device.',
+      transparent: 'Transparent',
       grid: 'Grid',
       image: 'Image',
+      opacity: 'Tint',
       pick: 'Choose image',
       replace: 'Replace image',
       remove: 'Remove image',
@@ -381,9 +347,9 @@ export default {
     },
     material: {
       title: 'Material',
-      desc: 'Acrylic blurs the least, frosted more, solid turns blur off.',
+      desc: 'Acrylic keeps the wallpaper outlines and adds fine grain. Frosted softens the image. Solid uses opaque panels.',
       acrylic: 'Acrylic',
-      frosted: 'Frosted',
+      frosted: 'Frosted glass',
       solid: 'Solid',
     },
     library: {
@@ -416,17 +382,30 @@ export default {
       open: 'Open folder',
       loading: 'Loading…',
     },
-    version: {
-      title: 'Version',
-      desc: 'Derived from git history: tagging a commit is a release; dev builds carry the commit id.',
-      dirty: 'Uncommitted changes',
-    },
     about: {
       name: 'MeetStar Launcher',
-      hint: 'You provide the executable and arguments yourself; the launcher never touches game files',
-      build: 'Build time',
-      stack: 'Built with',
-      stackValue: 'React 19 · TypeScript · Rust + Tauri 2',
+      description: 'Organize and launch your Paradox games in one place.',
+      version: 'Version',
+      commit: 'Git commit',
+      commitUnavailable: 'Unavailable',
+      dirty: 'Built with uncommitted changes',
+      buildTime: 'Build time',
+      stack: 'Technology stack',
+      technology: {
+        desktop: 'Desktop host',
+        frontend: 'User interface',
+        tooling: 'Build and test',
+        rust: { name: 'Rust', role: 'Game library, launching, and local data' },
+        tauri: { name: 'Tauri 2', role: 'Native windows and host–frontend messaging' },
+        react: { name: 'React 19', role: 'Page rendering and interaction' },
+        typescript: { name: 'TypeScript', role: 'Frontend type checking' },
+        radix: { name: 'Radix UI', role: 'Menus, dialogs, and switches' },
+        gsap: { name: 'GSAP', role: 'Page transitions and component animation' },
+        vite: { name: 'Vite', role: 'Development server and frontend bundling' },
+        vitest: { name: 'Vitest', role: 'Frontend unit and component tests' },
+      },
+      license: 'License',
+      licenseValue: 'MIT',
     },
     keys: {
       title: 'Keyboard',
@@ -439,8 +418,7 @@ export default {
   account: {
     title: 'Account',
     fallbackName: 'Paradox account',
-    unavailable:
-      'This build does not include the account module, so signing in and account management are unavailable. The rest of the launcher works as usual.',
+    unavailable: 'Account service is unavailable in this build.',
     tabs: {
       signIn: 'Sign in',
       register: 'Register',
@@ -529,8 +507,7 @@ export default {
     levelError: 'ERROR',
     truncated: 'Log is too long — showing the tail',
     empty: 'No matching log lines',
-    open: 'View log',
-    close: 'Close',
+    readFailed: 'Could not read the log',
     refresh: 'Refresh',
   },
   plugins: {

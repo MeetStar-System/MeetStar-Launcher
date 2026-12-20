@@ -1,22 +1,46 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 // jsdom 不实现 matchMedia；prefersReducedMotion 的 try/catch 会按 false 处理，
 // 这里补一个显式实现，避免把「环境不支持」误当成降级路径来验证。
 vi.stubGlobal('matchMedia', () => ({ matches: false }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-import { useRef } from 'react'
 import gsap from 'gsap'
-import { easeOf, playSkeletonPulse, playStaggerEnter, useViewPresence } from './motion'
+import {
+  easeOf,
+  playSkeletonPulse,
+  playStaggerEnter,
+  useTaglineChars,
+  useTitleChars,
+  useViewPresence,
+} from './motion'
 
 /** 真 GSAP + 真 React 渲染的冒烟：其余用例都把 GSAP mock 掉了，
  *  这里验证 CustomEase 注册、无限 repeat 补间与视图 presence 在真实运行时不抛错。
  *  React 的 act 需要 IS_REACT_ACT_ENVIRONMENT 标记，否则每次渲染打一条 stderr。 */
-function Probe() {
-  const presenceRef = useRef<HTMLDivElement>(null)
-  const [, leaving] = useViewPresence<'a' | 'b'>('a')
-  return <div ref={presenceRef} data-leaving={String(leaving)} />
+function Probe({ target = 'a' }: { target?: 'a' | 'b' | 'c' }) {
+  const [displayed, leaving, stageRef] = useViewPresence(target)
+  return (
+    <div ref={stageRef} data-leaving={String(leaving)}>
+      {displayed}
+    </div>
+  )
+}
+
+function HomeTextProbe({ text }: { text: string }) {
+  const titleRef = useTitleChars(text)
+  const taglineRef = useTaglineChars(text)
+  return (
+    <>
+      <h1 ref={titleRef}>
+        <span data-char>{text}</span>
+      </h1>
+      <p ref={taglineRef}>
+        <span data-char>{text}</span>
+      </p>
+    </>
+  )
 }
 
 let root: Root | null = null
@@ -69,5 +93,53 @@ describe('动效运行时冒烟', () => {
   it('视图 presence 在真实挂载下首帧直接渲染目标值', () => {
     const el = mount(<Probe />)
     expect(el.querySelector('[data-leaving]')?.getAttribute('data-leaving')).toBe('false')
+  })
+
+  it('首页在切换游戏后重新挂载时完整显示相同文字，并播放改过的文字', () => {
+    const view = (text?: string) => <StrictMode>{text && <HomeTextProbe text={text} />}</StrictMode>
+    const el = mount(view('上一款游戏'))
+    const characters = () => Array.from(el.querySelectorAll<HTMLElement>('[data-char]'))
+    act(() => root!.render(view('当前游戏')))
+    expect(gsap.getTweensOf(characters())).toHaveLength(2)
+
+    act(() => root!.render(view()))
+    act(() => root!.render(view('当前游戏')))
+    expect(characters().map((char) => [char.style.opacity, char.style.visibility])).toEqual([
+      ['', ''],
+      ['', ''],
+    ])
+    expect(gsap.getTweensOf(characters())).toHaveLength(0)
+
+    act(() => root!.render(view()))
+    act(() => root!.render(view('另一款游戏')))
+    const tweens = gsap.getTweensOf(characters())
+    expect(tweens).toHaveLength(2)
+    act(() => tweens.forEach((tween) => tween.progress(1)))
+    expect(characters().map((char) => [char.style.opacity, char.style.visibility])).toEqual([
+      ['', ''],
+      ['', ''],
+    ])
+  })
+
+  it('快速导航只提交最后一个页面，且取消导航恢复原页面', () => {
+    const el = mount(<Probe />)
+    const stage = el.firstElementChild as HTMLDivElement
+    act(() => root!.render(<Probe target="b" />))
+    expect(stage.textContent).toBe('a')
+    expect(stage.dataset.leaving).toBe('true')
+    act(() => root!.render(<Probe target="a" />))
+    expect(stage.textContent).toBe('a')
+    expect(stage.dataset.leaving).toBe('false')
+    act(() => root!.render(<Probe target="b" />))
+    act(() => root!.render(<Probe target="c" />))
+    act(() => {
+      gsap.getTweensOf(stage).forEach((tween) => tween.progress(1))
+    })
+    expect(stage.textContent).toBe('c')
+    expect(stage.dataset.leaving).toBe('false')
+    act(() => {
+      gsap.getTweensOf(stage).forEach((tween) => tween.progress(1))
+    })
+    expect(stage.style.opacity).toBe('')
   })
 })

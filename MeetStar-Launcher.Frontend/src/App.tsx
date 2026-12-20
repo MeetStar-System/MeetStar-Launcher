@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LocaleProvider, useLocale } from './i18n/react'
 import {
+  playEnter,
   playFadeIn,
   useChangeTween,
   useEnter,
@@ -32,6 +33,7 @@ import { notify } from './components/ui/toast'
 import type { MenuItem } from './components/ui/menu-types'
 import {
   loadApps,
+  loadGameLogo,
   notifyStartupReady,
   saveApp,
   removeApp,
@@ -80,13 +82,13 @@ import { errorCodeToKey, FALLBACK_ERROR_KEY } from './i18n/errorKeys'
 import { attachResizeJelly } from './resize-jelly'
 import { useHomeChrome } from './useHomeChrome'
 import { coverFor } from './game-covers'
-import { requestArtwork } from './artwork'
+import { measureLogo, requestArtwork } from './artwork'
 import { requestGameVersion } from './game-version'
 import type { AppearanceSettings, GameItem, LauncherApp } from './types'
 
 type LaunchEvent = { name: string; at: number }
 // library 是首页（选中游戏后同一页切背景与启动按钮）；collection 是独立的游戏库网格，两者互斥
-type View = 'library' | 'collection' | 'settings' | 'mods' | 'downloads'
+type View = 'library' | 'collection' | 'settings' | 'downloads'
 type NavigationEntry = { view: View }
 
 /** 重启后回到上次停留的页面；mods 有守卫兜底，损坏值回落首页。 */
@@ -105,7 +107,7 @@ function readPersistedView(): View | null {
 function writePersistedView(view: View): void {
   try {
     // 首页记 null，历史里的 mods 只属于当次会话
-    localStorage.setItem(VIEW_KEY, view === 'library' || view === 'mods' ? '' : view)
+    localStorage.setItem(VIEW_KEY, view === 'library' ? '' : view)
   } catch {
     // 记不住只影响下次启动的落点
   }
@@ -127,7 +129,6 @@ const STARTUP_SHAPES: Record<View, SkeletonShape[]> = {
   library: ['title', 'text'],
   collection: Array.from({ length: 8 }, () => 'card' as const),
   settings: ['title', 'line', 'line', 'line', 'line'],
-  mods: ['title', 'block', 'block'],
   downloads: ['title', 'block', 'block'],
 }
 const COVER_FALLBACK_BLUR = 18
@@ -299,15 +300,17 @@ function LauncherApp() {
       return nextHistory
     })
   }, [rememberScroll])
+  const [modsGameName, setModsGameName] = useState<string | null>(null)
   const requestView = useCallback(
     (next: View) => {
-      if (modsRef.current && next !== 'mods' && !modsRef.current.confirmLeave()) return
+      if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
+      // 弹窗只在主界面（游戏库）有意义；导航去其他视图时一并收起
+      if (next !== 'library') setModsGameName(null)
       setView(next)
     },
-    [setView],
+    [modsGameName, setView],
   )
   const [selectedName, setSelectedName] = useState<string | null>(null)
-  const [modsGameName, setModsGameName] = useState<string | null>(null)
   /** 宿主窗口是否在前台：失焦时把标题栏、侧栏和主视觉压暗一档 */
   const [windowFocused, setWindowFocused] = useState(true)
 
@@ -511,6 +514,8 @@ function LauncherApp() {
   const [displayedEntry, viewLeaving, stageRef] = useViewPresence(navigationEntry)
   const displayedView = displayedEntry.view
   const isHome = displayedView === 'library'
+  const hasPageSurfaces =
+    displayedView === 'settings' || displayedView === 'collection' || displayedView === 'downloads'
 
   useLayoutEffect(() => {
     displayedEntryRef.current = displayedEntry
@@ -546,19 +551,6 @@ function LauncherApp() {
   // 只补间图片层，网格画布保持可见，避免露出透明窗口底层。
   const backdropRef = useChangeTween<HTMLDivElement>(backdropImage, (el) => playFadeIn(el, 0))
 
-  useEffect(() => {
-    if (
-      startupReady &&
-      view === 'mods' &&
-      (!modsGame || modsGame.name !== selected?.name || !supportsMods(modsGame))
-    ) {
-      setView('library')
-    }
-  }, [startupReady, view, selected, modsGame, setView])
-
-  /** 版本行出现时淡入：null→值的变化才播，首帧就带版本时不播 */
-  const versionRef = useChangeTween<HTMLDivElement>(gameVersionLabel, (el) => playFadeIn(el, 0))
-
   /**
    * 右上角小贴士：换一次选中游戏推进一位（池内回卷），切回来也不重复同一条。
    * 计数只在这里递增，渲染纯派生；清单外游戏为 null，不渲染。
@@ -574,11 +566,21 @@ function LauncherApp() {
       setTipNth((n) => n + 1)
     }
   }, [selectedTipsName])
+  const homeTip = selectedTipsName ? tipFor(selectedTipsName, tipNth) : null
+  const showHomeTip = isHome && homeTip !== null && !accountOpen
+  const tipRef = useChangeTween<HTMLDivElement>(
+    startupReady && showHomeTip ? homeTip : null,
+    (el) => playEnter(el, 'page'),
+  )
+  const gameActionsRef = useChangeTween<HTMLDivElement>(
+    startupReady && isHome ? selectedTipsName : null,
+    (el) => playEnter(el, 'page'),
+  )
   useEffect(() => {
+    if (!showHomeTip) return
     const timer = window.setTimeout(() => setTipNth((n) => n + 1), TIP_ROTATE_MS)
     return () => window.clearTimeout(timer)
-  }, [tipNth])
-  const homeTip = selectedTipsName ? tipFor(selectedTipsName, tipNth) : null
+  }, [showHomeTip, tipNth])
 
   /**
    * 没有横版图时封面仍会铺满整屏，但竖版封面裁切后就是一张放大的卡片；
@@ -608,7 +610,7 @@ function LauncherApp() {
   } as React.CSSProperties
 
   /** 透明档叠回窗口的画布浓度：0 完全透出桌面，100 只剩窗口底色。 */
-  const surfaceVeil = background.kind === 'none' ? background.opacity / 100 : 0
+  const surfaceVeil = background.kind === 'none' && !hasPageSurfaces ? background.opacity / 100 : 0
 
   const selectedBusy = selected !== null && launching === selected.name
 
@@ -862,14 +864,19 @@ function LauncherApp() {
     if (document.querySelector('.dialog:not([hidden])')) return
 
     if (event.key === 'Escape') {
-      if (view !== 'library' && (!modsRef.current || modsRef.current.confirmLeave())) {
+      if (
+        modsGameName === null &&
+        view !== 'library' &&
+        (!modsRef.current || modsRef.current.confirmLeave())
+      ) {
         event.preventDefault()
         goBack()
       }
       return
     }
 
-    if (view !== 'library' || displayedView !== 'library') return
+    // mods 全屏弹窗开着时主界面的快捷键全部让位（Esc 由 ModsView 自己处理）
+    if (modsGameName !== null || view !== 'library' || displayedView !== 'library') return
 
     const focusIdle = document.activeElement === null || document.activeElement === document.body
     if (!focusIdle) return
@@ -914,6 +921,7 @@ function LauncherApp() {
     dialogVisible,
     pendingDelete,
     accountOpen,
+    modsGameName,
     view,
     displayedView,
     selected,
@@ -922,11 +930,11 @@ function LauncherApp() {
     goBack,
   ])
 
-  function onSelect(name: string) {
-    if (view === 'mods' && modsRef.current && !modsRef.current.confirmLeave()) return
+  function onSelect(name: string | null) {
+    if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
     setSelectedName(name)
     writeSelectedGame(name)
-    persistAppearance({ selectedGame: name })
+    persistAppearance({ selectedGame: name ?? '' })
     setView('library')
   }
 
@@ -1168,7 +1176,8 @@ function LauncherApp() {
   return (
     <div
       ref={frameRef}
-      className={`window${isHome ? ' is-home' : ''}${windowFocused ? '' : ' is-inactive'}`}
+      className={`window${isHome ? ' is-home' : ''}${hasPageSurfaces ? ' has-page-surfaces' : ''}${windowFocused ? '' : ' is-inactive'}`}
+      style={{ '--chrome-opacity': `${background.opacity}%` } as React.CSSProperties}
     >
       {/* 透明档的半透底色：单独一层，网格与游戏背景都不在时也生效 */}
       <div className="surface-veil" style={{ opacity: surfaceVeil }} />
@@ -1199,16 +1208,16 @@ function LauncherApp() {
       <div className="body">
         <Sidebar
           ref={sidebarRef}
-          homeActive={view === 'library' || view === 'mods'}
+          homeActive={view === 'library'}
           collectionActive={view === 'collection'}
           settingsActive={view === 'settings'}
           downloadsActive={view === 'downloads'}
           onDownloads={() => requestView('downloads')}
           recentGames={startupReady ? recentGames : []}
           loading={!startupReady}
-          selectedName={selectedName}
+          selectedName={selected?.name ?? null}
           onSelectGame={onSelect}
-          onHome={() => requestView('library')}
+          onHome={() => onSelect(null)}
           onCollection={() => requestView('collection')}
           onSettings={() => requestView('settings')}
         />
@@ -1281,32 +1290,44 @@ function LauncherApp() {
                 errorMessage={errorMessage}
               />
             )}
-            {startupReady && displayedView === 'mods' && modsGame && (
-              <ModsView
-                ref={modsRef}
-                key={modsGame.name}
-                game={modsGame.name}
-                launching={launching !== null}
-                onBack={goBack}
-                onLaunch={(pack) => void onLaunch(modsGame, pack)}
-                errorMessage={(error) => errorMessage(error, { name: modsGame.name })}
-              />
-            )}
 
             {startupReady && displayedView === 'library' && (
               <div
-                className={`home${hasBackdrop ? ' on-backdrop' : ''}`}
+                className={`home${selected ? ' home-game' : ''}${hasBackdrop ? ' on-backdrop' : ''}`}
                 onContextMenu={onHomeContextMenu}
               >
-                <HomeMark title={homeTitle} tagline={homeTagline} />
+                <HomeMark
+                  title={homeTitle}
+                  tagline={homeTagline}
+                  isGame={selected !== null}
+                  executablePath={executablePath}
+                  version={selected ? gameVersionLabel : null}
+                />
+                {showHomeTip && (
+                  <div ref={tipRef} className="home-tip" key={homeTip}>
+                    <div className="home-tip-head">
+                      <span className="home-tip-label">{t('home.tipsLabel')}</span>
+                      <button
+                        type="button"
+                        className="icon-btn home-tip-next"
+                        onClick={() => setTipNth((n) => n + 1)}
+                        aria-label={t('home.tipsNext')}
+                        title={t('home.tipsNext')}
+                      >
+                        <Icon name="refresh" size={14} />
+                      </button>
+                    </div>
+                    <TipText text={homeTip} />
+                    <span className="home-tip-progress" aria-hidden="true" />
+                  </div>
+                )}
                 {selected && (
-                  <div className="home-launch home-mods-actions">
+                  <div ref={gameActionsRef} className="home-launch home-mods-actions">
                     {supportsMods(selected) && (
                       <Btn
                         disabled={launching !== null}
                         onClick={() => {
                           setModsGameName(selected.name)
-                          setView('mods')
                         }}
                       >
                         {t('mods.title')}
@@ -1341,6 +1362,20 @@ function LauncherApp() {
               </div>
             )}
           </div>
+
+          {modsGameName !== null && modsGame && (
+            <div className="mods-overlay">
+              <ModsView
+                ref={modsRef}
+                key={modsGame.name}
+                game={modsGame.name}
+                launching={launching !== null}
+                onBack={() => setModsGameName(null)}
+                onLaunch={(pack) => void onLaunch(modsGame, pack)}
+                errorMessage={(error) => errorMessage(error, { name: modsGame.name })}
+              />
+            </div>
+          )}
         </main>
 
         {/* 侧栏展开时压在主区上的遮罩层：点它收起侧栏。
@@ -1351,33 +1386,6 @@ function LauncherApp() {
       {/* 底部暗角按窗口定位：放在 .home 里会被 .main 的 padding 收进内容盒，
           右缘与底缘停在离窗边 26px 处，与铺满整窗的背景图之间露出一条硬边 */}
       {hasBackdrop && isHome && <div className="home-scrim" aria-hidden="true" />}
-
-      {isHome && selected && gameVersionLabel && (
-        <div ref={versionRef} className={`home-version${hasBackdrop ? ' on-backdrop' : ''}`}>
-          {gameVersionLabel}
-        </div>
-      )}
-
-      {/* 账户抽屉打开时隐藏小贴士：tip 在 z-5、抽屉在 z-60，留着只会被面板盖住，
-          但进度条与 10s 轮换仍在后台跑，关上后内容与倒计时都已漂移 */}
-      {isHome && selected && homeTip && !accountOpen && (
-        <div className={`home-tip${hasBackdrop ? ' on-backdrop' : ''}`} key={homeTip}>
-          <div className="home-tip-head">
-            <span className="home-tip-label">{t('home.tipsLabel')}</span>
-            <button
-              type="button"
-              className="icon-btn home-tip-next"
-              onClick={() => setTipNth((n) => n + 1)}
-              aria-label={t('home.tipsNext')}
-              title={t('home.tipsNext')}
-            >
-              <Icon name="refresh" size={14} />
-            </button>
-          </div>
-          <TipText text={homeTip} />
-          <span className="home-tip-progress" aria-hidden="true" />
-        </div>
-      )}
 
       <AccountView
         open={accountOpen}
@@ -1457,21 +1465,72 @@ function TipText({ text }: { text: string }) {
 }
 
 /** 首页品牌区：随挂载播一次 GSAP 入场（原 .rise 关键帧）；切换游戏时标题逐字入场、副标题打字机显现 */
-function HomeMark({ title, tagline }: { title: string; tagline: string }) {
+function HomeMark({
+  title,
+  tagline,
+  isGame,
+  executablePath,
+  version,
+}: {
+  title: string
+  tagline: string
+  isGame: boolean
+  executablePath: string | null
+  version: string | null
+}) {
   const riseRef = useEnter<HTMLDivElement>('rise')
   const titleRef = useTitleChars(title)
   const taglineRef = useTaglineChars(tagline)
+  const [gameLogo, setGameLogo] = useState<{
+    path: string
+    url: string
+    bounds: NonNullable<ReturnType<typeof measureLogo>>
+  } | null>(null)
+  useEffect(() => {
+    if (!executablePath) return
+    const path = executablePath
+    let cancelled = false
+    let url: string | null = null
+    async function loadLogo() {
+      try {
+        const file = await loadGameLogo(path)
+        if (!file || cancelled) return
+        url = URL.createObjectURL(file)
+        const image = new Image()
+        image.src = url
+        await image.decode()
+        if (cancelled) return
+        const bounds = measureLogo(image)
+        if (bounds) setGameLogo({ path, url, bounds })
+      } catch (error) {
+        if (!cancelled) console.warn('读取游戏标题图失败', error)
+      }
+    }
+    void loadLogo()
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+      setGameLogo((current) => (current?.path === path ? null : current))
+    }
+  }, [executablePath])
+  const logo = gameLogo?.path === executablePath ? gameLogo : null
   return (
     <div ref={riseRef} className="home-mark">
-      <span className="home-star" aria-hidden="true" />
-      <h1 ref={titleRef}>
-        {Array.from(title).map((char, index) => (
-          // 按位拆分的动画 span：同一字符可重复出现，且整个 h1 随 title 切换重建，index 即位次
-          <span key={index} data-char>
-            {char}
-          </span>
-        ))}
-      </h1>
+      {!isGame && <span className="home-star" aria-hidden="true" />}
+      {logo ? (
+        <h1 className="home-game-logo-heading">
+          <HomeGameLogo title={title} url={logo.url} bounds={logo.bounds} />
+        </h1>
+      ) : (
+        <h1 ref={titleRef}>
+          {Array.from(title).map((char, index) => (
+            // 按位拆分的动画 span：同一字符可重复出现，且整个 h1 随 title 切换重建，index 即位次
+            <span key={index} data-char>
+              {char}
+            </span>
+          ))}
+        </h1>
+      )}
       <p ref={taglineRef} className="home-tagline">
         {Array.from(tagline).map((char, index) => (
           <span key={index} data-char>
@@ -1479,6 +1538,48 @@ function HomeMark({ title, tagline }: { title: string; tagline: string }) {
           </span>
         ))}
       </p>
+      {version && <HomeVersion key={version} version={version} />}
+    </div>
+  )
+}
+
+function HomeGameLogo({
+  title,
+  url,
+  bounds,
+}: {
+  title: string
+  url: string
+  bounds: NonNullable<ReturnType<typeof measureLogo>>
+}) {
+  const { width, height, left, top, visibleWidth, visibleHeight } = bounds
+  return (
+    <span
+      className="home-game-logo"
+      style={{
+        width: Math.min(280, (118 * visibleWidth) / visibleHeight),
+        aspectRatio: `${visibleWidth} / ${visibleHeight}`,
+      }}
+    >
+      <img
+        src={url}
+        alt={title}
+        style={{
+          width: `${(100 * width) / visibleWidth}%`,
+          height: `${(100 * height) / visibleHeight}%`,
+          left: `${(-100 * left) / visibleWidth}%`,
+          top: `${(-100 * top) / visibleHeight}%`,
+        }}
+      />
+    </span>
+  )
+}
+
+function HomeVersion({ version }: { version: string }) {
+  const ref = useEnter<HTMLDivElement>('page')
+  return (
+    <div ref={ref} className="home-version">
+      {version}
     </div>
   )
 }

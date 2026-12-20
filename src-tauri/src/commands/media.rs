@@ -2,10 +2,18 @@
 //!
 //! 这些命令只读，不持有库状态锁；失败返回 None，由前端回退占位。
 
-/// 选中游戏的 Steam 库横版背景图（JPEG 字节，前端拼 data URI）；没有时返回 None。
+/// 读取 Steam 库背景图或 PNG 标题图；没有缓存时前端回退到封面或文字标题。
 #[tauri::command]
-pub fn artwork_get(executable_path: String, locale: Option<String>) -> Option<Vec<u8>> {
-    crate::domain::artwork::get_artwork(&executable_path, locale.as_deref())
+pub fn artwork_get(
+    executable_path: String,
+    locale: Option<String>,
+    logo: Option<bool>,
+) -> Option<Vec<u8>> {
+    if logo.unwrap_or(false) {
+        crate::domain::artwork::get_logo(&executable_path)
+    } else {
+        crate::domain::artwork::get_artwork(&executable_path, locale.as_deref())
+    }
 }
 
 /// 游戏封面 JPEG 字节；没有时返回 None。

@@ -1,4 +1,8 @@
-/* 插件管理面板：标题下的提示行、卡片列表与权限标签，零渐变。 */
+.plugins-view {
+  display: grid;
+  gap: 12px;
+}
+
 .plugins-hint {
   margin: 0;
   color: var(--ink-2);
@@ -29,12 +33,12 @@
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
-  background: var(--face);
+  background: var(--settings-card-fill);
   box-shadow: var(--shadow-card);
 }
 
 .plugins-card:hover {
-  background: var(--face-hover);
+  border-color: var(--line-strong);
 }
 
 .plugins-card-head {

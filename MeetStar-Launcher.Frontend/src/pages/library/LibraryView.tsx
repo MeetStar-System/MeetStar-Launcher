@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useLocale } from '../i18n/react'
-import { playStaggerEnter, useCountUp, useEnter } from '../motion'
-import Btn from './ui/Btn'
-import Icon from './ui/Icon'
-import { SkeletonGroup } from './ui/Skeleton'
-import { coverFor } from '../game-covers'
-import type { LauncherApp } from '../types'
-import './css/LibraryView.css'
+import { useLocale } from '../../i18n/react'
+import { playStaggerEnter, useCountUp, useEnter } from '../../motion'
+import Btn from '../../components/ui/Btn'
+import Icon from '../../components/ui/Icon'
+import { SkeletonGroup } from '../../components/ui/Skeleton'
+import { coverFor } from '../../game-covers'
+import type { LauncherApp } from '../../types'
+import './LibraryView.css'
 
 interface LibraryViewProps {
   apps: LauncherApp[]
   /** 只列已入库的游戏，扫描进度与空态都要能回到这一步 */
   scanning: boolean
-  desktop: boolean
+  canScan: boolean
   /** 首次拉取未结束：整页显示骨架卡片，数字与卡片入场都等数据到位再播 */
   loading: boolean
   onSelect: (name: string) => void
@@ -28,7 +28,7 @@ function countText(value: number, template: string): string {
 export default function LibraryView({
   apps,
   scanning,
-  desktop,
+  canScan,
   loading,
   onSelect,
   onScan,
@@ -50,22 +50,21 @@ export default function LibraryView({
   const countRef = useCountUp(apps.length, formatCount)
   const riseRef = useEnter<HTMLElement>('rise')
   const gridRef = useRef<HTMLDivElement>(null)
-  const staggered = useRef(false)
+  const hasGrid = !loading && cards.length > 0
 
-  // 卡片逐张错落入场：只在数据首次到位时播一次，之后扫描增删卡片不重播整排
+  // 按网格是否存在触发入场，扫描更新非空列表时保留已显示的卡片。
   useEffect(() => {
-    if (loading || staggered.current) return
     const grid = gridRef.current
-    if (!grid) return
-    staggered.current = true
+    if (!hasGrid || !grid) return
     const tweens = playStaggerEnter(grid, '.col-card', 'deal')
     return () => {
-      tweens.forEach((tween) => tween.kill())
+      // StrictMode 会清理尚未完成的入场，先到终点清除补间留下的内联样式。
+      tweens.forEach((tween) => tween.progress(1).kill())
     }
-  }, [loading, cards.length])
+  }, [hasGrid])
 
   return (
-    <section ref={riseRef} className="collection">
+    <section ref={riseRef} className="collection" aria-busy={loading}>
       <header className="col-head">
         <h1 className="page-title">{t('collection.title')}</h1>
         {loading ? (
@@ -77,7 +76,7 @@ export default function LibraryView({
         )}
         <Btn
           className="col-scan"
-          disabled={scanning || !desktop}
+          disabled={loading || scanning || !canScan}
           onClick={onScan}
           aria-busy={scanning}
         >
@@ -92,7 +91,7 @@ export default function LibraryView({
 
       {loading ? (
         <SkeletonGroup shapes={Array(8).fill('card' as const)} className="skeleton-grid" />
-      ) : cards.length > 0 ? (
+      ) : hasGrid ? (
         <div ref={gridRef} className="col-grid">
           {cards.map((card) => (
             <button

@@ -28,9 +28,10 @@ it('页面切换保留背景，导航返回与整合包离开确认一致', asyn
     expect(button).not.toBeNull()
     await act(async () => button!.click())
   }
+  // Esc 走真实冒泡链：body（ModsView 弹窗监听）→ window（App 全局监听）
   const back = async () => {
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
   }
   try {
@@ -41,20 +42,19 @@ it('页面切换保留背景，导航返回与整合包离开确认一致', asyn
     )
     const background = container.querySelector('.backdrop-image')
     expect(background).not.toBeNull()
-    expect(container.querySelector('.sb-nav > button[aria-selected="true"]')).not.toBeNull()
+    expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('false')
     await click('.home-mods-actions button:first-child')
     expect(container.querySelector('.mods-editor')).not.toBeNull()
     expect(container.querySelector('.backdrop-image')).toBe(background)
-    expect(container.querySelector('.sb-nav > button[aria-selected="true"]')).not.toBeNull()
 
     const main = container.querySelector<HTMLElement>('.main')!
     main.scrollTop = 240
-    const name = container.querySelector<HTMLInputElement>('.mods-editor input')!
+    const name = container.querySelector<HTMLInputElement>('.mods-heading .mods-field input')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Draft')
       name.dispatchEvent(new Event('input', { bubbles: true }))
     })
-    await click('.sb-settings-slot button:nth-child(2)')
+    await click('.sb-home')
     expect(confirmLeave).toHaveBeenCalledTimes(1)
     expect(container.querySelector('.mods-editor')).not.toBeNull()
     expect(main.scrollTop).toBe(240)
@@ -74,15 +74,15 @@ it('页面切换保留背景，导航返回与整合包离开确认一致', asyn
     expect(container.querySelector('.backdrop-image')).toBe(background)
     main.scrollTop = 80
     await back()
-    expect(container.querySelector('.mods-editor')).not.toBeNull()
-    expect(main.scrollTop).toBe(240)
-    await back()
     expect(container.querySelector('.home')).not.toBeNull()
     expect(container.querySelector('.backdrop-image')).toBe(background)
-    expect(main.scrollTop).toBe(0)
+    // 回到先前的库视图条目，滚动位置随条目恢复（弹窗时代弹窗不再随之重开）
+    expect(main.scrollTop).toBe(240)
 
     await click('.home-mods-actions button:first-child')
-    expect(main.scrollTop).toBe(0)
+    expect(container.querySelector('.mods-editor')).not.toBeNull()
+    // 弹窗时代打开弹窗不切换视图，主区滚动原位保留
+    expect(main.scrollTop).toBe(240)
     await click('.sb-toggle-row')
     expect(container.querySelector('.sidebar:not(.collapsed)')).not.toBeNull()
     await act(async () => {
@@ -91,12 +91,18 @@ it('页面切换保留背景，导航返回与整合包离开确认一致', asyn
         .dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 120 }))
     })
     expect(container.querySelector('.sidebar.collapsed')).not.toBeNull()
-    expect(main.scrollTop).toBe(120)
+    // 弹窗开着时主区滚动停留在 240，遮罩滚轮在其上叠加 120
+    expect(main.scrollTop).toBe(360)
     await click('.sb-recent-game')
     expect(container.querySelector('.home-mark h1')?.textContent).toBe('Stellaris')
     expect(container.querySelector('.home-tagline')?.textContent).toBe(
       '从一艘科研船起步，勘测星系、接触异族、扩张疆土，在这片随机生成的星海里缔造属于你的银河帝国。',
     )
+    expect(container.querySelector('.sb-recent-game')?.getAttribute('aria-selected')).toBe('true')
+    await click('.sb-home')
+    expect(container.querySelector('.home-mark h1')?.textContent).toBe('MeetStar Launcher')
+    expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('true')
+    expect(container.querySelector('.sb-recent-game')?.getAttribute('aria-selected')).toBe('false')
   } finally {
     await act(async () => root.unmount())
     container.remove()

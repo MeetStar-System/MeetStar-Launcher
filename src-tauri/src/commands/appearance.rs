@@ -16,7 +16,11 @@ pub fn get_appearance(state: LibState<'_>) -> Result<AppearanceSettings, String>
 
 /// 整份外观设置保存：逐字段过归一化入口后落盘。
 #[tauri::command]
-pub fn save_appearance(state: LibState<'_>, settings: AppearanceSettings) -> Result<(), String> {
+pub fn save_appearance(
+    app: tauri::AppHandle,
+    state: LibState<'_>,
+    settings: AppearanceSettings,
+) -> Result<(), String> {
     with_library(&state, |lib| {
         let current = lib.appearance.clone();
         let mut next = settings;
@@ -34,18 +38,19 @@ pub fn save_appearance(state: LibState<'_>, settings: AppearanceSettings) -> Res
         next.sidebar_width = normalize::clamp_i32(next.sidebar_width, 208, 380);
         next.log_level = normalize::log_level(&next.log_level, &current.log_level);
 
-        // 换壁纸的联动：清图退回 grid，给图进 image 档
+        // 前端壁纸也可存在 IndexedDB，路径与背景档位各自保存。
         next.wallpaper_path = next.wallpaper_path.trim().to_string();
-        if next.wallpaper_path.is_empty() && next.background_kind == "image" {
-            next.background_kind = "grid".into();
-        } else if !next.wallpaper_path.is_empty() {
-            next.background_kind = "image".into();
-        }
 
         lib.appearance = next;
         // 阈值立即生效：设置页改完就该看到新级别，不必等下次启动
         if let Some(level) = crate::logging::LogLevel::parse(&lib.appearance.log_level) {
             crate::logging::set_level(level);
+        }
+        // 透明档由系统合成器绘制模糊：档位变化时同步窗口材质，避免同档位
+        // 保存（拖滑杆时高频落盘）反复套用导致模糊层闪烁
+        if lib.appearance.background_kind != current.background_kind {
+            let kind = lib.appearance.background_kind.clone();
+            crate::domain::window_effects::apply(&app, &kind);
         }
         config::save_appearance(&lib.appearance)
     })

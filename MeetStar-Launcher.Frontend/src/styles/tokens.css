@@ -81,11 +81,7 @@
   --canvas: #e3e7ee;
   --canvas-2: #eef1f6;
   --pane-solid: #f8fafd;
-  --pane-tint: rgba(252, 253, 255, 0.66);
-  --pane-strong-tint: rgba(252, 253, 255, 0.84);
-  /* 浮层（对话框 / 菜单 / 抽屉）比内容面更实：底下是内容而不是底图 */
-  --pop-tint: rgba(251, 252, 254, 0.9);
-  --noise-opacity: 0.05;
+  --grain-strength: 0.065;
 
   /* 底图网格：用 SVG 画 1px 线，不用 linear-gradient（项目禁用渐变语法）。
      颜色写死在 URI 里，所以明暗各备一组 */
@@ -141,10 +137,10 @@ html[data-theme='dark'] {
   --canvas: #0a0d12;
   --canvas-2: #101419;
   --pane-solid: #12171e;
-  --pane-tint: rgba(255, 255, 255, 0.055);
-  --pane-strong-tint: rgba(255, 255, 255, 0.075);
-  --pop-tint: rgba(26, 32, 41, 0.9);
-  --noise-opacity: 0.032;
+  --grain-strength: 0.045;
+
+  /* 暗色下壁纸/封面压暗层用纯黑：与 --canvas 解耦，遮罩只负责变暗不引入底色 */
+  --backdrop-dim-color: #000;
 
   --grid-major: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cpath d='M0 .5H128M.5 0V128' fill='none' stroke='%23ffffff' stroke-opacity='.06'/%3E%3C/svg%3E");
   --grid-minor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M0 .5H32M.5 0V32' fill='none' stroke='%23ffffff' stroke-opacity='.035'/%3E%3C/svg%3E");
@@ -180,25 +176,29 @@ html[data-theme='dark'] {
 }
 
 /* ─────────────────────────────────────────────────────────────
-   材质：只决定「面的不透明度 + 背景模糊强度」，不改布局、不改文字色。
-   切换方式与 Qomicex 的 data-material 一致，组件不需要知道档位；
-   三档共用同一个 --pane-fill，所以浮层、抽屉、菜单一起跟着变。
+   组件共享一组材质令牌。浮层比导航面更实，才能覆盖后面的文字和按钮。
+   材质只作用于面板类表面（pane/pop），背景层（颗粒、底图）不在其中：
+   换材质时背景保持不变。--wallpaper-grain 跟主题走，不跟材质走。
    ───────────────────────────────────────────────────────────── */
+:root {
+  --wallpaper-grain: var(--grain-strength);
+}
+
 :root,
 html[data-material='acrylic'] {
-  --pane-fill: var(--pane-tint);
-  --pane-fill-strong: var(--pane-strong-tint);
-  --pop-fill: var(--pop-tint);
-  --pane-blur: 20px;
-  --pane-sat: 150%;
+  --pane-fill: color-mix(in srgb, var(--pane-solid) 64%, transparent);
+  --pane-fill-strong: color-mix(in srgb, var(--pane-solid) 78%, transparent);
+  --pop-fill: color-mix(in srgb, var(--raised) 92%, transparent);
+  --pane-blur: 16px;
+  --pane-sat: 128%;
 }
 
 html[data-material='frosted'] {
-  --pane-fill: color-mix(in srgb, var(--pane-solid) 76%, var(--pane-tint));
-  --pane-fill-strong: color-mix(in srgb, var(--pane-solid) 88%, var(--pane-strong-tint));
-  --pop-fill: color-mix(in srgb, var(--raised) 88%, var(--pop-tint));
-  --pane-blur: 38px;
-  --pane-sat: 180%;
+  --pane-fill: color-mix(in srgb, var(--pane-solid) 80%, transparent);
+  --pane-fill-strong: color-mix(in srgb, var(--pane-solid) 90%, transparent);
+  --pop-fill: color-mix(in srgb, var(--raised) 96%, transparent);
+  --pane-blur: 32px;
+  --pane-sat: 92%;
 }
 
 html[data-material='solid'] {

@@ -33,6 +33,8 @@ pub struct LaunchRecord {
 
 /// 外观与行为设置的持久化形状。写入 `%LOCALAPPDATA%\MeetStar-Launcher\appearance.json`；
 /// 新增字段必须带默认值，旧配置文件缺字段时按默认档回落，不让损坏的数据挡住启动。
+/// 字段默认值集中在 `Default`：serde 的容器级 `default` 展开到这里，旧配置缺字段
+/// 一律按这里的当前默认档回落。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppearanceSettings {
@@ -46,7 +48,7 @@ pub struct AppearanceSettings {
     pub accent: String,
     /// "none" / "grid" / "image"
     pub background_kind: String,
-    /// 透明档叠多少窗口底色（0–100），0 表示完全透出桌面。
+    /// 透明档叠多少窗口底色（0–100），默认 50；0 表示完全透出桌面。
     pub background_opacity: i32,
     /// 底图遮罩的不透明度（0–100），保证图片上的文字仍可读。
     pub background_dim: i32,
@@ -86,7 +88,7 @@ impl Default for AppearanceSettings {
             surface: "transparent".into(),
             accent: "default".into(),
             background_kind: "grid".into(),
-            background_opacity: 0,
+            background_opacity: 50,
             background_dim: 35,
             background_blur: 0,
             wallpaper_path: String::new(),

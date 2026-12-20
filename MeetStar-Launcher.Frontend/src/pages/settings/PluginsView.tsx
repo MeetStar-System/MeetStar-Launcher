@@ -6,7 +6,7 @@
  * 第二实例推送的事件同样并入这条链路。列表每行提供卸载与调用导出函数。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocale } from '../i18n/react'
+import { useLocale } from '../../i18n/react'
 import {
   completePendingPluginPath,
   confirmPluginInstall,
@@ -20,20 +20,16 @@ import {
   uninstallPlugin,
   type InstallPreview,
   type InstalledPlugin,
-} from '../api/plugins'
-import { notify } from './ui/toast'
-import { BUS_TOPICS, onPluginEvent, onPluginOpenRequested, type UnlistenFn } from '../api/bus'
-import Btn from './ui/Btn'
-import Icon from './ui/Icon'
-import Input from './ui/Input'
-import ModalDialog from './ui/ModalDialog'
-import PluginInstallDialog from './PluginInstallDialog'
-import './css/PluginsView.css'
-
-interface PluginsViewProps {
-  /** 关闭面板 */
-  onClose: () => void
-}
+} from '../../api/plugins'
+import { notify } from '../../components/ui/toast'
+import { BUS_TOPICS, onPluginEvent, onPluginOpenRequested, type UnlistenFn } from '../../api/bus'
+import Btn from '../../components/ui/Btn'
+import Icon from '../../components/ui/Icon'
+import Input from '../../components/ui/Input'
+import ModalDialog from '../../components/ui/ModalDialog'
+import { SkeletonGroup } from '../../components/ui/Skeleton'
+import PluginInstallDialog from '../../components/PluginInstallDialog'
+import './PluginsView.css'
 
 /** 调用导出函数的结果展示形状。 */
 interface InvokeState {
@@ -43,9 +39,10 @@ interface InvokeState {
   result: string
 }
 
-export default function PluginsView({ onClose }: PluginsViewProps) {
+export default function PluginsView() {
   const { t } = useLocale()
   const [plugins, setPlugins] = useState<InstalledPlugin[]>([])
+  const [listStatus, setListStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [preview, setPreview] = useState<InstallPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [invoke, setInvoke] = useState<InvokeState | null>(null)
@@ -59,8 +56,12 @@ export default function PluginsView({ onClose }: PluginsViewProps) {
   const refresh = useCallback(async (): Promise<void> => {
     try {
       const next = await listPlugins()
-      if (!disposed.current) setPlugins(next)
+      if (disposed.current) return
+      setPlugins(next)
+      setListStatus('ready')
     } catch {
+      if (disposed.current) return
+      setListStatus((current) => (current === 'ready' ? current : 'failed'))
       notify(t('plugins.loadFailed'), { dismissible: true })
     }
   }, [t])
@@ -68,7 +69,7 @@ export default function PluginsView({ onClose }: PluginsViewProps) {
   /** 预览一个插件包路径；成功打开对话框后由确认或拒绝回执队列。 */
   const openPackage = useCallback(
     async (packagePath: string, fromQueue: boolean): Promise<void> => {
-      if (openBusy.current) return
+      if (openBusy.current || installPath.current) return
       openBusy.current = true
       try {
         const nextPreview = await preparePluginInstall(packagePath)
@@ -91,7 +92,7 @@ export default function PluginsView({ onClose }: PluginsViewProps) {
     try {
       const paths = await takePendingPluginPaths()
       for (const path of paths) {
-        if (disposed.current) return
+        if (disposed.current || installPath.current) return
         await openPackage(path, true)
       }
     } catch {
@@ -101,6 +102,7 @@ export default function PluginsView({ onClose }: PluginsViewProps) {
 
   useEffect(() => {
     disposed.current = false
+    let cancelled = false
     void refresh()
     const unlisteners: UnlistenFn[] = []
     // 宿主安装、卸载与运行失败都刷新列表；浏览器预览降级为空订阅。
@@ -108,36 +110,34 @@ export default function PluginsView({ onClose }: PluginsViewProps) {
       [BUS_TOPICS.PLUGIN_INSTALLED, BUS_TOPICS.PLUGIN_UNINSTALLED, BUS_TOPICS.PLUGIN_FAILED].map(
         (topic) =>
           onPluginEvent(topic, () => {
-            if (!disposed.current) void refresh()
+            if (!cancelled) void refresh()
           }),
       ),
     ).then((items) => {
       // 组件可能在订阅建立前就卸载；此时立刻取消，避免泄漏监听。
-      if (disposed.current) {
+      if (cancelled) {
         items.forEach((stop) => stop())
       } else {
         unlisteners.push(...items)
       }
     })
     // 第二实例双击文件关联：宿主推 `plugin.openRequested`（传输名 `plugin-open-requested`）。
-    // 面板已开着时由这条接住；面板没开时由 App 的同类订阅弹出面板、挂载时再 drain 队列。
+    // 分区已打开时直接读队列，从其他页进入时在挂载后读取。
     let openUnlisten: UnlistenFn | null = null
-    void onPluginOpenRequested((payload) => {
-      if (disposed.current) return
-      for (const path of payload.paths ?? []) {
-        void openPackage(path, true)
-      }
+    void onPluginOpenRequested(() => {
+      if (!cancelled) void drainPending()
     }).then((stop) => {
-      if (disposed.current) stop()
+      if (cancelled) stop()
       else openUnlisten = stop
     })
     void drainPending()
     return () => {
+      cancelled = true
       disposed.current = true
       unlisteners.forEach((stop) => stop())
       openUnlisten?.()
     }
-  }, [drainPending, openPackage, refresh])
+  }, [drainPending, refresh])
 
   const handleInstall = async (): Promise<void> => {
     try {
@@ -152,13 +152,16 @@ export default function PluginsView({ onClose }: PluginsViewProps) {
   const handleConfirm = async (granted: string[]): Promise<void> => {
     setBusy(true)
     const fromQueue = previewFromQueue.current
+    const path = installPath.current
     try {
       await confirmPluginInstall(granted)
       if (!disposed.current) setPreview(null)
-      if (fromQueue && installPath.current) {
-        await completePendingPluginPath(installPath.current).catch(() => undefined)
+      if (fromQueue && path) {
+        await completePendingPluginPath(path).catch(() => undefined)
       }
+      installPath.current = null
       await refresh()
+      if (!disposed.current) void drainPending()
     } catch {
       notify(t('plugins.installFailed'), { dismissible: true })
     } finally {
@@ -166,15 +169,18 @@ export default function PluginsView({ onClose }: PluginsViewProps) {
     }
   }
 
-  const handleReject = (): void => {
+  const handleReject = async (): Promise<void> => {
     const path = installPath.current
+    const fromQueue = previewFromQueue.current
     setPreview(null)
-    void rejectPluginInstall().catch(() =>
+    await rejectPluginInstall().catch(() =>
       notify(t('plugins.installFailed'), { dismissible: true }),
     )
-    if (previewFromQueue.current && path) {
-      void completePendingPluginPath(path).catch(() => undefined)
+    if (fromQueue && path) {
+      await completePendingPluginPath(path).catch(() => undefined)
     }
+    installPath.current = null
+    if (!disposed.current) void drainPending()
   }
 
   const handleUninstall = async (pluginId: string): Promise<void> => {
@@ -200,27 +206,23 @@ export default function PluginsView({ onClose }: PluginsViewProps) {
 
   return (
     <>
-      <ModalDialog
-        open
-        title={t('plugins.title')}
-        width={640}
-        onClose={onClose}
-        footer={
-          <>
-            <span className="spacer" />
-            <Btn variant="primary" onClick={() => void handleInstall()}>
-              <Icon name="folder" size={13} />
-              {t('plugins.install')}
-            </Btn>
-            <Btn variant="ghost" onClick={onClose}>
-              {t('plugins.close')}
-            </Btn>
-          </>
-        }
-      >
+      <section className="plugins-view">
+        <header className="settings-panel-heading">
+          <h2>{t('plugins.title')}</h2>
+          <Btn variant="primary" onClick={() => void handleInstall()}>
+            <Icon name="folder" size={13} />
+            {t('plugins.install')}
+          </Btn>
+        </header>
         <p className="plugins-hint">{t('plugins.installHint')}</p>
 
-        {plugins.length === 0 ? (
+        {listStatus === 'loading' ? (
+          <div role="status" aria-label={t('common.loading')}>
+            <SkeletonGroup shapes={['line', 'line', 'line']} />
+          </div>
+        ) : listStatus === 'failed' ? (
+          <p className="plugins-empty">{t('plugins.loadFailed')}</p>
+        ) : plugins.length === 0 ? (
           <p className="plugins-empty">{t('plugins.empty')}</p>
         ) : (
           <div className="plugins-list">
@@ -268,14 +270,14 @@ export default function PluginsView({ onClose }: PluginsViewProps) {
             ))}
           </div>
         )}
-      </ModalDialog>
+      </section>
 
       {preview && (
         <PluginInstallDialog
           preview={preview}
           busy={busy}
           onConfirm={(granted) => void handleConfirm(granted)}
-          onReject={handleReject}
+          onReject={() => void handleReject()}
         />
       )}
 

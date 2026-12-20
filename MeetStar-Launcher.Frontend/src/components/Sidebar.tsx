@@ -8,7 +8,7 @@ import { Skeleton } from './ui/Skeleton'
 import './css/Sidebar.css'
 
 interface SidebarProps {
-  /** 主区显示首页时，高亮当前游戏或空库首页入口。 */
+  /** 主区显示欢迎页或游戏首页时为真。 */
   homeActive: boolean
   /** 游戏库处于激活态：网格本身与游戏详情都算这一支 */
   collectionActive: boolean
@@ -147,10 +147,26 @@ export default function Sidebar({
     updatePill()
     const nav = listRef.current
     if (!nav || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => updatePill())
+    const sidebar = nav.parentElement
+    const body = sidebar?.parentElement
+    function syncCoverWidth() {
+      if (sidebar && body) {
+        body.style.setProperty('--sb-cover-width', `${sidebar.getBoundingClientRect().width}px`)
+      }
+    }
+
+    syncCoverWidth()
+    const observer = new ResizeObserver(() => {
+      updatePill()
+      syncCoverWidth()
+    })
+    if (sidebar) observer.observe(sidebar)
     observer.observe(nav)
     for (const child of Array.from(nav.children)) observer.observe(child as Element)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      body?.style.removeProperty('--sb-cover-width')
+    }
   }, [recentGames, updatePill])
 
   useEffect(() => {
@@ -228,6 +244,24 @@ export default function Sidebar({
           </span>
         </button>
 
+        <button
+          type="button"
+          className="game-row sb-home"
+          role="option"
+          aria-label={t('sidebar.home')}
+          aria-selected={homeActive && selectedName === null}
+          title={size.collapsed ? t('sidebar.home') : undefined}
+          disabled={loading}
+          onClick={onHome}
+        >
+          <span className="row-emblem">
+            <Icon name="home" size={20} />
+          </span>
+          <span className="row-body">
+            <span className="row-name">{t('sidebar.home')}</span>
+          </span>
+        </button>
+
         {loading &&
           Array.from({ length: 3 }, (_, index) => (
             // 骨架行：与真实行同高同构图，数据到位后替换为真实行，不弹版
@@ -238,24 +272,6 @@ export default function Sidebar({
               </span>
             </div>
           ))}
-
-        {!loading && !recentGames.some((app) => app.name === selectedName) && (
-          <button
-            type="button"
-            className="game-row"
-            role="option"
-            aria-selected={homeActive}
-            title={size.collapsed ? t('sidebar.home') : undefined}
-            onClick={onHome}
-          >
-            <span className="row-emblem">
-              <Icon name="home" size={20} />
-            </span>
-            <span className="row-body">
-              <span className="row-name">{t('sidebar.home')}</span>
-            </span>
-          </button>
-        )}
 
         {!loading &&
           recentGames.map((app) => {
