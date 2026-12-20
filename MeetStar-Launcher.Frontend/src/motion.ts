@@ -1,6 +1,6 @@
 import gsap from 'gsap'
 import { CustomEase } from 'gsap/CustomEase'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /**
  * 动效原语层：读取 tokens.css 的时长/缓动令牌，给 GSAP 提供统一的入场与出场。
@@ -274,39 +274,45 @@ export function useEnter<E extends HTMLElement>(
 export function useForceMountPresence(
   visible: boolean,
   enter: 'pop' | 'scrim',
-): [hidden: boolean, elementRef: React.RefObject<HTMLDivElement | null>] {
+): [hidden: boolean, elementRef: React.RefCallback<HTMLDivElement>] {
   const [hidden, setHidden] = useState(!visible)
   const [prevVisible, setPrevVisible] = useState(visible)
   const elementRef = useRef<HTMLDivElement | null>(null)
-  const playedRef = useRef(false)
 
   if (prevVisible !== visible) {
     setPrevVisible(visible)
     if (visible) setHidden(false)
   }
 
-  // 入场：可见后播一次；重开时 hidden 已被上面翻回 false，effect 依赖变化会重播
-  useEffect(() => {
-    if (visible || hidden) return
-    const el = elementRef.current
-    if (!el) return
-    playedRef.current = true
-    playEnter(el, enter)
-  }, [visible, hidden, enter])
+  // Portal 的节点可能在父组件 effect 之后挂载，入场由节点 ref 驱动。
+  const attachElement = useCallback(
+    (el: HTMLDivElement | null) => {
+      elementRef.current = el
+      if (!el || !visible) return
+      const tween = playEnter(el, enter)
+      return () => {
+        tween.kill()
+        elementRef.current = null
+      }
+    },
+    [visible, enter],
+  )
 
   // 出场：补间结束才置 hidden
   useEffect(() => {
-    if (visible || hidden || !playedRef.current) return
+    if (visible || hidden) return
     const el = elementRef.current
-    if (!el) return
     const duration = durations()
     const wait = prefersReducedMotion() ? 0 : duration.fast
-    playExit(el, enter === 'scrim' ? 'fade' : 'pop')
+    const tween = el ? playExit(el, enter === 'scrim' ? 'fade' : 'pop') : null
     const timer = window.setTimeout(() => setHidden(true), wait)
-    return () => window.clearTimeout(timer)
+    return () => {
+      tween?.kill()
+      window.clearTimeout(timer)
+    }
   }, [visible, hidden, enter])
 
-  return [hidden, elementRef]
+  return [hidden, attachElement]
 }
 
 /**
@@ -367,12 +373,16 @@ export function useInnerDialog(visible: boolean): {
  * 内容（图片 src、文本）替换后把元素从 from 淡入到 1，播完清内联 opacity。
  * 系统要求减少动效时只清内联属性、保留元素默认可见。
  */
-export function playFadeIn(el: HTMLElement, from = 0): gsap.core.Tween {
+export function playFadeIn(
+  el: HTMLElement,
+  from = 0,
+  speed: 'base' | 'fast' = 'base',
+): gsap.core.Tween {
   if (prefersReducedMotion()) return gsap.set(el, { clearProps: 'opacity' })
   gsap.set(el, { opacity: from })
   return gsap.to(el, {
     opacity: 1,
-    duration: seconds(durations().base),
+    duration: seconds(durations()[speed]),
     ease: easeOf('--ease'),
     clearProps: 'opacity',
   })
@@ -564,68 +574,156 @@ export function playStaggerEnter(
  * 连点导航时 kill 上一段补间，最终落到最后一次的 target。
  * 减少动效时即时切换，不播补间。
  */
-export function useViewPresence<T extends string>(
+export function useViewPresence<T extends string | object>(
   target: T,
 ): [displayed: T, leaving: boolean, stageRef: React.RefObject<HTMLDivElement | null>] {
   const [displayed, setDisplayed] = useState<T>(target)
-  const [prevTarget, setPrevTarget] = useState<T>(target)
-  const [leaving, setLeaving] = useState(false)
   const stageRef = useRef<HTMLDivElement | null>(null)
-  const seqRef = useRef<gsap.core.Tween | null>(null)
-  // 连点导航时补间的 onDone 要落到最后一次目标；transitioning 防止上一段
-  // 补间的 onDone 在 swap 之后又排一次入场。两者只在 effect 与回调内读写。
-  const plannedTargetRef = useRef<T>(target)
-  const transitioningRef = useRef(false)
+  const isTransitioning = useRef(false)
+  const previousDisplayed = useRef(displayed)
 
-  // 每次导航都重置：kill 上一段、记下本次目标，舞台恢复成完全可见的起点。
-  // 首次挂载不跑（prevTarget 初值就是初始 target）。
-  useEffect(() => {
-    if (prevTarget === target) return
-    setPrevTarget(target)
-    plannedTargetRef.current = target
-    seqRef.current?.kill()
-    transitioningRef.current = false
-    const el = stageRef.current
-    if (el) gsap.set(el, { clearProps: 'opacity,transform' })
-    // 过渡的起点状态归位，实际淡出交给下面这段 effect；prevTarget 是本次
-    // 变化的记录，进依赖会让 effect 在 setPrevTarget 后又跑一遍
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target])
-
-  useEffect(() => {
-    if (prevTarget === target) return
+  useLayoutEffect(() => {
     const el = stageRef.current
     if (!el) return
     if (prefersReducedMotion()) {
+      gsap.set(el, { clearProps: 'opacity,transform' })
+      // 减少动效模式在绘制前提交目标页，避免出现旧页的一帧。
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDisplayed(target)
-      setLeaving(false)
+      isTransitioning.current = false
       return
+    }
+    if (target === displayed) {
+      if (!isTransitioning.current) return
+      // 新视图提交后才入场；撤销导航时从当前透明度恢复原视图。
+      isTransitioning.current = false
+      const hasSwapped = previousDisplayed.current !== displayed
+      previousDisplayed.current = displayed
+      if (!hasSwapped) gsap.set(el, { clearProps: 'transform' })
+      const tween = hasSwapped
+        ? playEnter(el, 'rise')
+        : playFadeIn(el, Number(gsap.getProperty(el, 'opacity')))
+      return () => {
+        tween.kill()
+      }
     }
 
-    // 打断上一段，从重置后的舞台淡出；onDone 换成最后一次目标再淡入
-    transitioningRef.current = true
-    // 目标回到当前展示值（快速点回原视图）：撤销过渡，舞台恢复完全可见
-    if (target === displayed) {
-      transitioningRef.current = false
-      setLeaving(false)
-      return
-    }
-    setLeaving(true)
-    seqRef.current = playExit(el, 'fade', {
-      onDone: () => {
-        if (!transitioningRef.current) return
-        transitioningRef.current = false
-        setDisplayed(plannedTargetRef.current)
-        setLeaving(false)
-        // 舞台此刻 opacity 停在 0，playEnter 从 0 补到 1，新内容随之淡入
-        seqRef.current = playEnter(el, 'rise')
-      },
+    previousDisplayed.current = displayed
+    isTransitioning.current = true
+    const tween = playExit(el, 'fade', {
+      onDone: () => setDisplayed(target),
     })
     return () => {
-      seqRef.current?.kill()
+      tween.kill()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target])
+  }, [target, displayed])
 
-  return [displayed, leaving, stageRef]
+  return [displayed, displayed !== target, stageRef]
+}
+
+// ---------- 首页标题与副标题切换 ----------
+
+/**
+ * HomeMark 随视图切换整体重挂载，组件内 ref 记不住上一次的文本；
+ * 用模块变量跨挂载保留「上次在首页展示的文本」：
+ * 应用启动首挂载与文本未变的返回（如从设置页回首页）都跳过，只有切换游戏才播。
+ *
+ * StrictMode 会把每次挂载模拟成「effect → cleanup → effect」两轮：
+ * 第一轮播放并更新文本记录，cleanup 杀掉补间，第二轮若按文本相等跳过，
+ * 字符会永远停在 gsap.set 的隐藏态——所以用 lastPassPlayed 记住上一轮
+ * 播过动画，同文本的第二轮照常重播（与 useInnerDialog 的 playedRef 同一问题）。
+ */
+let lastShownTitle: string | undefined
+let lastTitlePassPlayed = false
+let lastShownTagline: string | undefined
+let lastTaglinePassPlayed = false
+
+/**
+ * 首页标题逐字符入场：按索引循环三式起始态（左入 / 上升 / 旋转），
+ * 逐字延迟 --stagger。空格字符没有可见形变但仍占一个延迟位，
+ * 保证后续字符的节拍与标题逐字对应。
+ * 最长已知标题约 40 字符，级联全程约 1s，封顶会截断节奏，这里不设上限。
+ */
+export function playTitleChars(el: HTMLElement): gsap.core.Tween[] {
+  const duration = durations()
+  const step = prefersReducedMotion() ? 0 : duration.stagger / 1000
+  const fromTable: gsap.TweenVars[] = [
+    { opacity: 0, x: -16 },
+    { opacity: 0, y: 14 },
+    { opacity: 0, rotation: -90 },
+  ]
+  const chars = Array.from(el.querySelectorAll<HTMLElement>('[data-char]'))
+  return chars.map((char, index) => {
+    const from = fromTable[index % fromTable.length]
+    gsap.set(char, { ...from, transformOrigin: '50% 60%' })
+    return gsap.to(char, {
+      ...settleVars(from),
+      duration: seconds(duration.enter),
+      delay: step * index,
+      ease: easeOf('--ease-overshoot'),
+      clearProps: 'opacity,transform',
+    })
+  })
+}
+
+/** 标题 hook：与上次在首页展示的标题不同才重播逐字入场（挂载即切换、常驻时值变化同理） */
+export function useTitleChars(title: string): React.RefObject<HTMLHeadingElement | null> {
+  const ref = useRef<HTMLHeadingElement | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const seen = lastShownTitle
+    const changed = seen !== undefined && seen !== title
+    // StrictMode 第二轮：文本与上一轮相同且上一轮播过，说明这轮补间被 cleanup 杀掉，需要重播
+    const replay = !changed && seen === title && lastTitlePassPlayed
+    lastShownTitle = title
+    lastTitlePassPlayed = changed
+    if (!changed && !replay) return
+    const tweens = playTitleChars(el)
+    return () => {
+      tweens.forEach((tween) => tween.kill())
+    }
+  }, [title])
+  return ref
+}
+
+/**
+ * 副标题逐字显现（打字机）：字符 span 从 autoAlpha 0 逐个弹出，占位预先留足，
+ * 显现过程中无回流，下方内容不抖动。逐字微淡用 press 档（最短的现成令牌），
+ * 节奏仍走 --stagger；visibility 隐藏的字符不进无障碍树，显现后才可读。
+ */
+export function playTaglineChars(el: HTMLElement): gsap.core.Tween[] {
+  const duration = durations()
+  const step = prefersReducedMotion() ? 0 : duration.stagger / 1000
+  const chars = Array.from(el.querySelectorAll<HTMLElement>('[data-char]'))
+  return chars.map((char, index) => {
+    gsap.set(char, { autoAlpha: 0 })
+    return gsap.to(char, {
+      autoAlpha: 1,
+      duration: seconds(duration.press),
+      delay: step * index,
+      ease: 'none',
+      clearProps: 'opacity,visibility',
+    })
+  })
+}
+
+/** 副标题 hook：与上次在首页展示的文本不同才重播逐字显现（判定逻辑与 useTitleChars 相同） */
+export function useTaglineChars(text: string): React.RefObject<HTMLParagraphElement | null> {
+  const ref = useRef<HTMLParagraphElement | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const seen = lastShownTagline
+    const changed = seen !== undefined && seen !== text
+    const replay = !changed && seen === text && lastTaglinePassPlayed
+    lastShownTagline = text
+    lastTaglinePassPlayed = changed
+    if (!changed && !replay) return
+    const tweens = playTaglineChars(el)
+    return () => {
+      tweens.forEach((tween) => tween.kill())
+    }
+  }, [text])
+  return ref
 }

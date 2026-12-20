@@ -27,7 +27,7 @@ body {
   font-family: var(--font-ui);
   font-size: var(--fs-body);
   color: var(--ink);
-  background: var(--canvas);
+  background: transparent;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -145,7 +145,7 @@ svg {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--canvas);
+  background: transparent;
   isolation: isolate;
   transition: box-shadow var(--dur-base) var(--ease);
 }
@@ -172,30 +172,47 @@ svg {
   content: '';
   position: absolute;
   inset: 0;
-  opacity: var(--noise-opacity);
+  opacity: var(--wallpaper-grain);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
   mix-blend-mode: overlay;
 }
 
-/* 自定义背景图或游戏封面取代网格铺底，遮罩与颗粒仍叠在图片上 */
-.backdrop.has-backdrop {
-  background-image: none;
-}
-
-/* 横版图是 3.1:1，直接 cover 到窗口会裁掉近一半并放大人物。
-   这里把同一张图拆成两层：底层放大模糊铺满，顶层按原比例完整显示，
-   上下用 mask 淡出到模糊层，既保留完整构图，又不出现硬边横幅。 */
-.backdrop-wallpaper-ambient {
+/* 画布独立于图片层，换图时仍保持窗口底色。 */
+.backdrop-image {
   position: absolute;
-  inset: -4%;
-  background-image: var(--wallpaper-image, none);
-  background-position: center;
-  background-size: cover;
-  filter: blur(34px) saturate(1.15) brightness(0.85);
-  transform: scale(1.06);
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--canvas);
 }
 
-/* 负 inset 把绘制区域放大到模糊半径之外，避免图片边缘被虚化后透出底色 */
+/* 内容页保留同一张壁纸，用半透明模糊层提高文字对比度。
+   模糊半径固定值，与材质档解耦：换材质时这一层保持不变。 */
+.backdrop-page-shade {
+  position: absolute;
+  inset: 0;
+  background-color: color-mix(in srgb, var(--canvas) 72%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  opacity: 1;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+.window.is-home .backdrop-page-shade {
+  opacity: 0;
+}
+
+/* 实体材质不透明，内容页再垫画布色纱会把背景图洗成灰白（亮色下尤其明显），直接去掉 */
+html[data-material='solid'] .backdrop-page-shade {
+  opacity: 0;
+}
+
+/* 暗色下遮罩统一走纯黑：画布色在暗色里偏灰蓝，压不住亮背景图 */
+html[data-theme='dark'] .backdrop-page-shade {
+  background-color: #000;
+}
+
+/* 背景图单层铺满窗口，负 inset 把绘制区域放大到模糊半径之外，
+   避免图片边缘被虚化后透出底色。 */
 .backdrop-wallpaper {
   position: absolute;
   inset: calc(var(--wallpaper-blur, 0px) * -2);
@@ -203,64 +220,25 @@ svg {
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
-  filter: blur(var(--wallpaper-blur, 0px));
-}
-
-/* 横版图完整按宽度铺开，高度按 1920:620 走，居中作为主视觉带。
-   Steam 缓存图上下各有一条细金边，用 clip-path 裁掉，避免出现两条横线 */
-.backdrop-wallpaper.is-hero {
-  background-image: none;
-  overflow: hidden;
-}
-
-.backdrop-wallpaper.is-hero::before {
-  content: '';
-  position: absolute;
-  left: -12.5%;
-  right: -12.5%;
-  top: 50%;
-  height: 40.4vw;
-  transform: translateY(-50%);
-  background-image: var(--wallpaper-image, none);
-  background-position: center;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    transparent 3px,
-    #000 12%,
-    #000 70%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0%,
-    transparent 3px,
-    #000 12%,
-    #000 70%,
-    transparent 100%
-  );
+  filter: blur(var(--wallpaper-blur)) saturate(var(--wallpaper-saturation));
 }
 
 .backdrop-shade {
   position: absolute;
   inset: 0;
-  background-color: var(--canvas);
-  opacity: var(--wallpaper-dim, 0.35);
+  /* 压暗层颜色挂令牌：暗色用纯黑（见 tokens.css），亮色沿用画布色 */
+  background-color: var(--backdrop-dim-color, var(--canvas));
+  opacity: var(--wallpaper-dim, 0);
 }
 
-/* 游戏横版图的最左侧做虚化过渡，避免图片边缘直接顶到侧栏。
-   虚化从贴边处最强，向右线性消失；mask 只负责让虚化淡出，不作为皮肤色使用。 */
-.backdrop-edge {
+/* 透明档的半透底色：把画布按用户透明度叠回窗口，0 完全透出桌面。
+   独立于 .backdrop 之外：透明档下网格与背景图都不渲染，只有这一层。 */
+.surface-veil {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: clamp(180px, 30%, 340px);
+  inset: 0;
+  z-index: 0;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(26px) saturate(1.1);
-  backdrop-filter: blur(26px) saturate(1.1);
-  -webkit-mask-image: linear-gradient(to right, #000 0%, transparent 100%);
-  mask-image: linear-gradient(to right, #000 0%, transparent 100%);
+  background-color: var(--canvas);
 }
 
 .body {
@@ -329,7 +307,8 @@ svg {
 }
 
 .window.is-inactive .home-launch,
-.window.is-inactive .home-version {
+.window.is-inactive .home-version,
+.window.is-inactive .home-tip {
   opacity: 0.7;
 }
 
@@ -417,6 +396,100 @@ svg {
   border-right: 1px solid var(--line);
 }
 
+/* 首页的窗口控件直接叠在壁纸上，随各自背后的区域切换前景色。 */
+.window.is-home {
+  --chrome-ink: var(--ink);
+  --chrome-shadow: transparent;
+}
+
+.window.is-home [data-chrome-ink='light'] {
+  --chrome-ink: #fff;
+  --chrome-shadow: rgb(0 0 0 / 48%);
+}
+
+.window.is-home [data-chrome-ink='dark'] {
+  --chrome-ink: #000;
+  --chrome-shadow: rgb(255 255 255 / 42%);
+}
+
+.window.is-home .titlebar,
+.window.is-home .sidebar {
+  background-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 首页两条分区线用虚线映衬：颜色挂 --chrome-ink 随壁纸采样切换明暗，
+   主题线色在亮暗壁纸总有一侧不可读；虚线只覆盖约一半长度，透明度比实线口径加倍 */
+.window.is-home .titlebar {
+  border-bottom: 1px dashed color-mix(in srgb, var(--chrome-ink) 30%, transparent);
+}
+
+.window.is-home .sidebar {
+  border-right: 1px dashed color-mix(in srgb, var(--chrome-ink) 30%, transparent);
+}
+
+.window.is-home .sidebar:not(.collapsed) {
+  /* 展开面板压在内容之上，边缘加重以承接投影 */
+  border-right-color: color-mix(in srgb, var(--chrome-ink) 45%, transparent);
+  box-shadow: 8px 0 20px -12px rgb(0 0 0 / 55%);
+}
+
+.window.is-home .body .sb-scrim {
+  opacity: 0;
+}
+
+.window.is-home .brand,
+.window.is-home .brand-mark,
+.window.is-home .title-account,
+.window.is-home .title-theme,
+.window.is-home .win-btn:not(.close:hover),
+.window.is-home .title-account .avatar {
+  color: var(--chrome-ink);
+}
+
+.window.is-home .title-account .avatar {
+  border-color: transparent;
+  background: transparent;
+}
+
+.window.is-home .brand-name,
+.window.is-home .account-text,
+.window.is-home .row-name {
+  text-shadow: 0 0 3px var(--chrome-shadow);
+}
+
+.window.is-home .titlebar svg,
+.window.is-home .sidebar svg {
+  filter: drop-shadow(0 0 1px var(--chrome-shadow));
+}
+
+.window.is-home .sb-pill {
+  visibility: hidden;
+}
+
+.window.is-home .sidebar .game-row {
+  --row-ink: var(--chrome-ink);
+  --row-emblem-ink: var(--chrome-ink);
+}
+
+.window.is-home .sidebar .game-row[aria-selected='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+}
+
+.window.is-home .sb-recent-emblem {
+  border-color: transparent;
+  background: transparent;
+}
+
+.window.is-home .sidebar .game-row:hover,
+.window.is-home .title-account:hover,
+.window.is-home .title-theme:hover,
+.window.is-home .win-btn:not(.close):hover {
+  background-color: var(--line);
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -436,9 +509,10 @@ svg {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   padding: 22px 26px 26px;
-  /* 内容自成一层：页内元素带 z-index（如游戏夹的 2）也不会越过浮起来的侧栏 */
+  /* 页内元素的 z-index 以主区为界，避免盖住悬浮侧栏。 */
   isolation: isolate;
   /* 窗口尺寸停稳后的果冻回弹（resize-jelly.ts）按这个原点缩放。
      必须是左上角：客户区的原点恒在左上，默认的中心原点会让主区左缘在放大时
@@ -454,6 +528,33 @@ svg {
 
 .view-stage.is-leaving {
   pointer-events: none;
+}
+
+.view-stage:has(> .startup-loading) {
+  display: grid;
+  place-items: center;
+  margin-left: calc(-1 * var(--sb-rail));
+}
+
+.startup-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--pane-fill-strong);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.startup-spinner {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent-text);
+  border-radius: 50%;
 }
 
 /* 详情头：一块压住底图的实心玻璃，图标与主按钮是唯一的强元素 */
@@ -751,63 +852,31 @@ svg {
   color: var(--ink-3);
 }
 
-/* 主页：撑满主区内容盒，字标在盒内居中。左下角的游戏夹按内容盒定位，
-   所以这里要有确定高度，不能用 fixed：fixed 的定位基准是整个窗口，
-   会连侧栏宽度与状态栏一起算进去，夹子就贴到窗口边上了 */
+.view-stage:has(> .home) {
+  height: 100%;
+}
+
 .home {
   position: relative;
   height: 100%;
+  min-height: min-content;
   display: grid;
   place-items: center;
-  /* 主页按窗口居中：把 .body 给侧栏轨道留的那一条抵掉，字标正好在窗口中心。
-     游戏夹是绝对定位的子元素，跟着这块盒子左移了，由下方 .home .gf 挪回内容区左缘 */
+  /* 短窗口里为底部按钮留空间，标题仍以窗口中线对齐。 */
+  padding-block: 64px;
   margin-left: calc(-1 * var(--sb-rail));
 }
 
-/* 有背景图时压一条底部暗角，把左下卡牌与右下按钮收进同一个底部区域；
-   它只负责可读性，不参与皮肤配色。
-   定位基准是整窗而不是内容盒：.main 有内边距，暗角若留在里面就会在右缘与底缘
-   各让出 26px，接缝对着铺满整窗的背景图就是一条硬边。左缘仍从轨道边起，
-   收缩态侧栏是透明的，暗角伸进去会把设置齿轮那一列压暗。
-   层级压在 .body 之下：暗角只属于主区，不该盖住侧栏与内容 */
+/* 有背景图时加底部暗角，保证启动按钮和版本号可读。
+   暗角与壁纸使用同一窗口范围，透明侧栏下方也连续过渡。
+   层级压在 .body 之下，让暗角只影响背景。 */
 .home-scrim {
   position: absolute;
-  inset: auto 0 0 var(--sb-rail);
+  inset: auto 0 0;
   height: 36%;
   z-index: 0;
   pointer-events: none;
   background: linear-gradient(to top, var(--scrim), transparent 100%);
-}
-
-/* 三层类名压过 GameFolder 里 .gf[data-v-*] 的 left: 0 */
-.main .home .gf {
-  left: var(--sb-rail);
-  z-index: 1;
-}
-
-/* 首页首次拉取期间：占位块放在游戏夹的位置，避免在屏幕正中另起一块 */
-.home-loading {
-  position: absolute;
-  left: var(--sb-rail);
-  bottom: 26px;
-  width: 180px;
-  z-index: 1;
-}
-
-.home-loading .skeleton-group {
-  flex-direction: row;
-  align-items: flex-end;
-  flex-wrap: wrap;
-}
-
-.home-loading .skeleton--circle {
-  width: 64px;
-  height: 88px;
-  border-radius: var(--r-card);
-}
-
-.home-loading .skeleton--line {
-  width: 84px;
 }
 
 .home-mark {
@@ -857,6 +926,14 @@ svg {
   color: var(--ink-3);
 }
 
+/* 标题与副标题按字符拆分（App.tsx 的 HomeMark），transform 需要块级盒；
+   white-space: pre 让空格字符保持占位宽度，逐字动画不塌字距 */
+.home-mark h1 [data-char],
+.home-tagline [data-char] {
+  display: inline-block;
+  white-space: pre;
+}
+
 /* 背景图上的字改成白色并加深色边缘，浅色底与亮部都能保持轮廓 */
 .home.on-backdrop .home-mark h1 {
   color: var(--text-on-backdrop);
@@ -889,10 +966,54 @@ svg {
   transition: opacity var(--dur-base) var(--ease);
 }
 
+/* 小贴士贴在标题栏正下方、主区右上角：top 从标题栏高度起算（home-version 同款窗口级绝对定位），
+   随选中游戏换文案，key 触发重挂载以复用入场补间。宽度收窄，长条不抢中间字标 */
+.home-tip {
+  position: absolute;
+  top: calc(var(--h-titlebar) + 10px);
+  right: 26px;
+  z-index: 5;
+  max-width: min(300px, 42vw);
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pane-solid) 55%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+.home-tip-label {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.22em;
+}
+
+.home-tip-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .home-version.on-backdrop {
   background: color-mix(in srgb, var(--scrim) 82%, transparent);
   color: color-mix(in srgb, var(--text-on-backdrop) 88%, transparent);
   text-shadow: var(--text-shadow-edge-soft);
+}
+
+/* 背景图上的小贴士走暗底白字，与版本号同一套对比策略 */
+.home-tip.on-backdrop {
+  background: color-mix(in srgb, var(--scrim) 74%, transparent);
+  color: color-mix(in srgb, var(--text-on-backdrop) 92%, transparent);
+  text-shadow: var(--text-shadow-edge-soft);
+}
+
+.home-tip.on-backdrop .home-tip-label {
+  color: color-mix(in srgb, var(--text-on-backdrop) 76%, transparent);
 }
 
 /* 选中游戏后右下角的启动按钮：从窗口边缘退开，避免贴角 */
@@ -900,11 +1021,13 @@ svg {
   position: absolute;
   right: 16px;
   bottom: 16px;
+  max-width: min(360px, calc(100% - var(--sb-rail) - 32px));
   z-index: 3;
 }
 
 /* 按钮比常规大一号：图标与文字留出呼吸，右侧键帽提示 Enter 可直接启动 */
 .home-launch .btn {
+  max-width: 100%;
   height: 44px;
   gap: 9px;
   padding: 0 14px 0 17px;
@@ -934,11 +1057,16 @@ svg {
 }
 
 .home-launch-text {
+  min-width: 0;
+  overflow: hidden;
   letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 键帽只留一条分隔线和白字，浅紫底上不再压一块深色小方块 */
 .home-launch-key {
+  flex: none;
   margin-left: 4px;
   padding-left: 10px;
   border-left: 1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent);

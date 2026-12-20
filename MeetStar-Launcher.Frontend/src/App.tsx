@@ -1,27 +1,38 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LocaleProvider, useLocale } from './i18n/react'
-import { playFadeIn, useChangeTween, useEnter, useViewPresence } from './motion'
+import {
+  playFadeIn,
+  useChangeTween,
+  useEnter,
+  useTaglineChars,
+  useTitleChars,
+  useViewPresence,
+} from './motion'
 import TitleBar from './components/TitleBar'
 import Sidebar from './components/Sidebar'
 import type { SidebarHandle } from './components/Sidebar'
-import GameFolder from './components/GameFolder'
-import LibraryView from './components/LibraryView'
-import SettingsView from './components/SettingsView'
-import AccountView from './components/AccountView'
+import LibraryView from './pages/library/LibraryView'
+import ModsView, { type ModsViewHandle } from './pages/mods/ModsView'
+import DownloadsView from './pages/downloads/DownloadsView'
+import { supportsMods } from './api/mods'
+import SettingsView, {
+  readSettingsSection,
+  type SettingsSection,
+} from './pages/settings/SettingsView'
+import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
-import LogView from './components/LogView'
-import PluginsView from './components/PluginsView'
 import Btn from './components/ui/Btn'
 import Icon from './components/ui/Icon'
 import Menu from './components/ui/Menu'
 import ModalDialog from './components/ui/ModalDialog'
 import ToastHost from './components/ui/ToastHost'
 import { notify } from './components/ui/toast'
-import { SkeletonGroup } from './components/ui/Skeleton'
 import type { MenuItem } from './components/ui/menu-types'
 import {
   loadApps,
-  saveApps,
+  notifyStartupReady,
+  saveApp,
+  removeApp,
   launchApp,
   detectParadoxGames,
   openConfigFolder,
@@ -31,20 +42,23 @@ import {
   isDesktop,
   IpcError,
 } from './api/bridge'
+import { hasCommandTransport } from './api/ipc'
 import { onAppsChanged, onAppearanceChanged, onPluginOpenRequested } from './api/bus'
+import { takePendingPluginPaths } from './api/plugins'
 import {
   restoreAccount,
   getAccountState,
-  isAccountUnavailable,
+  accountUnavailableCode,
   type AccountState,
+  type AccountUnavailableCode,
 } from './api/account'
 import { readAccountCache } from './api/accountCache'
-import { isModuleAvailable, MODULE_ACCOUNTS } from './api/modules'
 import { applyAccent, readAccent, writeAccent } from './appearance'
 import {
   MAX_WALLPAPER_BYTES,
   clearWallpaper,
   loadWallpaper,
+  normalizeBackground,
   readBackground,
   saveWallpaper,
   writeBackground,
@@ -58,8 +72,11 @@ import {
   type HomeCopy,
 } from './home-copy'
 import { readSelectedGame, writeSelectedGame } from './selected-game'
+import { introFor } from './game-intros'
+import { tipFor } from './game-tips'
 import { errorCodeToKey, FALLBACK_ERROR_KEY } from './i18n/errorKeys'
 import { attachResizeJelly } from './resize-jelly'
+import { useHomeChrome } from './useHomeChrome'
 import { coverFor } from './game-covers'
 import { requestArtwork } from './artwork'
 import { requestGameVersion } from './game-version'
@@ -67,7 +84,30 @@ import type { AppearanceSettings, GameItem, LauncherApp } from './types'
 
 type LaunchEvent = { name: string; at: number }
 // library 是首页（选中游戏后同一页切背景与启动按钮）；collection 是独立的游戏库网格，两者互斥
-type View = 'library' | 'collection' | 'settings'
+type View = 'library' | 'collection' | 'settings' | 'mods' | 'downloads'
+type NavigationEntry = { view: View }
+
+/** 重启后回到上次停留的页面；mods 有守卫兜底，损坏值回落首页。 */
+const VIEW_KEY = 'meetstar.view'
+const PERSISTED_VIEWS: readonly View[] = ['collection', 'settings', 'downloads']
+
+function readPersistedView(): View | null {
+  try {
+    const value = localStorage.getItem(VIEW_KEY)
+    return PERSISTED_VIEWS.includes(value as View) ? (value as View) : null
+  } catch {
+    return null
+  }
+}
+
+function writePersistedView(view: View): void {
+  try {
+    // 首页记 null，历史里的 mods 只属于当次会话
+    localStorage.setItem(VIEW_KEY, view === 'library' || view === 'mods' ? '' : view)
+  } catch {
+    // 记不住只影响下次启动的落点
+  }
+}
 
 type Theme = 'light' | 'dark'
 type Material = 'acrylic' | 'frosted' | 'solid'
@@ -77,11 +117,15 @@ const SCAN_ON_START_KEY = 'meetstar.scanOnStart'
 /** 启动记录：宿主是外观权威，本地仅作首帧缓存与浏览器预览降级 */
 const LAUNCH_KEY = 'meetstar.launches'
 const LEGACY_KEY = 'meetstar.last'
-const MAX_EVENTS = 40
-
-const GAME_COVER_DIM = 0.55
-const HERO_DIM = 0.18
+const MAX_RECENT_GAMES = 5
+const MAX_CACHED_GAMES = 40
 const COVER_FALLBACK_BLUR = 18
+/**
+ * 背景图自身的呈现参数，固定值：材质档位只作用于面板类表面，
+ * 换材质时背景（图、颗粒、页面遮罩）保持不变。
+ */
+const WALLPAPER_BLUR = 6
+const WALLPAPER_SATURATION = 1.16
 /** 启动再快也让忙碌态留足时间，否则用户看不到任何反馈 */
 const MIN_LAUNCH_FEEDBACK = 420
 
@@ -91,13 +135,25 @@ function isLaunchEvent(value: unknown): value is LaunchEvent {
   return typeof event.name === 'string' && typeof event.at === 'number' && event.at > 0
 }
 
+function latestLaunches(events: LaunchEvent[]): LaunchEvent[] {
+  const seen = new Set<string>()
+  return [...events]
+    .sort((a, b) => b.at - a.at)
+    .filter((event) => {
+      if (seen.has(event.name)) return false
+      seen.add(event.name)
+      return true
+    })
+    .slice(0, MAX_CACHED_GAMES)
+}
+
 function readLaunches(): LaunchEvent[] {
   try {
     const raw = localStorage.getItem(LAUNCH_KEY)
     if (raw) {
       const parsed: unknown = JSON.parse(raw)
       if (Array.isArray(parsed)) {
-        return parsed.filter(isLaunchEvent).slice(0, MAX_EVENTS)
+        return latestLaunches(parsed.filter(isLaunchEvent))
       }
     }
     // 旧版本只记一条「上次启动」，升级后并入，避免详情页从零开始
@@ -112,8 +168,15 @@ function readLaunches(): LaunchEvent[] {
   return []
 }
 
-function readMaterial(): Material {
-  const value = document.documentElement.dataset.material
+function cacheLaunches(events: LaunchEvent[]): void {
+  try {
+    localStorage.setItem(LAUNCH_KEY, JSON.stringify(events))
+  } catch {
+    // 缓存写入失败时，当前会话仍使用最新的启动记录。
+  }
+}
+
+function normalizeMaterial(value: unknown): Material {
   return value === 'frosted' || value === 'solid' ? value : 'acrylic'
 }
 
@@ -139,14 +202,13 @@ function toLauncherApps(items: GameItem[]): LauncherApp[] {
 /**
  * 把宿主外观字段增量同步到现有的 state 与 DOM。
  *
- * 只覆盖界面里已有对应 setter 的字段，沿用 setTheme/setAccent/setBackground/
- * setHomeCopy/setScanOnStart 的既有写入路径（含 localStorage 首帧缓存），
- * 主题系统本身保持不变。material 与 surface 由宿主 CSS 变量管理，这里不动。
+ * 使用界面各设置项的同步入口，将宿主值写回对应控件和首帧缓存。
  */
 function syncAppearance(
   appearance: AppearanceSettings,
   setters: {
     setTheme: (value: Theme) => void
+    setMaterial: (value: Material) => void
     setAccent: (value: string) => void
     setBackground: (value: BackgroundSettings) => void
     setHomeCopy: (patch: Partial<HomeCopy>) => void
@@ -158,12 +220,16 @@ function syncAppearance(
   if (appearance.theme === 'light' || appearance.theme === 'dark') {
     setters.setTheme(appearance.theme)
   }
+  setters.setMaterial(normalizeMaterial(appearance.material))
   setters.setAccent(appearance.accent)
-  setters.setBackground({
-    kind: appearance.backgroundKind === 'image' ? 'image' : 'grid',
-    dim: Math.min(Math.max(appearance.backgroundDim, 0), 80),
-    blur: Math.min(Math.max(appearance.backgroundBlur, 0), 24),
-  })
+  setters.setBackground(
+    normalizeBackground({
+      kind: appearance.backgroundKind,
+      opacity: appearance.backgroundOpacity,
+      dim: appearance.backgroundDim,
+      blur: appearance.backgroundBlur,
+    }),
+  )
   setters.setHomeCopy(
     normalizeHomeCopy({ title: appearance.homeTitle, tagline: appearance.homeTagline }),
   )
@@ -176,11 +242,63 @@ function LauncherApp() {
   const { t, locale } = useLocale()
 
   const [apps, setApps] = useState<LauncherApp[]>([])
-  /** 首次拉取已结束：成功与失败都置 true，失败时保留空库并展示提示条，不留永久占位 */
-  const [appsReady, setAppsReady] = useState(false)
+  const [startupReady, setStartupReady] = useState(false)
   const desktop = isDesktop()
-  const [view, setView] = useState<View>('library')
+  useEffect(() => {
+    if (desktop && startupReady) {
+      void notifyStartupReady().catch((error: unknown) =>
+        console.warn('通知宿主首屏就绪失败', error),
+      )
+    }
+  }, [desktop, startupReady])
+  const canScanGames = hasCommandTransport()
+  const [viewHistory, setViewHistory] = useState<NavigationEntry[]>(() => {
+    const restored = readPersistedView()
+    return restored ? [{ view: 'library' }, { view: restored }] : [{ view: 'library' }]
+  })
+  const navigationEntry = viewHistory[viewHistory.length - 1]
+  const view = navigationEntry.view
+  const mainRef = useRef<HTMLElement>(null)
+  const settingsScrollRef = useRef<HTMLDivElement>(null)
+  const displayedEntryRef = useRef(navigationEntry)
+  const scrollPositions = useRef(new WeakMap<NavigationEntry, number>())
+  const modsRef = useRef<ModsViewHandle>(null)
+
+  const rememberScroll = useCallback(() => {
+    const scroller = settingsScrollRef.current ?? mainRef.current
+    if (scroller) scrollPositions.current.set(displayedEntryRef.current, scroller.scrollTop)
+  }, [])
+  const setView = useCallback(
+    (next: View) => {
+      rememberScroll()
+      setViewHistory((history) => {
+        if (next === history[history.length - 1].view) return history
+        const entry = { view: next }
+        const nextHistory = next === 'library' ? [entry] : [...history, entry]
+        writePersistedView(nextHistory[nextHistory.length - 1].view)
+        return nextHistory
+      })
+    },
+    [rememberScroll],
+  )
+  const goBack = useCallback(() => {
+    rememberScroll()
+    setViewHistory((history) => {
+      if (history.length <= 1) return history
+      const nextHistory = history.slice(0, -1)
+      writePersistedView(nextHistory[nextHistory.length - 1].view)
+      return nextHistory
+    })
+  }, [rememberScroll])
+  const requestView = useCallback(
+    (next: View) => {
+      if (modsRef.current && next !== 'mods' && !modsRef.current.confirmLeave()) return
+      setView(next)
+    },
+    [setView],
+  )
   const [selectedName, setSelectedName] = useState<string | null>(null)
+  const [modsGameName, setModsGameName] = useState<string | null>(null)
   /** 宿主窗口是否在前台：失焦时把标题栏、侧栏和主视觉压暗一档 */
   const [windowFocused, setWindowFocused] = useState(true)
 
@@ -191,10 +309,7 @@ function LauncherApp() {
 
   /** 账户抽屉的开关（账户内容在 AccountView 内部，这里只管开合） */
   const [accountOpen, setAccountOpen] = useState(false)
-  /** 日志查看面板的开关 */
-  const [logOpen, setLogOpen] = useState(false)
-  /** 插件管理面板的开关 */
-  const [pluginsOpen, setPluginsOpen] = useState(false)
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>(readSettingsSection)
   /**
    * 宿主外观整份快照：get_appearance 与 appearance.changed 都写进这里，
    * 各 setter 只改这份快照的一个字段再整份回写宿主，界面不另建第二套设置语义。
@@ -217,30 +332,41 @@ function LauncherApp() {
   >({ key: 'signIn' })
   const accountLabel =
     'text' in accountLabelSource ? accountLabelSource.text : t(`titlebar.${accountLabelSource.key}`)
-  /** 悬停提示。登录后按钮只剩头像，这里是唯一能读出「当前是哪个账户」的文字出口 */
-  const accountTip = 'text' in accountLabelSource ? accountLabelSource.text : t('titlebar.account')
+  const [accountUnavailable, setAccountUnavailable] = useState<AccountUnavailableCode | null>(null)
+  const accountUnavailableKey = errorCodeToKey(accountUnavailable ?? undefined)
+  const accountTip = accountUnavailableKey
+    ? t(accountUnavailableKey)
+    : 'text' in accountLabelSource
+      ? accountLabelSource.text
+      : t('titlebar.account')
   /** 头像取自邮箱哈希；与文案分开存，昵称为空时头像仍然成立 */
   const [accountEmail, setAccountEmail] = useState<string | null>(null)
   const accountSignedIn = account?.signedIn === true
-  const [accountAvailable, setAccountAvailable] = useState(true)
 
   const [configPath, setConfigPath] = useState('')
 
   /** 侧栏实例：只用来在主区被点击时调 collapse() */
   const sidebarRef = useRef<SidebarHandle>(null)
 
-  /** 主区容器：窗口尺寸变化停稳后按增量播一次果冻回弹 */
-  const mainRef = useRef<HTMLElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
 
   /** 正在启动的游戏名：侧栏行与首页启动按钮据此进入忙碌态，并忽略重复点击 */
   const [launching, setLaunching] = useState<string | null>(null)
+  const [gameWritePending, setGameWritePending] = useState(false)
 
   const [launches, setLaunches] = useState<LaunchEvent[]>(readLaunches)
+  const recentGames = useMemo(() => {
+    const appByName = new Map(apps.map((app) => [app.name, app]))
+    const names = new Set(launches.map((event) => event.name))
+    return [...names].flatMap((name) => appByName.get(name) ?? []).slice(0, MAX_RECENT_GAMES)
+  }, [apps, launches])
 
   const [theme, setThemeState] = useState<Theme>(
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
   )
-  const [material] = useState<Material>(readMaterial)
+  const [material, setMaterialState] = useState<Material>(() =>
+    normalizeMaterial(document.documentElement.dataset.material),
+  )
   const [accent, setAccentState] = useState<string>(readAccent)
   const [background, setBackgroundState] = useState<BackgroundSettings>(readBackground)
   const [homeCopy, setHomeCopyState] = useState<HomeCopy>(readHomeCopy)
@@ -254,7 +380,11 @@ function LauncherApp() {
   const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(null)
   const wallpaperObjectUrl = useRef<string | null>(null)
   /** 选中游戏的 Steam 库横版背景图（data URL）；加载失败保持 null，退回封面 */
-  const [heroArtwork, setHeroArtwork] = useState<string | null>(null)
+  const [heroArtwork, setHeroArtwork] = useState<{
+    executablePath: string
+    locale: string
+    url: string
+  } | null>(null)
   const artworkRequest = useRef(0)
   /** 选中游戏安装目录声明的版本号；没有元数据时保持 null，首页不显示版本行 */
   const [gameVersion, setGameVersion] = useState<string | null>(null)
@@ -264,6 +394,15 @@ function LauncherApp() {
   useEffect(() => {
     applyAccent(theme, accent)
   }, [theme, accent])
+
+  useEffect(() => {
+    document.documentElement.dataset.material = material
+    try {
+      localStorage.setItem('meetstar.material', material)
+    } catch {
+      // 首帧缓存不可用时，宿主设置仍可在初始化时恢复。
+    }
+  }, [material])
 
   // 主区尺寸停稳后播一次果冻回弹：窗口拖拽、最大化/还原都落在同一条路径上
   useEffect(() => {
@@ -288,10 +427,15 @@ function LauncherApp() {
     () => apps.find((item) => item.name === selectedName) ?? null,
     [apps, selectedName],
   )
+  // 模组页退场期间仍绑定原游戏，避免点击另一款游戏时重新载入编辑器。
+  const modsGame = apps.find((item) => item.name === modsGameName) ?? null
 
   /** 首页文字留空时回落到语言包，默认文案仍随界面语言切换 */
-  const homeTitle = homeCopy.title || t('home.title')
-  const homeTagline = homeCopy.tagline || t('home.tagline')
+  const homeTitle = selected?.name || homeCopy.title || t('home.title')
+  // 副标题三级回落：自定义副标题 > 选中游戏的介绍 > 语言包默认文案
+  const homeTagline =
+    homeCopy.tagline || (selected ? introFor(selected.name) : null) || t('home.tagline')
+  const launchLabel = selected ? t('home.launchNamed').replace('{name}', selected.name) : ''
 
   /**
    * 切换游戏或界面语言时换背景图；动画期间不用旧图，先清空再等请求。
@@ -301,16 +445,18 @@ function LauncherApp() {
   useEffect(() => {
     const request = ++artworkRequest.current
     setHeroArtwork(null)
-    if (!desktop || !executablePath) return
+    if (background.kind === 'none' || !desktop || !executablePath) return
 
     let cancelled = false
     void requestArtwork(executablePath, locale).then((dataUrl) => {
-      if (!cancelled && request === artworkRequest.current) setHeroArtwork(dataUrl)
+      if (!cancelled && request === artworkRequest.current && dataUrl) {
+        setHeroArtwork({ executablePath, locale, url: dataUrl })
+      }
     })
     return () => {
       cancelled = true
     }
-  }, [executablePath, locale, desktop])
+  }, [executablePath, locale, desktop, background.kind])
 
   const hasWallpaper = background.kind === 'image' && !!wallpaperUrl
 
@@ -339,43 +485,117 @@ function LauncherApp() {
     }
   }, [executablePath, desktop])
 
-  /** 游戏封面只在首页生效：切到游戏库或设置时仍用自定义背景 */
-  const gameCover = view === 'library' && selected ? coverFor(selected.name) : null
-
-  /** 横版库背景图只在首页生效；切到设置或游戏库时不抢自定义背景 */
-  const heroImage = view === 'library' && heroArtwork ? heroArtwork : null
-
-  /** 自定义背景优先，其次 Steam 横图，最后竖版封面 */
-  const backdropImage = hasWallpaper ? wallpaperUrl : (heroImage ?? gameCover)
-
+  /** 窗口背景与页面路由独立，非首页通过遮罩降低背景图的对比度。 */
+  const gameCover = selected ? coverFor(selected.name) : null
+  const heroImage =
+    heroArtwork?.executablePath === executablePath && heroArtwork.locale === locale
+      ? heroArtwork.url
+      : null
+  const showBackground = startupReady && background.kind !== 'none'
+  const backdropImage = showBackground
+    ? hasWallpaper
+      ? wallpaperUrl
+      : (heroImage ?? gameCover)
+    : null
   const hasBackdrop = !!backdropImage
 
-  /** 视图交叉淡入淡出：渲染用 displayed，键盘与侧栏状态仍读目标 view */
-  const [displayedView, viewLeaving, stageRef] = useViewPresence(view)
+  const [displayedEntry, viewLeaving, stageRef] = useViewPresence(navigationEntry)
+  const displayedView = displayedEntry.view
+  const isHome = displayedView === 'library'
 
-  /** 背景图换源后从透明淡入，避免硬切；键为实际生效的图片地址 */
+  useLayoutEffect(() => {
+    displayedEntryRef.current = displayedEntry
+    const main = mainRef.current
+    const scroller = settingsScrollRef.current ?? main
+    const stage = stageRef.current
+    if (!main || !scroller || !stage) return
+    const scrollTop = scrollPositions.current.get(displayedEntry) ?? 0
+    scroller.scrollTop = scrollTop
+
+    // 返回异步加载的长页面时，等待内容高度足够后恢复原位置。
+    if (scroller.scrollTop >= scrollTop || typeof ResizeObserver === 'undefined') return
+    const body = main.parentElement ?? main
+    const observer = new ResizeObserver(() => {
+      scroller.scrollTop = scrollTop
+      if (scroller.scrollTop >= scrollTop) stopRestoring()
+    })
+    function stopRestoring(): void {
+      observer.disconnect()
+      body.removeEventListener('wheel', stopRestoring)
+      body.removeEventListener('pointerdown', stopRestoring)
+      body.removeEventListener('keydown', stopRestoring)
+    }
+    observer.observe(stage)
+    if (scroller !== main && scroller.firstElementChild)
+      observer.observe(scroller.firstElementChild)
+    body.addEventListener('wheel', stopRestoring, { passive: true })
+    body.addEventListener('pointerdown', stopRestoring, { passive: true })
+    body.addEventListener('keydown', stopRestoring)
+    return stopRestoring
+  }, [displayedEntry, stageRef])
+
+  // 只补间图片层，网格画布保持可见，避免露出透明窗口底层。
   const backdropRef = useChangeTween<HTMLDivElement>(backdropImage, (el) => playFadeIn(el, 0))
+
+  useEffect(() => {
+    if (
+      startupReady &&
+      view === 'mods' &&
+      (!modsGame || modsGame.name !== selected?.name || !supportsMods(modsGame))
+    ) {
+      setView('library')
+    }
+  }, [startupReady, view, selected, modsGame, setView])
 
   /** 版本行出现时淡入：null→值的变化才播，首帧就带版本时不播 */
   const versionRef = useChangeTween<HTMLDivElement>(gameVersionLabel, (el) => playFadeIn(el, 0))
 
   /**
+   * 右上角小贴士：换一次选中游戏推进一位（池内回卷），切回来也不重复同一条。
+   * 计数只在这里递增，渲染纯派生；清单外游戏为 null，不渲染。
+   */
+  const [tipNth, setTipNth] = useState(0)
+  const selectedTipsName = selected?.name ?? null
+  const tipPrevGameRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (selectedTipsName !== tipPrevGameRef.current) {
+      tipPrevGameRef.current = selectedTipsName
+      // 清单外游戏也推进计数：切回来时仍换一条，不重复
+      setTipNth((n) => n + 1)
+    }
+  }, [selectedTipsName])
+  const homeTip = selectedTipsName ? tipFor(selectedTipsName, tipNth) : null
+
+  /**
    * 没有横版图时封面仍会铺满整屏，但竖版封面裁切后就是一张放大的卡片；
-   * 给回退封面固定加模糊，把它当环境色块，卡片本身仍留在左下角。
+   * 给回退封面固定加模糊，避免拉伸后的图案盖过首页内容。
    */
   const usingCoverFallback = !hasWallpaper && !heroImage && !!gameCover
 
+  // 游戏背景按用户拍板不带遮罩：文字可读性交给 on-backdrop 的文字描边
+  const backdropDim = hasWallpaper ? background.dim / 100 : 0
+  const backdropBlur = usingCoverFallback
+    ? COVER_FALLBACK_BLUR
+    : WALLPAPER_BLUR + (hasWallpaper ? background.blur : 0)
+  const wallpaperSaturation = WALLPAPER_SATURATION
+  useHomeChrome(
+    frameRef,
+    isHome ? backdropImage : null,
+    backdropDim,
+    backdropBlur,
+    wallpaperSaturation,
+    theme,
+  )
+
   const backdropStyle = {
     '--wallpaper-image': backdropImage ? `url("${backdropImage}")` : 'none',
-    '--wallpaper-dim': String(
-      hasWallpaper ? background.dim / 100 : usingCoverFallback ? GAME_COVER_DIM : HERO_DIM,
-    ),
-    '--wallpaper-blur': hasWallpaper
-      ? `${background.blur}px`
-      : usingCoverFallback
-        ? `${COVER_FALLBACK_BLUR}px`
-        : '0px',
+    '--wallpaper-dim': String(backdropDim),
+    '--wallpaper-blur': `${backdropBlur}px`,
+    '--wallpaper-saturation': wallpaperSaturation,
   } as React.CSSProperties
+
+  /** 透明档叠回窗口的画布浓度：0 完全透出桌面，100 只剩窗口底色。 */
+  const surfaceVeil = background.kind === 'none' ? background.opacity / 100 : 0
 
   const selectedBusy = selected !== null && launching === selected.name
 
@@ -406,8 +626,12 @@ function LauncherApp() {
   /** 把宿主外观事件或首次拉取结果同步到现有 setter；只做增量，不重写主题系统。 */
   const applyAppearance = useCallback((appearance: AppearanceSettings) => {
     hostAppearanceRef.current = appearance
+    const events = latestLaunches(appearance.launches.filter(isLaunchEvent))
+    setLaunches(events)
+    cacheLaunches(events)
     syncAppearance(appearance, {
       setTheme,
+      setMaterial: setMaterialState,
       setAccent,
       setBackground,
       setHomeCopy,
@@ -448,25 +672,20 @@ function LauncherApp() {
    */
   const scanGames = useCallback(
     async (notifyWhenNone = true) => {
-      if (!desktop) return
-      if (scanningRef.current) return
+      if (!canScanGames || scanningRef.current) return
       scanningRef.current = true
       setScanning(true)
       try {
-        const detected = await detectParadoxGames()
-        const known = new Set(apps.map((item) => (item.executablePath || '').toLowerCase()))
-        const fresh = detected.filter(
-          (item) => !known.has((item.executablePath || '').toLowerCase()),
-        )
-
+        const fresh = await detectParadoxGames()
         if (fresh.length > 0) {
-          const next = [...apps, ...fresh]
-          setApps(next)
-          try {
-            await saveApps(next)
-          } catch (error) {
-            notify(errorMessage(error), { dismissible: true })
-          }
+          // 宿主已保存扫描结果，事件可能早于命令结果到达。
+          setApps((current) => {
+            const known = new Set(current.map((item) => item.executablePath.toLowerCase()))
+            return [
+              ...current,
+              ...fresh.filter((item) => !known.has(item.executablePath.toLowerCase())),
+            ]
+          })
           notify(
             fresh.length === 1
               ? t('toast.importedOne').replace('{name}', fresh[0].name)
@@ -481,14 +700,29 @@ function LauncherApp() {
         setScanning(false)
       }
     },
-    [apps, desktop, errorMessage, t],
+    [canScanGames, errorMessage, t],
   )
 
   useEffect(() => {
+    let disposed = false
     const rememberedSelection = readSelectedGame()
+    const wallpaper = restoreWallpaper(() => disposed)
+    const configPath = desktop
+      ? getConfigPath().catch((error: unknown) => {
+          console.warn('读取配置目录失败', error)
+          return ''
+        })
+      : Promise.resolve('')
+    const pluginPaths = desktop
+      ? takePendingPluginPaths().catch((error: unknown) => {
+          console.warn('读取待打开插件路径失败', error)
+          return []
+        })
+      : Promise.resolve([])
     ;(async () => {
       try {
         const loaded = await loadApps()
+        if (disposed) return
         setApps(loaded)
         if (rememberedSelection && loaded.some((item) => item.name === rememberedSelection)) {
           setSelectedName(rememberedSelection)
@@ -497,66 +731,69 @@ function LauncherApp() {
         }
       } catch (error) {
         // 宿主不可用或配置损坏时保持空列表，错误经提示条告知
-        notify(errorMessage(error), { dismissible: true })
-      } finally {
-        setAppsReady(true)
+        if (!disposed) notify(errorMessage(error), { dismissible: true })
       }
-
-      if (desktop) {
-        try {
-          setConfigPath(await getConfigPath())
-        } catch {
-          // 路径只用于设置页展示，读不到不影响启动
-        }
-      }
-
-      await initializeAccount()
-
-      void restoreWallpaper()
+      if (disposed) return
+      void initializeAccount()
 
       // 宿主是外观权威：首次拉取整份设置并增量同步到现有 state 与 DOM。
       // 浏览器预览下降级继续用 localStorage 首帧缓存。
       if (desktop) {
         try {
           const appearance = await loadAppearance()
-          if (appearance) applyAppearance(appearance)
+          if (!disposed && appearance) applyAppearance(appearance)
         } catch {
           // 拉取失败时沿用 localStorage 首帧缓存，后续由 appearance.changed 校正
         }
       }
+
+      const [, path, pendingPlugins] = await Promise.all([wallpaper, configPath, pluginPaths])
+      if (disposed) return
+      setConfigPath(path)
+      if (pendingPlugins.length > 0) {
+        setSettingsSection('plugins')
+        requestView('settings')
+      }
+      setStartupReady(true)
 
       // 首次进入静默扫一次：找到就自动入库，找不到不打扰
       if (desktop && readScanOnStart()) void scanGames(false)
     })()
 
     // 总线订阅与首次拉取并行：订阅先于 push_initial_state 落位，后续刷新走事件。
-    let unlistenApps: (() => void) | null = null
-    let unlistenAppearance: (() => void) | null = null
-    let unlistenPluginOpen: (() => void) | null = null
-    void onAppsChanged((items) => setApps(toLauncherApps(items))).then((fn) => {
-      unlistenApps = fn
-    })
-    void onAppearanceChanged((appearance) => applyAppearance(appearance)).then((fn) => {
-      unlistenAppearance = fn
-    })
+    const unlisten: (() => void)[] = []
     // 双击 .mslplugin（或第二实例转交 argv）时弹出插件面板：
-    // 面板未挂载时它自己不订阅事件，入口只能在这里。具体安装由面板接管队列。
-    void onPluginOpenRequested(() => {
-      setPluginsOpen(true)
-    }).then((fn) => {
-      unlistenPluginOpen = fn
-    })
+    // 插件分区挂载后自行读取安装队列。
+    for (const subscription of [
+      onAppsChanged((items) => {
+        if (!disposed) setApps(toLauncherApps(items))
+      }),
+      onAppearanceChanged((appearance) => {
+        if (!disposed) applyAppearance(appearance)
+      }),
+      onPluginOpenRequested(() => {
+        if (disposed) return
+        setSettingsSection('plugins')
+        requestView('settings')
+      }),
+    ]) {
+      void subscription
+        .then((unsubscribe) => {
+          // StrictMode 的首次清理可能早于宿主返回订阅句柄。
+          if (disposed) unsubscribe()
+          else unlisten.push(unsubscribe)
+        })
+        .catch((error: unknown) => console.warn('订阅宿主事件失败', error))
+    }
     return () => {
-      unlistenApps?.()
-      unlistenAppearance?.()
-      unlistenPluginOpen?.()
+      disposed = true
+      unlisten.forEach((unsubscribe) => unsubscribe())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /**
-   * 启动时先确认账户模块是否随包分发，再尝试静默续期（记住登录）。
-   * 标题栏文案只吃本地缓存，不为这一行字打网络请求。
+   * 首帧使用本地缓存，静默续期时按宿主错误码更新账户入口。
    * 账户模块缺席或网络失联都不应影响主界面加载。
    */
   async function initializeAccount() {
@@ -576,14 +813,6 @@ function LauncherApp() {
       setAccountEmail(cache.profile?.email ?? cache.rememberedEmail ?? null)
     }
 
-    if (!(await isModuleAvailable(MODULE_ACCOUNTS))) {
-      if (!cache?.signedIn) {
-        setAccountAvailable(false)
-        setAccountLabelSource({ key: 'unavailable' })
-      }
-      return
-    }
-
     try {
       const state = (await restoreAccount()) ?? (await getAccountState())
       setAccount(state)
@@ -598,21 +827,16 @@ function LauncherApp() {
         setAccountLabelSource((current) => ('text' in current ? current : { key: 'signedIn' }))
       }
     } catch (error) {
-      if (isAccountUnavailable(error)) {
-        setAccountAvailable(false)
-        if (!cache?.signedIn) setAccountLabelSource({ key: 'unavailable' })
+      const code = accountUnavailableCode(error)
+      if (code) {
+        setAccountUnavailable(code)
+        setAccount(null)
+        setAccountEmail(null)
+        setAccountLabelSource({ key: 'unavailable' })
         return
       }
       console.warn('恢复登录状态失败', error)
     }
-  }
-
-  /** 焦点在页面空白处时，上下键直接换游戏 */
-  function stepSelection(step: number) {
-    if (!apps.length) return
-    const index = apps.findIndex((item) => item.name === selected?.name)
-    const next = Math.min(apps.length - 1, Math.max(0, index + step))
-    onSelect(apps[next].name)
   }
 
   /**
@@ -620,26 +844,22 @@ function LauncherApp() {
    * 避免和对话框的 Esc、列表的上下键抢同一批按键。
    */
   function onGlobalKey(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.repeat || !startupReady) return
+    if (menu || dialogVisible || pendingDelete || accountOpen) return
+    if (document.querySelector('.dialog:not([hidden])')) return
+
     if (event.key === 'Escape') {
-      if (menu || dialogVisible || pendingDelete) return
-      if (accountOpen) return // 账户抽屉自己处理 Esc
-      if (view !== 'library') setView('library')
+      if (view !== 'library' && (!modsRef.current || modsRef.current.confirmLeave())) {
+        event.preventDefault()
+        goBack()
+      }
       return
     }
 
-    if (dialogVisible || pendingDelete || menu) return
-
-    // 游戏库是网格而不是列表：没有选中项可换，Enter 也不该启动上一次选中的游戏
-    if (view === 'collection') return
+    if (view !== 'library' || displayedView !== 'library') return
 
     const focusIdle = document.activeElement === null || document.activeElement === document.body
     if (!focusIdle) return
-
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      stepSelection(event.key === 'ArrowDown' ? 1 : -1)
-      return
-    }
 
     if (event.key === 'Enter' && selected) {
       event.preventDefault()
@@ -676,28 +896,39 @@ function LauncherApp() {
     // onGlobalKey 是渲染期重建的闭包，本身进依赖会让监听每次都重绑；
     // 它读到的状态已全部列在下面，等价于按内容依赖。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, dialogVisible, pendingDelete, accountOpen, view, selected, apps])
+  }, [
+    menu,
+    dialogVisible,
+    pendingDelete,
+    accountOpen,
+    view,
+    displayedView,
+    selected,
+    launching,
+    startupReady,
+    goBack,
+  ])
 
   function onSelect(name: string) {
+    if (view === 'mods' && modsRef.current && !modsRef.current.confirmLeave()) return
     setSelectedName(name)
     writeSelectedGame(name)
     persistAppearance({ selectedGame: name })
     setView('library')
   }
 
-  /** 从其他页回首页时保留选中；已经在首页时再点一次则清掉选中，回到空白主页 */
-  function goHome() {
-    if (view === 'library' && selectedName) {
-      setSelectedName(null)
-      writeSelectedGame(null)
-      persistAppearance({ selectedGame: '' })
-      return
-    }
-    setView('library')
-  }
-
   function collapseSidebar() {
     sidebarRef.current?.collapse()
+  }
+
+  function onScrimWheel(event: React.WheelEvent<HTMLDivElement>): void {
+    if (!event.deltaY || event.ctrlKey) return
+    const scroller = settingsScrollRef.current ?? mainRef.current
+    if (!scroller) return
+    // 遮罩与主区是兄弟节点，默认滚轮事件不会进入主区。
+    collapseSidebar()
+    const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroller.clientHeight : 1
+    scroller.scrollTop += event.deltaY * scale
   }
 
   function launchSelected() {
@@ -733,59 +964,57 @@ function LauncherApp() {
   }
 
   async function onSave(app: LauncherApp) {
-    const target = editing
-    const next = [...apps]
-    const index = target ? next.findIndex((item) => item.name === target.name) : -1
-    if (index >= 0) {
-      next[index] = app
-    } else {
-      next.push(app)
-    }
-
+    if (gameWritePending) return
+    const originalName = editing?.name
+    setGameWritePending(true)
     try {
-      await saveApps(next)
-      setApps(next)
-      setSelectedName(app.name)
-      writeSelectedGame(app.name)
-      persistAppearance({ selectedGame: app.name })
-      setView('library')
+      await saveApp(app, originalName)
+      setApps((current) => {
+        const key = current.some((item) => item.name === originalName) ? originalName : app.name
+        return current.some((item) => item.name === key)
+          ? current.map((item) => (item.name === key ? app : item))
+          : [...current, app]
+      })
+      onSelect(app.name)
       setDialogVisible(false)
       notify(t('toast.saved'))
     } catch (error) {
       notify(errorMessage(error, { name: app.name }), { dismissible: true })
+    } finally {
+      setGameWritePending(false)
     }
   }
 
   async function confirmDelete() {
     const target = pendingDelete
-    setPendingDelete(null)
-    if (!target) return
-
-    const next = apps.filter((item) => item.name !== target.name)
-    setApps(next)
-    if (selectedName === target.name) {
-      setSelectedName(null)
-      writeSelectedGame(null)
-      persistAppearance({ selectedGame: '' })
-    }
-
+    if (!target || gameWritePending) return
+    setGameWritePending(true)
     try {
-      await saveApps(next)
+      await removeApp(target.name)
+      setApps((current) => current.filter((item) => item.name !== target.name))
+      if (selectedName === target.name) {
+        setSelectedName(null)
+        writeSelectedGame(null)
+        persistAppearance({ selectedGame: '' })
+      }
+      setPendingDelete(null)
       setDialogVisible(false)
       notify(t('toast.removed'))
     } catch (error) {
       notify(errorMessage(error, { name: target.name }), { dismissible: true })
+    } finally {
+      setGameWritePending(false)
     }
   }
 
-  async function onLaunch(app: LauncherApp) {
+  async function onLaunch(app: LauncherApp, modpack?: string) {
     if (launching) return
 
     setLaunching(app.name)
     const startedAt = Date.now()
     try {
-      await launchApp(app.name)
-      recordLaunch(app.name)
+      await launchApp(app.name, modpack)
+      if (!desktop) recordLaunch(app.name)
 
       const elapsed = Date.now() - startedAt
       if (elapsed < MIN_LAUNCH_FEEDBACK) {
@@ -825,11 +1054,17 @@ function LauncherApp() {
     persistAppearance({ accent: normalized })
   }
 
+  function setMaterial(value: Material) {
+    setMaterialState(value)
+    persistAppearance({ material: value })
+  }
+
   function setBackground(value: BackgroundSettings) {
     const normalized = writeBackground(value)
     setBackgroundState(normalized)
     persistAppearance({
       backgroundKind: normalized.kind,
+      backgroundOpacity: normalized.opacity,
       backgroundDim: normalized.dim,
       backgroundBlur: normalized.blur,
     })
@@ -872,10 +1107,10 @@ function LauncherApp() {
     wallpaperObjectUrl.current = next
   }
 
-  async function restoreWallpaper() {
+  async function restoreWallpaper(isDisposed: () => boolean) {
     try {
       const blob = await loadWallpaper()
-      if (blob) setWallpaperObjectUrl(blob)
+      if (blob && !isDisposed()) setWallpaperObjectUrl(blob)
     } catch (error) {
       console.warn('读取自定义背景失败', error)
     }
@@ -907,40 +1142,39 @@ function LauncherApp() {
       console.warn('清除自定义背景失败', error)
     }
     setWallpaperObjectUrl(null)
-    setBackground({ ...background, kind: 'grid' })
+    if (background.kind === 'image') setBackground({ ...background, kind: 'grid' })
   }
 
   function recordLaunch(name: string) {
     const at = Date.now()
-    const next: LaunchEvent[] = [{ name, at }, ...launches].slice(0, MAX_EVENTS)
+    const next = latestLaunches([{ name, at }, ...launches])
     setLaunches(next)
-    persistAppearance({ launches: next })
-    try {
-      localStorage.setItem(LAUNCH_KEY, JSON.stringify(next))
-    } catch {
-      // 只影响记录，不影响启动本身
-    }
+    cacheLaunches(next)
   }
 
   return (
-    <div className={`window${windowFocused ? '' : ' is-inactive'}`}>
-      <div
-        ref={backdropRef}
-        className={`backdrop${hasBackdrop ? ' has-backdrop' : ''}`}
-        style={backdropStyle}
-      >
-        {heroImage && !hasWallpaper && <div className="backdrop-wallpaper-ambient" />}
-        {hasBackdrop && (
-          <div className={`backdrop-wallpaper${!!heroImage && !hasWallpaper ? ' is-hero' : ''}`} />
-        )}
-        {hasBackdrop && <div className="backdrop-shade" />}
-        {heroImage && !hasWallpaper && <div className="backdrop-edge" />}
-      </div>
+    <div
+      ref={frameRef}
+      className={`window${isHome ? ' is-home' : ''}${windowFocused ? '' : ' is-inactive'}`}
+    >
+      {/* 透明档的半透底色：单独一层，网格与游戏背景都不在时也生效 */}
+      <div className="surface-veil" style={{ opacity: surfaceVeil }} />
+      {showBackground && (
+        <div className={`backdrop${hasBackdrop ? ' has-backdrop' : ''}`}>
+          {hasBackdrop && (
+            <div ref={backdropRef} className="backdrop-image" style={backdropStyle}>
+              <div className="backdrop-wallpaper" />
+              <div className="backdrop-shade" />
+            </div>
+          )}
+          {hasBackdrop && <div className="backdrop-page-shade" />}
+        </div>
+      )}
 
       <TitleBar
         accountLabel={accountLabel}
         accountTip={accountTip}
-        accountAvailable={accountAvailable}
+        accountAvailable={accountUnavailable === null}
         accountSignedIn={accountSignedIn}
         accountEmail={accountEmail}
         accountInitial={accountInitial}
@@ -953,20 +1187,37 @@ function LauncherApp() {
       <div className="body">
         <Sidebar
           ref={sidebarRef}
-          homeActive={view === 'library'}
+          homeActive={view === 'library' || view === 'mods'}
           collectionActive={view === 'collection'}
           settingsActive={view === 'settings'}
-          onHome={goHome}
-          onCollection={() => setView('collection')}
-          onSettings={() => setView('settings')}
-          onOpenLog={() => setLogOpen(true)}
-          onOpenPlugins={() => setPluginsOpen(true)}
+          downloadsActive={view === 'downloads'}
+          onDownloads={() => requestView('downloads')}
+          recentGames={startupReady ? recentGames : []}
+          selectedName={selectedName}
+          onSelectGame={onSelect}
+          onHome={() => requestView('library')}
+          onCollection={() => requestView('collection')}
+          onSettings={() => requestView('settings')}
         />
 
         <main className="main" ref={mainRef} onClick={collapseSidebar}>
-          <div ref={stageRef} className={`view-stage${viewLeaving ? ' is-leaving' : ''}`}>
-            {displayedView === 'settings' && (
+          <div
+            ref={stageRef}
+            inert={viewLeaving}
+            className={`view-stage${viewLeaving ? ' is-leaving' : ''}`}
+          >
+            {!startupReady && displayedView !== 'collection' && (
+              <div className="startup-loading" role="status">
+                <span className="startup-spinner icon-spin" aria-hidden="true" />
+                <span>{t('common.loading')}</span>
+              </div>
+            )}
+
+            {startupReady && displayedView === 'settings' && (
               <SettingsView
+                scrollRef={settingsScrollRef}
+                section={settingsSection}
+                onSelectSection={setSettingsSection}
                 theme={theme}
                 material={material}
                 accent={accent}
@@ -980,9 +1231,8 @@ function LauncherApp() {
                 gameCount={apps.length}
                 scanOnStart={scanOnStart}
                 logLevel={logLevel}
-                loading={!appsReady}
                 onUpdateTheme={setTheme}
-                onUpdateMaterial={() => undefined}
+                onUpdateMaterial={setMaterial}
                 onUpdateAccent={setAccent}
                 onUpdateBackground={setBackground}
                 onUpdateHomeTitle={(value) => setHomeCopy({ title: value })}
@@ -1001,43 +1251,58 @@ function LauncherApp() {
               <LibraryView
                 apps={apps}
                 scanning={scanning}
-                desktop={desktop}
-                loading={!appsReady}
+                canScan={canScanGames}
+                loading={!startupReady}
                 onSelect={onSelect}
                 onScan={() => void scanGames()}
               />
             )}
 
-            {displayedView === 'library' && (
+            {startupReady && displayedView === 'downloads' && (
+              <DownloadsView
+                games={apps.filter(supportsMods).map((app) => app.name)}
+                errorMessage={errorMessage}
+              />
+            )}
+            {startupReady && displayedView === 'mods' && modsGame && (
+              <ModsView
+                ref={modsRef}
+                key={modsGame.name}
+                game={modsGame.name}
+                launching={launching !== null}
+                onBack={goBack}
+                onLaunch={(pack) => void onLaunch(modsGame, pack)}
+                errorMessage={(error) => errorMessage(error, { name: modsGame.name })}
+              />
+            )}
+
+            {startupReady && displayedView === 'library' && (
               <div
                 className={`home${hasBackdrop ? ' on-backdrop' : ''}`}
                 onContextMenu={onHomeContextMenu}
               >
                 <HomeMark title={homeTitle} tagline={homeTagline} />
-                {!appsReady ? (
-                  <div className="home-loading" aria-busy="true">
-                    <SkeletonGroup shapes={['circle', 'line', 'line']} />
-                  </div>
-                ) : (
-                  apps.length > 0 && (
-                    <GameFolder
-                      apps={apps}
-                      selectedName={selected?.name ?? null}
-                      onSelect={onSelect}
-                      onMore={() => setView('collection')}
-                    />
-                  )
-                )}
                 {selected && (
-                  <div className="home-launch">
+                  <div className="home-launch home-mods-actions">
+                    {supportsMods(selected) && (
+                      <Btn
+                        disabled={launching !== null}
+                        onClick={() => {
+                          setModsGameName(selected.name)
+                          setView('mods')
+                        }}
+                      >
+                        {t('mods.title')}
+                      </Btn>
+                    )}
                     <Btn
                       variant="primary"
                       size="lg"
                       className="home-launch-btn"
                       disabled={launching !== null}
                       aria-busy={selectedBusy}
-                      title={t('home.launchNamed').replace('{name}', selected.name)}
-                      aria-label={t('home.launchNamed').replace('{name}', selected.name)}
+                      title={launchLabel}
+                      aria-label={launchLabel}
                       onClick={launchSelected}
                     >
                       <Icon
@@ -1046,7 +1311,7 @@ function LauncherApp() {
                         className={selectedBusy ? 'icon-spin' : undefined}
                       />
                       <span className="home-launch-text">
-                        {selectedBusy ? t('home.launching') : t('home.launch')}
+                        {selectedBusy ? t('home.launching') : launchLabel}
                       </span>
                       {launching === null && (
                         <span className="home-launch-key" aria-hidden="true">
@@ -1063,34 +1328,41 @@ function LauncherApp() {
 
         {/* 侧栏展开时压在主区上的遮罩层：点它收起侧栏。
             显隐与能否接收点击由 main.css 的 :has() 规则决定，这里不判断展开状态 */}
-        <div className="sb-scrim" onClick={collapseSidebar} />
+        <div className="sb-scrim" onClick={collapseSidebar} onWheel={onScrimWheel} />
       </div>
 
       {/* 底部暗角按窗口定位：放在 .home 里会被 .main 的 padding 收进内容盒，
           右缘与底缘停在离窗边 26px 处，与铺满整窗的背景图之间露出一条硬边 */}
-      {hasBackdrop && view === 'library' && <div className="home-scrim" aria-hidden="true" />}
+      {hasBackdrop && isHome && <div className="home-scrim" aria-hidden="true" />}
 
-      {view === 'library' && selected && gameVersionLabel && (
+      {isHome && selected && gameVersionLabel && (
         <div ref={versionRef} className={`home-version${hasBackdrop ? ' on-backdrop' : ''}`}>
           {gameVersionLabel}
         </div>
       )}
 
+      {isHome && selected && homeTip && (
+        <div className={`home-tip${hasBackdrop ? ' on-backdrop' : ''}`} key={homeTip}>
+          <span className="home-tip-label">{t('home.tipsLabel')}</span>
+          <p className="home-tip-text">{homeTip}</p>
+        </div>
+      )}
+
       <AccountView
         open={accountOpen}
+        unavailableCode={accountUnavailable}
         onClose={() => setAccountOpen(false)}
         onChanged={onAccountChanged}
       />
-
-      {logOpen && <LogView onClose={() => setLogOpen(false)} />}
-
-      {pluginsOpen && <PluginsView onClose={() => setPluginsOpen(false)} />}
 
       <AppEditDialog
         visible={dialogVisible}
         app={editing}
         takenNames={takenNames}
-        onClose={() => setDialogVisible(false)}
+        saving={gameWritePending}
+        onClose={() => {
+          if (!gameWritePending) setDialogVisible(false)
+        }}
         onSave={(app) => void onSave(app)}
         onDelete={(name) => setPendingDelete(apps.find((item) => item.name === name) ?? null)}
       />
@@ -1099,12 +1371,21 @@ function LauncherApp() {
         open={pendingDelete !== null}
         title={t('dialog.remove.title')}
         width={380}
-        onClose={() => setPendingDelete(null)}
+        onClose={() => {
+          if (!gameWritePending) setPendingDelete(null)
+        }}
         footer={
           <>
             <span className="spacer" />
-            <Btn onClick={() => setPendingDelete(null)}>{t('common.cancel')}</Btn>
-            <Btn variant="danger" onClick={() => void confirmDelete()}>
+            <Btn disabled={gameWritePending} onClick={() => setPendingDelete(null)}>
+              {t('common.cancel')}
+            </Btn>
+            <Btn
+              variant="danger"
+              disabled={gameWritePending}
+              aria-busy={gameWritePending}
+              onClick={() => void confirmDelete()}
+            >
               {t('dialog.remove.confirm')}
             </Btn>
           </>
@@ -1130,14 +1411,29 @@ function LauncherApp() {
   )
 }
 
-/** 首页品牌区：随挂载播一次 GSAP 入场（原 .rise 关键帧） */
+/** 首页品牌区：随挂载播一次 GSAP 入场（原 .rise 关键帧）；切换游戏时标题逐字入场、副标题打字机显现 */
 function HomeMark({ title, tagline }: { title: string; tagline: string }) {
   const riseRef = useEnter<HTMLDivElement>('rise')
+  const titleRef = useTitleChars(title)
+  const taglineRef = useTaglineChars(tagline)
   return (
     <div ref={riseRef} className="home-mark">
       <span className="home-star" aria-hidden="true" />
-      <h1>{title}</h1>
-      <p className="home-tagline">{tagline}</p>
+      <h1 ref={titleRef}>
+        {Array.from(title).map((char, index) => (
+          // 按位拆分的动画 span：同一字符可重复出现，且整个 h1 随 title 切换重建，index 即位次
+          <span key={index} data-char>
+            {char}
+          </span>
+        ))}
+      </h1>
+      <p ref={taglineRef} className="home-tagline">
+        {Array.from(tagline).map((char, index) => (
+          <span key={index} data-char>
+            {char}
+          </span>
+        ))}
+      </p>
     </div>
   )
 }
