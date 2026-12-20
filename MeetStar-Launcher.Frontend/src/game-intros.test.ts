@@ -15,3 +15,15 @@ it('带版本后缀的 Steam 显示名按冒号前主标题回落', () => {
 it('清单外的游戏返回 null，调用方回落语言包默认文案', () => {
   expect(introFor('Not A Paradox Game')).toBeNull()
 })
+
+it('英文界面返回英文介绍', () => {
+  const intro = introFor('Stellaris', 'en')
+  expect(intro).toBeTruthy()
+  expect(intro).not.toMatch(/[\u4e00-\u9fff]/)
+})
+
+it('英文界面下带版本后缀的显示名同样按主标题回落', () => {
+  expect(introFor('Hearts of Iron IV: Cadet Edition', 'en')).toBe(
+    introFor('Hearts of Iron IV', 'en'),
+  )
+})

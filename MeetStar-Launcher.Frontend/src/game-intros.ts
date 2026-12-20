@@ -1,11 +1,12 @@
 /**
  * 首页副标题的游戏介绍数据（2026-12 由用户提供的文案汇总导入，81 条）。
  * 键是标题的 slug，规则与封面目录一致（game-covers.ts 的 coverSlug）；
- * 属内容数据，维护时直接改这张表，新增游戏在表尾追加。
+ * 属内容数据，维护时直接改表尾追加，中文表 INTROS_ZH 必填、英文表 INTROS_EN 可缺。
  */
 import { coverSlug } from './game-covers'
+import type { ContentLocale } from './content-locale'
 
-const INTROS: Record<string, string> = {
+const INTROS_ZH: Record<string, string> = {
   'a-game-of-dwarves':
     '统领一群矮人挖掘地下城：采矿、建造、科研亲力亲为，把族人训练成战士与工匠，还要提防越挖越深时惊醒的地底野兽。',
   'academia-school-simulator':
@@ -170,11 +171,178 @@ const INTROS: Record<string, string> = {
     '世界破碎，你被放逐到碎片之境。如今率变形军团杀回阿尔达尼亚，研习法术、借诸神之力，向驱逐你的敌人复仇。',
 }
 
-/** 游戏介绍；清单里没有的游戏返回 null，调用方回落语言包默认文案 */
-export function introFor(title: string): string | null {
-  const exact = INTROS[coverSlug(title)]
+/** 游戏介绍；英文表缺条目时回落中文。清单外游戏返回 null，调用方回落语言包默认文案 */
+export function introFor(title: string, locale: ContentLocale = 'zh'): string | null {
+  const table = locale === 'en' ? INTROS_EN : INTROS_ZH
+  const exact = table[coverSlug(title)] ?? INTROS_ZH[coverSlug(title)]
   if (exact) return exact
   // Steam 显示名常带版本后缀（"Hearts of Iron IV: Cadet Edition"），再按冒号前主标题试一次
   const base = title.split(':')[0]
-  return base === title ? null : (INTROS[coverSlug(base)] ?? null)
+  if (base === title) return null
+  return table[coverSlug(base)] ?? INTROS_ZH[coverSlug(base)] ?? null
+}
+
+const INTROS_EN: Partial<Record<string, string>> = {
+  'a-game-of-dwarves':
+    'Lead a clan of dwarves digging into the underground: mine, build and research hands-on, train warriors and craftsmen, and beware of the beasts your digging may awaken.',
+  'academia-school-simulator':
+    'Running a high school is no easy task: plan classrooms, decide between star teachers and cheap hires, handle troublemakers, and even fix the shortage of toilets yourself.',
+  'across-the-obelisk':
+    'This co-op roguelite brings deckbuilding to the adventure: go solo or team up with friends, build combos from 500+ cards, and fight powerful foes to save the kingdom of Senencia.',
+  afterworld:
+    'Survive post-apocalyptic North America starting from a small band: gather food and water, explore ruins to recover lost technology, then write laws and expand into a continental empire.',
+  'age-of-wonders':
+    'The landmark fantasy strategy debut: command 12 races and 50+ heroes, explore ruins, besiege cities and forge alliances to decide whether light or dark claims the world.',
+  'age-of-wonders-4':
+    'Become the architect of a fantasy world: combine body, trait and arcane forms to craft your people, evolve them with tomes of magic, and write your legend across epic 4X empires and tactical battles.',
+  'age-of-wonders-ii-the-wizard-s-throne':
+    'As a member of an immortal wizard circle, cast spells from your tower, command twelve races and master seven schools of magic to restore balance to a world on the brink.',
+  'age-of-wonders-iii':
+    'Choose from six leader classes, recruit heroes, cast spells and build cities, then crush enemy lines with full 3D turn-based tactics in your own fantasy saga.',
+  'age-of-wonders-planetfall':
+    'After the Star Union collapses, build a nation from the ruins: explore sites, research tech and practice diplomacy, fighting turn-based battles to lead your faction to revival.',
+  'age-of-wonders-shadow-magic':
+    'Sorcery has failed and shadow invades. Unite the races, wield the seven spheres of magic, and fight from the surface into the eerie shadow world to rebuild your realm.',
+  'ancient-space':
+    'Command fleets in full 3D space combat: build and upgrade while running escort and infiltration missions through the mysterious Black Zone in real-time stellar warfare.',
+  'arsenal-of-democracy-a-hearts-of-iron-game':
+    'Take command of any WWII nation: manage production, master diplomacy and intelligence, direct armies, navies and air forces, and rewrite 1936-1964 history in the fires of war.',
+  battletech:
+    'Command a mercenary company of BattleMechs in brutal turn-based combat—blow off enemy limbs, manage heat, then return to the dropship to juggle salaries and repair bills.',
+  'cities-skylines':
+    'Start as mayor of an empty plot: lay roads, hook up water and power, zone residential and commercial districts, and watch a small town grow into a bustling city in your hands.',
+  'cities-skylines-ii':
+    'This city feels alive: every citizen lives their own life, seasons and day-night cycles roll by, and every road you pave and policy you set triggers chain reactions.',
+  'cities-in-motion':
+    'Run transit in four great cities from Vienna to Berlin across 1920-2020, moving citizens by bus, tram and metro while keeping both reputation and profit healthy.',
+  'cities-in-motion-2':
+    'Take charge of a growing dynamic city: schedule timetables, open bus lanes, handle rush hours, and keep buses, trams and ferries efficient through day and night.',
+  'crusader-kings-complete':
+    'The original Crusader Kings complete edition: lead a European dynasty, navigate between Pope and Emperor, amass prestige and piety through the Hundred Years War, crusades and Mongol hordes.',
+  'crusader-kings-ii':
+    'A medieval feudal sandbox: pick a lord, secure your bloodline through marriages, plots and wars, and survive betrayal by vassals and invasion by the Mongols.',
+  'crusader-kings-iii':
+    'Love, war and intrigue are all pieces of your reign: cultivate your dynasty, grant titles to vassals, found your own faith—death is a footnote, the enduring dynasty is your epic.',
+  'crusaders-thy-kingdom-come':
+    'Answer the Pope’s call and march east as one of five knights. From Constantinople to the Holy City, rolling stones and weather sway every battle, and veterans grow ever more precious.',
+  'darkest-hour-a-hearts-of-iron-game':
+    'From the Sarajevo gunshots to the Cold War iron curtain, half a century is yours to replay. Dynamic diplomacy rewrites history while the new AI handles hundreds of situations at once.',
+  'empire-of-sin':
+    'Prohibition-era Chicago runs on bootleg liquor. As one of 14 bosses like Al Capone, run bars and casinos, fight turn-based turf wars, and claim the criminal throne.',
+  'europa-universalis-iii-complete':
+    'From 1453 to 1789 the world is a 3D chessboard. Trade, colonization, diplomacy and war are all your pieces—raise any small nation into a global empire.',
+  'europa-universalis-iii-divine-wind':
+    'The Far East arrives: four daimyo vie for the shogunate, the Chinese court balances factions and the Mandate of Heaven, and nomad khans live on tribute. Where the divine wind blows, the East becomes its own game board.',
+  'europa-universalis-iv':
+    'You play not a king but the will of a nation itself. From 1444 to 1821, run internal and external affairs with three kinds of points and reshape four centuries of modern history through trade and colonization.',
+  'europa-universalis-rome-gold-edition':
+    'The Rome chapter of Europa Universalis: guide a Roman faction through senate intrigue, civil war and conquest across the Mediterranean in real-time grand strategy.',
+  'europa-universalis-v':
+    'Play the age of discovery in its most detailed form yet: guide an early modern state through markets, diplomacy and war as Paradox reimagines its flagship era.',
+  foundry:
+    'Build an automated factory empire on an alien world: mine, smelt and assemble sprawling production lines while exploring the wilderness and fending off its inhabitants.',
+  'for-the-glory-a-europa-universalis-game':
+    'A grand-strategy deep cut of the Europa Universalis line: guide your nation through centuries of trade, war and intrigue with the classic engine fans remember.',
+  'galaxy-of-pen-paper-1':
+    'A loving sci-fi parody of tabletop RPGs: roll dice, follow wild quests and manage a ragtag party through a story-packed campaign with roguelite twists.',
+  'guardians-of-the-wild-sky':
+    'Tend a floating homestead in a sky-bound wilderness: farm, craft and explore drifting islands while caring for the creatures that share your aerial world.',
+  'hearts-of-iron-2-complete':
+    'The WWII grand-strategy classic complete collection: command any nation through detailed land, sea and air operations across carefully researched historical scenarios.',
+  'hearts-of-iron-iii':
+    'Take command in WWII at unprecedented depth: run production, research and politics for any nation from 1936-1948 across a detailed operational-theater map.',
+  'hearts-of-iron-iii-semper-fi':
+    'The Semper Fi expansion deepens WWII command: refined combat mechanics, new decisions and expanded naval warfare for the definitive Hearts of Iron III experience.',
+  'hearts-of-iron-iv':
+    'Write your own WWII story from 1936 onward: pick any nation, research, produce and maneuver through focus trees that reshape history’s greatest conflict.',
+  'ice-lakes':
+    'Fish frozen lakes at your own pace: drill holes, pick tackle and weather the seasons in a serene ice-fishing simulator with real-world gear.',
+  'imperator-rome':
+    'Rule the Roman era your way: manage characters, loyalty and war exhaustions across a living map from Italy to India in this grand strategy of republics and empires.',
+  impire:
+    'Build and run your own dungeon: dig halls, summon imp minions, equip your demon overlord and raid the surface world—while keeping rival overlords in check.',
+  'king-arthur-the-role-playing-wargame':
+    'King Arthur returns as a grand RTS/RPG hybrid: command fantasy Britons, choose quests on a campaign map and wield powerful abilities in real-time battles.',
+  'king-arthur-fallen-champions':
+    'Battle rival warlords for a shattered Britannia: raise armies of myth and steel, quest for relics and settle scores in real-time tactical warfare.',
+  'king-arthur-ii-the-role-playing-wargame':
+    'Continue the Britannia saga: lead both dead heroes and living armies through a dark campaign of vengeance, blending RPG choices with large-scale real-time battles.',
+  'knights-of-honor':
+    'Rule medieval Europe as a knight-king: manage kingdoms in real time, marshal knights, clergy and merchants, and conquer a hundred provinces on a living map.',
+  'knights-of-pen-and-paper-1-edition':
+    'A retro RPG about players playing RPGs: pick your table, roll dice and grind through a loving parody of tabletop adventures.',
+  'knights-of-pen-and-paper-2':
+    'The sequel cranks the tabletop parody: new classes, more meta-gags and deeper party building as your party of players battles paper monsters.',
+  'knights-of-pen-and-paper-2-free-edition':
+    'The free edition of the tabletop parody RPG: sample the full party-building, dice-rolling humor without spending a coin.',
+  'lego-skylines':
+    'Build a LEGO city brick by brick: zone, road and decorate your own colorful miniature metropolis.',
+  magicka:
+    'Dump wizards into friendly-fire chaos: combine eight elements into wild spells, then watch your party blow itself up fighting Norse monsters—co-op comedy at its finest.',
+  'magicka-2':
+    'The friendly-fire wizardry returns: bend magics into absurd combos, betray your friends by accident and survive a campaign built on magical mayhem.',
+  'majesty-2':
+    'Being ruler means your heroes will not obey: place buildings, set bounties and trust greedy heroes to (maybe) save Ardania in this fantasy kingdom sim.',
+  'majesty-2-collection':
+    'The full Majesty 2 package: the base kingdom sim plus expansions of monsters, guilds and mischief, where indirect rule is the whole art.',
+  'majesty-gold-hd':
+    'The HD remaster of the indirect-rule classic: hire heroes who follow their own greed, place guilds and temples, and defend Ardania by economics, not orders.',
+  'march-of-the-eagles':
+    'Napoleonic Europe as a board game: take any of dozens of states, balance coalitions, trade and fronts in a tight grand-strategy take on the era.',
+  millennia:
+    'Guide a nation across ten eras of alternate history: pivot cultures, technologies and wars as every age rewrites what your civilization can become.',
+  'necropolis-brutal-edition':
+    'Descend a shifting brutalist dungeon: sprint, dodge and butcher monsters solo or with friends before the maze itself starves you out.',
+  'premium-pool-arena':
+    'Rack ’em up in a cozy pool hall sim: learn real billiard physics, enter tournaments and build your reputation one clean break at a time.',
+  'prison-architect':
+    'Your prison, your rules: design from cells to watchtowers, hire guards and doctors, and keep floods, brawls and riots from wrecking it all—inmates are always ready to escape.',
+  'prison-architect-2':
+    'Prisons go 3D: design across floors, set schedules and rules, and watch inmates form friendships and grudges—one slip can spark a full riot.',
+  'race-arcade':
+    'Top-down retro racing with personality: six vehicles from sports cars to UFOs, time trials and careers, nine-player races, or build your own tracks with the editor.',
+  sengoku:
+    'As a Japanese daimyo in the warring states, manage your clan, reward retainers, balance Shinto and Buddhism—and call on ninjas when needed—on the road to shogun.',
+  'shadowrun-dragonfall-director-s-cut':
+    'Cyberpunk Berlin where magic returned: lead a crew of shadowrunners through jobs and turn-based fights, unraveling a conspiracy of dragons reborn.',
+  'shadowrun-hong-kong-extended-edition':
+    'Neon glows over Hong Kong’s Free Enterprise Zone, hiding danger everywhere. As a shadowrunner, juggle gangs and corporations in turn-based combat while elite cops close in.',
+  'shadowrun-returns':
+    'A mysterious killer stalks Seattle’s shadows. Play a shadowrunner, chase the truth from slums to corporate towers with tech-and-magic turn-based tactics.',
+  'star-trek-infinite':
+    'Take the helm of the Federation, Klingons and more: unify the sector through diplomacy, espionage or fleet war, recruiting legends like Picard to rewrite galactic history.',
+  stellaris:
+    'Start from a single science ship: survey star systems, meet alien species and expand your borders, forging a galactic empire in a procedurally generated sea of stars.',
+  'stranded-alien-dawn':
+    'Crash-land on a lethal alien world: keep survivors fed and healthy, grow your camp into a fortress, and hold out against beasts, disease and brutal weather.',
+  'surviving-mars-relaunched':
+    'City-building on the red planet: from first landing and life support to welcoming colonists and balancing oxygen and power, keep your colony alive through dust storms.',
+  'surviving-the-aftermath':
+    'Rebuild civilization after the collapse: recruit specialists, run your colony, send expeditions into the wasteland, and live with every hard choice you make.',
+  'sword-of-the-stars-complete-collection':
+    'The classic space 4X complete collection: expand across a turn-based star map, research tech, design ships, and settle wars with Homeworld-style real-time 3D battles.',
+  'sword-of-the-stars-ii-enhanced-edition':
+    'The enslaved silicon Loa swarms return. Command morphing fleets, research alien tech between turn strategy and real-time engagements, and take revenge on your old masters.',
+  'teleglitch-die-more-edition':
+    'You are the last one alive in a research station. Every run is a new top-down map: scavenge parts, improvise weapons and escape before the ammo runs out—death is just a restart.',
+  'the-kings-crusade':
+    'Return to the Holy Land of 1189: march east as Richard the Lionheart or defend your homeland as Saladin, commanding hundreds of soldiers to rewrite crusade history.',
+  'the-lamplighters-league':
+    'A 1930s alternate world where a sinister church nears global rule. Recruit gifted rogues, sneak past guards in real time, then shift into turn-based combat.',
+  'transport-fever-3':
+    'From stagecoaches to jets and helicopters: plan rail, road, water and air lines with 300+ vehicles, weaving a transport web that makes towns thrive along your routes.',
+  tyranny:
+    'Kyros the Overlord has won, and you are his Archon of justice. Across a conquered land, reinforce the new order or quietly resist—every choice reshapes the world.',
+  'vampire-the-masquerade-bloodlines-2':
+    'An elder vampire wakes in modern Seattle after a century of slumber. Choose your clan, fuel disciplines with blood, hunt and investigate through courtly intrigue—never expose yourself.',
+  'victoria-3':
+    'From 1836 to 1936, steer a nation’s economy and politics: track the demands of every stratum, grow industry, trade worldwide and push reforms to rise among the great powers.',
+  'victoria-i-complete':
+    'Carry a nation from autocratic early 1800s to world power through diplomacy, war, industrialization and colonization—toward liberty, or into the abyss of absolutism?',
+  'victoria-ii':
+    'Paradox’s hardest social simulation, simulated down to every POP. Industrialize, reform and colonize through the 19th century while great powers close in.',
+  'warlock-master-of-the-arcane':
+    'Become the archmage of Ardania: research spells, summon armies and run city-states, conquering rivals by arms, diplomacy or magic—even ascending to godhood yourself.',
+  'warlock-2-the-exiled':
+    'The world shattered and you were exiled to the shards. Now lead your shapeshifting legions back into Ardania, master magic and borrow gods’ power to strike down those who banished you.',
 }

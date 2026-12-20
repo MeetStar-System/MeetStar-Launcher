@@ -4,6 +4,9 @@ import { expect, it, vi } from 'vitest'
 import App from './App'
 import { installMockHost } from './api/mock'
 import { writeSelectedGame } from './selected-game'
+import { introFor } from './game-intros'
+import { toContentLocale } from './content-locale'
+import { currentLocale } from './i18n'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.stubGlobal('matchMedia', () => ({ matches: true }))
@@ -38,7 +41,7 @@ it('页面切换保留背景，导航返回与整合包离开确认一致', asyn
     await act(async () => root.render(<App />))
     expect(container.querySelector('.home-mark h1')?.textContent).toBe('Hearts of Iron IV')
     expect(container.querySelector('.home-tagline')?.textContent).toBe(
-      '国策树一展开，二战就不再是定局：德国能转向民主，苏联也可能分裂。工厂、师团编制、前线计划全由你一手规划。',
+      introFor('Hearts of Iron IV', toContentLocale(currentLocale())),
     )
     const background = container.querySelector('.backdrop-image')
     expect(background).not.toBeNull()
@@ -96,7 +99,7 @@ it('页面切换保留背景，导航返回与整合包离开确认一致', asyn
     await click('.sb-recent-game')
     expect(container.querySelector('.home-mark h1')?.textContent).toBe('Stellaris')
     expect(container.querySelector('.home-tagline')?.textContent).toBe(
-      '从一艘科研船起步，勘测星系、接触异族、扩张疆土，在这片随机生成的星海里缔造属于你的银河帝国。',
+      introFor('Stellaris', toContentLocale(currentLocale())),
     )
     expect(container.querySelector('.sb-recent-game')?.getAttribute('aria-selected')).toBe('true')
     await click('.sb-home')

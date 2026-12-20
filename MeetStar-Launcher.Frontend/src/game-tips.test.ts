@@ -28,3 +28,14 @@ it('每游戏随机池为全量数据，全部命中清单内容', () => {
     }
   }
 })
+
+it('英文界面返回英文小贴士，池容量与中文一致', () => {
+  for (const name of ['Stellaris', 'Hearts of Iron IV', 'Crusader Kings III']) {
+    expect(tipCountFor(name, 'en')).toBe(tipCountFor(name, 'zh'))
+    for (let i = 0; i < tipCountFor(name, 'en'); i++) {
+      const tip = tipFor(name, i, 'en')
+      expect(tip).toBeTruthy()
+      expect(tip).not.toMatch(/[\u4e00-\u9fff]/)
+    }
+  }
+})

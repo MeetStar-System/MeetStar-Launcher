@@ -78,6 +78,7 @@ import {
 import { readSelectedGame, writeSelectedGame } from './selected-game'
 import { introFor } from './game-intros'
 import { tipFor } from './game-tips'
+import { toContentLocale } from './content-locale'
 import { errorCodeToKey, FALLBACK_ERROR_KEY } from './i18n/errorKeys'
 import { attachResizeJelly } from './resize-jelly'
 import { useHomeChrome } from './useHomeChrome'
@@ -448,7 +449,9 @@ function LauncherApp() {
   const homeTitle = selected?.name || homeCopy.title || t('home.title')
   // 副标题三级回落：自定义副标题 > 选中游戏的介绍 > 语言包默认文案
   const homeTagline =
-    homeCopy.tagline || (selected ? introFor(selected.name) : null) || t('home.tagline')
+    homeCopy.tagline ||
+    (selected ? introFor(selected.name, toContentLocale(locale)) : null) ||
+    t('home.tagline')
   const launchLabel = selected ? t('home.launchNamed').replace('{name}', selected.name) : ''
 
   /**
@@ -571,7 +574,9 @@ function LauncherApp() {
       setTipNth((n) => n + 1)
     }
   }, [selectedTipsName])
-  const homeTip = selectedTipsName ? tipFor(selectedTipsName, tipNth) : null
+  const homeTip = selectedTipsName
+    ? tipFor(selectedTipsName, tipNth, toContentLocale(locale))
+    : null
   const showHomeTip = isHome && homeTip !== null && !accountOpen
   const tipRef = useChangeTween<HTMLDivElement>(
     startupReady && showHomeTip ? homeTip : null,
@@ -1321,6 +1326,7 @@ function LauncherApp() {
                   tagline={homeTagline}
                   isGame={selected !== null}
                   executablePath={executablePath}
+                  locale={locale}
                   version={selected ? gameVersionLabel : null}
                 />
                 {showHomeTip && (
@@ -1492,12 +1498,14 @@ function HomeMark({
   tagline,
   isGame,
   executablePath,
+  locale,
   version,
 }: {
   title: string
   tagline: string
   isGame: boolean
   executablePath: string | null
+  locale: string
   version: string | null
 }) {
   const riseRef = useEnter<HTMLDivElement>('rise')
@@ -1515,7 +1523,7 @@ function HomeMark({
     let url: string | null = null
     async function loadLogo() {
       try {
-        const file = await loadGameLogo(path)
+        const file = await loadGameLogo(path, locale)
         if (!file || cancelled) return
         url = URL.createObjectURL(file)
         const image = new Image()
@@ -1534,7 +1542,7 @@ function HomeMark({
       if (url) URL.revokeObjectURL(url)
       setGameLogo((current) => (current?.path === path ? null : current))
     }
-  }, [executablePath])
+  }, [executablePath, locale])
   const logo = gameLogo?.path === executablePath ? gameLogo : null
   return (
     <div ref={riseRef} className="home-mark">
