@@ -66,9 +66,7 @@ export default function AppEditDialog({
   const name = form.name.trim()
 
   const nameError =
-    name !== '' && name !== app?.name && takenNames.includes(name)
-      ? t('editor.nameTaken')
-      : ''
+    name !== '' && name !== app?.name && takenNames.includes(name) ? t('editor.nameTaken') : ''
 
   const canSave = !saving && name !== '' && form.executablePath.trim() !== '' && nameError === ''
 
@@ -114,12 +112,18 @@ export default function AppEditDialog({
       footer={
         <>
           {!isNew && (
-            <Btn variant="danger" disabled={saving} onClick={() => onDelete(app?.name ?? form.name)}>
+            <Btn
+              variant="danger"
+              disabled={saving}
+              onClick={() => onDelete(app?.name ?? form.name)}
+            >
               {t('editor.remove')}
             </Btn>
           )}
           <span className="spacer" />
-          <Btn disabled={saving} onClick={onClose}>{t('common.cancel')}</Btn>
+          <Btn disabled={saving} onClick={onClose}>
+            {t('common.cancel')}
+          </Btn>
           <Btn variant="primary" disabled={!canSave} aria-busy={saving} onClick={save}>
             {t('common.save')}
           </Btn>

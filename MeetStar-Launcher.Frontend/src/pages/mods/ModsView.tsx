@@ -553,7 +553,10 @@ export default function ModsView({
                 }}
               />
               {source !== 'local' && (
-                <Btn disabled={locked} onClick={() => void perform(() => openModPage(game, source))}>
+                <Btn
+                  disabled={locked}
+                  onClick={() => void perform(() => openModPage(game, source))}
+                >
                   {t('mods.browse')}
                 </Btn>
               )}

@@ -45,7 +45,12 @@ export default function ModalDialog({
   if (!open && contentHidden && overlayHidden) return null
 
   return (
-    <RadixDialog.Root open={open} onOpenChange={(next) => { if (!next) closeRef.current() }}>
+    <RadixDialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) closeRef.current()
+      }}
+    >
       {/* Portal 必须一起 forceMount：radix 在 Portal 层用 Presence 包住整棵子树，
           open=false 时若不 forceMount，Overlay 与 Content 的 forceMount 根本没机会生效 */}
       <RadixDialog.Portal forceMount>

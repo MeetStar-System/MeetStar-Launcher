@@ -120,18 +120,19 @@ export default function TitleBar({
       </div>
 
       <div className="titlebar-right">
-        <Tooltip
-          content={accountTip}
-          disabled={accountActive}
-          side="bottom"
-        >
+        <Tooltip content={accountTip} disabled={accountActive} side="bottom">
           <button
             type="button"
             className={`title-account${accountSignedIn ? ' signed-in' : ''}`}
             aria-label={accountTip}
             onClick={onAccount}
           >
-            <Avatar email={accountEmail} letter={accountInitial} size={20} muted={!accountAvailable}>
+            <Avatar
+              email={accountEmail}
+              letter={accountInitial}
+              size={20}
+              muted={!accountAvailable}
+            >
               <Icon name="user" size={11} />
             </Avatar>
             {/* 登录后只留头像：胶囊再宽就要挤掉窗口按钮，头像已经足够指认账户 */}
@@ -185,7 +186,12 @@ export default function TitleBar({
                     stroke="currentColor"
                     strokeWidth="1.1"
                   />
-                  <path d="M3.2 3.2V1.2h5.6v5.6h-2" fill="none" stroke="currentColor" strokeWidth="1.1" />
+                  <path
+                    d="M3.2 3.2V1.2h5.6v5.6h-2"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.1"
+                  />
                 </svg>
               ) : (
                 <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
@@ -209,7 +215,12 @@ export default function TitleBar({
               onClick={() => void closeWindow()}
             >
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-                <path d="M1.4 1.4l7.2 7.2M8.6 1.4L1.4 8.6" stroke="currentColor" strokeWidth="1.1" fill="none" />
+                <path
+                  d="M1.4 1.4l7.2 7.2M8.6 1.4L1.4 8.6"
+                  stroke="currentColor"
+                  strokeWidth="1.1"
+                  fill="none"
+                />
               </svg>
             </button>
           </div>
