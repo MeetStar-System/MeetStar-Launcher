@@ -1,6 +1,6 @@
 # MeetStar Launcher 项目规范
 
-本文件约束本项目的所有 AI 编码助手与协作者，为强制要求。规范融合自 EuoraCraft-Launcher（变更流程、代码风格、注释与文档纪律、IPC 边界原则）与 Qomicex.Tauri（AI 协作硬规则与前端约束），按本项目实际裁剪。
+本文件约束本项目的 AI 编码助手与协作者。架构、目录和行为契约详见 [开发文档](docs/development.md)。
 
 冲突时优先级：本文件 > 各目录 README。用户明确指令优先于仓库默认约定。
 
@@ -12,48 +12,21 @@
 4. **提交信息只写工程事实**：根因、方案、验证、风险、refs；禁止夸赞、免责声明、AI 对话残留、自我评价、emoji。
 5. **不得声称运行过未运行的命令**：测试与构建结果必须来自真实执行。
 6. **推送远端必须获得用户明确同意**（详见第 7 节）。
-7. **禁止限定词免责**：产出中不得出现第 11 节的禁用短语，有结论说结论、没结论写「未验证」。
+7. **完成后按主题提交**：任务收尾时把本次改动整理成主题化提交（见第 7 节），改动停在未提交状态的收尾视为未完成。
+8. **禁止限定词免责**：产出中不得出现第 11 节的禁用短语，有结论说结论、没结论写「未验证」。
 
 ## 1. 变更工作流
 
-涉及功能更改、新增、删除的变更按以下流程推进；未获用户确认前，禁止进入实施阶段：
-
-1. **理解需求**：澄清意图、目标与验收标准；不明确先提问，不得臆测。
-2. **调研现状**：检索代码、文档与契约，弄清既有约定与被影响模块；改动 `account.*` 协议时核对账户子模块联动（第 2 节）。
-3. **分析变更**：评估改动难度、发生位置与修改是否全面，识别副作用与关联依赖（归一化守卫、IPC 契约、语言包、封面 slug 规则）。
-4. **询问用户并总结多套方案**：给出可选方案及权衡，由用户选择或调整；重大变更不得只给单方案直接实施。
-5. **制定实施文档**：将选定方案整理为可执行步骤（改动点、实施顺序、测试计划）。新增功能、结构性与跨模块变更必须落成文字供用户审阅；缺陷修复与小改动可在对话中给出方案，用户确认即实施。
-6. **确认后实施**：用户要求修改则回到第 4/5 步；用户选择暂缓则停止并保留结论，不得擅自继续。实施时结构性变化先更新 `docs/development.md` 的架构与边界章节再动实现。
-7. **总结工程**：变更内容、实际执行的验证与结果、影响范围、后续注意点。
+- 动手前查阅相关实现、文档和契约，优先复用现有组件、工具和服务。改动 `account.*` 协议时核对账户服务与宿主装配。
+- 目标和验收标准明确的小修可直接实施，例如文档与文案修正、局部样式调整、契约范围内的缺陷修复。需求歧义会改变交付结果时，先向用户澄清。
+- 重大变更先确认方案，包括改变架构或模块职责、修改跨模块契约，以及新增或实质改变用户操作流程。提出可选方案与取舍，把选定方案的改动范围、步骤和验证计划写成实施文档，供用户确认后实施。结构性变更先更新 `docs/development.md` 的架构与边界章节。
+- 完成后说明变更、实际执行的验证和结果，并列出未验证的环境或行为。
 
 ## 2. 技术栈与项目结构
 
-| 层 | 技术 | 位置 |
-|---|---|---|
-| 界面 | WebView 前端（React 19 + radix-ui） | `MeetStar-Launcher.Frontend/` |
-| 宿主 | Rust + Tauri 2 | `src-tauri/` |
-| 业务模块 | config / library / launcher / detection / steam / covers / artwork / avatar / dialogs | `src-tauri/src/domain/` |
-| 命令层 | list_apps / save_app / get_appearance 等 Tauri command | `src-tauri/src/commands/` |
-| 事件总线 | 领域事件发布与订阅分发 | `src-tauri/src/bus/` |
-| 日志 | 分级落盘、轮转、依赖库桥接 | `src-tauri/src/logging/` |
-| WASM 插件 | 清单、权限、依赖、运行时、宿主能力 | `src-tauri/src/plugins/` |
-| 单实例与外部打开 | 第二实例 argv 转交、文件关联路径队列 | `src-tauri/src/second_instance.rs` |
-| 示例插件 | `wasm32-wasip1` 源码与构建脚本 | `scripts/example-plugin/`、`scripts/build-example-plugin.mjs` |
-| 账户 | Paradox 账户模块（私有） | `MeetStar-Launcher.Accounts/`（私有仓库，子模块） |
-| 装配边界 | 「方法名 → 处理器」表，宿主不解释语义 | `src-tauri/src/commands/account.rs` 的 `account_invoke` |
-| 项目文档 | 架构、契约、指南等说明文档 | `docs/`（索引 `docs/README.md`） |
-
-- 平台范围：仅 Windows 与 macOS。`config.rs` / `steam.rs` 的其他目标直接 `compile_error!`。
-- **账户逻辑一律写在 `MeetStar-Launcher.Accounts/` 子模块内**：协议、数据形状、`account.*`
-  处理器、错误码都不得回流到主仓。主仓只保留装配（`commands/account.rs` 的方法名表与
-  `account_invoke` 装配位，受 `accounts` feature 门保护）。
-- 账户子模块缺席时应用必须仍能构建运行：`cargo build --no-default-features`，
-  `account_invoke` 报 `ACCOUNT_UNAVAILABLE`，界面按「账户模块不可用」降级，
-  不得靠捕获「方法不存在」兜底。
-- 模块方法表保持中立：宿主认识方法名（用于路由），业务语义全部在子模块桥接 crate 内。
-- C# 宿主（WPF / OrielWeb）已于 2026-12 移除，仓库里没有 .NET 工程；
-  `MeetStar-Launcher.Accounts` 子模块的账户实现也是 Rust（`bridge-rust/`），
-  主仓以桥接 crate 形式接入。
+- 支持 Windows 与 macOS。宿主在 `src-tauri/`（Rust + Tauri 2），前端在 `MeetStar-Launcher.Frontend/`（React 19 + radix-ui）。
+- `src-tauri/src/startup.rs` 管理原生加载窗口及主窗口交接。
+- 账户代码位于 `src-tauri/src/domain/account/`。真实端点、响应字段映射和客户端参数由宿主构建环境提供。公开源码、测试夹具、文档和构建日志不得包含真实值。
 
 ## 3. 代码风格与命名
 
@@ -88,15 +61,14 @@
 
 ## 5. 目录与文件结构
 
-- 结构权威在 `docs/development.md`「仓库结构」与本文件第 2 节：新建、移动或删除文件与目录必须同步这两处，只改一处视为变更未完成。
+- 仓库结构以 `docs/development.md`「仓库结构」为准。新增、移动或删除文件或目录涉及该章节所列结构时，同步更新该章节。
 - 项目文档（架构、契约、指南等开发说明）统一放在根目录 `docs/` 下，索引写在 `docs/README.md`
   并在新增文档时登记；README 面向用户，不在其「仓库结构」中登记开发文档目录。
 - 宿主按技术层分目录、按业务域分文件（`src-tauri/src/` 下 `commands/` / `domain/` / `bus/` / `logging/` / `plugins/`）：新能力先判断能否归入现有模块；确无归属再新建文件，文件头按第 4 节写明职责。结构以 `docs/development.md`「仓库结构」为准。
-- 前端目录职责：`src/api/` 只放 IPC 桥接与数据获取；`src/components/ui/` 放跨视图复用的公共组件；`src/components/` 放业务视图；纯函数工具为单文件模块；语言包集中在 `src/i18n/`；样式集中在 `src/styles/`。
+- 前端目录职责：`src/api/` 只放 IPC 桥接与数据获取；`src/pages/` 放页面视图，按业务域分目录（`library/`、`mods/`、`downloads/`、`settings/`、`account/`），页面样式与仅被该页面使用的内嵌子视图同目录；`src/components/` 放跨页面复用的业务组件；`src/components/ui/` 放跨视图复用的公共组件；纯函数工具为单文件模块；语言包集中在 `src/i18n/`；样式集中在 `src/styles/`。
 - 动效归口 `src/motion.ts`：时长与缓动读 `styles/tokens.css` 的 `--dur-*` / `--ease-*` 令牌，入场与出场补间只走它的 `playEnter` / `playExit` 与 `useEnter` / `useInnerDialog` / `useForceMountPresence`。组件内不写 GSAP 时序常量，也不新增生命周期类 `@keyframes`；hover、press 等 micro-transition 仍写在 CSS 里。
 - 测试跟实现走：Rust 单测用 `#[cfg(test)]` 放在实现文件内（现有 `commands/normalize.rs` 归一化守卫、`domain/covers.rs` 的 `slug` 均如此）；前端 `.test.ts` 与源文件同目录。
 - 生成资源以脚本为准：`src-tauri/covers/` 由 `scripts/prepare-covers.ps1` 生成并经 rust-embed 嵌入，手工改动视为损坏资源；图标与文案辅助脚本同理（`scripts/`）。
-- 账户逻辑禁入主仓（第 2 节边界）：涉及账户的新目录先回到子模块仓实现。
 
 ## 6. 文档纪律（README 等对外文档）
 
@@ -109,21 +81,16 @@
 ## 7. Git 与远端交付
 
 - 提交信息遵循 Conventional Commits：`<type>(<scope>): <summary>`，正文写根因、方案、验证。
-- 账户子模块与主仓同步交付：改子模块 → 子模块仓提交推送 → 主仓更新指针（本操作受推送授权约束）。
-- **未经用户明确同意，禁止 `git push`、发布或向他人发送任何内容。** 本地提交不需要授权。
+- **任务完成后按主题提交**：收尾时把本次改动整理成主题化提交并落库，改动停在未提交状态视为任务未完成；多主题混在一个工作区时按主题拆分为多个提交，提交保持可编译。
+- **未经用户明确同意，禁止 `git push`、发布或向他人发送任何内容。** 本地提交不需要授权；本地提交也不隐含推送授权。
 - 提交前确认不混入无关文件（用 `git status` 逐项核对，慎用 `git add -A`）。
 
-## 8. 必跑命令
+## 8. 验证
 
-### 宿主（Rust + Tauri）
-
-```bash
-cargo build --no-default-features --manifest-path src-tauri/Cargo.toml   # 0 错误 0 警告为合格线
-cargo test --no-default-features --manifest-path src-tauri/Cargo.toml
-cargo fmt --check --manifest-path src-tauri/Cargo.toml
-```
-
-有账户子模块桥接 crate 的环境可去掉 `--no-default-features` 构建 `accounts` feature。
+- 按改动范围选择验证。纯文档变更检查差异、链接和引用。局部代码修复验证受影响的入口和回归场景，并运行相关测试和格式检查。
+- 前端视觉改动用浏览器检查。涉及原生窗口、系统对话框或 Tauri IPC 的行为用桌面应用验证。
+- 涉及宿主架构、跨模块契约、构建入口或 feature 装配的变更，运行宿主构建、测试和格式检查。变更涉及受 feature 保护的模块时，覆盖对应的启用配置和禁用后的降级路径。
+- 命令见 [开发文档的构建与验证](docs/development.md#构建与验证)。CI 与发布流程执行各自规定的检查。
 
 ## 9. 分层与边界
 
