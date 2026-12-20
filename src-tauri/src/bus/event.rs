@@ -10,6 +10,7 @@ pub type Topic = &'static str;
 
 pub const APPS_CHANGED: Topic = "apps.changed";
 pub const APPEARANCE_CHANGED: Topic = "appearance.changed";
+pub const MODPACKS_CHANGED: Topic = "modpacks.changed";
 pub const LOG_WRITTEN: Topic = "log.written";
 pub const PLUGIN_INSTALLED: Topic = "plugin.installed";
 pub const PLUGIN_UNINSTALLED: Topic = "plugin.uninstalled";
@@ -20,6 +21,7 @@ pub const PLUGIN_FAILED: Topic = "plugin.failed";
 pub const ALL_TOPICS: &[Topic] = &[
     APPS_CHANGED,
     APPEARANCE_CHANGED,
+    MODPACKS_CHANGED,
     LOG_WRITTEN,
     PLUGIN_INSTALLED,
     PLUGIN_UNINSTALLED,
