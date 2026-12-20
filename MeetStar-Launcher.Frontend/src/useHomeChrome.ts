@@ -77,7 +77,8 @@ export function useHomeChrome(
         const height = Math.max(1, Math.round(bounds.height * scale))
         canvas.width = width
         canvas.height = height
-        const canvasColor = getComputedStyle(frame).getPropertyValue('--canvas').trim()
+        const style = getComputedStyle(frame)
+        const canvasColor = style.getPropertyValue('--canvas').trim()
         const overscan = 2 * blur * scale
         const cover = Math.max(
           (width + 2 * overscan) / source.naturalWidth,
@@ -98,6 +99,10 @@ export function useHomeChrome(
         )
         context.filter = 'none'
         context.globalAlpha = dim
+        context.fillStyle =
+          style.getPropertyValue('--wallpaper-shade-color').trim() ||
+          style.getPropertyValue('--backdrop-dim-color').trim() ||
+          canvasColor
         context.fillRect(0, 0, width, height)
 
         try {

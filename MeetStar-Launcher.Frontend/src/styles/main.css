@@ -200,8 +200,7 @@ svg {
 .backdrop-shade {
   position: absolute;
   inset: 0;
-  /* 压暗层颜色挂令牌：暗色用纯黑（见 tokens.css），亮色沿用画布色 */
-  background-color: var(--backdrop-dim-color, var(--canvas));
+  background-color: var(--wallpaper-shade-color, var(--backdrop-dim-color, var(--canvas)));
   opacity: var(--wallpaper-dim, 0);
 }
 
