@@ -211,8 +211,8 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
   ],
   'account.epic.begin': () => ({
     userCode: 'MOCK-1234',
-    verificationUri: 'https://www.epicgames.com/activate',
-    verificationUriComplete: 'https://www.epicgames.com/activate?code=MOCK-1234',
+    verificationUri: 'https://example.invalid/device',
+    verificationUriComplete: 'https://example.invalid/device?code=MOCK-1234',
     expiresIn: 600,
   }),
   'account.epic.status': () => ({ state: 'idle', message: null }),

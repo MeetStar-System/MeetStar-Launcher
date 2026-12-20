@@ -1,19 +1,12 @@
 import { invokeCommand, hasHost } from './ipc'
 
-/**
- * 可选功能模块表（modules.list）。
- *
- * 宿主内核只内置应用管理与窗口能力；账户这类能力由私有子模块提供，
- * 启动时把自己注册进分发器，模块标识因此出现在这里。
- * 前端先问模块表再决定是否渲染对应界面，子模块缺席时只是少一块 UI，不会抛错。
- */
-
-/** 账户模块标识（私有子模块 MeetStar-Launcher.Accounts 注册） */
+/** 账户模块标识。宿主具备协议配置时报告此标识。 */
 export const MODULE_ACCOUNTS = 'accounts'
 
-/** 下载器模块标识（私有子模块 MeetStar-Launcher.Downloader 注册） */
+/** 下载器模块标识。宿主启用下载器时报告此标识。 */
 export const MODULE_DOWNLOADER = 'downloader'
 
+/** 查询宿主可用的模块。浏览器预览没有宿主，返回空数组。 */
 export async function listModules(): Promise<string[]> {
   if (!hasHost()) return []
 

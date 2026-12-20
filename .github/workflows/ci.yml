@@ -4,14 +4,13 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
     name: Build Rust host (Tauri)
     runs-on: windows-latest
     steps:
-      # 账户子模块是私有仓，无凭据的 CI 无法检出，因此不能用 submodules: recursive；
-      # Rust 侧按 --no-default-features 构建（accounts feature 由子模块桥接 crate 提供）。
       - uses: actions/checkout@v4
         with:
           submodules: false
@@ -30,3 +29,23 @@ jobs:
 
       - name: Tests
         run: cargo test --no-default-features --manifest-path src-tauri/Cargo.toml
+
+      - name: Account tests without protocol configuration
+        run: cargo test --no-default-features --features accounts --manifest-path src-tauri/Cargo.toml --lib domain::account::
+
+  account-release-check:
+    if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    name: Validate account release configuration
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # 生成的 Rust 常量包含私有输入。此任务的构建目录只用于当前 runner。
+      - name: Account release tests
+        env:
+          MSL_ACCOUNT_ENDPOINTS_JSON: ${{ secrets.MSL_ACCOUNT_ENDPOINTS_JSON }}
+          MSL_ACCOUNT_RESPONSE_FIELDS_JSON: ${{ secrets.MSL_ACCOUNT_RESPONSE_FIELDS_JSON }}
+          MSL_ACCOUNT_CLIENT_PARAMS_JSON: ${{ secrets.MSL_ACCOUNT_CLIENT_PARAMS_JSON }}
+        run: cargo test --release --no-default-features --features accounts --manifest-path src-tauri/Cargo.toml --lib domain::account::

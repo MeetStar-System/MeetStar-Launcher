@@ -219,6 +219,7 @@ export default {
     configIo: '配置文件读写失败，详情见运行日志',
     methodNotFound: '宿主不认识这个方法，可能是版本不匹配',
     accountUnavailable: '当前构建未包含账户模块',
+    accountNotConfigured: '此构建未配置账户服务',
     accountInvalidCredentials: '邮箱或密码不正确',
     accountSessionExpired: '会话已过期，请重新登录',
     accountNetwork: '无法连接账户服务器，请检查网络',

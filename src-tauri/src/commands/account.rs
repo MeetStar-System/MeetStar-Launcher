@@ -1,10 +1,10 @@
 //! 账户统一入口的装配边界。
 //!
-//! 边界（AGENTS 与账户子模块的约定）：
-//! - 宿主不引用账户的任何数据类型，也不知道 account.* 的语义，只做「方法名 → 处理器」表分发；
+//! 宿主与账户服务的约定：
+//! - 命令层只校验 account.* 方法名并将请求转发给账户服务；
 //!   JSON 原样转进转出，错误码由处理器以稳定码字符串返回。
-//! - 方法名全集以 ACCOUNT_METHODS 为准；新增方法时同步补这里与子模块分发表。
-//! - 账户缺席（--no-default-features）时所有调用以 ACCOUNT_UNAVAILABLE 失败。
+//! - 新增方法时同步维护 ACCOUNT_METHODS 与账户服务的分发表。
+//! - 禁用 feature 时返回 ACCOUNT_UNAVAILABLE。缺少协议配置时返回 ACCOUNT_NOT_CONFIGURED。
 
 #[cfg(feature = "accounts")]
 const ACCOUNT_METHODS: &[&str] = &[
@@ -52,16 +52,18 @@ pub async fn account_invoke(
     let data_directory = crate::domain::config::default_directory()
         .to_string_lossy()
         .into_owned();
-    account_bridge::invoke(bare_method, &payload, &data_directory)
+    crate::domain::account::invoke(bare_method, &payload, &data_directory)
         .await
         .map(|value| value.unwrap_or(serde_json::Value::Null))
 }
 
 #[cfg(not(feature = "accounts"))]
+/// 保留账户 IPC 的参数契约，向界面返回 `ACCOUNT_UNAVAILABLE`。
 #[tauri::command]
 pub async fn account_invoke(
-    _method: String,
-    _payload: serde_json::Value,
+    method: String,
+    payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    let _ = (method, payload);
     Err("ACCOUNT_UNAVAILABLE: 当前构建未包含账户模块".into())
 }

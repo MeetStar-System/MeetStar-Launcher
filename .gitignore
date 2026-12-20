@@ -19,3 +19,9 @@ out/
 # OS files
 Thumbs.db
 .DS_Store
+
+# 迁移前保留在本机的私有账户检出
+/MeetStar-Launcher.Accounts/
+
+# 本地账户构建配置
+/.env

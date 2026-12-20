@@ -69,8 +69,12 @@ pub fn read_steam_path() -> Option<PathBuf> {
         ];
 
         for (hive, subkey, value) in candidates {
-            let key = RegKey::predef(hive).open_subkey(subkey).ok()?;
-            let path: String = key.get_value(value).ok()?;
+            let Ok(key) = RegKey::predef(hive).open_subkey(subkey) else {
+                continue;
+            };
+            let Ok(path) = key.get_value::<String, _>(value) else {
+                continue;
+            };
             if path.trim().is_empty() {
                 continue;
             }

@@ -221,6 +221,7 @@ export default {
     configIo: 'The configuration file could not be read or written — see the run log',
     methodNotFound: 'The host does not know this method — version mismatch',
     accountUnavailable: 'This build does not include the account module',
+    accountNotConfigured: 'Account service is not configured in this build',
     accountInvalidCredentials: 'Wrong email or password',
     accountSessionExpired: 'Session expired — please sign in again',
     accountNetwork: 'Cannot reach the account server — check your network',

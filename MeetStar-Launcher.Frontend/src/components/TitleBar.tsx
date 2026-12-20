@@ -121,7 +121,7 @@ export default function TitleBar({
 
       <div className="titlebar-right">
         <Tooltip
-          content={accountAvailable ? accountTip : t('titlebar.accountUnavailable')}
+          content={accountTip}
           disabled={accountActive}
           side="bottom"
         >

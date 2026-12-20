@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "下载器装配壳：子模块检出时编译其 Rust 实现，缺席时降级为不可用"
 
-# 装配机制对齐 account-bridge：本 crate 永远存在、永远可解析，
+# 本 crate 随主仓检出，Cargo 始终可解析。
 # `downloader` feature 打开时经 #[path] 把子模块仓 src/*.rs 编译进本 crate；
 # 子模块目录缺席时用 --no-default-features 构建，invoke 返回 DOWNLOADER_UNAVAILABLE。
 # 依赖声明与子模块 MeetStar-Launcher.Downloader/Cargo.toml 保持一致，改动两边同步。

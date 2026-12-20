@@ -73,9 +73,13 @@ const SIGNED_OUT: AccountState = {
   rememberedEmail: null,
 }
 
-/** 账户模块未编译进当前构建（未注入私有工程） */
-export function isAccountUnavailable(error: unknown): boolean {
-  return error instanceof IpcError && error.code === 'ACCOUNT_UNAVAILABLE'
+export type AccountUnavailableCode = 'ACCOUNT_UNAVAILABLE' | 'ACCOUNT_NOT_CONFIGURED'
+
+/** 返回账户模块缺席或协议配置缺失的错误码，其他错误返回 null。 */
+export function accountUnavailableCode(error: unknown): AccountUnavailableCode | null {
+  if (!(error instanceof IpcError)) return null
+  const { code } = error
+  return code === 'ACCOUNT_UNAVAILABLE' || code === 'ACCOUNT_NOT_CONFIGURED' ? code : null
 }
 
 export async function getAccountState(): Promise<AccountState> {

@@ -30,6 +30,7 @@ const CODE_TO_KEY: Record<string, string> = {
   [IpcErrorCode.METHOD_NOT_FOUND]: 'error.methodNotFound',
 
   [IpcErrorCode.ACCOUNT_UNAVAILABLE]: 'error.accountUnavailable',
+  [IpcErrorCode.ACCOUNT_NOT_CONFIGURED]: 'error.accountNotConfigured',
   [IpcErrorCode.ACCOUNT_INVALID_CREDENTIALS]: 'error.accountInvalidCredentials',
   [IpcErrorCode.ACCOUNT_SESSION_EXPIRED]: 'error.accountSessionExpired',
   [IpcErrorCode.ACCOUNT_NETWORK]: 'error.accountNetwork',

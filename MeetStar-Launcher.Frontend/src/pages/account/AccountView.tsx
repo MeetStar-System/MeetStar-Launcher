@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocale } from '../i18n/react'
-import { IpcError } from '../api/ipc'
+import { useLocale } from '../../i18n/react'
+import { errorCodeToKey } from '../../i18n/errorKeys'
+import { IpcError } from '../../api/ipc'
 import {
   beginEpicSignIn,
   bindPlatform,
@@ -13,7 +14,7 @@ import {
   getNewsletterStatus,
   getPlatformStatuses,
   getSteamGames,
-  isAccountUnavailable,
+  accountUnavailableCode,
   openEpicVerificationPage,
   registerAccount,
   setNewsletterStatus,
@@ -23,31 +24,32 @@ import {
   type AccountPlatform,
   type AccountProfile,
   type AccountState,
+  type AccountUnavailableCode,
   type EpicDeviceCode,
   type EulaInfo,
   type PlatformBinding,
   type PlatformStatus,
   type SteamGame,
-} from '../api/account'
+} from '../../api/account'
 import {
   clearAccountCache,
   isAccountCacheStale,
   readAccountCache,
   writeAccountCache,
   type AccountCache,
-} from '../api/accountCache'
-import { isModuleAvailable, MODULE_ACCOUNTS } from '../api/modules'
-import { countryOptions, type CountryOption } from '../countries'
-import { useInnerDialog } from '../motion'
-import { SkeletonGroup } from './ui/Skeleton'
-import EulaDocument from './EulaDocument'
-import Avatar from './ui/Avatar'
-import Icon from './ui/Icon'
-import { notify } from './ui/toast'
-import './css/AccountView.css'
+} from '../../api/accountCache'
+import { countryOptions, type CountryOption } from '../../countries'
+import { playEnter, useChangeTween, useInnerDialog } from '../../motion'
+import { SkeletonGroup } from '../../components/ui/Skeleton'
+import EulaDocument from '../../components/EulaDocument'
+import Avatar from '../../components/ui/Avatar'
+import Icon from '../../components/ui/Icon'
+import { notify } from '../../components/ui/toast'
+import './AccountView.css'
 
 interface AccountViewProps {
   open: boolean
+  unavailableCode: AccountUnavailableCode | null
   onClose: () => void
   onChanged: (state: AccountState | null) => void
 }
@@ -68,7 +70,12 @@ const PLATFORM_GLYPHS: Record<AccountPlatform, string> = {
 
 const EPIC_POLL_INTERVAL = 2500
 
-export default function AccountView({ open, onClose, onChanged }: AccountViewProps) {
+export default function AccountView({
+  open,
+  unavailableCode,
+  onClose,
+  onChanged,
+}: AccountViewProps) {
   const { t, locale } = useLocale()
 
   /** 国家/地区选项：名称与排序都交给 Intl，跟随当前界面语言 */
@@ -77,7 +84,8 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
   const panelRef = useRef<HTMLElement>(null)
 
   const [ready, setReady] = useState(false)
-  const [unavailable, setUnavailable] = useState(false)
+  const [refreshUnavailable, setRefreshUnavailable] = useState<AccountUnavailableCode | null>(null)
+  const unavailable = errorCodeToKey(unavailableCode ?? refreshUnavailable ?? undefined)
   const [busy, setBusy] = useState(false)
   const [signedIn, setSignedIn] = useState(false)
   const [profile, setProfile] = useState<AccountProfile | null>(null)
@@ -91,6 +99,9 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
   const cachedAtRef = useRef<number | null>(null)
 
   const [tab, setTab] = useState<'signIn' | 'register'>('signIn')
+  const content = unavailable ?? (!ready ? 'loading' : signedIn ? 'profile' : 'credentials')
+  const contentRef = useChangeTween<HTMLDivElement>(content, (el) => playEnter(el, 'page'))
+  const formRef = useChangeTween<HTMLFormElement>(tab, (el) => playEnter(el, 'page'))
   const [eula, setEula] = useState<EulaInfo | null>(null)
   const [eulaVisible, setEulaVisible] = useState(false)
 
@@ -194,6 +205,8 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
   function accountErrorMessage(error: unknown): string {
     if (!(error instanceof IpcError)) return t('error.actionFailed')
     switch (error.code) {
+      case 'ACCOUNT_NOT_CONFIGURED':
+        return t('error.accountNotConfigured')
       case 'ACCOUNT_UNAVAILABLE':
         return t('account.errors.unavailable')
       case 'ACCOUNT_INVALID_CREDENTIALS':
@@ -254,19 +267,14 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
       signedIn: nextSignedIn,
       rememberedEmail:
         snapshot.rememberedEmail === undefined ? rememberedEmail : snapshot.rememberedEmail,
-      profile: nextSignedIn
-        ? snapshot.profile === undefined
-          ? profile
-          : snapshot.profile
-        : null,
+      profile: nextSignedIn ? (snapshot.profile === undefined ? profile : snapshot.profile) : null,
       bindings: snapshot.bindings ?? bindings,
       newsletter: nextSignedIn
         ? snapshot.newsletter === undefined
           ? newsletter
           : snapshot.newsletter
         : null,
-      platformStatuses:
-        snapshot.platformStatuses ?? Object.values(platformStatuses),
+      platformStatuses: snapshot.platformStatuses ?? Object.values(platformStatuses),
       steamGames: snapshot.steamGames ?? steamGames,
     })
   }
@@ -290,22 +298,16 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
     })
   }
 
-  /** 回源：模块可用性 → 登录态 → 已登录则拉全套账户数据，成功后写回缓存 */
+  /** 回源读取登录态，已登录时刷新账户信息与缓存。 */
   async function refresh(options: { silent: boolean }) {
     if (!options.silent) {
       setReady(false)
-      setUnavailable(false)
+      setRefreshUnavailable(null)
     }
 
     try {
-      // 账户逻辑由私有子模块提供并在宿主启动时自注册；子模块缺席时 account.* 根本不存在
-      if (!(await isModuleAvailable(MODULE_ACCOUNTS))) {
-        setUnavailable(true)
-        setReady(true)
-        return
-      }
-
       const state = await getAccountState()
+      setRefreshUnavailable(null)
       setRememberedEmail(state.rememberedEmail)
       setLoginEmail((current) => current || state.rememberedEmail || '')
 
@@ -322,8 +324,9 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
       setReady(true)
     } catch (error) {
       setReady(true)
-      if (isAccountUnavailable(error)) {
-        setUnavailable(true)
+      const code = accountUnavailableCode(error)
+      if (code) {
+        setRefreshUnavailable(code)
         return
       }
       if (options.silent) {
@@ -493,7 +496,8 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
     const status = statusOf(platform)
     if (!status?.ready) {
       notify(
-        status?.reason ?? t('account.notice.platformUnavailable').replace('{platform}', PLATFORM_LABELS[platform]),
+        status?.reason ??
+          t('account.notice.platformUnavailable').replace('{platform}', PLATFORM_LABELS[platform]),
         { dismissible: true },
       )
       return
@@ -568,7 +572,9 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
       await setNewsletterStatus(value)
       persist({ newsletter: value })
       notify(
-        value ? t('account.notice.newsletterSubscribed') : t('account.notice.newsletterUnsubscribed'),
+        value
+          ? t('account.notice.newsletterSubscribed')
+          : t('account.notice.newsletterUnsubscribed'),
       )
     } catch (error) {
       setNewsletter(previous)
@@ -592,25 +598,48 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
     <div className={`drawer-root${open ? ' open' : ''}`} inert={!open}>
       <div className="drawer-scrim" onClick={onClose} />
 
-      <aside ref={panelRef} className="drawer" role="dialog" aria-label={t('account.title')} tabIndex={-1}>
+      <aside
+        ref={panelRef}
+        className="drawer"
+        role="dialog"
+        aria-label={t('account.title')}
+        tabIndex={-1}
+      >
         <header className="drawer-head">
           <h2 className="drawer-title">{t('account.title')}</h2>
-          <button type="button" className="icon-btn" aria-label={t('common.close')} onClick={onClose}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t('common.close')}
+            onClick={onClose}
+          >
             <Icon name="x" size={15} />
           </button>
         </header>
 
         {!ready && !unavailable && (
-          <div className="account-loading" aria-busy="true" aria-label={t('common.loading')}>
-            <SkeletonGroup shapes={['title', 'circle', 'line', 'line', 'block']} className="account-skeleton" />
+          <div
+            ref={contentRef}
+            className="account-loading"
+            aria-busy="true"
+            aria-label={t('common.loading')}
+          >
+            <SkeletonGroup
+              shapes={['title', 'circle', 'line', 'line', 'block']}
+              className="account-skeleton"
+            />
           </div>
         )}
 
-        {unavailable && <p className="notice">{t('account.unavailable')}</p>}
+        {unavailable && (
+          <div ref={contentRef} className="notice">
+            {t(unavailable)}
+          </div>
+        )}
 
         {/* 已登录 */}
         {ready && !unavailable && signedIn && (
-          <div className="page-body">
+          <div ref={contentRef} className="page-body">
             <div className="profile surface">
               <Avatar email={profile?.email || rememberedEmail} letter={avatarLetter} size={40} />
               <div className="profile-text">
@@ -631,7 +660,10 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
                         <div className="row-title">{PLATFORM_LABELS[item.platform]}</div>
                         <div className={`row-sub${item.linked ? '' : ' warn'}`}>
                           {item.linked
-                            ? t('account.bindings.linked').replace('{id}', item.platformUserId ?? '')
+                            ? t('account.bindings.linked').replace(
+                                '{id}',
+                                item.platformUserId ?? '',
+                              )
                             : (statusOf(item.platform)?.reason ?? t('account.bindings.unlinked'))}
                         </div>
                       </div>
@@ -735,8 +767,8 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
 
         {/* 未登录 */}
         {ready && !unavailable && !signedIn && (
-          <div className="page-body narrow">
-            <div className="seg-tabs" role="tablist">
+          <div ref={contentRef} className="page-body narrow">
+            <div className="seg-tabs account-tabs" role="tablist" data-tab={tab}>
               <button
                 type="button"
                 role="tab"
@@ -758,7 +790,12 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
             </div>
 
             {tab === 'signIn' && (
-              <form className="form" autoComplete="off" onSubmit={(event) => event.preventDefault()}>
+              <form
+                ref={formRef}
+                className="form"
+                autoComplete="off"
+                onSubmit={(event) => event.preventDefault()}
+              >
                 <div className="field">
                   <label className="field-label" htmlFor="login-email">
                     {t('account.fields.email')}
@@ -819,7 +856,12 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
             )}
 
             {tab === 'register' && (
-              <form className="form" autoComplete="off" onSubmit={(event) => event.preventDefault()}>
+              <form
+                ref={formRef}
+                className="form"
+                autoComplete="off"
+                onSubmit={(event) => event.preventDefault()}
+              >
                 <div className="field">
                   <label className="field-label" htmlFor="reg-email">
                     {t('account.fields.email')}
@@ -948,7 +990,9 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
               </div>
               <div className="dialog-body">
                 {eula?.version && (
-                  <p className="note">{t('account.legal.version').replace('{version}', eula.version)}</p>
+                  <p className="note">
+                    {t('account.legal.version').replace('{version}', eula.version)}
+                  </p>
                 )}
                 {eula?.body ? (
                   <div className="eula-body">
@@ -992,7 +1036,10 @@ export default function AccountView({ open, onClose, onChanged }: AccountViewPro
                   <p className="field-error">{epicMessage}</p>
                 ) : (
                   <p className="note">
-                    {t('account.epic.waiting').replace('{seconds}', String(epicCode?.expiresIn ?? 0))}
+                    {t('account.epic.waiting').replace(
+                      '{seconds}',
+                      String(epicCode?.expiresIn ?? 0),
+                    )}
                   </p>
                 )}
                 <div className="modal-actions">

@@ -17,7 +17,7 @@
 | 按职责重构主仓文件结构 | `src-tauri/src/` 分技术层目录、文件名表业务域；`docs/development.md` 与 `AGENTS.md` 第 2 节同步 |
 | 引入日志系统 | 级别、落盘、轮转、依赖库桥接、前端查看器齐备；`eprintln!` 与手写 `append_log` 收敛 |
 
-范围界定：重构聚焦宿主 `src-tauri/src/`。前端按 `AGENTS.md` 第 5 节既有约定增量补目录与文件，现有组件、工具、语言包位置保持原样。账户子模块 `MeetStar-Launcher.Accounts/` 与其装配壳 `src-tauri/account-bridge/` 保持原样。
+范围界定：重构聚焦宿主 `src-tauri/src/`。前端按 `AGENTS.md` 第 5 节既有约定增量补目录与文件，现有组件、工具、语言包位置保持原样。账户服务迁移见[账户实施文档](account-publication-plan.md)。
 
 ## 2. 目标目录结构
 
@@ -25,7 +25,6 @@
 src-tauri/
 ├─ Cargo.toml
 ├─ tauri.conf.json
-├─ account-bridge/                保持原样（path 依赖）
 ├─ covers/                        保持原样（脚本生成资源）
 ├─ tests/fixtures/                新增 sample.mslplugin 夹具
 └─ src/
@@ -138,7 +137,7 @@ src-tauri/
 - `logging/bridge.rs`：`log::Log` backend 的级别过滤单测。
 - `bus/mod.rs`：订阅者收到事件、按主题过滤、多订阅者、零订阅者 `publish` 不 panic 四组单测。
 - `commands/normalize.rs`：迁移既有单测，断言数量与结果不变。
-- 宿主三条必跑命令（`AGENTS.md` 第 8 节）：`cargo build --no-default-features --manifest-path src-tauri/Cargo.toml`、`cargo test --no-default-features --manifest-path src-tauri/Cargo.toml`、`cargo fmt --check --manifest-path src-tauri/Cargo.toml`。
+- 插件系统回归运行宿主构建、测试和格式检查，命令见[开发文档](development.md#构建与验证)。
 - 前端四条：`pnpm test`、`pnpm build`、`pnpm lint`、`pnpm format:check`（`MeetStar-Launcher.Frontend/package.json:6-17`）。
 
 ### 4.3 验收
@@ -272,7 +271,6 @@ WASM 导出约定：三个导出都取 `(ptr: i32, len: i32) -> i32`，参数 JS
 - 新增依赖全部落在 `src-tauri/Cargo.toml` 的 `[dependencies]`：`wasmtime`、`wasmtime-wasi`、`zip`、`semver`、`reqwest`（blocking）、`arboard`、`tauri-plugin-single-instance`。`edition = "2021"` 与 `default = ["accounts", "downloader"]` 保持原样；`--no-default-features` 仍覆盖插件与总线代码。
 - `panic = "abort"` + `lto = "fat"` + `opt-level = "s"`（`src-tauri/Cargo.toml:27-32`）保持原样；wasmtime 26 会让 release 编译时间上升，风险见第 8 节。
 - `tauri.conf.json:31-34` 的 `bundle.targets` 保持 `["nsis", "dmg"]`；文件关联项追加在 `bundle` 内。
-- `src-tauri/account-bridge/` 及其 Windows 侧 `libloading`（`src-tauri/account-bridge/Cargo.toml:25`）不动。
 - 前端不新增运行时依赖，`@tauri-apps/api` 已含 `event` 模块（`package.json:26`）。
 
 ## 8. 风险与回退

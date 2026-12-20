@@ -4,6 +4,7 @@
 //! 界面不直接调用本目录之外的 config / detection / launcher 等模块。
 //! 平台范围仅 Windows 与 macOS，`config.rs` / `steam.rs` 的其他目标 `compile_error!`。
 
+pub mod account;
 pub mod artwork;
 pub mod avatar;
 pub mod config;
