@@ -243,12 +243,13 @@ fn normalize_title(value: &str) -> String {
         .collect()
 }
 
-/// 按标题猜主程序。文件名与标题归一化后互相包含的优先（主程序通常就叫游戏名），
-/// 都不沾边时退回体积最大的 exe；安装器、崩溃上报器先排除，否则它们常常体积最大。
+/// 按标题猜主程序。只收文件名与标题归一化后互相包含的 exe——
+/// 标题命中却找不到同名 exe 时返回 None、该游戏不入库：
+/// 体积兜底曾把目录里最大的 exe（与游戏无关的二进制）捡进库，
+/// 造成「游戏没装却出现在库里」的误报。
 fn find_title_executable(install_dir: &Path, title: &str) -> Option<String> {
     let title_key = normalize_title(title);
     let mut name_hit: Option<(String, u64)> = None;
-    let mut largest: Option<(String, u64)> = None;
 
     for sub in EXE_SEARCH_SUB_DIRS {
         let dir = if sub.is_empty() {
@@ -285,17 +286,57 @@ fn find_title_executable(install_dir: &Path, title: &str) -> Option<String> {
             if matches_title && name_hit.as_ref().is_none_or(|(_, s)| size > *s) {
                 name_hit = Some((path.to_string_lossy().into_owned(), size));
             }
-            if largest.as_ref().is_none_or(|(_, s)| size > *s) {
-                largest = Some((path.to_string_lossy().into_owned(), size));
-            }
         }
     }
 
-    name_hit.or(largest).map(|(path, _)| path)
+    name_hit.map(|(path, _)| path)
 }
 
 fn is_helper_executable(file_name_without_extension: &str) -> bool {
     let key = normalize_title(file_name_without_extension);
     HELPER_EXE_PREFIXES.iter().any(|p| key.starts_with(p))
         || HELPER_EXE_FRAGMENTS.iter().any(|f| key.contains(f))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 标题命中但目录里只有名字不沾边的 exe 时，返回 None 而非体积兜底误收。
+    #[test]
+    fn title_executable_requires_name_match() {
+        let install = tempfile::tempdir().unwrap();
+        let root = install.path();
+        // 模拟「游戏目录残留了别的二进制」：名字与标题无关、体积最大
+        let unrelated = root.join("thirdparty_redist.exe");
+        std::fs::write(&unrelated, vec![0u8; 4096]).unwrap();
+        let game_exe = root.join("unrelated_small.exe");
+        std::fs::write(&game_exe, vec![0u8; 16]).unwrap();
+
+        assert_eq!(find_title_executable(root, "Cities Skylines"), None);
+        let _ = std::fs::remove_file(&game_exe);
+        assert_eq!(find_title_executable(root, "Cities Skylines"), None);
+    }
+
+    /// 文件名与标题归一化后互相包含的 exe 正常命中（Cities.exe ↔ Cities Skylines）。
+    #[test]
+    fn title_executable_matches_contained_names() {
+        let install = tempfile::tempdir().unwrap();
+        let root = install.path();
+        std::fs::write(root.join("Cities.exe"), []).unwrap();
+        assert_eq!(
+            find_title_executable(root, "Cities Skylines II"),
+            Some(root.join("Cities.exe").to_string_lossy().into_owned())
+        );
+    }
+
+    /// 安装器、崩溃上报器即使名字沾边也排除。
+    #[test]
+    fn helper_executables_are_skipped() {
+        let install = tempfile::tempdir().unwrap();
+        let root = install.path();
+        std::fs::write(root.join("launcher-installer-windows.exe"), []).unwrap();
+        std::fs::write(root.join("CitiesCrashHandler.exe"), []).unwrap();
+        assert_eq!(find_title_executable(root, "Cities Skylines"), None);
+    }
 }

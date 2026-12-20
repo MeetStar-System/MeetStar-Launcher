@@ -169,6 +169,8 @@ pub fn remove(lib: &mut Library, name: &str) -> Result<bool, String> {
 }
 
 /// 扫描本机已装的 Paradox 游戏并合并入库：按可执行文件路径去重，只收新的。
+/// 顺带清理 exe 已消失的旧条目——游戏卸载后残留的库条目会在扫描时被摘除，
+/// 手动添加的条目 exe 被移动/删除后同样按此规则处理（重新扫描即可恢复）。
 /// 返回新入库的条目列表，空列表表示没有发现新游戏。
 pub fn scan(lib: &mut Library) -> Result<Vec<GameItem>, String> {
     let mut fresh = Vec::new();
@@ -187,7 +189,17 @@ pub fn scan(lib: &mut Library) -> Result<Vec<GameItem>, String> {
         fresh.push(item);
     }
 
-    if !fresh.is_empty() {
+    let before = lib.items.len();
+    lib.items.retain(|item| executable_exists(item));
+    let removed = before - lib.items.len();
+    if removed > 0 {
+        crate::logging::info(
+            "library",
+            &format!("扫描时移除可执行文件已消失的条目 {removed} 条"),
+        );
+    }
+
+    if !fresh.is_empty() || removed > 0 {
         lib.persist_apps()?;
         crate::bus::publish(Event::host(APPS_CHANGED, &lib.items));
     }
@@ -236,6 +248,12 @@ pub fn launch(lib: &mut Library, name: &str) -> Result<launcher::LaunchOutcome, 
 /// 版本读取的对外薄封装：command 层 `app_version` 用。
 pub fn version_label_for(executable_path: &str) -> Option<String> {
     read_version_label(executable_path)
+}
+
+/// 条目的可执行文件是否仍在磁盘上。空路径视为存在：路径损坏的条目
+/// 由启动链的 `EXECUTABLE_NOT_FOUND` 报错兜底，扫描不替用户做删除决定。
+fn executable_exists(item: &GameItem) -> bool {
+    item.executable_path.trim().is_empty() || Path::new(&item.executable_path).is_file()
 }
 
 /// 读取 Paradox 游戏安装目录 launcher-settings.json 的版本串并补 v 前缀。
@@ -307,4 +325,34 @@ fn slugify(name: &str) -> String {
         slug.pop();
     }
     slug
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(name: &str, executable_path: &str) -> GameItem {
+        GameItem::new(&LauncherApp {
+            name: name.into(),
+            executable_path: executable_path.into(),
+            arguments: None,
+            working_directory: None,
+            icon_path: None,
+        })
+    }
+
+    /// exe 存在的条目保留；路径损坏（空串）的条目保留，由启动链兜底报错。
+    #[test]
+    fn executable_exists_keeps_live_and_broken_entries() {
+        let install = tempfile::tempdir().unwrap();
+        let exe = install.path().join("game.exe");
+        std::fs::write(&exe, []).unwrap();
+
+        assert!(executable_exists(&item("live", &exe.to_string_lossy())));
+        assert!(executable_exists(&item("broken", "")));
+        assert!(!executable_exists(&item(
+            "uninstalled",
+            &install.path().join("missing.exe").to_string_lossy()
+        )));
+    }
 }
