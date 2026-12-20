@@ -19,11 +19,10 @@ it('清单外的游戏返回 null，调用方不渲染', () => {
   expect(tipCountFor('Not A Paradox Game')).toBe(0)
 })
 
-it('每游戏随机池不超过 8 条，全部命中清单内容', () => {
+it('每游戏随机池为全量数据，全部命中清单内容', () => {
   // 抽查三档：热门（Stellaris）、带特殊字符标题、冷门
   for (const name of ['Stellaris', 'Galaxy of Pen & Paper +1', 'Sengoku']) {
     expect(tipCountFor(name)).toBeGreaterThan(0)
-    expect(tipCountFor(name)).toBeLessThanOrEqual(8)
     for (let i = 0; i < tipCountFor(name); i++) {
       expect(tipFor(name, i)).toMatch(/^[\s\S]{10,}$/)
     }
