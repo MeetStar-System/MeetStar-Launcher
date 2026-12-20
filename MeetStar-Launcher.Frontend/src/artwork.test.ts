@@ -65,4 +65,29 @@ describe('requestArtwork', () => {
 
     expect(loadArtwork).toHaveBeenCalledTimes(1)
   })
+
+  it('expires null results so Steam backfilled artwork is picked up', async () => {
+    vi.useFakeTimers()
+    try {
+      loadArtwork.mockResolvedValue(null)
+
+      await expect(requestArtwork('C:\\Games\\a.exe', 'zh-CN')).resolves.toBeNull()
+      expect(loadArtwork).toHaveBeenCalledTimes(1)
+
+      // 60 秒内的未命中走缓存
+      vi.advanceTimersByTime(59_000)
+      await expect(requestArtwork('C:\\Games\\a.exe', 'zh-CN')).resolves.toBeNull()
+      expect(loadArtwork).toHaveBeenCalledTimes(1)
+
+      // 过期后重新请求，拿到 Steam 补下的图
+      vi.advanceTimersByTime(1_000)
+      loadArtwork.mockResolvedValue('data:image/jpeg;base64,dd')
+      await expect(requestArtwork('C:\\Games\\a.exe', 'zh-CN')).resolves.toBe(
+        'data:image/jpeg;base64,dd',
+      )
+      expect(loadArtwork).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

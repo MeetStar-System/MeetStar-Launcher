@@ -30,30 +30,43 @@ export function measureLogo(image: HTMLImageElement) {
 /**
  * 首页游戏背景图缓存。限制对象地址数量，
  * 避免来回切换游戏时无限增长；同一路径与语言的并发请求合并成一次 IPC。
+ * 未命中只短缓存：Steam 运行中会按需补下素材，null 长存会让本次会话一直缺图。
  */
 const MAX_CACHE_ENTRIES = 24
-const cache = new Map<string, string | null>()
+const NULL_TTL_MS = 60_000
+
+interface ArtworkCacheEntry {
+  url: string | null
+  at: number
+}
+
+const cache = new Map<string, ArtworkCacheEntry>()
 const pending = new Map<string, Promise<string | null>>()
 
 function cacheKey(executablePath: string, locale: string): string {
   return `${executablePath.toLowerCase()}|${locale}`
 }
 
-function remember(key: string, dataUrl: string | null): void {
+function remember(key: string, url: string | null): void {
   if (!cache.has(key) && cache.size >= MAX_CACHE_ENTRIES) {
     const oldest = cache.keys().next().value
     if (oldest !== undefined) {
-      const url = cache.get(oldest)
-      if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+      const entry = cache.get(oldest)
+      if (entry?.url?.startsWith('blob:')) URL.revokeObjectURL(entry.url)
       cache.delete(oldest)
     }
   }
-  cache.set(key, dataUrl)
+  cache.set(key, { url, at: Date.now() })
 }
 
 export function requestArtwork(executablePath: string, locale: string): Promise<string | null> {
   const key = cacheKey(executablePath, locale)
-  if (cache.has(key)) return Promise.resolve(cache.get(key) ?? null)
+  const cached = cache.get(key)
+  if (cached) {
+    const expired = cached.url === null && Date.now() - cached.at >= NULL_TTL_MS
+    if (!expired) return Promise.resolve(cached.url)
+    cache.delete(key)
+  }
 
   const existing = pending.get(key)
   if (existing) return existing
@@ -77,8 +90,8 @@ export function requestArtwork(executablePath: string, locale: string): Promise<
 }
 
 export function clearArtworkCache(): void {
-  for (const url of cache.values()) {
-    if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+  for (const entry of cache.values()) {
+    if (entry.url?.startsWith('blob:')) URL.revokeObjectURL(entry.url)
   }
   cache.clear()
   pending.clear()
