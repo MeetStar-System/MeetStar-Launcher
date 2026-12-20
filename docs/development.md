@@ -217,6 +217,8 @@ zip 容器，扩展名 `.mslplugin`，根目录固定 `manifest.json` + 入口 W
 
 ## 构建与验证
 
+在 `MeetStar-Launcher.Frontend/` 运行 `pnpm dev:desktop` 启动桌面开发版，`pnpm dev` 只启动浏览器前端。桌面命令从 5173 起逐个检查 IPv4 和 IPv6 回环地址，并把 Vite 的实际监听地址传给 Tauri。直接执行 `cargo tauri dev` 使用 `tauri.conf.json` 中固定的 5173 端口。
+
 宿主三条必跑命令见 `AGENTS.md` 第 8 节。前端命令见 `MeetStar-Launcher.Frontend/package.json` 的 `scripts`。新增错误码、command 名、事件名、配置字段时，同一变更内更新本文对应章节与 `README.md`。
 
 发布构建走 `cargo tauri build`（或等价的 `cargo build --release --features tauri/custom-protocol`）。`tauri` 的 `custom-protocol` feature 决定资源是否嵌入二进制：不带它时 `cargo build --release` 仍按 dev 模式启动，WebView 指向 `devUrl`（`localhost:5173`），没有前端资源、也不受 `frontendDist` 影响。`src-tauri/Cargo.toml` 的依赖声明不带这个 feature，由构建命令补上。

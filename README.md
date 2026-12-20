@@ -63,10 +63,11 @@
 ```bash
 git clone https://github.com/MeetStar-System/MeetStar-Launcher.git
 cd MeetStar-Launcher/MeetStar-Launcher.Frontend
-pnpm install && pnpm build
-cd ../src-tauri
-cargo tauri dev
+pnpm install
+pnpm dev:desktop
 ```
+
+开发服务从 5173 起使用第一个可用端口，桌面窗口会连接到该端口。
 
 账户模块位于私有子模块，缺席时可以构建不含账户功能的版本；构建命令见[开发说明](./docs/development.md)。
 
