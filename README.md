@@ -26,7 +26,6 @@
 - **游戏库**：自动扫描 Steam 库中已安装的 Paradox 游戏，也可以手动添加
 - **Mod 管理**：HOI4 本地模组和 Steam 创意工坊扫描、整合包编辑、加载顺序与整合包启动
 - **一键启动**：为游戏设置可执行文件路径与参数，启动器保存启动记录
-- **一键启动**：为游戏设置可执行文件路径与参数，启动器保存启动记录
 - **个性外观**：明暗主题、窗口材质、强调色与本地背景图片
 - **Paradox 账户**：登录、注册、资料与三方绑定、订阅与 EULA 查看
 - **游戏封面**：自动匹配封面，缺封面时用游戏名首字代替
@@ -41,7 +40,7 @@
 
 项目尚未发布安装包，当前可以从源码运行：
 
-1. 克隆仓库：`git clone https://github.com/MeetStar-System/MeetStar-Launcher.git`
+1. 克隆仓库：`git clone --recurse-submodules https://github.com/MeetStar-System/MeetStar-Launcher.git`
 2. 按下方「从源码运行」完成构建并启动
 3. 打开「设置 → 游戏 → 扫描本机游戏」，让启动器找到已安装的 Paradox 游戏
 4. 在「游戏库」中选中游戏，点击「启动游戏」
@@ -63,7 +62,7 @@
 需要 Rust + Tauri 2 环境，以及 Node.js 与 pnpm：
 
 ```bash
-git clone https://github.com/MeetStar-System/MeetStar-Launcher.git
+git clone --recurse-submodules https://github.com/MeetStar-System/MeetStar-Launcher.git
 cd MeetStar-Launcher/MeetStar-Launcher.Frontend
 pnpm install
 pnpm dev:desktop
@@ -71,7 +70,9 @@ pnpm dev:desktop
 
 开发服务从 5173 起使用第一个可用端口，桌面窗口会连接到该端口。
 
-账户模块位于私有子模块，缺席时可以构建不含账户功能的版本；构建命令见[开发说明](./docs/development.md)。
+官方安装包包含账户登录。从公开源码构建时，开发版本可在缺少账户配置的环境运行。账户构建说明见[开发文档](./docs/development.md#构建与验证)。
+
+安装器（NSIS）与便携版（单 exe）分别用 `cargo tauri build` 与 `cargo tauri build --no-bundle` 构建，产物在 `src-tauri/target/release/` 与 `src-tauri/target/release/bundle/`。
 
 下载器位于子模块，缺席时可以构建不含下载功能的版本；构建命令见[开发说明](./docs/development.md)。
 
