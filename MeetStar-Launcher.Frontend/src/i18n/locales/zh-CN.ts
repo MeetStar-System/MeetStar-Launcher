@@ -149,14 +149,10 @@ export default {
   home: {
     title: 'MeetStar Launcher',
     tagline: '简洁·多元·连结',
-    launch: '启动游戏',
     launching: '启动中…',
     launchNamed: '启动 {name}',
-    folder: {
-      label: '游戏夹',
-      fan: '摊开全部',
-      more: '更多游戏',
-    },
+    tipsLabel: 'Tips',
+    tipsNext: '换一条小贴士',
   },
   collection: {
     title: '游戏库',

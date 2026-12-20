@@ -149,14 +149,10 @@ export default {
   home: {
     title: 'MeetStar Launcher',
     tagline: 'Minimal · Versatile · Aligned',
-    launch: 'Launch game',
     launching: 'Launching…',
     launchNamed: 'Launch {name}',
-    folder: {
-      label: 'Game folder',
-      fan: 'Spread all',
-      more: 'More games',
-    },
+    tipsLabel: 'Tips',
+    tipsNext: 'Next tip',
   },
   collection: {
     title: 'Library',

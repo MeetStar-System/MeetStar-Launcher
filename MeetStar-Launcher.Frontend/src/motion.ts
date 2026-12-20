@@ -727,3 +727,23 @@ export function useTaglineChars(text: string): React.RefObject<HTMLParagraphElem
   }, [text])
   return ref
 }
+
+// ---------- 小贴士打字机 ----------
+
+/**
+ * 小贴士文本的打字机：与 useTaglineChars 同一套逐字显现原语，挂载即播。
+ * 重播靠调用方以 key 重挂载驱动，无跨挂载状态——挂载即换新文案，
+ * 「上次文本」没有可比对象，StrictMode 双挂载下两轮都重播同一文本，语义一致。
+ */
+export function useTypeChars(text: string): React.RefObject<HTMLParagraphElement | null> {
+  const ref = useRef<HTMLParagraphElement | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const tweens = playTaglineChars(el)
+    return () => {
+      tweens.forEach((tween) => tween.kill())
+    }
+  }, [text])
+  return ref
+}
