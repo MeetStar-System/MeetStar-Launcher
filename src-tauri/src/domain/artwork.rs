@@ -16,8 +16,8 @@ const HERO_CHINESE_FILE_NAME: &str = "library_hero_schinese.jpg";
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// 一张 hero 图会被反复取用（切游戏、切语言），按 AppId + 语言缓存。
-/// 命中与非命中都缓存：磁盘 IO 失败下次还可能成功，但那条路径极少见，
-/// 记下来也能避免反复扫库。
+/// `hit|` 前缀的键命中常驻；未命中记录 `miss-at|` 时间戳，60 秒后过期重新扫库——
+/// Steam 运行中会按需补下素材，长期记住未命中会让「过一会儿就有了」变成永久缺图。
 static CACHE: OnceLock<Mutex<HashMap<String, Option<Vec<u8>>>>> = OnceLock::new();
 
 fn cache() -> &'static Mutex<HashMap<String, Option<Vec<u8>>>> {
@@ -26,11 +26,14 @@ fn cache() -> &'static Mutex<HashMap<String, Option<Vec<u8>>>> {
 
 /// 优先返回 Paradox 启动器背景，缺失时查找对应的 Steam 库横幅。
 /// 两者都缺失时返回 None，由界面回退到封面。
+///
+/// Steam 未命中结果只做短时效缓存：客户端会按需补下素材，
+/// 长期记住 None 会让「过一会儿就有了」变成永久缺图。
 pub fn get_artwork(executable_path: &str, locale: Option<&str>) -> Option<Vec<u8>> {
     if executable_path.trim().is_empty() {
         return None;
     }
-    if let Some(image) = load_launcher_background(Path::new(executable_path)) {
+    if let Some(image) = load_launcher_png(Path::new(executable_path), "app-background.png") {
         return Some(image);
     }
     let app_id = steam::resolve_app_id(executable_path);
@@ -43,8 +46,16 @@ pub fn get_artwork(executable_path: &str, locale: Option<&str>) -> Option<Vec<u8
         .unwrap_or(false);
     let key = format!("{app_id}|{chinese}");
 
-    if let Some(cached) = cache().lock().expect("hero 缓存锁被毒化").get(&key) {
+    // 命中条目常驻；未命中条目带时间戳，超过 60 秒视为过期重新扫库
+    if let Some(cached) = cache()
+        .lock()
+        .expect("hero 缓存锁被毒化")
+        .get(&format!("hit|{key}"))
+    {
         return cached.clone();
+    }
+    if miss_cache_fresh(&key) {
+        return None;
     }
 
     let image = find_hero_path(app_id, chinese).and_then(|path| try_load(&path));
@@ -53,21 +64,63 @@ pub fn get_artwork(executable_path: &str, locale: Option<&str>) -> Option<Vec<u8
     if cache.len() > 32 {
         cache.clear();
     }
-    cache.insert(key, image.clone());
+    // 命中缓存到进程退出；未命中只缓存到下一分钟，给 Steam 补图留窗口
+    cache.insert(format!("hit|{key}"), image.clone());
+    if image.is_none() {
+        cache.insert(format!("miss-at|{key}"), Some(miss_stamp_now()));
+    }
     image
 }
 
-/// 通过 Steam App ID 读取客户端缓存的 PNG 标题图；缺失时由前端显示文字标题。
-pub fn get_logo(executable_path: &str) -> Option<Vec<u8>> {
-    let app_id = steam::resolve_app_id(executable_path);
-    if app_id == 0 {
-        return None;
+/// 未命中缓存是否仍在有效期内（60 秒内不重复扫库）。
+fn miss_cache_fresh(key: &str) -> bool {
+    let stamp = cache()
+        .lock()
+        .expect("hero 缓存锁被毒化")
+        .get(&format!("miss-at|{key}"))
+        .and_then(|bytes| bytes.as_deref()?.get(..8))
+        .map(|head| u64::from_be_bytes(head.try_into().expect("长度已切为 8 字节")));
+    match stamp {
+        Some(stamp) => now_secs().saturating_sub(stamp) < 60,
+        None => false,
     }
-    let bytes = find_artwork_path(app_id, &["logo.png"]).and_then(|path| try_load(&path))?;
-    bytes.starts_with(PNG_SIGNATURE).then_some(bytes)
 }
 
-fn load_launcher_background(executable_path: &Path) -> Option<Vec<u8>> {
+fn miss_stamp_now() -> Vec<u8> {
+    now_secs().to_be_bytes().to_vec()
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since_epoch| since_epoch.as_secs())
+        .unwrap_or(0)
+}
+
+/// 中文界面优先读取 Steam 中文标题图，其次读取 Steam 默认图和官方启动器素材。
+/// 所有来源缺失时由前端显示文字标题。
+pub fn get_logo(executable_path: &str, locale: Option<&str>) -> Option<Vec<u8>> {
+    let app_id = steam::resolve_app_id(executable_path);
+    if app_id != 0 {
+        let names: &[&str] = if locale.is_some_and(|locale| locale.to_lowercase().starts_with("zh"))
+        {
+            &["logo_schinese.png", "logo.png"]
+        } else {
+            &["logo.png"]
+        };
+        for name in names {
+            if let Some(bytes) = find_artwork_path(app_id, &[*name])
+                .and_then(|path| try_load(&path))
+                .filter(|bytes| bytes.starts_with(PNG_SIGNATURE))
+            {
+                return Some(bytes);
+            }
+        }
+    }
+    load_launcher_png(Path::new(executable_path), "game-logo.png")
+}
+
+fn load_launcher_png(executable_path: &Path, file_name: &str) -> Option<Vec<u8>> {
     if !executable_path.is_absolute() || !executable_path.is_file() {
         return None;
     }
@@ -84,13 +137,10 @@ fn load_launcher_background(executable_path: &Path) -> Option<Vec<u8>> {
         return None;
     }
     let game_dir = game_dir.canonicalize().ok()?;
-    // 较早版本使用 launcher-assets，新版资源放在 assets。
-    for assets_dir in ["assets", "launcher-assets"] {
-        let Ok(path) = game_dir
-            .join(assets_dir)
-            .join("app-background.png")
-            .canonicalize()
-        else {
+    // 官方启动器的资产目录历经三版命名：launcher-assets（旧）、assets（中期）、
+    // LauncherAssets（现行，camelCase）。macOS 卷区分大小写，三种都要列出。
+    for assets_dir in ["LauncherAssets", "assets", "launcher-assets"] {
+        let Ok(path) = game_dir.join(assets_dir).join(file_name).canonicalize() else {
             continue;
         };
         if !path.starts_with(&game_dir) {
@@ -114,6 +164,10 @@ fn find_hero_path(app_id: u32, prefer_chinese: bool) -> Option<PathBuf> {
     find_artwork_path(app_id, &names)
 }
 
+/// 按语言与文件名查找 Steam 库缓存素材，路径规则集中在这里。
+/// 两种布局都要兼容：旧版素材平铺在 `<appid>/` 顶层；新版把同名素材移进
+/// `<appid>/<40位hash>/` 子目录（assetcache.vdf 记录 hash 映射，是二进制格式不解析，
+/// 改为遍历一层子目录按文件名匹配）。子目录数量少（个位数），逐个探测开销可忽略。
 fn find_artwork_path(app_id: u32, names: &[&str]) -> Option<PathBuf> {
     let app_id_text = app_id.to_string();
     for library in steam::libraries() {
@@ -121,14 +175,34 @@ fn find_artwork_path(app_id: u32, names: &[&str]) -> Option<PathBuf> {
             .join("appcache")
             .join("librarycache")
             .join(&app_id_text);
+        if let Some(found) = find_artwork_in_cache_dir(&cache_dir, names) {
+            return Some(found);
+        }
+    }
+
+    None
+}
+
+/// 在单个 AppId 缓存目录里按文件名查找：先探顶层（旧布局），再逐个 hash 子目录（新布局）。
+fn find_artwork_in_cache_dir(cache_dir: &Path, names: &[&str]) -> Option<PathBuf> {
+    for name in names {
+        let path = cache_dir.join(name);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let entries = std::fs::read_dir(cache_dir).ok()?;
+    for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|file_type| file_type.is_dir()) {
+            continue;
+        }
         for name in names {
-            let path = cache_dir.join(name);
+            let path = entry.path().join(name);
             if path.is_file() {
                 return Some(path);
             }
         }
     }
-
     None
 }
 
@@ -148,6 +222,78 @@ mod tests {
     use super::*;
 
     #[test]
+    fn hero_is_found_inside_hash_subdirectory() {
+        let install = tempfile::tempdir().unwrap();
+        let root = install.path();
+        let cache = root
+            .join("appcache")
+            .join("librarycache")
+            .join("480")
+            .join("5925343a8312ea07f234d48170963aafae4158bf");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(cache.join("library_hero.jpg"), b"jpeg").unwrap();
+
+        // 新布局：素材在 hash 子目录里
+        let app_dir = cache.parent().unwrap();
+        assert_eq!(
+            find_artwork_in_cache_dir(app_dir, &[HERO_FILE_NAME]),
+            Some(cache.join("library_hero.jpg"))
+        );
+
+        // 旧布局：素材平铺在顶层时优先命中
+        std::fs::write(app_dir.join("library_hero.jpg"), b"top").unwrap();
+        assert_eq!(
+            find_artwork_in_cache_dir(app_dir, &[HERO_FILE_NAME]),
+            Some(app_dir.join("library_hero.jpg"))
+        );
+
+        // 缺失目录与空目录都返回 None
+        assert_eq!(
+            find_artwork_in_cache_dir(&root.join("nope"), &[HERO_FILE_NAME]),
+            None
+        );
+        let empty = root.join("empty-cache");
+        std::fs::create_dir(&empty).unwrap();
+        assert_eq!(find_artwork_in_cache_dir(&empty, &[HERO_FILE_NAME]), None);
+    }
+
+    #[test]
+    fn expired_miss_cache_is_rescanned() {
+        // 未命中时间戳超过 60 秒后应重新扫库而不是直接返回 None
+        let key = "480|false";
+        let stale = now_secs() - 61;
+        cache()
+            .lock()
+            .unwrap()
+            .insert(format!("miss-at|{key}"), Some(stale.to_be_bytes().to_vec()));
+        assert!(!miss_cache_fresh(&key));
+
+        let recent = now_secs();
+        cache().lock().unwrap().insert(
+            format!("miss-at|{key}"),
+            Some(recent.to_be_bytes().to_vec()),
+        );
+        assert!(miss_cache_fresh(&key));
+    }
+
+    #[test]
+    fn launcher_logo_is_available_without_steam_mapping() {
+        let install = tempfile::tempdir().unwrap();
+        let root = install.path();
+        let executable = root.join("game.exe");
+        let assets = root.join("assets");
+        std::fs::create_dir(&assets).unwrap();
+        std::fs::write(&executable, []).unwrap();
+        std::fs::write(root.join("launcher-settings.json"), b"{}").unwrap();
+        let logo = [PNG_SIGNATURE, b"logo"].concat();
+        std::fs::write(assets.join("game-logo.png"), &logo).unwrap();
+        assert_eq!(
+            get_logo(executable.to_str().unwrap(), Some("zh-CN")),
+            Some(logo)
+        );
+    }
+
+    #[test]
     fn launcher_background_prefers_assets_then_legacy_directory() {
         let install = tempfile::tempdir().unwrap();
         let root = install.path();
@@ -163,7 +309,10 @@ mod tests {
         let legacy_bytes = [PNG_SIGNATURE, b"legacy"].concat();
         std::fs::write(&legacy, &legacy_bytes).unwrap();
         std::fs::write(&modern, b"invalid").unwrap();
-        assert_eq!(load_launcher_background(&executable), Some(legacy_bytes));
+        assert_eq!(
+            load_launcher_png(&executable, "app-background.png"),
+            Some(legacy_bytes)
+        );
 
         let modern_bytes = [PNG_SIGNATURE, b"modern"].concat();
         std::fs::write(&modern, &modern_bytes).unwrap();

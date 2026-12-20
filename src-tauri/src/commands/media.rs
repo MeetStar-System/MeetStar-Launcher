@@ -10,7 +10,7 @@ pub fn artwork_get(
     logo: Option<bool>,
 ) -> Option<Vec<u8>> {
     if logo.unwrap_or(false) {
-        crate::domain::artwork::get_logo(&executable_path)
+        crate::domain::artwork::get_logo(&executable_path, locale.as_deref())
     } else {
         crate::domain::artwork::get_artwork(&executable_path, locale.as_deref())
     }

@@ -54,10 +54,14 @@ export async function loadArtwork(executablePath: string, locale: string): Promi
   return URL.createObjectURL(image)
 }
 
-/** 读取 Steam 客户端缓存的 PNG 标题图；缓存缺失时返回 null。 */
-export async function loadGameLogo(executablePath: string): Promise<Blob | null> {
+/** 读取对应界面语言的游戏标题图；缺失时返回 null。 */
+export async function loadGameLogo(executablePath: string, locale: string): Promise<Blob | null> {
   if (!hasHost()) return null
-  const bytes = await invokeCommand<number[] | null>('artwork_get', { executablePath, logo: true })
+  const bytes = await invokeCommand<number[] | null>('artwork_get', {
+    executablePath,
+    locale,
+    logo: true,
+  })
   return bytes?.length ? new Blob([Uint8Array.from(bytes)], { type: 'image/png' }) : null
 }
 
