@@ -132,6 +132,8 @@ const STARTUP_SHAPES: Record<View, SkeletonShape[]> = {
   downloads: ['title', 'block', 'block'],
 }
 const COVER_FALLBACK_BLUR = 18
+const GAME_BACKDROP_BLUR = 6
+const GAME_BACKDROP_DIM = 0.18
 /** 背景图饱和度增强为固定值：材质档位只作用于面板类表面，换材质时背景保持不变。 */
 const WALLPAPER_SATURATION = 1.16
 /** 启动再快也让忙碌态留足时间，否则用户看不到任何反馈 */
@@ -391,7 +393,7 @@ function LauncherApp() {
   /** 背景图的 object URL：图片本身在 IndexedDB，这里只留当前会话可用的地址 */
   const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(null)
   const wallpaperObjectUrl = useRef<string | null>(null)
-  /** 选中游戏的 Steam 库横版背景图（data URL）；加载失败保持 null，退回封面 */
+  /** 选中游戏的横版背景图地址；加载失败时退回封面。 */
   const [heroArtwork, setHeroArtwork] = useState<{
     executablePath: string
     locale: string
@@ -588,10 +590,15 @@ function LauncherApp() {
    */
   const usingCoverFallback = !hasWallpaper && !heroImage && !!gameCover
 
-  // 游戏背景按用户拍板不带遮罩：文字可读性交给 on-backdrop 的文字描边
-  const backdropDim = hasWallpaper ? background.dim / 100 : 0
-  // 壁纸与立绘的模糊完全由设置的「模糊」滑杆决定；封面回退是低清放大图，固定模糊
-  const backdropBlur = usingCoverFallback ? COVER_FALLBACK_BLUR : hasWallpaper ? background.blur : 0
+  const shadeGameBackdrop = isHome && selected !== null && hasBackdrop && !hasWallpaper
+  const backdropDim = hasWallpaper ? background.dim / 100 : shadeGameBackdrop ? GAME_BACKDROP_DIM : 0
+  const backdropBlur = hasWallpaper
+    ? background.blur
+    : usingCoverFallback
+      ? COVER_FALLBACK_BLUR
+      : shadeGameBackdrop
+        ? GAME_BACKDROP_BLUR
+        : 0
   const wallpaperSaturation = WALLPAPER_SATURATION
   useHomeChrome(
     frameRef,
@@ -1177,7 +1184,12 @@ function LauncherApp() {
     <div
       ref={frameRef}
       className={`window${isHome ? ' is-home' : ''}${hasPageSurfaces ? ' has-page-surfaces' : ''}${windowFocused ? '' : ' is-inactive'}`}
-      style={{ '--chrome-opacity': `${background.opacity}%` } as React.CSSProperties}
+      style={
+        {
+          '--chrome-opacity': `${background.opacity}%`,
+          '--wallpaper-shade-color': shadeGameBackdrop ? '#000' : undefined,
+        } as React.CSSProperties
+      }
     >
       {/* 透明档的半透底色：单独一层，网格与游戏背景都不在时也生效 */}
       <div className="surface-veil" style={{ opacity: surfaceVeil }} />

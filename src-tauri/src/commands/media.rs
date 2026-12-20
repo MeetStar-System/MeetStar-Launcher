@@ -2,7 +2,7 @@
 //!
 //! 这些命令只读，不持有库状态锁；失败返回 None，由前端回退占位。
 
-/// 读取 Steam 库背景图或 PNG 标题图；没有缓存时前端回退到封面或文字标题。
+/// 读取游戏背景图或 Steam PNG 标题图；缺图时前端回退到封面或文字标题。
 #[tauri::command]
 pub fn artwork_get(
     executable_path: String,

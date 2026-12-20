@@ -44,10 +44,14 @@ export async function loadGameVersion(executablePath: string): Promise<string | 
   return invokeCommand<string | null>('app_version', { executablePath })
 }
 
-/** 读取本机 Steam 库的横版背景图（base64）；没有缓存时返回 null */
+/** 读取官方启动器背景或 Steam 横幅，转为供界面使用的图像地址。 */
 export async function loadArtwork(executablePath: string, locale: string): Promise<string | null> {
   if (!hasHost()) return null
-  return invokeCommand<string | null>('artwork_get', { executablePath, locale })
+  const bytes = await invokeCommand<number[] | null>('artwork_get', { executablePath, locale })
+  if (!bytes?.length) return null
+  const type = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg'
+  const image = new Blob([Uint8Array.from(bytes)], { type })
+  return URL.createObjectURL(image)
 }
 
 /** 读取 Steam 客户端缓存的 PNG 标题图；缓存缺失时返回 null。 */

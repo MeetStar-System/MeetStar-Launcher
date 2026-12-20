@@ -166,7 +166,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
 - 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
 - 外观与配置：`get_appearance`、`save_appearance`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档套用、其他档位清除）
-- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 可传 `logo: true`，按游戏可执行文件对应的 Steam App ID 读取本机库缓存中的 `logo.png`，返回 PNG 字节或空值。缺图或解码失败时，游戏页显示文字标题。省略 `logo` 时沿用横版背景图读取方式。
+- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 可传 `logo: true`，按游戏可执行文件对应的 Steam App ID 读取本机库缓存中的 `logo.png`，返回 PNG 字节或空值。缺图或解码失败时，游戏页显示文字标题。省略 `logo` 时优先读取游戏安装目录的 `assets/app-background.png` 或旧版 `launcher-assets/app-background.png`，缺图时回落 Steam 横幅，再回落游戏封面。自定义壁纸和透明背景遵循背景档位设置。
 - 对话框：`dialog_pick_executable`、`dialog_pick_folder`、`dialog_pick_image`、`dialog_pick_wallpaper`、`dialog_pick_plugin`
 - 模块与账户：`modules_list`、`account_invoke`
 - 下载器：`downloader_invoke`

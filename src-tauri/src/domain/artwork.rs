@@ -1,10 +1,8 @@
-//! 读取 Steam 客户端 librarycache 中的库背景图与标题图。
-//!
-//! 背景图属于 Steam 客户端资源，不在游戏安装目录里；只按 manifest 反查 AppId 后读缓存，
-//! 不接受界面传入任意文件路径。
+//! 优先读取游戏安装目录的 Paradox 启动器背景，再按 App ID 查找 Steam 客户端素材。
+//! 只读取约定的文件名，不接受前端指定的素材路径。
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
 
@@ -15,6 +13,7 @@ const MAX_ARTWORK_BYTES: u64 = 8 * 1024 * 1024;
 
 const HERO_FILE_NAME: &str = "library_hero.jpg";
 const HERO_CHINESE_FILE_NAME: &str = "library_hero_schinese.jpg";
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// 一张 hero 图会被反复取用（切游戏、切语言），按 AppId + 语言缓存。
 /// 命中与非命中都缓存：磁盘 IO 失败下次还可能成功，但那条路径极少见，
@@ -25,11 +24,14 @@ fn cache() -> &'static Mutex<HashMap<String, Option<Vec<u8>>>> {
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// 按可执行文件路径找到 Steam AppId，再返回对应的 hero 图。
-/// 找不到 Steam 库、AppId 或图片时返回 None，由界面回退到封面。
+/// 优先返回 Paradox 启动器背景，缺失时查找对应的 Steam 库横幅。
+/// 两者都缺失时返回 None，由界面回退到封面。
 pub fn get_artwork(executable_path: &str, locale: Option<&str>) -> Option<Vec<u8>> {
     if executable_path.trim().is_empty() {
         return None;
+    }
+    if let Some(image) = load_launcher_background(Path::new(executable_path)) {
+        return Some(image);
     }
     let app_id = steam::resolve_app_id(executable_path);
     if app_id == 0 {
@@ -62,7 +64,43 @@ pub fn get_logo(executable_path: &str) -> Option<Vec<u8>> {
         return None;
     }
     let bytes = find_artwork_path(app_id, &["logo.png"]).and_then(|path| try_load(&path))?;
-    bytes.starts_with(b"\x89PNG\r\n\x1a\n").then_some(bytes)
+    bytes.starts_with(PNG_SIGNATURE).then_some(bytes)
+}
+
+fn load_launcher_background(executable_path: &Path) -> Option<Vec<u8>> {
+    if !executable_path.is_absolute() || !executable_path.is_file() {
+        return None;
+    }
+    let executable_dir = executable_path.parent()?;
+    let game_dir = if executable_dir
+        .file_name()
+        .is_some_and(|name| name == "binaries")
+    {
+        executable_dir.parent()?
+    } else {
+        executable_dir
+    };
+    if !game_dir.join("launcher-settings.json").is_file() {
+        return None;
+    }
+    let game_dir = game_dir.canonicalize().ok()?;
+    // 较早版本使用 launcher-assets，新版资源放在 assets。
+    for assets_dir in ["assets", "launcher-assets"] {
+        let Ok(path) = game_dir
+            .join(assets_dir)
+            .join("app-background.png")
+            .canonicalize()
+        else {
+            continue;
+        };
+        if !path.starts_with(&game_dir) {
+            continue;
+        }
+        if let Some(bytes) = try_load(&path).filter(|bytes| bytes.starts_with(PNG_SIGNATURE)) {
+            return Some(bytes);
+        }
+    }
+    None
 }
 
 /// 优先中文变体（界面为中文时），其次基准英文图；中文图缺失时也允许英文图兜底。
@@ -95,7 +133,7 @@ fn find_artwork_path(app_id: u32, names: &[&str]) -> Option<PathBuf> {
 }
 
 /// 读出图片字节。超大或损坏的文件返回 None，界面回退封面。
-fn try_load(path: &std::path::Path) -> Option<Vec<u8>> {
+fn try_load(path: &Path) -> Option<Vec<u8>> {
     let Ok(metadata) = std::fs::metadata(path) else {
         return None;
     };
@@ -103,4 +141,35 @@ fn try_load(path: &std::path::Path) -> Option<Vec<u8>> {
         return None;
     }
     std::fs::read(path).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn launcher_background_prefers_assets_then_legacy_directory() {
+        let install = tempfile::tempdir().unwrap();
+        let root = install.path();
+        let executable = root.join("binaries").join("game.exe");
+        std::fs::create_dir(executable.parent().unwrap()).unwrap();
+        std::fs::write(&executable, []).unwrap();
+        std::fs::write(root.join("launcher-settings.json"), b"{}").unwrap();
+        let modern = root.join("assets").join("app-background.png");
+        let legacy = root.join("launcher-assets").join("app-background.png");
+        for path in [&modern, &legacy] {
+            std::fs::create_dir(path.parent().unwrap()).unwrap();
+        }
+        let legacy_bytes = [PNG_SIGNATURE, b"legacy"].concat();
+        std::fs::write(&legacy, &legacy_bytes).unwrap();
+        std::fs::write(&modern, b"invalid").unwrap();
+        assert_eq!(load_launcher_background(&executable), Some(legacy_bytes));
+
+        let modern_bytes = [PNG_SIGNATURE, b"modern"].concat();
+        std::fs::write(&modern, &modern_bytes).unwrap();
+        assert_eq!(
+            get_artwork(executable.to_str().unwrap(), None),
+            Some(modern_bytes)
+        );
+    }
 }

@@ -28,7 +28,7 @@ export function measureLogo(image: HTMLImageElement) {
 }
 
 /**
- * 首页游戏背景图缓存。data URL 单张约 200–300 KB，只保留最近用到的几款，
+ * 首页游戏背景图缓存。限制对象地址数量，
  * 避免来回切换游戏时无限增长；同一路径与语言的并发请求合并成一次 IPC。
  */
 const MAX_CACHE_ENTRIES = 24
@@ -42,7 +42,11 @@ function cacheKey(executablePath: string, locale: string): string {
 function remember(key: string, dataUrl: string | null): void {
   if (!cache.has(key) && cache.size >= MAX_CACHE_ENTRIES) {
     const oldest = cache.keys().next().value
-    if (oldest !== undefined) cache.delete(oldest)
+    if (oldest !== undefined) {
+      const url = cache.get(oldest)
+      if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+      cache.delete(oldest)
+    }
   }
   cache.set(key, dataUrl)
 }
@@ -73,6 +77,9 @@ export function requestArtwork(executablePath: string, locale: string): Promise<
 }
 
 export function clearArtworkCache(): void {
+  for (const url of cache.values()) {
+    if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+  }
   cache.clear()
   pending.clear()
 }
