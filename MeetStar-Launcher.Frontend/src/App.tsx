@@ -132,7 +132,6 @@ const STARTUP_SHAPES: Record<View, SkeletonShape[]> = {
   downloads: ['title', 'block', 'block'],
 }
 const COVER_FALLBACK_BLUR = 18
-const GAME_BACKDROP_BLUR = 6
 const GAME_BACKDROP_DIM = 0.18
 /** 背景图饱和度增强为固定值：材质档位只作用于面板类表面，换材质时背景保持不变。 */
 const WALLPAPER_SATURATION = 1.16
@@ -596,13 +595,7 @@ function LauncherApp() {
     : shadeGameBackdrop
       ? GAME_BACKDROP_DIM
       : 0
-  const backdropBlur = hasWallpaper
-    ? background.blur
-    : usingCoverFallback
-      ? COVER_FALLBACK_BLUR
-      : shadeGameBackdrop
-        ? GAME_BACKDROP_BLUR
-        : 0
+  const backdropBlur = hasWallpaper ? background.blur : usingCoverFallback ? COVER_FALLBACK_BLUR : 0
   const wallpaperSaturation = WALLPAPER_SATURATION
   useHomeChrome(
     frameRef,
