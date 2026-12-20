@@ -1,12 +1,10 @@
-﻿"""Generate Assets/app.ico from the source artwork.
+﻿"""Generate the Windows ICO and macOS PNG from the source artwork.
 
-The shell picks the closest size out of the ICO at 100%-400% DPI, so the file
-carries every size Windows asks for. The artwork sits on a white canvas, so
-corners are rounded and a hairline border is drawn: without it the icon has no
-edge on a light title bar.
+The ICO carries the dimensions used by Windows at 100%-400% DPI.
+The monochrome artwork uses a transparent canvas in both formats.
 
 Usage:
-  python scripts/make-icon.py                   # regenerate app.ico
+  python scripts/make-icon.py                   # regenerate icon.ico and icon.png
   python scripts/make-icon.py --trim            # 先按内容裁掉四周留白（单色图形用）
   python scripts/make-icon.py --source X.jpg    # use a different artwork
 """
@@ -14,13 +12,9 @@ Usage:
 import argparse
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageOps
 
 SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
-SUPERSAMPLE = 4
-RADIUS_RATIO = 0.20
-BORDER_RATIO = 0.006
-BORDER_COLOR = (198, 201, 232, 255)
 
 
 def trim_to_content(image: Image.Image, margin_ratio: float = 0.06) -> Image.Image:
@@ -45,24 +39,15 @@ def trim_to_content(image: Image.Image, margin_ratio: float = 0.06) -> Image.Ima
 
 
 def render(source: Image.Image, size: int) -> Image.Image:
-    edge = size * SUPERSAMPLE
-    canvas = source.resize((edge, edge), Image.LANCZOS).convert("RGBA")
-    radius = int(edge * RADIUS_RATIO)
-
-    mask = Image.new("L", (edge, edge), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        [0, 0, edge - 1, edge - 1], radius=radius, fill=255
+    source = source.convert("RGBA")
+    # 浅色描边和白底属于原图底板，将其移除并保留黑色线条的抗锯齿。
+    coverage = ImageOps.invert(source.convert("L")).point(
+        lambda value: round(max(0, value - 64) * 255 / (255 - 64))
     )
-    canvas.putalpha(mask)
-
-    border = Image.new("RGBA", (edge, edge), (0, 0, 0, 0))
-    ImageDraw.Draw(border).rounded_rectangle(
-        [0, 0, edge - 1, edge - 1],
-        radius=radius,
-        outline=BORDER_COLOR,
-        width=max(1, int(edge * BORDER_RATIO)),
-    )
-    return Image.alpha_composite(canvas, border).resize((size, size), Image.LANCZOS)
+    alpha = ImageChops.multiply(coverage, source.getchannel("A"))
+    icon = Image.new("RGBA", source.size)
+    icon.putalpha(alpha)
+    return icon.resize((size, size), Image.LANCZOS)
 
 
 def main() -> None:
@@ -70,7 +55,7 @@ def main() -> None:
     assets = root / "src-tauri" / "icons"
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, default=assets / "app-source.jpg")
-    parser.add_argument("--out", type=Path, default=assets / "app.ico")
+    parser.add_argument("--out", type=Path, default=assets / "icon.ico")
     parser.add_argument("--trim", action="store_true", help="按内容裁掉四周留白")
     args = parser.parse_args()
 
@@ -87,6 +72,9 @@ def main() -> None:
     largest = render(source, max(SIZES))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     largest.save(args.out, format="ICO", sizes=[(s, s) for s in SIZES])
+    png_path = args.out.with_suffix(".png")
+    largest.save(png_path, format="PNG")
+    print(f"wrote {png_path} ({png_path.stat().st_size} bytes)")
     print(f"wrote {args.out} ({args.out.stat().st_size} bytes, sizes={SIZES})")
 
 
