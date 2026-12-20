@@ -131,11 +131,7 @@ const STARTUP_SHAPES: Record<View, SkeletonShape[]> = {
   downloads: ['title', 'block', 'block'],
 }
 const COVER_FALLBACK_BLUR = 18
-/**
- * 背景图自身的呈现参数，固定值：材质档位只作用于面板类表面，
- * 换材质时背景（图、颗粒、页面遮罩）保持不变。
- */
-const WALLPAPER_BLUR = 6
+/** 背景图饱和度增强为固定值：材质档位只作用于面板类表面，换材质时背景保持不变。 */
 const WALLPAPER_SATURATION = 1.16
 /** 启动再快也让忙碌态留足时间，否则用户看不到任何反馈 */
 const MIN_LAUNCH_FEEDBACK = 420
@@ -592,9 +588,8 @@ function LauncherApp() {
 
   // 游戏背景按用户拍板不带遮罩：文字可读性交给 on-backdrop 的文字描边
   const backdropDim = hasWallpaper ? background.dim / 100 : 0
-  const backdropBlur = usingCoverFallback
-    ? COVER_FALLBACK_BLUR
-    : WALLPAPER_BLUR + (hasWallpaper ? background.blur : 0)
+  // 壁纸与立绘的模糊完全由设置的「模糊」滑杆决定；封面回退是低清放大图，固定模糊
+  const backdropBlur = usingCoverFallback ? COVER_FALLBACK_BLUR : hasWallpaper ? background.blur : 0
   const wallpaperSaturation = WALLPAPER_SATURATION
   useHomeChrome(
     frameRef,
