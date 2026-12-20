@@ -458,13 +458,6 @@ pub(super) fn import(source: &Path, local_name: Option<&str>) -> Result<String, 
 mod tests {
     use super::*;
 
-    fn temp_root() -> PathBuf {
-        let root = std::env::temp_dir().join(format!("msl-cs-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
-        root
-    }
-
     #[test]
     fn directory_stem_matches_dotnet_semantics() {
         assert_eq!(directory_stem(Path::new("E:/a/My.Mod")), "My");
