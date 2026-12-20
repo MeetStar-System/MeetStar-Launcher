@@ -1,0 +1,845 @@
+import { useEffect, useImperativeHandle, useState, type Ref } from 'react'
+import { onBusEvent, BUS_TOPICS } from '../../api/bus'
+import {
+  deleteModpack,
+  exportModpack,
+  importMod,
+  importModpack,
+  loadMods,
+  lookupWorkshop,
+  openModPage,
+  saveModpack,
+  analyzeMods,
+  modpackHistory,
+  lockModpack,
+  rollbackModpack,
+  addModTask,
+} from '../../api/mods'
+import { useLocale } from '../../i18n/react'
+import { useEnter } from '../../motion'
+import type { InstalledMod, ModAnalysis, Modpack, ModpackRevision, ModState } from '../../types'
+import Btn from '../../components/ui/Btn'
+import Icon from '../../components/ui/Icon'
+import { SkeletonGroup } from '../../components/ui/Skeleton'
+import './ModsView.css'
+
+/** 页面导航在卸载编辑器前询问是否丢弃未保存的整合包。 */
+export interface ModsViewHandle {
+  confirmLeave: () => boolean
+}
+
+interface ModsViewProps {
+  ref?: Ref<ModsViewHandle>
+  game: string
+  launching: boolean
+  onBack: () => void
+  onLaunch: (pack: string) => void
+  errorMessage: (error: unknown) => string
+}
+
+const newDraft = (): Modpack => ({ name: '', modIds: [] })
+
+export default function ModsView({
+  ref,
+  game,
+  launching,
+  onBack,
+  onLaunch,
+  errorMessage,
+}: ModsViewProps) {
+  const { t } = useLocale()
+  const riseRef = useEnter<HTMLElement>('rise')
+  const [data, setData] = useState<ModState | null>(null)
+  const [draft, setDraft] = useState<Modpack>(newDraft)
+  const [originalName, setOriginalName] = useState<string | undefined>()
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [draggedId, setDraggedId] = useState<string | null>(null)
+  const [source, setSource] = useState<'local' | 'steam' | 'paradox'>('local')
+  const [sourceInput, setSourceInput] = useState('')
+  const [workshop, setWorkshop] = useState<{ id: string; title: string } | null>(null)
+  const [status, setStatus] = useState('')
+  const [report, setReport] = useState<{ key: string; value: ModAnalysis } | null>(null)
+  const [history, setHistory] = useState<ModpackRevision[] | null>(null)
+
+  useEffect(() => {
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    setBusy(true)
+    void loadMods(game)
+      .then((result) => {
+        if (!disposed) setData(result)
+      })
+      .catch((failure) => {
+        if (!disposed) setError(failure)
+      })
+      .finally(() => {
+        if (!disposed) setBusy(false)
+      })
+    void onBusEvent<Modpack[]>(BUS_TOPICS.MODPACKS_CHANGED, () => {
+      // 事件可能由插件发布，重新读取宿主权威状态。
+      void loadMods(game)
+        .then((result) => {
+          if (!disposed) setData(result)
+        })
+        .catch((failure) => {
+          if (!disposed) setError(failure)
+        })
+    })
+      .then((cleanup) => {
+        if (disposed) cleanup()
+        else unlisten = cleanup
+      })
+      .catch((failure) => {
+        if (!disposed) setError(failure)
+      })
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [game])
+
+  const savedPack = data?.packs.find((pack) => pack.name === originalName)
+  const isDirty =
+    !savedPack ||
+    savedPack.name !== draft.name ||
+    savedPack.modIds.length !== draft.modIds.length ||
+    savedPack.modIds.some((id, index) => id !== draft.modIds[index])
+  function confirmLeave(): boolean {
+    return (
+      !isDirty || (!draft.name && !draft.modIds.length) || window.confirm(t('mods.discardChanges'))
+    )
+  }
+  useImperativeHandle(ref, () => ({ confirmLeave }))
+
+  const modById = new Map(data?.mods.map((mod) => [mod.id, mod]))
+  const enabled = new Set(draft.modIds)
+  const missing = draft.modIds.filter((id) => !modById.get(id)?.isAvailable).length
+  const isSnapshot = !isDirty && !!originalName && !!data?.lockedPacks?.includes(originalName)
+  const draftKey = JSON.stringify(draft)
+  const currentReport = report?.key === draftKey ? report.value : null
+  const available = (data?.mods ?? []).filter(
+    (mod) =>
+      !enabled.has(mod.id) &&
+      (mod.name + ' ' + mod.id).toLowerCase().includes(query.trim().toLowerCase()),
+  )
+  const locked = busy || launching
+  const onlineId = sourceInput.trim()
+  const validOnlineId = /^[1-9][0-9]{0,19}$/.test(onlineId)
+
+  async function perform(action: () => Promise<void>) {
+    setBusy(true)
+    setError(null)
+    setStatus('')
+    try {
+      await action()
+    } catch (failure) {
+      setError(failure)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function addReference(id: string) {
+    setDraft((current) =>
+      current.modIds.includes(id) ? current : { ...current, modIds: [...current.modIds, id] },
+    )
+  }
+
+  function install(sourceType: 'folder' | 'zip') {
+    void perform(async () => {
+      const id = await importMod(
+        game,
+        sourceType,
+        source === 'local' ? sourceInput.trim() || undefined : undefined,
+        source === 'paradox' ? onlineId : undefined,
+      )
+      if (id) {
+        setData(await loadMods(game))
+        setStatus(t('mods.imported'))
+      }
+    })
+  }
+
+  function importPack() {
+    if (isDirty && (draft.name || draft.modIds.length) && !window.confirm(t('mods.discardChanges')))
+      return
+    void perform(async () => {
+      const pack = await importModpack(game)
+      if (pack) {
+        setData(await loadMods(game))
+        edit(pack)
+        setStatus(t('mods.packImported'))
+      }
+    })
+  }
+
+  function sourceButton(id: string) {
+    const [provider, itemId] = id.split(':')
+    if (
+      (provider !== 'steam' && provider !== 'paradox') ||
+      !/^[1-9][0-9]{0,19}$/.test(itemId ?? '')
+    )
+      return null
+    return (
+      <>
+        <Btn
+          size="sm"
+          disabled={locked}
+          onClick={() => void perform(() => openModPage(provider, itemId))}
+        >
+          {t('mods.openPage')}
+        </Btn>
+        <Btn
+          size="sm"
+          disabled={locked}
+          onClick={() =>
+            void perform(async () => {
+              await addModTask(game, provider, itemId)
+              setStatus(t('downloads.tracked'))
+            })
+          }
+        >
+          {t('downloads.track')}
+        </Btn>
+      </>
+    )
+  }
+
+  function edit(pack?: Modpack, copy = false) {
+    setHistory(null)
+    setReport(null)
+    setOriginalName(copy ? undefined : pack?.name)
+    setDraft(
+      pack
+        ? {
+            name: copy ? t('mods.copyName', { name: pack.name }) : pack.name,
+            modIds: [...pack.modIds],
+          }
+        : newDraft(),
+    )
+    setConfirmDelete(false)
+    setError(null)
+  }
+
+  function selectPack(pack?: Modpack) {
+    if (isDirty && (draft.name || draft.modIds.length) && !window.confirm(t('mods.discardChanges')))
+      return
+    edit(pack)
+  }
+
+  async function refresh() {
+    setReport(null)
+    setBusy(true)
+    setError(null)
+    try {
+      setData(await loadMods(game))
+    } catch (failure) {
+      setError(failure)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function save() {
+    setBusy(true)
+    setError(null)
+    try {
+      const pack = { ...draft, name: draft.name.trim() }
+      const packs = await saveModpack(game, pack, originalName)
+      setData((current) => current && { ...current, packs })
+      edit(packs.find((item) => item.name === pack.name))
+    } catch (failure) {
+      setError(failure)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove() {
+    if (!originalName) return
+    setBusy(true)
+    try {
+      const packs = await deleteModpack(game, originalName)
+      setData((current) => current && { ...current, packs })
+      edit()
+    } catch (failure) {
+      setError(failure)
+    } finally {
+      setBusy(false)
+      setConfirmDelete(false)
+    }
+  }
+
+  function toggle(id: string) {
+    setDraft((current) => ({
+      ...current,
+      modIds: current.modIds.includes(id)
+        ? current.modIds.filter((item) => item !== id)
+        : [...current.modIds, id],
+    }))
+  }
+
+  function move(id: string, target: number) {
+    setDraft((current) => {
+      const ids = [...current.modIds]
+      const index = ids.indexOf(id)
+      if (index < 0 || target < 0 || target >= ids.length || index === target) return current
+      ids.splice(index, 1)
+      ids.splice(target, 0, id)
+      return { ...current, modIds: ids }
+    })
+  }
+
+  function modLabel(mod: InstalledMod | undefined, id: string) {
+    return (
+      <span className="mods-row-label">
+        <strong>{mod?.name ?? id}</strong>
+        <span className="mods-row-meta">
+          {mod ? t(`mods.source.${mod.source}`) : t('mods.missing')}
+          {mod?.version && <span>{mod.version}</span>}
+          {mod?.supportedVersion && (
+            <span>{t('mods.supportedVersion', { version: mod.supportedVersion })}</span>
+          )}
+          {mod && !mod.isAvailable && <span>{t('mods.missing')}</span>}
+        </span>
+      </span>
+    )
+  }
+
+  return (
+    <section ref={riseRef} className="mods-view">
+      <header className="mods-heading">
+        <Btn
+          variant="ghost"
+          onClick={() => {
+            if (confirmLeave()) onBack()
+          }}
+        >
+          {t('mods.back')}
+        </Btn>
+        <div>
+          <h1 className="page-title">{t('mods.title')}</h1>
+          <span className="mods-subtitle">{game}</span>
+        </div>
+        <Btn onClick={() => void refresh()} disabled={locked} className="mods-refresh">
+          <Icon name="refresh" size={15} />
+          {t('mods.refresh')}
+        </Btn>
+      </header>
+      {error !== null && (
+        <div className="mods-notice" role="alert">
+          {errorMessage(error)}
+        </div>
+      )}
+      {status && (
+        <div className="mods-notice" role="status">
+          {status}
+        </div>
+      )}
+      {!data ? (
+        busy ? (
+          // 首次拉取：按真实页面结构铺占位（来源面板 + 模组清单两栏块）
+          <div className="mods-skeleton" aria-busy="true">
+            <SkeletonGroup shapes={['title', 'block']} />
+            <SkeletonGroup shapes={['block', 'line', 'line', 'line', 'line']} />
+          </div>
+        ) : (
+          <p className="mods-subtitle">{t('mods.unavailable')}</p>
+        )
+      ) : (
+        <>
+          <div className="mods-panel mods-sources">
+            <div className="mods-panel-heading">
+              <h2>{t('mods.sources')}</h2>
+            </div>
+            <div className="mods-actions">
+              <select
+                aria-label={t('mods.sources')}
+                value={source}
+                disabled={locked}
+                onChange={(event) => {
+                  setSource(event.target.value as typeof source)
+                  setSourceInput('')
+                  setWorkshop(null)
+                  setStatus('')
+                }}
+              >
+                <option value="local">{t('mods.source.local')}</option>
+                <option value="steam">{t('mods.source.steam')}</option>
+                <option value="paradox">{t('mods.source.paradox')}</option>
+              </select>
+              <input
+                className="mods-source-input"
+                aria-label={t(source === 'local' ? 'mods.localName' : 'mods.onlineId')}
+                placeholder={t(source === 'local' ? 'mods.localName' : 'mods.onlineId')}
+                value={sourceInput}
+                maxLength={100}
+                disabled={locked}
+                onChange={(event) => {
+                  setSourceInput(event.target.value)
+                  setWorkshop(null)
+                }}
+              />
+              {source !== 'local' && (
+                <Btn disabled={locked} onClick={() => void perform(() => openModPage(source))}>
+                  {t('mods.browse')}
+                </Btn>
+              )}
+              {source === 'steam' && (
+                <Btn
+                  disabled={locked || !validOnlineId}
+                  onClick={() =>
+                    void perform(async () => setWorkshop(await lookupWorkshop(onlineId)))
+                  }
+                >
+                  {t('mods.lookup')}
+                </Btn>
+              )}
+              {source === 'paradox' && validOnlineId && sourceButton(`paradox:${onlineId}`)}
+              {source !== 'steam' && (
+                <>
+                  <Btn
+                    disabled={locked || (source === 'paradox' && !validOnlineId)}
+                    onClick={() => install('folder')}
+                  >
+                    {t('mods.importFolder')}
+                  </Btn>
+                  <Btn
+                    disabled={locked || (source === 'paradox' && !validOnlineId)}
+                    onClick={() => install('zip')}
+                  >
+                    {t('mods.importZip')}
+                  </Btn>
+                </>
+              )}
+              {source === 'paradox' && (
+                <Btn
+                  disabled={locked || !validOnlineId || enabled.has(`paradox:${onlineId}`)}
+                  onClick={() => addReference(`paradox:${onlineId}`)}
+                >
+                  {t('mods.addReference')}
+                </Btn>
+              )}
+            </div>
+            <p className="mods-subtitle">{t(`mods.sourceHint.${source}`)}</p>
+            {source === 'steam' && workshop && (
+              <div className="mods-actions">
+                <strong>{workshop.title}</strong>
+                {sourceButton(`steam:${workshop.id}`)}
+                <Btn
+                  disabled={locked || enabled.has(`steam:${workshop.id}`)}
+                  onClick={() => addReference(`steam:${workshop.id}`)}
+                >
+                  {t('mods.addReference')}
+                </Btn>
+              </div>
+            )}
+          </div>
+          {data.warnings.length > 0 && (
+            <details className="mods-notice">
+              <summary>{t('mods.scanWarnings', { count: data.warnings.length })}</summary>
+              <ul>
+                {data.warnings.map((warning, index) => (
+                  <li key={index}>{warning}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <div className="mods-layout">
+            <aside className="mods-panel mods-packs">
+              <div className="mods-panel-heading">
+                <h2>{t('mods.packs')}</h2>
+                <Btn size="sm" disabled={locked} onClick={() => selectPack()}>
+                  {t('mods.new')}
+                </Btn>
+              </div>
+              <Btn disabled={locked} onClick={importPack}>
+                {t('mods.importPack')}
+              </Btn>
+              <p className="mods-subtitle">{t('mods.packHint')}</p>
+              {data.packs.length === 0 && <p className="mods-subtitle">{t('mods.noPacks')}</p>}
+              {data.packs.map((pack) => (
+                <button
+                  type="button"
+                  className={`mods-pack${originalName === pack.name ? ' is-selected' : ''}`}
+                  key={pack.name}
+                  disabled={locked}
+                  aria-pressed={originalName === pack.name}
+                  onClick={() => selectPack(pack)}
+                >
+                  <strong>{pack.name}</strong>
+                  <span>{t('mods.count', { count: pack.modIds.length })}</span>
+                </button>
+              ))}
+            </aside>
+            <div className="mods-panel mods-editor">
+              <div className="mods-panel-heading">
+                <h2>{originalName ? t('mods.edit') : t('mods.newPack')}</h2>
+              </div>
+              <label className="mods-field">
+                {t('mods.name')}
+                <input
+                  value={draft.name}
+                  maxLength={100}
+                  disabled={locked}
+                  onChange={(event) =>
+                    setDraft((current) => ({ ...current, name: event.target.value }))
+                  }
+                  placeholder={t('mods.namePlaceholder')}
+                />
+              </label>
+              <div className="mods-actions">
+                <Btn
+                  variant="primary"
+                  onClick={() => void save()}
+                  disabled={locked || !draft.name.trim() || !isDirty}
+                >
+                  {t('common.save')}
+                </Btn>
+                <Btn onClick={() => edit(draft, true)} disabled={locked || !draft.name.trim()}>
+                  {t('mods.copy')}
+                </Btn>
+                {originalName && (
+                  <Btn variant="danger" disabled={locked} onClick={() => setConfirmDelete(true)}>
+                    {t('common.delete')}
+                  </Btn>
+                )}
+                <Btn
+                  disabled={locked || isDirty || !originalName}
+                  onClick={() =>
+                    originalName &&
+                    void perform(async () => {
+                      if (await exportModpack(game, originalName)) setStatus(t('mods.packExported'))
+                    })
+                  }
+                >
+                  {t('mods.exportPack')}
+                </Btn>
+                {isSnapshot && (
+                  <Btn
+                    disabled={locked}
+                    onClick={() =>
+                      originalName &&
+                      window.confirm(t('mods.exportReferencesConfirm')) &&
+                      void perform(async () => {
+                        if (await exportModpack(game, originalName, true))
+                          setStatus(t('mods.packExported'))
+                      })
+                    }
+                  >
+                    {t('mods.exportReferences')}
+                  </Btn>
+                )}
+                <Btn
+                  variant="primary"
+                  disabled={locked || isDirty || (missing > 0 && !isSnapshot) || !originalName}
+                  onClick={() =>
+                    originalName &&
+                    (!currentReport?.conflicts.some((conflict) => conflict.kind !== 'duplicate') ||
+                      window.confirm(t('mods.conflictLaunchConfirm'))) &&
+                    onLaunch(originalName)
+                  }
+                >
+                  <Icon name="player-play-filled" size={12} />
+                  {launching ? t('home.launching') : t('mods.launch')}
+                </Btn>
+              </div>
+              <div className="mods-actions">
+                <Btn
+                  disabled={locked || !draft.name.trim()}
+                  onClick={() =>
+                    void perform(async () =>
+                      setReport({
+                        key: draftKey,
+                        value: await analyzeMods(game, { ...draft, name: draft.name.trim() }),
+                      }),
+                    )
+                  }
+                >
+                  {t('mods.analyze')}
+                </Btn>
+                <Btn
+                  disabled={locked || isDirty || !originalName}
+                  onClick={() =>
+                    originalName &&
+                    void perform(async () => {
+                      setHistory(await modpackHistory(game, originalName))
+                    })
+                  }
+                >
+                  {t('mods.history')}
+                </Btn>
+                <Btn
+                  disabled={locked || isDirty || !originalName || missing > 0}
+                  onClick={() =>
+                    originalName &&
+                    window.confirm(t('mods.lockConfirm')) &&
+                    void perform(async () => {
+                      await lockModpack(game, originalName)
+                      setData(await loadMods(game))
+                      setHistory(await modpackHistory(game, originalName))
+                      setStatus(t('mods.locked'))
+                    })
+                  }
+                >
+                  {t('mods.lockVersion')}
+                </Btn>
+                {isSnapshot && <span className="mods-subtitle">{t('mods.locked')}</span>}
+              </div>
+              {report && !currentReport && (
+                <p className="mods-subtitle">{t('mods.analysisStale')}</p>
+              )}
+              {currentReport && (
+                <div className="mods-notice">
+                  <h2>{t('mods.analysis')}</h2>
+                  <p>
+                    {t('mods.analysisCounts', {
+                      dependencies: currentReport.issues.length,
+                      conflicts: currentReport.conflicts.length,
+                    })}
+                  </p>
+                  {currentReport.suggestedOrder &&
+                    JSON.stringify(currentReport.suggestedOrder) !==
+                      JSON.stringify(draft.modIds) && (
+                      <Btn
+                        disabled={locked}
+                        onClick={() =>
+                          setDraft((current) => ({
+                            ...current,
+                            modIds: [...currentReport.suggestedOrder!],
+                          }))
+                        }
+                      >
+                        {t('mods.applyOrder')}
+                      </Btn>
+                    )}
+                  <ul className="mods-list">
+                    {currentReport.issues.map((issue, index) => (
+                      <li className="mods-row" key={index}>
+                        <span className="mods-row-label">
+                          <strong>{t(`mods.dependency.${issue.kind}`)}</strong>
+                          <span>
+                            {modById.get(issue.modId)?.name ?? issue.modId}
+                            {issue.dependency && ` · ${issue.dependency}`}
+                          </span>
+                          {issue.candidates.length > 0 && (
+                            <small>{issue.candidates.join(', ')}</small>
+                          )}
+                          {issue.kind === 'ambiguous' &&
+                            issue.candidates
+                              .filter((id) => !enabled.has(id) && modById.get(id)?.isAvailable)
+                              .map((id) => (
+                                <Btn
+                                  key={id}
+                                  size="sm"
+                                  disabled={locked}
+                                  onClick={() => addReference(id)}
+                                >
+                                  {t('mods.selectDependency', { id })}
+                                </Btn>
+                              ))}
+                        </span>
+                      </li>
+                    ))}
+                    {currentReport.conflicts.map((conflict, index) => (
+                      <li className="mods-row" key={index}>
+                        <span className="mods-row-label">
+                          <strong>
+                            {t(`mods.conflict.${conflict.kind}`)} · {conflict.path}
+                          </strong>
+                          <span>
+                            {conflict.modIds.map((id) => modById.get(id)?.name ?? id).join(' → ')}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {currentReport.warnings.length > 0 && (
+                    <details>
+                      <summary>{t('mods.analysisIncomplete')}</summary>
+                      <ul>
+                        {currentReport.warnings.map((warning, i) => (
+                          <li key={i}>{warning}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              )}
+              {history && (
+                <div className="mods-notice">
+                  <h2>{t('mods.history')}</h2>
+                  <ul className="mods-list">
+                    {[...history].reverse().map((revision) => (
+                      <li className="mods-row" key={revision.number}>
+                        <span className="mods-row-label">
+                          <strong>
+                            #{revision.number} · {revision.pack.name}
+                          </strong>
+                          <span className="mods-subtitle">
+                            {revision.timestamp
+                              ? new Date(revision.timestamp).toLocaleString()
+                              : t('mods.initialRevision')}{' '}
+                            · {t('mods.count', { count: revision.pack.modIds.length })} ·{' '}
+                            {t(revision.locks ? 'mods.locked' : 'mods.referencesOnly')}
+                          </span>
+                          {revision.number > 1 &&
+                            (() => {
+                              const previous = history.find(
+                                (item) => item.number === revision.number - 1,
+                              )
+                              if (!previous) return null
+                              const added = revision.pack.modIds.filter(
+                                (id) => !previous.pack.modIds.includes(id),
+                              ).length
+                              const removed = previous.pack.modIds.filter(
+                                (id) => !revision.pack.modIds.includes(id),
+                              ).length
+                              const changed = revision.pack.modIds.filter(
+                                (id) =>
+                                  previous.locks?.[id] &&
+                                  revision.locks?.[id] &&
+                                  previous.locks[id] !== revision.locks[id],
+                              ).length
+                              return (
+                                <span className="mods-subtitle">
+                                  {t('mods.revisionDiff', { added, removed, changed })}
+                                  {!added &&
+                                    !removed &&
+                                    JSON.stringify(previous.pack.modIds) !==
+                                      JSON.stringify(revision.pack.modIds) &&
+                                    ` · ${t('mods.orderChanged')}`}
+                                </span>
+                              )
+                            })()}
+                        </span>
+                        <Btn
+                          size="sm"
+                          disabled={locked || isDirty || revision.number === history.at(-1)?.number}
+                          onClick={() =>
+                            originalName &&
+                            window.confirm(t('mods.rollbackConfirm')) &&
+                            void perform(async () => {
+                              await rollbackModpack(game, originalName, revision.number)
+                              setData(await loadMods(game))
+                              edit(revision.pack)
+                              setHistory(await modpackHistory(game, revision.pack.name))
+                            })
+                          }
+                        >
+                          {t('mods.rollback')}
+                        </Btn>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {confirmDelete && (
+                <div className="mods-notice mods-actions">
+                  <span>{t('mods.deleteConfirm', { name: originalName ?? '' })}</span>
+                  <Btn variant="danger" size="sm" disabled={locked} onClick={() => void remove()}>
+                    {t('common.confirm')}
+                  </Btn>
+                  <Btn size="sm" onClick={() => setConfirmDelete(false)}>
+                    {t('common.cancel')}
+                  </Btn>
+                </div>
+              )}
+              {missing > 0 && !isSnapshot && (
+                <div className="mods-notice">{t('mods.missingCount', { count: missing })}</div>
+              )}
+              <div className="mods-panel-heading">
+                <h2>{t('mods.enabled')}</h2>
+                <span className="mods-subtitle">{draft.modIds.length}</span>
+              </div>
+              {draft.modIds.length === 0 && <p className="mods-empty">{t('mods.noEnabled')}</p>}
+              <ul className="mods-list">
+                {draft.modIds.map((id, index) => (
+                  <li
+                    className="mods-row"
+                    key={id}
+                    draggable={!locked}
+                    onDragStart={(event) => {
+                      setDraggedId(id)
+                      event.dataTransfer.effectAllowed = 'move'
+                      event.dataTransfer.setData('text/plain', id)
+                    }}
+                    onDragEnd={() => setDraggedId(null)}
+                    onDragOver={(event) => {
+                      if (draggedId) event.preventDefault()
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault()
+                      if (draggedId && !locked) move(draggedId, index)
+                      setDraggedId(null)
+                    }}
+                  >
+                    <span className="mods-order">{index + 1}</span>
+                    {modLabel(modById.get(id), id)}
+                    {sourceButton(id)}
+                    <Btn
+                      size="sm"
+                      variant="ghost"
+                      aria-label={t('mods.up')}
+                      title={t('mods.up')}
+                      disabled={locked || index === 0}
+                      onClick={() => move(id, index - 1)}
+                    >
+                      ↑
+                    </Btn>
+                    <Btn
+                      size="sm"
+                      variant="ghost"
+                      aria-label={t('mods.down')}
+                      title={t('mods.down')}
+                      disabled={locked || index === draft.modIds.length - 1}
+                      onClick={() => move(id, index + 1)}
+                    >
+                      ↓
+                    </Btn>
+                    <Btn size="sm" disabled={locked} onClick={() => toggle(id)}>
+                      {t('mods.disable')}
+                    </Btn>
+                  </li>
+                ))}
+              </ul>
+              <div className="mods-panel-heading">
+                <h2>{t('mods.installed')}</h2>
+                <span className="mods-subtitle">{data.mods.length}</span>
+              </div>
+              <input
+                className="mods-search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t('mods.search')}
+                aria-label={t('mods.search')}
+              />
+              {available.length === 0 && <p className="mods-empty">{t('mods.noMatches')}</p>}
+              <ul className="mods-list">
+                {available.map((mod) => (
+                  <li className="mods-row" key={mod.id}>
+                    {modLabel(mod, mod.id)}
+                    {sourceButton(mod.id)}
+                    <Btn
+                      size="sm"
+                      disabled={locked || !mod.isAvailable}
+                      onClick={() => toggle(mod.id)}
+                    >
+                      {t('mods.enable')}
+                    </Btn>
+                  </li>
+                ))}
+              </ul>
+              <p className="mods-subtitle mods-directory" title={data.dataDirectory}>
+                {data.dataDirectory}
+              </p>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}

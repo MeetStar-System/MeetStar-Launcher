@@ -1,0 +1,216 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import App from './App'
+import { installMockHost } from './api/mock'
+import { writeSelectedGame } from './selected-game'
+
+vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+vi.stubGlobal('matchMedia', () => ({ matches: true }))
+vi.mock('./useHomeChrome', () => ({ useHomeChrome: () => {} }))
+vi.mock('./components/ui/Icon', () => ({ default: () => null }))
+vi.mock('./wallpaper', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./wallpaper')>()),
+  loadWallpaper: async () => null,
+}))
+
+it('页面切换保留背景，导航返回与整合包离开确认一致', async () => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  localStorage.setItem('meetstar.launches', JSON.stringify([{ name: 'Stellaris', at: 1 }]))
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const confirmLeave = vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+  const click = async (selector: string) => {
+    const button = container.querySelector<HTMLButtonElement>(selector)
+    expect(button).not.toBeNull()
+    await act(async () => button!.click())
+  }
+  const back = async () => {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    })
+  }
+  try {
+    await act(async () => root.render(<App />))
+    expect(container.querySelector('.home-mark h1')?.textContent).toBe('Hearts of Iron IV')
+    expect(container.querySelector('.home-tagline')?.textContent).toBe(
+      '国策树一展开，二战就不再是定局：德国能转向民主，苏联也可能分裂。工厂、师团编制、前线计划全由你一手规划。',
+    )
+    const background = container.querySelector('.backdrop-image')
+    expect(background).not.toBeNull()
+    expect(container.querySelector('.sb-nav > button[aria-selected="true"]')).not.toBeNull()
+    await click('.home-mods-actions button:first-child')
+    expect(container.querySelector('.mods-editor')).not.toBeNull()
+    expect(container.querySelector('.backdrop-image')).toBe(background)
+    expect(container.querySelector('.sb-nav > button[aria-selected="true"]')).not.toBeNull()
+
+    const main = container.querySelector<HTMLElement>('.main')!
+    main.scrollTop = 240
+    const name = container.querySelector<HTMLInputElement>('.mods-editor input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Draft')
+      name.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click('.sb-settings-slot button:nth-child(2)')
+    expect(confirmLeave).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('.mods-editor')).not.toBeNull()
+    expect(main.scrollTop).toBe(240)
+    await back()
+    expect(confirmLeave).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('.mods-editor')).not.toBeNull()
+
+    confirmLeave.mockReturnValue(true)
+    await click('.sb-settings-slot button:nth-child(2)')
+    expect(container.querySelector('.mods-editor')).toBeNull()
+    expect(main.scrollTop).toBe(0)
+    expect(
+      container
+        .querySelector('.sb-settings-slot button:nth-child(2)')
+        ?.getAttribute('aria-selected'),
+    ).toBe('true')
+    expect(container.querySelector('.backdrop-image')).toBe(background)
+    main.scrollTop = 80
+    await back()
+    expect(container.querySelector('.mods-editor')).not.toBeNull()
+    expect(main.scrollTop).toBe(240)
+    await back()
+    expect(container.querySelector('.home')).not.toBeNull()
+    expect(container.querySelector('.backdrop-image')).toBe(background)
+    expect(main.scrollTop).toBe(0)
+
+    await click('.home-mods-actions button:first-child')
+    expect(main.scrollTop).toBe(0)
+    await click('.sb-toggle-row')
+    expect(container.querySelector('.sidebar:not(.collapsed)')).not.toBeNull()
+    await act(async () => {
+      container
+        .querySelector('.sb-scrim')!
+        .dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 120 }))
+    })
+    expect(container.querySelector('.sidebar.collapsed')).not.toBeNull()
+    expect(main.scrollTop).toBe(120)
+    await click('.sb-recent-game')
+    expect(container.querySelector('.home-mark h1')?.textContent).toBe('Stellaris')
+    expect(container.querySelector('.home-tagline')?.textContent).toBe(
+      '从一艘科研船起步，勘测星系、接触异族、扩张疆土，在这片随机生成的星海里缔造属于你的银河帝国。',
+    )
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    confirmLeave.mockRestore()
+    localStorage.clear()
+  }
+})
+
+it('设置分区更新内容、滚动位置并记住最后一次手动选择', async () => {
+  installMockHost()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+
+  try {
+    await act(async () => root.render(<App />))
+    const settings = container.querySelector<HTMLButtonElement>('.sb-settings')!
+    await act(async () => settings.click())
+    const content = container.querySelector<HTMLElement>('#settings-panel')!
+    const buttons = container.querySelectorAll<HTMLButtonElement>('.settings-nav button')
+    const title = () => container.querySelector('.settings-section-title')?.textContent
+    expect(title()).toBe(buttons[0].textContent)
+
+    content.scrollTop = 120
+    await act(async () => {
+      buttons[1].click()
+      buttons[5].click()
+    })
+    expect(title()).toBe(buttons[5].textContent)
+    expect(buttons[5].getAttribute('aria-current')).toBe('page')
+    expect(content.scrollTop).toBe(0)
+    expect(localStorage.getItem('meetstar.settings.section')).toBe('about')
+
+    await act(async () => buttons[4].click())
+    expect(content.querySelector('.settings-panel-wide h2')?.textContent).toBe(
+      buttons[4].textContent,
+    )
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('重启后回到上次停留的页面，回首页后清空记录', async () => {
+  installMockHost()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+
+  try {
+    // 第一段：进游戏库页，持久化落盘
+    await act(async () => root.render(<App />))
+    await act(async () => container.querySelector<HTMLButtonElement>('.sb-collection')!.click())
+    expect(container.querySelector('.collection')).not.toBeNull()
+    expect(localStorage.getItem('meetstar.view')).toBe('collection')
+    await act(async () => root.unmount())
+    container.remove()
+
+    // 第二段：新实例直接落在游戏库页，回首页后清空记录
+    const root2 = createRoot(container)
+    try {
+      await act(async () => root2.render(<App />))
+      expect(container.querySelector('.collection')).not.toBeNull()
+      expect(container.querySelector('.home-mark')).toBeNull()
+
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      })
+      expect(container.querySelector('.home-mark')).not.toBeNull()
+      expect(localStorage.getItem('meetstar.view')).toBe('')
+    } finally {
+      await act(async () => root2.unmount())
+    }
+  } finally {
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('启动期显示骨架占位，就绪后切换为真实视图，侧栏最近游戏先铺骨架行', async () => {
+  installMockHost()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  // loadApps 保持 pending：启动骨架与侧栏骨架行可见，真实视图缺席
+  const bridge = await import('./api/bridge')
+  const originalLoadApps = bridge.loadApps
+  let resolveApps: (value: Awaited<ReturnType<typeof bridge.loadApps>>) => void = () => {}
+  const loadSpy = vi.spyOn(bridge, 'loadApps').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveApps = resolve
+      }),
+  )
+  try {
+    await act(async () => root.render(<App />))
+    expect(container.querySelector('.startup-skeleton .skeleton')).not.toBeNull()
+    expect(container.querySelector('.sb-skeleton-row')).not.toBeNull()
+    expect(container.querySelector('.home-mark')).toBeNull()
+
+    // 数据到位：骨架整体退场，首页与最近游戏行接替
+    loadSpy.mockRestore()
+    await act(async () => {
+      resolveApps(await originalLoadApps())
+    })
+    expect(container.querySelector('.startup-skeleton')).toBeNull()
+    expect(container.querySelector('.sb-skeleton-row')).toBeNull()
+    expect(container.querySelector('.home-mark h1')?.textContent).toBe('MeetStar Launcher')
+    expect(container.querySelector('.sb-recent-game')).toBeNull()
+  } finally {
+    loadSpy.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})

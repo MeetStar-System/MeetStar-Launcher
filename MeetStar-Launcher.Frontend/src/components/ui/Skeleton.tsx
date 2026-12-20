@@ -41,13 +41,19 @@ interface SkeletonGroupProps {
   /** 组内的块数，或每块的形状清单 */
   shapes: SkeletonShape[] | number
   className?: string
+  /** 覆盖组的 busy 标记；嵌套在外层 busy 容器时由调用方关闭，避免屏幕阅读器重复播报 */
+  'aria-busy'?: 'true' | 'false'
 }
 
 /**
  * 一组占位块：整组共用一个 opacity 呼吸补间，避免每块各跑一条时间轴。
  * 组本身带 aria-busy，屏幕阅读器把「读取中…」这类文案留给外层容器。
  */
-export function SkeletonGroup({ shapes, className = '' }: SkeletonGroupProps) {
+export function SkeletonGroup({
+  shapes,
+  className = '',
+  'aria-busy': ariaBusy,
+}: SkeletonGroupProps) {
   const pulseRef = useSkeletonPulse<HTMLDivElement>()
   const list =
     typeof shapes === 'number'
@@ -56,7 +62,7 @@ export function SkeletonGroup({ shapes, className = '' }: SkeletonGroupProps) {
   return (
     <div
       ref={pulseRef}
-      aria-busy="true"
+      aria-busy={ariaBusy ?? 'true'}
       className={`skeleton-group${className ? ` ${className}` : ''}`}
     >
       {list.map((shape, index) => (

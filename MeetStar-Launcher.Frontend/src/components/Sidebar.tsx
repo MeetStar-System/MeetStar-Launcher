@@ -1,23 +1,29 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { useLocale } from '../i18n/react'
+import { coverFor } from '../game-covers'
+import type { LauncherApp } from '../types'
 import Icon from './ui/Icon'
+import { Skeleton } from './ui/Skeleton'
 import './css/Sidebar.css'
 
 interface SidebarProps {
-  /** 首页处于激活态：没有选中任何游戏且停在资料库视图 */
+  /** 主区显示首页时，高亮当前游戏或空库首页入口。 */
   homeActive: boolean
   /** 游戏库处于激活态：网格本身与游戏详情都算这一支 */
   collectionActive: boolean
   /** 设置视图处于激活态：侧栏里的设置行也会吃到滚动胶图 */
   settingsActive: boolean
+  downloadsActive?: boolean
+  onDownloads?: () => void
+  recentGames: LauncherApp[]
+  selectedName: string | null
+  /** 启动期最近列表未就绪：用骨架行占位，避免行数从 0 弹到 5 */
+  loading?: boolean
+  onSelectGame: (name: string) => void
   onHome: () => void
   onCollection: () => void
   onSettings: () => void
-  /** 打开日志查看面板 */
-  onOpenLog: () => void
-  /** 打开插件管理面板 */
-  onOpenPlugins: () => void
   /** 父组件用来在主区被点击时收起侧栏 */
   ref?: Ref<SidebarHandle>
 }
@@ -25,11 +31,6 @@ interface SidebarProps {
 export interface SidebarHandle {
   collapse: () => void
 }
-
-/** 侧栏只承载三个固定入口；游戏从游戏库网格进入详情，不再合占一行 */
-const HOME_KEY = 'home'
-const COLLECTION_KEY = 'collection'
-const SETTINGS_KEY = 'settings'
 
 /* —— 侧栏状态：默认收缩成图标轨道；记忆用 v2 键 —— */
 const SIDEBAR_KEY = 'meetstar.sidebar.v2'
@@ -78,11 +79,15 @@ export default function Sidebar({
   homeActive,
   collectionActive,
   settingsActive,
+  downloadsActive,
+  onDownloads,
+  recentGames,
+  selectedName,
+  loading = false,
+  onSelectGame,
   onHome,
   onCollection,
   onSettings,
-  onOpenLog,
-  onOpenPlugins,
   ref,
 }: SidebarProps) {
   const { t } = useLocale()
@@ -94,14 +99,6 @@ export default function Sidebar({
   const gripRef = useRef<HTMLDivElement>(null)
   const pillPlaced = useRef(false)
   const dragStart = useRef({ x: 0, width: 0 })
-
-  const activeKey = settingsActive
-    ? SETTINGS_KEY
-    : collectionActive
-      ? COLLECTION_KEY
-      : homeActive
-        ? HOME_KEY
-        : null
 
   // 主区被点击时由 App 调用：展开态只是临时借用宽度，视线移开就收回。
   // 只由外部点击触发，侧栏内部（行、开关、拖宽手柄）不受影响。
@@ -154,11 +151,20 @@ export default function Sidebar({
     observer.observe(nav)
     for (const child of Array.from(nav.children)) observer.observe(child as Element)
     return () => observer.disconnect()
-  }, [updatePill])
+  }, [recentGames, updatePill])
 
   useEffect(() => {
     updatePill()
-  }, [activeKey, size.collapsed, size.width, updatePill])
+  }, [
+    homeActive,
+    collectionActive,
+    settingsActive,
+    downloadsActive,
+    selectedName,
+    size.collapsed,
+    size.width,
+    updatePill,
+  ])
 
   /* —— 拖拽调宽：按住右缘手柄横向拖动；拖拽期间关掉宽度过渡避免「追手感」 —— */
   function onGripDown(event: React.PointerEvent) {
@@ -193,23 +199,6 @@ export default function Sidebar({
     persistSize(next)
   }
 
-  const rows = [
-    {
-      key: HOME_KEY,
-      icon: 'home',
-      label: t('sidebar.home'),
-      active: activeKey === HOME_KEY,
-      onClick: onHome,
-    },
-    {
-      key: COLLECTION_KEY,
-      icon: 'layout-grid',
-      label: t('sidebar.collection'),
-      active: activeKey === COLLECTION_KEY,
-      onClick: onCollection,
-    },
-  ]
-
   return (
     <aside
       className={`sidebar pane${size.collapsed ? ' collapsed' : ''}${dragging ? ' dragging' : ''}`}
@@ -219,7 +208,6 @@ export default function Sidebar({
         } as React.CSSProperties
       }
     >
-      {/* 列表：展开开关 / 首页 / 游戏库 / 设置，全部同一套行样式，展开与收缩只差文字 */}
       <nav ref={listRef} className="sb-nav" role="listbox" aria-label={t('sidebar.nav')}>
         <div ref={pillRef} className="sb-pill" aria-hidden="true" />
 
@@ -240,32 +228,101 @@ export default function Sidebar({
           </span>
         </button>
 
-        {rows.map((row) => (
+        {loading &&
+          Array.from({ length: 3 }, (_, index) => (
+            // 骨架行：与真实行同高同构图，数据到位后替换为真实行，不弹版
+            <div className="game-row sb-skeleton-row" key={`skeleton-${index}`} aria-hidden="true">
+              <Skeleton shape="circle" width="30px" height="30px" pulse={false} />
+              <span className="row-body">
+                <Skeleton shape="line" width="72%" pulse={false} />
+              </span>
+            </div>
+          ))}
+
+        {!loading && !recentGames.some((app) => app.name === selectedName) && (
           <button
-            key={row.key}
             type="button"
-            className={`game-row sb-${row.key}`}
+            className="game-row"
             role="option"
-            aria-selected={row.active}
-            title={size.collapsed ? row.label : undefined}
-            onClick={row.onClick}
+            aria-selected={homeActive}
+            title={size.collapsed ? t('sidebar.home') : undefined}
+            onClick={onHome}
           >
             <span className="row-emblem">
-              <Icon name={row.icon} size={20} />
+              <Icon name="home" size={20} />
             </span>
             <span className="row-body">
-              <span className="row-name">{row.label}</span>
+              <span className="row-name">{t('sidebar.home')}</span>
             </span>
           </button>
-        ))}
+        )}
 
-        {/* 设置、日志与插件固定在列表底部；外层只负责占位，胶图仍按内部的行定位 */}
+        {!loading &&
+          recentGames.map((app) => {
+            const cover = coverFor(app.name)
+            return (
+              <button
+                key={app.name}
+                type="button"
+                className="game-row sb-recent-game"
+                role="option"
+                aria-selected={homeActive && app.name === selectedName}
+                aria-label={app.name}
+                title={app.name}
+                onClick={() => onSelectGame(app.name)}
+              >
+                <span className="row-emblem sb-recent-emblem" aria-hidden="true">
+                  {cover ? (
+                    <img src={cover} alt="" />
+                  ) : (
+                    app.name.trim().charAt(0).toUpperCase() || '?'
+                  )}
+                </span>
+                <span className="row-body">
+                  <span className="row-name">{app.name}</span>
+                </span>
+              </button>
+            )
+          })}
+
         <div className="sb-settings-slot" role="presentation">
+          <button
+            type="button"
+            className="game-row sb-collection"
+            role="option"
+            aria-selected={collectionActive}
+            title={size.collapsed ? t('sidebar.collection') : undefined}
+            onClick={onCollection}
+          >
+            <span className="row-emblem">
+              <Icon name="layout-grid" size={20} />
+            </span>
+            <span className="row-body">
+              <span className="row-name">{t('sidebar.collection')}</span>
+            </span>
+          </button>
+          {onDownloads && (
+            <button
+              type="button"
+              className="game-row"
+              role="option"
+              aria-selected={downloadsActive}
+              title={size.collapsed ? t('downloads.title') : undefined}
+              onClick={onDownloads}
+            >
+              <span className="row-emblem">
+                <Icon name="download" size={20} />
+              </span>
+              <span className="row-body">
+                <span className="row-name">{t('downloads.title')}</span>
+              </span>
+            </button>
+          )}
           <button
             type="button"
             className="game-row sb-settings"
             role="option"
-            aria-selected={activeKey === SETTINGS_KEY}
+            aria-selected={settingsActive}
             title={size.collapsed ? t('sidebar.settings') : undefined}
             onClick={onSettings}
           >
@@ -274,32 +331,6 @@ export default function Sidebar({
             </span>
             <span className="row-body">
               <span className="row-name">{t('sidebar.settings')}</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className="game-row sb-log"
-            title={size.collapsed ? t('logView.open') : undefined}
-            onClick={onOpenLog}
-          >
-            <span className="row-emblem">
-              <Icon name="info-circle" size={20} />
-            </span>
-            <span className="row-body">
-              <span className="row-name">{t('logView.open')}</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            className="game-row sb-plugins"
-            title={size.collapsed ? t('sidebar.plugins') : undefined}
-            onClick={onOpenPlugins}
-          >
-            <span className="row-emblem">
-              <Icon name="puzzle" size={20} />
-            </span>
-            <span className="row-body">
-              <span className="row-name">{t('sidebar.plugins')}</span>
             </span>
           </button>
         </div>

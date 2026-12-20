@@ -6,6 +6,7 @@ import {
   useEnter,
   useTaglineChars,
   useTitleChars,
+  useTypeChars,
   useViewPresence,
 } from './motion'
 import TitleBar from './components/TitleBar'
@@ -22,6 +23,7 @@ import SettingsView, {
 import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
+import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import Menu from './components/ui/Menu'
 import ModalDialog from './components/ui/ModalDialog'
@@ -119,6 +121,15 @@ const LAUNCH_KEY = 'meetstar.launches'
 const LEGACY_KEY = 'meetstar.last'
 const MAX_RECENT_GAMES = 5
 const MAX_CACHED_GAMES = 40
+
+/** 启动期骨架按目标视图取形状：与各视图真实内容同构，数据到位后不跳版 */
+const STARTUP_SHAPES: Record<View, SkeletonShape[]> = {
+  library: ['title', 'text'],
+  collection: Array.from({ length: 8 }, () => 'card' as const),
+  settings: ['title', 'line', 'line', 'line', 'line'],
+  mods: ['title', 'block', 'block'],
+  downloads: ['title', 'block', 'block'],
+}
 const COVER_FALLBACK_BLUR = 18
 /**
  * 背景图自身的呈现参数，固定值：材质档位只作用于面板类表面，
@@ -128,6 +139,8 @@ const WALLPAPER_BLUR = 6
 const WALLPAPER_SATURATION = 1.16
 /** 启动再快也让忙碌态留足时间，否则用户看不到任何反馈 */
 const MIN_LAUNCH_FEEDBACK = 420
+/** 小贴士自动换条周期；进度条动画时长必须与此一致（main.css .home-tip-progress） */
+const TIP_ROTATE_MS = 10_000
 
 function isLaunchEvent(value: unknown): value is LaunchEvent {
   if (typeof value !== 'object' || value === null) return false
@@ -553,6 +566,7 @@ function LauncherApp() {
   /**
    * 右上角小贴士：换一次选中游戏推进一位（池内回卷），切回来也不重复同一条。
    * 计数只在这里递增，渲染纯派生；清单外游戏为 null，不渲染。
+   * 10 秒自动换条：计时挂在 tipNth 上，手动换条同时重排计时，进度条与计时严格同步。
    */
   const [tipNth, setTipNth] = useState(0)
   const selectedTipsName = selected?.name ?? null
@@ -564,6 +578,10 @@ function LauncherApp() {
       setTipNth((n) => n + 1)
     }
   }, [selectedTipsName])
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTipNth((n) => n + 1), TIP_ROTATE_MS)
+    return () => window.clearTimeout(timer)
+  }, [tipNth])
   const homeTip = selectedTipsName ? tipFor(selectedTipsName, tipNth) : null
 
   /**
@@ -1193,6 +1211,7 @@ function LauncherApp() {
           downloadsActive={view === 'downloads'}
           onDownloads={() => requestView('downloads')}
           recentGames={startupReady ? recentGames : []}
+          loading={!startupReady}
           selectedName={selectedName}
           onSelectGame={onSelect}
           onHome={() => requestView('library')}
@@ -1207,9 +1226,13 @@ function LauncherApp() {
             className={`view-stage${viewLeaving ? ' is-leaving' : ''}`}
           >
             {!startupReady && displayedView !== 'collection' && (
-              <div className="startup-loading" role="status">
-                <span className="startup-spinner icon-spin" aria-hidden="true" />
-                <span>{t('common.loading')}</span>
+              // collection 视图的骨架由 LibraryView 按 loading 属性自己渲染
+              <div
+                className={`startup-skeleton${displayedView === 'library' ? ' is-home' : ''}`}
+                role="status"
+              >
+                <SkeletonGroup shapes={STARTUP_SHAPES[displayedView]} aria-busy="true" />
+                <span className="visually-hidden">{t('common.loading')}</span>
               </div>
             )}
 
@@ -1343,8 +1366,20 @@ function LauncherApp() {
 
       {isHome && selected && homeTip && (
         <div className={`home-tip${hasBackdrop ? ' on-backdrop' : ''}`} key={homeTip}>
-          <span className="home-tip-label">{t('home.tipsLabel')}</span>
-          <p className="home-tip-text">{homeTip}</p>
+          <div className="home-tip-head">
+            <span className="home-tip-label">{t('home.tipsLabel')}</span>
+            <button
+              type="button"
+              className="icon-btn home-tip-next"
+              onClick={() => setTipNth((n) => n + 1)}
+              aria-label={t('home.tipsNext')}
+              title={t('home.tipsNext')}
+            >
+              <Icon name="refresh" size={14} />
+            </button>
+          </div>
+          <TipText text={homeTip} />
+          <span className="home-tip-progress" aria-hidden="true" />
         </div>
       )}
 
@@ -1408,6 +1443,20 @@ function LauncherApp() {
 
       <ToastHost />
     </div>
+  )
+}
+
+/** 小贴士文本：逐字打字机显现，key 重挂载即重播（原语见 motion.ts useTypeChars） */
+function TipText({ text }: { text: string }) {
+  const ref = useTypeChars(text)
+  return (
+    <p ref={ref} className="home-tip-text">
+      {Array.from(text).map((char, index) => (
+        <span key={index} data-char>
+          {char}
+        </span>
+      ))}
+    </p>
   )
 }
 

@@ -132,6 +132,33 @@
   color: var(--row-emblem-ink);
 }
 
+.sb-recent-emblem {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--face-sunken);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.sb-recent-emblem img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 启动期最近游戏的骨架行：复用 .game-row 的行盒与高度，只放占位块。
+   不接事件（div 无 onclick），数据到位后整块替换为真实行。 */
+.sb-skeleton-row {
+  pointer-events: none;
+}
+
+.sb-skeleton-row .skeleton--circle {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
 .row-body {
   flex: 1;
   min-width: 0;
@@ -171,7 +198,7 @@
   outline-offset: -2px;
 }
 
-/* 设置槽：auto 外边距把设置推到侧栏底部；列表超出时退回固定间距 */
+/* auto 外边距把设置与游戏库推到侧栏底部，内容超出时仍可滚动。 */
 .sb-settings-slot {
   flex: none;
   margin-top: auto;

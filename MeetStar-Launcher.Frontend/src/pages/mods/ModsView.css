@@ -1,0 +1,217 @@
+.mods-view {
+  width: min(100%, 1200px);
+  margin-inline: auto;
+  padding-bottom: var(--sp-6);
+}
+.mods-heading,
+.mods-panel-heading,
+.mods-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.mods-heading {
+  min-height: 44px;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-5);
+}
+.mods-heading .page-title {
+  margin: 0;
+}
+.mods-refresh {
+  margin-left: auto;
+}
+.mods-subtitle,
+.mods-row-meta {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+.mods-layout {
+  display: grid;
+  grid-template-columns: minmax(150px, 230px) minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+.mods-panel {
+  min-width: 0;
+  padding: var(--sp-4);
+  background: var(--pane-fill-strong);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(var(--pane-blur));
+}
+/* 全窗背景已经模糊，长模组面板滚动时不再重复采样底图。 */
+.window:not(.is-home):has(> .backdrop.has-backdrop) .mods-panel {
+  backdrop-filter: none;
+}
+.mods-panel-heading {
+  justify-content: space-between;
+  margin-bottom: var(--sp-3);
+}
+.mods-panel-heading h2 {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+.mods-pack {
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  text-align: left;
+  padding: var(--sp-3);
+  width: 100%;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.mods-pack span {
+  color: var(--ink-3);
+  font-size: var(--fs-meta);
+}
+.mods-pack:hover {
+  background: var(--face-hover);
+}
+.mods-pack.is-selected {
+  background: var(--face);
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.mods-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.mods-field input,
+.mods-search,
+.mods-sources select,
+.mods-source-input {
+  height: var(--h-control-lg);
+  border: 1px solid var(--line-strong);
+  background: var(--face);
+  border-radius: var(--r-control);
+  padding: 0 var(--sp-3);
+  color: var(--ink);
+  font: inherit;
+  min-width: 0;
+  width: 100%;
+}
+.mods-sources {
+  margin-bottom: var(--sp-4);
+}
+.mods-sources select,
+.mods-source-input {
+  width: auto;
+  max-width: 100%;
+}
+.mods-source-input {
+  flex: 1;
+  min-width: 160px;
+}
+.mods-sources .mods-actions {
+  margin-bottom: var(--sp-2);
+}
+.mods-sources .mods-subtitle {
+  margin: 0;
+}
+.mods-actions {
+  flex-wrap: wrap;
+  margin: var(--sp-3) 0 var(--sp-5);
+}
+.mods-actions > .btn:last-child {
+  margin-left: auto;
+}
+.mods-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--sp-2) 0 var(--sp-5);
+}
+.mods-row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.mods-row:last-child {
+  border-bottom: 0;
+}
+.mods-order {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  min-width: 24px;
+  text-align: center;
+}
+.mods-row-label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--sp-1);
+  overflow-wrap: anywhere;
+}
+.mods-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.mods-empty {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  padding: var(--sp-3) 0;
+}
+.mods-notice {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  padding: var(--sp-3);
+  margin-bottom: var(--sp-3);
+  background: var(--face);
+  overflow-wrap: anywhere;
+}
+.mods-directory {
+  overflow-wrap: anywhere;
+  margin-bottom: 0;
+}
+/* 首载骨架：块序对齐真实页面（标题+来源面板在上，模组清单块占满下方） */
+.mods-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.downloads-list {
+  display: grid;
+  gap: var(--sp-3);
+}
+.downloads-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+.downloads-card progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+.downloads-card .mods-actions {
+  margin: 0;
+}
+.home-mods-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+@media (max-width: 720px) {
+  .mods-heading {
+    flex-wrap: wrap;
+  }
+  .mods-layout {
+    grid-template-columns: 1fr;
+  }
+}

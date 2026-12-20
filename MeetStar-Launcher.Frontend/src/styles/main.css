@@ -530,31 +530,41 @@ html[data-theme='dark'] .backdrop-page-shade {
   pointer-events: none;
 }
 
-.view-stage:has(> .startup-loading) {
+.view-stage:has(> .startup-skeleton) {
   display: grid;
-  place-items: center;
-  margin-left: calc(-1 * var(--sb-rail));
+  place-items: start stretch;
+  padding-top: 22px;
 }
 
-.startup-loading {
+/* 启动骨架：宽度对齐真实视图的内容盒，形状按目标视图在 App.tsx 给出 */
+.startup-skeleton {
+  width: min(100%, 1200px);
+  margin-inline: auto;
+}
+
+/* 首页骨架居中：真实首页品牌区在主区中线，占位随同对位避免切换跳版 */
+.startup-skeleton.is-home {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  width: 100%;
+}
+
+/* 首页品牌区文字居中，骨架组内的文本块随同居中 */
+.startup-skeleton.is-home .skeleton-group {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 16px 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: var(--pane-fill-strong);
-  color: var(--ink-2);
-  font-size: var(--fs-meta);
 }
 
-.startup-spinner {
-  width: 26px;
-  height: 26px;
-  border: 2px solid var(--line-strong);
-  border-top-color: var(--accent-text);
-  border-radius: 50%;
+/* 视觉隐藏：只给屏幕阅读器与测试断言用，启动骨架本身不显示文案 */
+.startup-skeleton .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* 详情头：一块压住底图的实心玻璃，图标与主按钮是唯一的强元素 */
@@ -967,14 +977,15 @@ html[data-theme='dark'] .backdrop-page-shade {
 }
 
 /* 小贴士贴在标题栏正下方、主区右上角：top 从标题栏高度起算（home-version 同款窗口级绝对定位），
-   随选中游戏换文案，key 触发重挂载以复用入场补间。宽度收窄，长条不抢中间字标 */
+   随选中游戏换文案，key 触发重挂载以复用入场补间与打字机。宽度收窄，长条不抢中间字标。
+   换条计时权威在 App.tsx 的 TIP_ROTATE_MS（10s 定时器），进度条动画时长必须与之同步 */
 .home-tip {
   position: absolute;
   top: calc(var(--h-titlebar) + 10px);
   right: 26px;
   z-index: 5;
   max-width: min(300px, 42vw);
-  padding: 8px 11px;
+  padding: 8px 11px 10px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--pane-solid) 55%, transparent);
   backdrop-filter: blur(10px);
@@ -985,9 +996,22 @@ html[data-theme='dark'] .backdrop-page-shade {
   transition: opacity var(--dur-base) var(--ease);
 }
 
+.home-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+
+/* 手动换下一条：hover 提亮走 .icon-btn 既有规则，尺寸随卡片收小 */
+.home-tip-next {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
 .home-tip-label {
   display: block;
-  margin-bottom: 3px;
   color: var(--ink-3);
   font-family: var(--font-mono);
   font-size: var(--fs-meta);
@@ -997,6 +1021,42 @@ html[data-theme='dark'] .backdrop-page-shade {
 .home-tip-text {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.home-tip-text [data-char] {
+  display: inline-block;
+  white-space: pre;
+}
+
+/* 换条倒计时：scaleX 0→1 线性走满 TIP_ROTATE_MS，key 重挂载后从头播放，
+   与定时器严格同步——进度走满的那一刻就是换条的那一刻 */
+.home-tip-progress {
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+  transform-origin: left center;
+  animation: tip-progress 10s linear forwards;
+}
+
+@keyframes tip-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* reduced-motion 只豁免这一条进度条：它是换条时机的预期线索，压到 1ms 会让
+   进度恒停在满格，误导用户以为马上换条；打字机等其余动画照常全局降级 */
+@media (prefers-reduced-motion: reduce) {
+  .home-tip-progress {
+    animation-duration: 10s;
+  }
 }
 
 .home-version.on-backdrop {
