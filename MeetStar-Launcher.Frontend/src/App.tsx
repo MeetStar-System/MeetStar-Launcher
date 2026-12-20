@@ -498,7 +498,7 @@ function LauncherApp() {
     }
   }, [executablePath, desktop])
 
-  /** 窗口背景与页面路由独立，非首页通过遮罩降低背景图的对比度。 */
+  /** 窗口背景与页面路由独立，背景图跨页面持续显示。 */
   const gameCover = selected ? coverFor(selected.name) : null
   const heroImage =
     heroArtwork?.executablePath === executablePath && heroArtwork.locale === locale
@@ -1185,7 +1185,6 @@ function LauncherApp() {
               <div className="backdrop-shade" />
             </div>
           )}
-          {hasBackdrop && <div className="backdrop-page-shade" />}
         </div>
       )}
 

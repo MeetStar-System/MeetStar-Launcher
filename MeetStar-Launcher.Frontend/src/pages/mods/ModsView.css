@@ -41,10 +41,6 @@
   box-shadow: var(--shadow-card);
   backdrop-filter: blur(var(--pane-blur));
 }
-/* 全窗背景已经模糊，长模组面板滚动时不再重复采样底图。 */
-.window:not(.is-home):has(> .backdrop.has-backdrop) .mods-panel {
-  backdrop-filter: none;
-}
 .mods-panel-heading {
   justify-content: space-between;
   margin-bottom: var(--sp-3);

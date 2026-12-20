@@ -185,32 +185,6 @@ svg {
   background-color: var(--canvas);
 }
 
-/* 内容页保留同一张壁纸，用半透明模糊层提高文字对比度。
-   模糊半径固定值，与材质档解耦：换材质时这一层保持不变。 */
-.backdrop-page-shade {
-  position: absolute;
-  inset: 0;
-  background-color: color-mix(in srgb, var(--canvas) 72%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  opacity: 1;
-  transition: opacity var(--dur-base) var(--ease);
-}
-
-.window.is-home .backdrop-page-shade {
-  opacity: 0;
-}
-
-/* 实体材质不透明，内容页再垫画布色纱会把背景图洗成灰白（亮色下尤其明显），直接去掉 */
-html[data-material='solid'] .backdrop-page-shade {
-  opacity: 0;
-}
-
-/* 暗色下遮罩统一走纯黑：画布色在暗色里偏灰蓝，压不住亮背景图 */
-html[data-theme='dark'] .backdrop-page-shade {
-  background-color: #000;
-}
-
 /* 背景图单层铺满窗口，负 inset 把绘制区域放大到模糊半径之外，
    避免图片边缘被虚化后透出底色。 */
 .backdrop-wallpaper {
