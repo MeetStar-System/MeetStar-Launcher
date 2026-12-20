@@ -17,13 +17,27 @@
 
 依赖方向单向向下：`commands/` → `domain/` → `bus/` `logging/`；`bus/` 通过 `bridge.rs` 把事件推给前端，`plugins/` 经 `bus/` 订阅与发布事件并经 `logging/` 写日志。领域服务改状态后调用 `bus::publish`，总线先在锁内取订阅者快照、锁外分发到 Rust 订阅者（含插件订阅者），再推给前端。前端只做布局与渲染，经 command 拉取初始数据、经事件订阅刷新。
 
-账户边界：协议、数据形状、`account.*` 处理器与业务错误码都在私有子模块仓 `MeetStar-Launcher.Accounts/`（Rust 侧 `bridge-rust/`）。主仓只保留 `commands/account.rs` 的方法名全量表与 `account_invoke` 装配位，受 `accounts` feature 门保护。子模块缺席时 `cargo build --no-default-features` 照常构建，`account_invoke` 返回 `ACCOUNT_UNAVAILABLE`，界面按「账户模块不可用」降级。宿主认识方法名用于路由，业务语义留在子模块桥接 crate。
+启动窗口由 `startup.rs` 装配，在 Windows 上用 Win32 绘制，在 macOS 上用 AppKit 布局。窗口沿用已保存的明暗主题。宿主先显示原生窗口，再创建隐藏的主 WebView。首屏数据加载并提交渲染后，前端调用 `startup_ready`。宿主显示主窗口，再销毁加载窗口。启动失败或等待超时时，宿主通过原生对话框提示退出。启动期间通过文件关联收到的路径继续入队，主窗口就绪后再接管。
+
+验证顺序为 Windows 宿主构建与测试、前端构建与测试、冷启动窗口交接、关闭加载窗口、WebView 未就绪时的超时退出。macOS 的原生窗口显示与交接需在 macOS 实机验证。
+
+账户协议、数据形状、处理器与业务错误码位于宿主的 `src-tauri/src/domain/account/`。命令层的 `commands/account.rs` 负责方法名校验与 IPC 转发。真实端点、客户端参数和响应字段映射由宿主构建脚本读取。禁用 `accounts` 时返回 `ACCOUNT_UNAVAILABLE`。启用 `accounts` 的开发构建缺少全部配置时返回 `ACCOUNT_NOT_CONFIGURED`，账户入口按错误码区分未包含模块与缺少账户协议配置。启用 `accounts` 的发布构建需要完整配置。
 
 下载器边界：异步分段下载内核在子模块仓 `MeetStar-Launcher.Downloader/`（顶层 `Cargo.toml` + `src/*.rs`）。主仓只保留 `commands/downloader.rs` 的 `downloader_invoke` 装配位与 `src-tauri/downloader-bridge/` 装配壳（path 依赖），受 `downloader` feature 门（默认开启）保护。子模块缺席时 `cargo build --no-default-features` 照常构建，`downloader_invoke` 返回 `DOWNLOADER_UNAVAILABLE`，界面按「下载器不可用」降级。下载器事件经装配壳的 `AppHandle::emit` 直发，载荷是 camelCase 业务对象，不经 `bus/` 的 `Event` 包装。
 
 平台边界：仅 Windows 与 macOS。`domain/config.rs`、`domain/steam.rs`、`commands/appearance.rs` 的其他目标直接 `compile_error!`。用户输入视为不可信，路径与参数在进入领域服务前校验绝对路径、存在性与上限。
 
 外观边界：`Library.appearance` 是外观唯一权威，`commands/normalize.rs` 是写入唯一归一化入口，持久化到 `appearance.json`。前端经 `get_appearance` / `save_appearance` 与 `appearance.changed` 订阅取得外观，不另建设置语义缓存。
+
+背景档位使用 `none`、`grid` 和 `image`，分别对应透明、网格和图片。前端壁纸文件存入本机 IndexedDB，`wallpaperPath` 为空也可使用图片档。材质仅作用于应用内背景和界面面板，壁纸模糊滑块在材质自带的模糊量上累加。背景图片在应用页面间持续显示。
+
+设置、游戏库和下载任务页的标题栏与侧栏底色读取 `backgroundOpacity`，默认 50%。这三页的主内容区叠加 80% 的画布底色，设置和下载卡片的底色以及游戏库的封面使用 90% 不透明度。
+
+侧栏常驻首页入口，点击后清除当前游戏选择并回到启动器欢迎页。最近游戏从宿主的成功启动记录派生。模组管理沿用当前游戏的选中状态，Esc 返回上一个页面并恢复该历史条目的滚动位置；新页面从顶部开始，进入首页重置导航历史。离开未保存的整合包编辑器前需确认。
+
+设置页承载外观、启动器、游戏、插件、运行日志和关于分区。右侧内容独立滚动，页标题和左侧导航不随内容移动；窗口高度不足时，左侧导航可独立滚动以访问全部分区。窄窗口下设置控件换行，插件和运行日志可使用内容区的完整宽度。切换分区时，左侧选中底色滑到当前项，右侧滚回顶部并让新内容淡入上移。系统启用减少动效时直接显示。设置页恢复上次手动选择的分区。外部插件包打开事件由应用导航层引导至插件分区，插件组件负责安装队列与确认流程。
+
+Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，HOI4 的文件格式由该目录中的适配实现维护。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，平台页面负责账号订阅和下载。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
 
 ## 仓库结构
 
@@ -37,13 +51,13 @@ MeetStar-Launcher/
 │  ├─ build-example-plugin.mjs      生成示例 WASM 二进制与 .mslplugin 夹具
 │  └─ example-plugin/               wasm32-wasip1 示例插件源码
 ├─ MeetStar-Launcher.Frontend/      WebView 前端（React 19 + radix-ui）
-├─ MeetStar-Launcher.Accounts/      账户子模块（私有仓）
 ├─ MeetStar-Launcher.Downloader/    下载器子模块
 └─ src-tauri/
    ├─ Cargo.toml
    ├─ tauri.conf.json
-   ├─ build.rs
-   ├─ account-bridge/               账户装配壳 crate（path 依赖）
+   ├─ tauri.windows.conf.json       Windows 打包覆盖：steam_api64.dll 资源映射到 exe 旁
+   ├─ build.rs                      Tauri 构建、账户协议配置注入与 Steamworks DLL 内嵌
+   ├─ native/steam_api64.dll        Steamworks redistributable（进版本库；内嵌与安装器共用的唯一来源）
    ├─ downloader-bridge/            下载器装配壳 crate（path 依赖）
    ├─ capabilities/default.json     主窗口权限清单
    ├─ covers/                       脚本生成的封面资源（rust-embed 嵌入）
@@ -51,6 +65,7 @@ MeetStar-Launcher/
    └─ src/
       ├─ main.rs                    入口
       ├─ lib.rs                     装配
+      ├─ startup.rs                 原生加载窗口与主窗口交接
       ├─ models.rs                  数据形状
       ├─ commands/                  命令层（目录=技术层，文件=业务域）
       │  ├─ mod.rs
@@ -59,6 +74,7 @@ MeetStar-Launcher/
       │  ├─ media.rs                 artwork_get / cover_get / avatar_resolve / image_read
       │  ├─ dialogs.rs               dialog_pick_executable / dialog_pick_folder / dialog_pick_image / dialog_pick_wallpaper / dialog_pick_plugin
       │  ├─ modules.rs               modules_list
+      │  ├─ mods.rs                  模组扫描、导入、在线来源与整合包命令
       │  ├─ account.rs               account_invoke 装配位 + ACCOUNT_METHODS 表
       │  ├─ downloader.rs            downloader_invoke 装配位 + DOWNLOAD_METHODS 表
       │  ├─ logs.rs                  log_read
@@ -66,15 +82,28 @@ MeetStar-Launcher/
       │  └─ normalize.rs             外观归一化守卫与单测
       ├─ domain/                     领域服务（目录=技术层，文件=业务域）
       │  ├─ mod.rs
+      │  ├─ account/                 账户服务、协议与会话存储
       │  ├─ library.rs               库状态权威
       │  ├─ config.rs                配置持久化
       │  ├─ launcher.rs              进程启动
       │  ├─ detection.rs             Paradox 探测
       │  ├─ steam.rs                 Steam 库读取
+      │  ├─ mods/                    Mod 管理与整合包服务
+      │  │  ├─ mod.rs                整合包持久化、扫描和启动编排
+      │  │  ├─ descriptor.rs         模组描述文件解析
+      │  │  ├─ import.rs             本地目录与 ZIP 模组安装
+      │  │  ├─ manifest.rs           社区整合包交换格式
+      │  │  ├─ analysis.rs           依赖图和覆盖风险报告
+      │  │  ├─ content.rs            有界目录/ZIP 内容读取与 SHA-256
+      │  │  ├─ revisions.rs          整合包修订与内容快照
+      │  │  ├─ tasks.rs              下载任务与模组安装关联
+      │  │  ├─ online.rs             在线平台详情与页面入口
+      │  │  └─ hoi4.rs               HOI4 本地与创意工坊适配、加载配置
       │  ├─ covers.rs                封面
       │  ├─ artwork.rs               hero 图
       │  ├─ avatar.rs                头像
-      │  └─ dialogs.rs               原生对话框
+      │  ├─ dialogs.rs               原生对话框
+      │  └─ window_effects.rs        透明档系统模糊材质
       ├─ bus/                        事件总线
       │  ├─ mod.rs                   EventBus + publish + 单测
       │  ├─ event.rs                 Event 类型与主题常量
@@ -101,7 +130,7 @@ MeetStar-Launcher/
    └─ second_instance.rs          单实例接管、外部打开插件包的路径队列
 ```
 
-前端目录职责：`src/api/` IPC 桥接与数据获取；`src/components/` 业务视图；`src/components/ui/` 跨视图公共组件；`src/i18n/` 语言包；`src/styles/` 样式；`src/motion.ts` 动效。结构与文件的同步义务见 `AGENTS.md` 第 5 节。
+前端目录职责：`src/api/` IPC 桥接与数据获取；`src/pages/` 页面视图（按业务域分目录：`library/`、`mods/`、`downloads/`、`settings/`、`account/`，页面样式与内嵌子视图同目录）；`src/components/` 跨页面业务组件；`src/components/ui/` 跨视图公共组件；`src/i18n/` 语言包；`src/styles/` 样式；`src/motion.ts` 动效。结构与文件的同步义务见 `AGENTS.md` 第 5 节。
 
 ## 配置存储
 
@@ -110,7 +139,10 @@ MeetStar-Launcher/
 | 文件 | 内容 |
 |---|---|
 | `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`；首次运行自动创建空数组 |
-| `appearance.json` | `AppearanceSettings`：主题、材质、表面、强调色、背景档位与浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]` |
+| `appearance.json` | `AppearanceSettings`：主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 50）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
+| `modpacks/hoi4.json` | HOI4 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |
+| `modpacks/objects/<sha256>/` | 独立锁定模组的 `effective.mod` 与 `content/`；同哈希复用，启动前校验。删除整合包不删除内容快照 |
+| `mod-tasks/tasks.json`、`mod-tasks/<id>.zip` | 模组任务关联及下载完成的暂存 ZIP。下载进度由下载器内核提供，业务任务保留安装结果 |
 | `plugins.json` | 已安装插件与授权表：`{ installed: [{ id, name, version, grantedPermissions }], grants: [{ pluginId, permissions }] }` |
 | `appearance.json` 的 `logLevel` | 日志落盘阈值 `"debug"` / `"info"` / `"warn"` / `"error"`，默认 `"info"`；低于阈值的行既不落盘也不推 `log.written`，保存后立即生效 |
 | `logs/host.log` | 运行日志，格式 `时间 [级别] [标签] 消息`；超 5 MiB 轮转为 `logs/host.<时间戳>.log`，保留最近 10 份 |
@@ -126,8 +158,15 @@ MeetStar-Launcher/
 Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`。
 
 - 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`app_version`
-- 外观与配置：`get_appearance`、`save_appearance`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`
-- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`
+- Mod：`mods_state(game)` 返回 `{ mods, packs, dataDirectory, warnings, lockedPacks }`；`modpack_save(game, pack, originalName?)` 与 `modpack_delete(game, name)` 返回整合包列表。`launch_app(name, modpack?)` 指定整合包时检查已声明依赖，重新扫描或校验锁定快照，按顺序写入 HOI4 的 `dlc_load.json`，备份至同目录 `dlc_load.json.msl.bak`，保留 DLC 与其他字段。未指定整合包时使用游戏现有配置。
+- Mod 分析：`mods_analyze(game, pack)` 返回 `{ issues, suggestedOrder, conflicts, warnings }`；未知依赖信息、缺失、歧义、循环、未启用及顺序异常分别报告。冲突为同路径重复/覆盖、大小写及目录替换风险，扫描不足写入 `warnings`。
+- 修订：`modpack_history(game, name)` 返回修订列表；`modpack_lock(game, name)` 创建内容快照并追加修订；`modpack_rollback(game, name, number)` 恢复历史修订并追加新记录，后二者返回整合包列表。锁定期间修订变化则拒绝提交。
+- Mod 导入与在线来源：`mods_import(game, sourceType, localName?, paradoxId?)` 通过原生对话框选择目录（`folder`）或 ZIP（`zip`），安装成功返回模组 ID，取消返回 `null`；`mods_workshop_lookup(id)` 返回 HOI4 公开 Steam 条目的 `{ id, title }`；`mods_open_page(source, id?)` 打开指定平台的官方页面。Steam 订阅及下载由 Steam 执行，Paradox 下载由官方页面执行。
+- 整合包交换：`modpack_import(game)` 返回已保存的新整合包（取消为 `null`）；`modpack_export(game, name, referencesOnly?)` 导出已保存的整合包（取消为 `false`），显式 `referencesOnly: true` 导出 v1 引用清单。文件格式见 [社区整合包规范](modpack-format.md)。
+- Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
+- 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
+- 外观与配置：`get_appearance`、`save_appearance`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档套用、其他档位清除）
+- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 可传 `logo: true`，按游戏可执行文件对应的 Steam App ID 读取本机库缓存中的 `logo.png`，返回 PNG 字节或空值。缺图或解码失败时，游戏页显示文字标题。省略 `logo` 时沿用横版背景图读取方式。
 - 对话框：`dialog_pick_executable`、`dialog_pick_folder`、`dialog_pick_image`、`dialog_pick_wallpaper`、`dialog_pick_plugin`
 - 模块与账户：`modules_list`、`account_invoke`
 - 下载器：`downloader_invoke`
@@ -150,6 +189,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 |---|---|---|
 | `apps.changed` | `GameItem[]` | `domain/library.rs` 库变更后 |
 | `appearance.changed` | `AppearanceSettings` | `domain/library.rs` 外观写入后 |
+| `modpacks.changed` | `Modpack[]` | `domain/mods/mod.rs` 整合包保存后 |
 | `plugin.installed` | `{ id, version }` | `plugins/service.rs` 安装确认后 |
 | `plugin.uninstalled` | `{ id }` | `plugins/service.rs` 卸载后 |
 | `plugin.failed` | `{ id, code, detail? }` | `plugins/host_functions.rs` 越权调用、`plugins/subscription.rs` 的 `on_event` 执行失败、`plugins/service.rs` 的 `on_load` 失败 |
@@ -172,7 +212,12 @@ command 返回带稳定码前缀的错误串，前端按码分支，不依赖文
 |---|---|
 | `APP_NOT_FOUND:` | 应用名不在库里 |
 | `EXECUTABLE_NOT_FOUND:` | 可执行文件缺失或启动失败 |
+| `MOD_IO:` | 模组、整合包或游戏配置读写失败 |
+| `MOD_INVALID:` | 整合包不存在、名称冲突或配置非法 |
+| `MOD_MISSING:` | 整合包引用的模组已缺失或不可用 |
+| `MOD_UNSUPPORTED:` | 游戏尚无 Mod 适配 |
 | `ACCOUNT_UNAVAILABLE` | 当前构建未包含账户模块 |
+| `ACCOUNT_NOT_CONFIGURED` | 当前开发构建启用了账户模块，构建期未提供协议配置 |
 | `METHOD_NOT_FOUND` | 未知账户方法 |
 | `PLUGIN_PACKAGE_INVALID` | `.mslplugin` 容器结构不合法 |
 | `PLUGIN_MANIFEST_INVALID` | 清单字段缺失或非法 |
@@ -219,6 +264,44 @@ zip 容器，扩展名 `.mslplugin`，根目录固定 `manifest.json` + 入口 W
 
 在 `MeetStar-Launcher.Frontend/` 运行 `pnpm dev:desktop` 启动桌面开发版，`pnpm dev` 只启动浏览器前端。桌面命令从 5173 起逐个检查 IPv4 和 IPv6 回环地址，并把 Vite 的实际监听地址传给 Tauri。直接执行 `cargo tauri dev` 使用 `tauri.conf.json` 中固定的 5173 端口。
 
-宿主三条必跑命令见 `AGENTS.md` 第 8 节。前端命令见 `MeetStar-Launcher.Frontend/package.json` 的 `scripts`。新增错误码、command 名、事件名、配置字段时，同一变更内更新本文对应章节与 `README.md`。
+验证范围按 [项目规范第 8 节](../AGENTS.md#8-验证)选择。前端命令见 `MeetStar-Launcher.Frontend/package.json` 的 `scripts`。新增错误码、command 名、事件名、配置字段时，同一变更内更新本文对应章节与 `README.md`。
+
+在仓库根目录运行宿主检查。构建以零错误、零警告为合格线。
+
+```bash
+cargo build --no-default-features --manifest-path src-tauri/Cargo.toml
+cargo test --no-default-features --manifest-path src-tauri/Cargo.toml
+cargo fmt --check --manifest-path src-tauri/Cargo.toml
+```
+
+单独验证账户服务时，在宿主构建和测试命令的 `--no-default-features` 后加上 `--features accounts`。测试可用 `domain::account::` 筛选账户用例。单独验证下载器时检出下载器子模块，并启用 `--features downloader`。
+
+### 账户构建配置
+
+官方构建启用 `accounts` 并提供三组配置。可在启动 Cargo 前设置环境变量，也可将变量写入仓库根目录的本地 `.env`。每个变量优先使用进程环境中的值，缺少时从 `.env` 读取。`.env` 已加入 Git 忽略规则。
+
+每组的值都是一个 JSON 对象，键名见 [宿主构建脚本](../src-tauri/build.rs)。在 `.env` 中用单引号包住整段 JSON，例如下列虚构参数。
+
+```dotenv
+MSL_ACCOUNT_CLIENT_PARAMS_JSON='{"EPIC_CLIENT_ID":"example-id","EPIC_CLIENT_SECRET":"example-secret","HAWK_SALT":"example-salt"}'
+```
+
+| 变量 | 值 |
+| --- | --- |
+| `MSL_ACCOUNT_ENDPOINTS_JSON` | `ENDPOINT_KEYS` 对应的 HTTPS 地址与以 `/` 开头的相对路径。基础地址末尾省去斜杠。 |
+| `MSL_ACCOUNT_RESPONSE_FIELDS_JSON` | `RESPONSE_KEYS` 对应的非空字符串数组。候选字段按数组顺序匹配。 |
+| `MSL_ACCOUNT_CLIENT_PARAMS_JSON` | `CLIENT_KEYS` 对应的客户端参数字符串。 |
+
+部分变量已设置时也执行完整校验。构建失败的诊断只显示变量名和仓库定义的业务键。生成的常量在 Cargo 构建目录，发行程序随包携带这些值，安装后直接使用。带私有输入的构建目录应留在受控构建环境，GitHub CI 的手动账户验证任务从同名 Secrets 读取，构建目录仅在当前 runner 使用。
 
 发布构建走 `cargo tauri build`（或等价的 `cargo build --release --features tauri/custom-protocol`）。`tauri` 的 `custom-protocol` feature 决定资源是否嵌入二进制：不带它时 `cargo build --release` 仍按 dev 模式启动，WebView 指向 `devUrl`（`localhost:5173`），没有前端资源、也不受 `frontendDist` 影响。`src-tauri/Cargo.toml` 的依赖声明不带这个 feature，由构建命令补上。
+
+### Steamworks DLL 供给
+
+`src-tauri/native/steam_api64.dll` 是 Valve Steamworks redistributable，随仓库分发，是三种运行形态共用的唯一来源：
+
+- **开发（`cargo tauri dev` / `cargo build`）**：构建脚本经 `tauri.windows.conf.json` 的资源映射把它拷到 target 目录（exe 旁），运行时直接命中。
+- **安装器（`cargo tauri build`）**：同一资源映射把它打进 NSIS 包，安装后位于安装目录 exe 旁。
+- **便携版（`cargo tauri build --no-bundle`）**：单 exe 无随包文件，构建脚本在 Windows + accounts 且 DLL 在场时把它内嵌进二进制；运行时按「`MEETSTAR_STEAM_DLL` 显式指定 → exe 旁已有文件 → 内嵌释放到 exe 目录 → 内嵌释放到数据目录」解析（`domain/account/steam.rs` 的 `resolve_library_path`）。
+
+内嵌在 macOS、未启用 accounts 或 DLL 缺席时不发生（生成空常量），构建不失败；此时 Steam 绑定在可用性检查报「安装包不完整」。替换 DLL 后重新构建即全链路生效。
