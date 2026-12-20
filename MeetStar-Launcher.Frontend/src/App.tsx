@@ -1364,7 +1364,9 @@ function LauncherApp() {
         </div>
       )}
 
-      {isHome && selected && homeTip && (
+      {/* 账户抽屉打开时隐藏小贴士：tip 在 z-5、抽屉在 z-60，留着只会被面板盖住，
+          但进度条与 10s 轮换仍在后台跑，关上后内容与倒计时都已漂移 */}
+      {isHome && selected && homeTip && !accountOpen && (
         <div className={`home-tip${hasBackdrop ? ' on-backdrop' : ''}`} key={homeTip}>
           <div className="home-tip-head">
             <span className="home-tip-label">{t('home.tipsLabel')}</span>
