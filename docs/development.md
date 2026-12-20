@@ -33,6 +33,8 @@
 
 设置、游戏库和下载任务页的标题栏与侧栏底色读取 `backgroundOpacity`，默认 50%。这三页的主内容区叠加 80% 的画布底色，设置和下载卡片的底色以及游戏库的封面使用 90% 不透明度。
 
+透明档的 `showGameArtworkInTransparent` 默认关闭。开启后，选中游戏时用 `backgroundOpacity` 控制背景图与黑色遮罩所在图层的不透明度。欢迎页或缺图时仍由该数值控制画布底色。旧配置缺少此字段时按关闭处理。
+
 侧栏常驻首页入口，点击后清除当前游戏选择并回到启动器欢迎页。最近游戏从宿主的成功启动记录派生。模组管理沿用当前游戏的选中状态，Esc 返回上一个页面并恢复该历史条目的滚动位置；新页面从顶部开始，进入首页重置导航历史。离开未保存的整合包编辑器前需确认。
 
 设置页承载外观、启动器、游戏、插件、运行日志和关于分区。右侧内容独立滚动，页标题和左侧导航不随内容移动；窗口高度不足时，左侧导航可独立滚动以访问全部分区。窄窗口下设置控件换行，插件和运行日志可使用内容区的完整宽度。切换分区时，左侧选中底色滑到当前项，右侧滚回顶部并让新内容淡入上移。系统启用减少动效时直接显示。设置页恢复上次手动选择的分区。外部插件包打开事件由应用导航层引导至插件分区，插件组件负责安装队列与确认流程。
@@ -145,6 +147,7 @@ MeetStar-Launcher/
 | `mod-tasks/tasks.json`、`mod-tasks/<id>.zip` | 模组任务关联及下载完成的暂存 ZIP。下载进度由下载器内核提供，业务任务保留安装结果 |
 | `plugins.json` | 已安装插件与授权表：`{ installed: [{ id, name, version, grantedPermissions }], grants: [{ pluginId, permissions }] }` |
 | `appearance.json` 的 `logLevel` | 日志落盘阈值 `"debug"` / `"info"` / `"warn"` / `"error"`，默认 `"info"`；低于阈值的行既不落盘也不推 `log.written`，保存后立即生效 |
+| `appearance.json` 的 `showGameArtworkInTransparent` | 透明档游戏页是否显示游戏背景图，缺省为关闭 |
 | `logs/host.log` | 运行日志，格式 `时间 [级别] [标签] 消息`；超 5 MiB 轮转为 `logs/host.<时间戳>.log`，保留最近 10 份 |
 | `plugins/{id}/` | 插件私有目录，含 `manifest.json`、`plugin.wasm`（入口）与可选 `assets/` |
 | `downloads/` | 下载任务数据：`<taskId>.part`（部分文件）与 `<taskId>.meta.json`（断点元数据）；完成时同盘原子改名到目标路径 |

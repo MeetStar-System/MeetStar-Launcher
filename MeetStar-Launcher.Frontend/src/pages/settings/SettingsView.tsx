@@ -409,20 +409,38 @@ export default function SettingsView(props: SettingsViewProps) {
                       </div>
                       <p className="wallpaper-hint">{t('settings.background.hint')}</p>
                       {props.background.kind === 'none' && (
-                        <label className="set-range">
-                          <span>{t('settings.background.opacity')}</span>
-                          <input
-                            type="range"
-                            min={0}
-                            max={100}
-                            step={5}
-                            value={props.background.opacity}
-                            onChange={(event) =>
-                              setBackground({ opacity: Number(event.target.value) })
-                            }
-                          />
-                          <output>{props.background.opacity}%</output>
-                        </label>
+                        <div className="wallpaper-tweaks">
+                          <div className="wallpaper-option">
+                            <span>{t('settings.background.showGameArtwork')}</span>
+                            <Switch
+                              label={t('settings.background.showGameArtwork')}
+                              checked={props.background.showGameArtworkInTransparent}
+                              onCheckedChange={(value) =>
+                                setBackground({ showGameArtworkInTransparent: value })
+                              }
+                            />
+                          </div>
+                          <label className="set-range">
+                            <span>
+                              {t(
+                                props.background.showGameArtworkInTransparent
+                                  ? 'settings.background.gameArtworkOpacity'
+                                  : 'settings.background.opacity',
+                              )}
+                            </span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={props.background.opacity}
+                              onChange={(event) =>
+                                setBackground({ opacity: Number(event.target.value) })
+                              }
+                            />
+                            <output>{props.background.opacity}%</output>
+                          </label>
+                        </div>
                       )}
 
                       {props.background.kind === 'image' && hasWallpaper && (

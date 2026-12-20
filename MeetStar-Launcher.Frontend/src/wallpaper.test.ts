@@ -6,6 +6,7 @@ describe('normalizeBackground', () => {
     expect(normalizeBackground({ kind: 'none', opacity: 60, dim: 55, blur: 8 })).toEqual({
       kind: 'none',
       opacity: 60,
+      showGameArtworkInTransparent: false,
       dim: 55,
       blur: 8,
     })
@@ -20,6 +21,7 @@ describe('normalizeBackground', () => {
     expect(normalizeBackground({ kind: 'image', opacity: 40, dim: 55, blur: 8 })).toEqual({
       kind: 'image',
       opacity: 40,
+      showGameArtworkInTransparent: false,
       dim: 55,
       blur: 8,
     })
@@ -29,12 +31,14 @@ describe('normalizeBackground', () => {
     expect(normalizeBackground({ kind: 'image', opacity: 140, dim: 120, blur: -4 })).toEqual({
       kind: 'image',
       opacity: 100,
+      showGameArtworkInTransparent: false,
       dim: 80,
       blur: 0,
     })
     expect(normalizeBackground({ kind: 'grid', opacity: 12.6, dim: 12.6, blur: 9.4 })).toEqual({
       kind: 'grid',
       opacity: 13,
+      showGameArtworkInTransparent: false,
       dim: 13,
       blur: 9,
     })
@@ -44,5 +48,14 @@ describe('normalizeBackground', () => {
     expect(
       normalizeBackground({ kind: 'video', opacity: '50', dim: '35', blur: Number.NaN }),
     ).toEqual(DEFAULT_BACKGROUND)
+  })
+
+  it('仅在明确启用时保留透明档游戏背景开关', () => {
+    expect(
+      normalizeBackground({ showGameArtworkInTransparent: true }).showGameArtworkInTransparent,
+    ).toBe(true)
+    expect(
+      normalizeBackground({ showGameArtworkInTransparent: 'true' }).showGameArtworkInTransparent,
+    ).toBe(false)
   })
 })

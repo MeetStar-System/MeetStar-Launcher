@@ -237,6 +237,7 @@ function syncAppearance(
     normalizeBackground({
       kind: appearance.backgroundKind,
       opacity: appearance.backgroundOpacity,
+      showGameArtworkInTransparent: appearance.showGameArtworkInTransparent,
       dim: appearance.backgroundDim,
       blur: appearance.backgroundBlur,
     }),
@@ -455,10 +456,11 @@ function LauncherApp() {
    * 请求带序号，快速连点时只接受最后一次的结果。
    */
   const executablePath = selected?.executablePath ?? null
+  const canLoadGameArtwork = background.kind !== 'none' || background.showGameArtworkInTransparent
   useEffect(() => {
     const request = ++artworkRequest.current
     setHeroArtwork(null)
-    if (background.kind === 'none' || !desktop || !executablePath) return
+    if (!canLoadGameArtwork || !desktop || !executablePath) return
 
     let cancelled = false
     void requestArtwork(executablePath, locale).then((dataUrl) => {
@@ -469,7 +471,7 @@ function LauncherApp() {
     return () => {
       cancelled = true
     }
-  }, [executablePath, locale, desktop, background.kind])
+  }, [executablePath, locale, desktop, canLoadGameArtwork])
 
   const hasWallpaper = background.kind === 'image' && !!wallpaperUrl
 
@@ -504,19 +506,21 @@ function LauncherApp() {
     heroArtwork?.executablePath === executablePath && heroArtwork.locale === locale
       ? heroArtwork.url
       : null
-  const showBackground = startupReady && background.kind !== 'none'
-  const backdropImage = showBackground
-    ? hasWallpaper
-      ? wallpaperUrl
-      : (heroImage ?? gameCover)
-    : null
-  const hasBackdrop = !!backdropImage
-
   const [displayedEntry, viewLeaving, stageRef] = useViewPresence(navigationEntry)
   const displayedView = displayedEntry.view
   const isHome = displayedView === 'library'
   const hasPageSurfaces =
     displayedView === 'settings' || displayedView === 'collection' || displayedView === 'downloads'
+  const gameArtwork = heroImage ?? gameCover
+  const showTransparentArtwork =
+    background.kind === 'none' &&
+    background.showGameArtworkInTransparent &&
+    isHome &&
+    selected !== null &&
+    gameArtwork !== null
+  const showBackground = startupReady && (background.kind !== 'none' || showTransparentArtwork)
+  const backdropImage = showBackground ? (hasWallpaper ? wallpaperUrl : gameArtwork) : null
+  const hasBackdrop = !!backdropImage && (!showTransparentArtwork || background.opacity > 0)
 
   useLayoutEffect(() => {
     displayedEntryRef.current = displayedEntry
@@ -599,7 +603,7 @@ function LauncherApp() {
   const wallpaperSaturation = WALLPAPER_SATURATION
   useHomeChrome(
     frameRef,
-    isHome ? backdropImage : null,
+    isHome && hasBackdrop ? backdropImage : null,
     backdropDim,
     backdropBlur,
     wallpaperSaturation,
@@ -614,7 +618,10 @@ function LauncherApp() {
   } as React.CSSProperties
 
   /** 透明档叠回窗口的画布浓度：0 完全透出桌面，100 只剩窗口底色。 */
-  const surfaceVeil = background.kind === 'none' && !hasPageSurfaces ? background.opacity / 100 : 0
+  const surfaceVeil =
+    background.kind === 'none' && !hasPageSurfaces && !showTransparentArtwork
+      ? background.opacity / 100
+      : 0
 
   const selectedBusy = selected !== null && launching === selected.name
 
@@ -1090,6 +1097,7 @@ function LauncherApp() {
     persistAppearance({
       backgroundKind: normalized.kind,
       backgroundOpacity: normalized.opacity,
+      showGameArtworkInTransparent: normalized.showGameArtworkInTransparent,
       backgroundDim: normalized.dim,
       backgroundBlur: normalized.blur,
     })
@@ -1191,7 +1199,10 @@ function LauncherApp() {
       {/* 透明档的半透底色：单独一层，网格与游戏背景都不在时也生效 */}
       <div className="surface-veil" style={{ opacity: surfaceVeil }} />
       {showBackground && (
-        <div className={`backdrop${hasBackdrop ? ' has-backdrop' : ''}`}>
+        <div
+          className={`backdrop${hasBackdrop ? ' has-backdrop' : ''}`}
+          style={showTransparentArtwork ? { opacity: background.opacity / 100 } : undefined}
+        >
           {hasBackdrop && (
             <div ref={backdropRef} className="backdrop-image" style={backdropStyle}>
               <div className="backdrop-wallpaper" />
@@ -1394,7 +1405,9 @@ function LauncherApp() {
 
       {/* 底部暗角按窗口定位：放在 .home 里会被 .main 的 padding 收进内容盒，
           右缘与底缘停在离窗边 26px 处，与铺满整窗的背景图之间露出一条硬边 */}
-      {hasBackdrop && isHome && <div className="home-scrim" aria-hidden="true" />}
+      {hasBackdrop && isHome && !showTransparentArtwork && (
+        <div className="home-scrim" aria-hidden="true" />
+      )}
 
       <AccountView
         open={accountOpen}

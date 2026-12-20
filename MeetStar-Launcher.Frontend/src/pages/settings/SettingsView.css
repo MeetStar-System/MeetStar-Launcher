@@ -323,6 +323,15 @@
   gap: 12px;
 }
 
+.wallpaper-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
 .wallpaper-side > :is(.wallpaper-tweaks, .set-range) {
   margin-top: 6px;
 }

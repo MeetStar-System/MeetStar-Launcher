@@ -12,6 +12,7 @@
 | [CHANGELOG.md](../CHANGELOG.md) | 用户可见的变更历史与版本规则 |
 | [AGENTS.md](../AGENTS.md) | 项目规范：变更流程、代码风格、注释、文档纪律、分层边界 |
 | [development.md](development.md) | 开发说明：技术栈、仓库结构、构建、配置存储、工程约定 |
+| [transparent-game-background-plan.md](transparent-game-background-plan.md) | 透明档游戏背景开关与图层浓度实施方案 |
 | [MeetStar-Launcher.Downloader/README.md](../MeetStar-Launcher.Downloader/README.md) | 下载器子模块说明：职责边界、目录、落盘布局与构建验证 |
 | [plugin-system-plan.md](plugin-system-plan.md) | WASM 插件系统与总线化改造实施计划（方案 C，两期，含补齐验收口径） |
 | [scripts/example-plugin/README.md](../scripts/example-plugin/README.md) | `wasm32-wasip1` 示例插件源码与构建方式 |

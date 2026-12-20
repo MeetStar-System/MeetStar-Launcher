@@ -326,6 +326,8 @@ export default {
       grid: 'Grid',
       image: 'Image',
       opacity: 'Tint',
+      showGameArtwork: 'Show game artwork',
+      gameArtworkOpacity: 'Image opacity',
       pick: 'Choose image',
       replace: 'Replace image',
       remove: 'Remove image',

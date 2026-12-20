@@ -81,6 +81,7 @@ export interface AppearanceSettings {
   backgroundKind: string
   /** 透明档叠多少窗口底色（0–100） */
   backgroundOpacity: number
+  showGameArtworkInTransparent: boolean
   /** 底图遮罩的不透明度（0–80） */
   backgroundDim: number
   /** 底图模糊半径（0–24px） */

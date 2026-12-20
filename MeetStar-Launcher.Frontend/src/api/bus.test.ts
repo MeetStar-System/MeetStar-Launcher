@@ -46,6 +46,7 @@ const APPEARANCE: AppearanceSettings = {
   accent: 'default',
   backgroundKind: 'grid',
   backgroundOpacity: 0,
+  showGameArtworkInTransparent: false,
   backgroundDim: 35,
   backgroundBlur: 0,
   wallpaperPath: '',

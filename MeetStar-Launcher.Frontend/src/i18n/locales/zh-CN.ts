@@ -323,6 +323,8 @@ export default {
       grid: '网格',
       image: '图片',
       opacity: '底色浓度',
+      showGameArtwork: '显示游戏背景图',
+      gameArtworkOpacity: '背景图浓度',
       pick: '选择图片',
       replace: '更换图片',
       remove: '移除图片',
