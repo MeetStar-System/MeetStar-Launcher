@@ -420,14 +420,39 @@ export default function SettingsView(props: SettingsViewProps) {
                               }
                             />
                           </div>
+                          {/* opacity 只控制底色浓度，透明档游戏图浓度走独立图层变量，标签不随开关切换 */}
                           <label className="set-range">
-                            <span>
-                              {t(
-                                props.background.showGameArtworkInTransparent
-                                  ? 'settings.background.gameArtworkOpacity'
-                                  : 'settings.background.opacity',
-                              )}
-                            </span>
+                            <span>{t('settings.background.opacity')}</span>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={props.background.opacity}
+                              onChange={(event) =>
+                                setBackground({ opacity: Number(event.target.value) })
+                              }
+                            />
+                            <output>{props.background.opacity}%</output>
+                          </label>
+                        </div>
+                      )}
+
+                      {props.background.kind === 'grid' && (
+                        <div className="wallpaper-tweaks">
+                          <div className="wallpaper-option">
+                            <span>{t('settings.background.showGameArtwork')}</span>
+                            <Switch
+                              label={t('settings.background.showGameArtwork')}
+                              checked={props.background.showGameArtworkInGrid}
+                              onCheckedChange={(value) =>
+                                setBackground({ showGameArtworkInGrid: value })
+                              }
+                            />
+                          </div>
+                          {/* 网格档的 opacity 只控制底色浓度，游戏图裁切走固定遮罩，标签不随开关切换 */}
+                          <label className="set-range">
+                            <span>{t('settings.background.opacity')}</span>
                             <input
                               type="range"
                               min={0}

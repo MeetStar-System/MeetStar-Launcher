@@ -168,6 +168,40 @@ svg {
   transition: filter var(--dur-base) var(--ease);
 }
 
+.backdrop-game-bounds {
+  --game-backdrop-left: var(--sb-cover-width, var(--sb-rail));
+  --game-backdrop-edge: var(--sp-5);
+  /* 九宫格拉伸时保留上沿和左沿的羽化宽度。 */
+  --game-backdrop-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='edge' x='-100%25' y='-100%25' width='300%25' height='300%25'%3E%3CfeGaussianBlur stdDeviation='3.5'/%3E%3C/filter%3E%3Cpath fill='white' filter='url(%23edge)' d='M10 10H72V72H10z'/%3E%3C/svg%3E");
+}
+
+.backdrop-image.backdrop-game-bounds,
+.backdrop.backdrop-game-bounds > .backdrop-image {
+  -webkit-mask-box-image: var(--game-backdrop-mask) 24 0 0 24 fill / var(--game-backdrop-edge) 0 0
+    var(--game-backdrop-edge) stretch;
+}
+
+.backdrop.backdrop-game-bounds,
+.backdrop-image.backdrop-game-bounds {
+  inset-block-start: var(--h-titlebar);
+  inset-inline-start: var(--game-backdrop-left);
+  overflow: hidden;
+}
+
+/* 透明档的图片淡到与侧栏相同的底色，整个图层再应用用户设定的浓度。 */
+.backdrop.backdrop-game-bounds {
+  background-image: none;
+}
+
+.backdrop.backdrop-game-bounds::after {
+  content: none;
+}
+
+.backdrop-game-bounds .backdrop-wallpaper {
+  inset-block-start: calc(-1 * var(--h-titlebar) - 2 * var(--wallpaper-blur, 0px));
+  inset-inline-start: calc(-1 * var(--game-backdrop-left) - 2 * var(--wallpaper-blur, 0px));
+}
+
 .backdrop::after {
   content: '';
   position: absolute;
@@ -214,9 +248,14 @@ svg {
   background-color: var(--canvas);
 }
 
+.is-home-transparent > .surface-veil {
+  inset-block-start: var(--h-titlebar);
+  inset-inline-start: var(--sb-cover-width, var(--sb-rail));
+}
+
 .window.has-page-surfaces > .titlebar,
 .window.has-page-surfaces .sidebar,
-.window.is-home:has(.home-game) .sidebar:not(.collapsed) {
+.window.is-home:not(.is-home-transparent):has(.home-game) .sidebar:not(.collapsed) {
   background-color: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 50%), transparent);
 }
 
@@ -401,6 +440,11 @@ svg {
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+.window.is-home-transparent .titlebar,
+.window.is-home-transparent .sidebar {
+  background-color: color-mix(in srgb, var(--canvas) var(--chrome-opacity, 50%), transparent);
 }
 
 /* 首页两条分区线用虚线映衬：颜色挂 --chrome-ink 随壁纸采样切换明暗，
@@ -889,9 +933,7 @@ svg {
   }
 }
 
-/* 有背景图时加底部暗角，保证启动按钮可读。
-   暗角与壁纸使用同一窗口范围，透明侧栏下方也连续过渡。
-   层级压在 .body 之下，让暗角只影响背景。 */
+/* 暗角在图片容器内，跟随图片边界与裁切。 */
 .home-scrim {
   position: absolute;
   inset: auto 0 0;

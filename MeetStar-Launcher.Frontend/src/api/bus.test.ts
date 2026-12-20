@@ -47,6 +47,7 @@ const APPEARANCE: AppearanceSettings = {
   backgroundKind: 'grid',
   backgroundOpacity: 0,
   showGameArtworkInTransparent: false,
+  showGameArtworkInGrid: false,
   backgroundDim: 35,
   backgroundBlur: 0,
   wallpaperPath: '',

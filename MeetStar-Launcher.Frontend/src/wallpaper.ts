@@ -5,6 +5,8 @@ export interface BackgroundSettings {
   opacity: number
   /** 透明档的游戏页可用这层图片代替画布底色。 */
   showGameArtworkInTransparent: boolean
+  /** 网格档的游戏页显示游戏背景图。 */
+  showGameArtworkInGrid: boolean
   /** 画布色遮罩的不透明度（0–80），保证图片上的文字仍可读 */
   dim: number
   /** 在材质预设上追加的图片模糊半径（0–24px）。 */
@@ -15,6 +17,7 @@ export const DEFAULT_BACKGROUND: BackgroundSettings = {
   kind: 'grid',
   opacity: 50,
   showGameArtworkInTransparent: false,
+  showGameArtworkInGrid: false,
   dim: 35,
   blur: 0,
 }
@@ -35,6 +38,7 @@ export function normalizeBackground(value: unknown): BackgroundSettings {
     kind: source.kind === 'image' || source.kind === 'none' ? source.kind : 'grid',
     opacity: clamp(source.opacity, 0, 100, DEFAULT_BACKGROUND.opacity),
     showGameArtworkInTransparent: source.showGameArtworkInTransparent === true,
+    showGameArtworkInGrid: source.showGameArtworkInGrid === true,
     dim: clamp(source.dim, 0, 80, DEFAULT_BACKGROUND.dim),
     blur: clamp(source.blur, 0, 24, DEFAULT_BACKGROUND.blur),
   }

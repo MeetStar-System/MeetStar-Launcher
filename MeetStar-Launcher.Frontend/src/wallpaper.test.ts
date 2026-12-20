@@ -7,6 +7,7 @@ describe('normalizeBackground', () => {
       kind: 'none',
       opacity: 60,
       showGameArtworkInTransparent: false,
+      showGameArtworkInGrid: false,
       dim: 55,
       blur: 8,
     })
@@ -22,6 +23,7 @@ describe('normalizeBackground', () => {
       kind: 'image',
       opacity: 40,
       showGameArtworkInTransparent: false,
+      showGameArtworkInGrid: false,
       dim: 55,
       blur: 8,
     })
@@ -32,6 +34,7 @@ describe('normalizeBackground', () => {
       kind: 'image',
       opacity: 100,
       showGameArtworkInTransparent: false,
+      showGameArtworkInGrid: false,
       dim: 80,
       blur: 0,
     })
@@ -39,6 +42,7 @@ describe('normalizeBackground', () => {
       kind: 'grid',
       opacity: 13,
       showGameArtworkInTransparent: false,
+      showGameArtworkInGrid: false,
       dim: 13,
       blur: 9,
     })
@@ -57,5 +61,11 @@ describe('normalizeBackground', () => {
     expect(
       normalizeBackground({ showGameArtworkInTransparent: 'true' }).showGameArtworkInTransparent,
     ).toBe(false)
+  })
+
+  it('仅在明确启用时保留网格档游戏背景开关', () => {
+    expect(normalizeBackground({ showGameArtworkInGrid: true }).showGameArtworkInGrid).toBe(true)
+    expect(normalizeBackground({ showGameArtworkInGrid: 'on' }).showGameArtworkInGrid).toBe(false)
+    expect(normalizeBackground({}).showGameArtworkInGrid).toBe(false)
   })
 })

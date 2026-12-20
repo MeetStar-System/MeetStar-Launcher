@@ -148,10 +148,10 @@ export default function Sidebar({
     const nav = listRef.current
     if (!nav || typeof ResizeObserver === 'undefined') return
     const sidebar = nav.parentElement
-    const body = sidebar?.parentElement
+    const frame = sidebar?.closest<HTMLElement>('.window')
     function syncCoverWidth() {
-      if (sidebar && body) {
-        body.style.setProperty('--sb-cover-width', `${sidebar.getBoundingClientRect().width}px`)
+      if (sidebar && frame) {
+        frame.style.setProperty('--sb-cover-width', `${sidebar.getBoundingClientRect().width}px`)
       }
     }
 
@@ -165,7 +165,7 @@ export default function Sidebar({
     for (const child of Array.from(nav.children)) observer.observe(child as Element)
     return () => {
       observer.disconnect()
-      body?.style.removeProperty('--sb-cover-width')
+      frame?.style.removeProperty('--sb-cover-width')
     }
   }, [recentGames, updatePill])
 

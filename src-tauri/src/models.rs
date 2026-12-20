@@ -53,6 +53,9 @@ pub struct AppearanceSettings {
     /// 在透明档的游戏页显示半透明游戏背景图。
     #[serde(default)]
     pub show_game_artwork_in_transparent: bool,
+    /// 在网格档的游戏页显示游戏背景图。
+    #[serde(default)]
+    pub show_game_artwork_in_grid: bool,
     /// 底图遮罩的不透明度（0–100），保证图片上的文字仍可读。
     pub background_dim: i32,
     /// 底图模糊半径（0–24px）。
@@ -93,6 +96,7 @@ impl Default for AppearanceSettings {
             background_kind: "grid".into(),
             background_opacity: 50,
             show_game_artwork_in_transparent: false,
+            show_game_artwork_in_grid: false,
             background_dim: 35,
             background_blur: 0,
             wallpaper_path: String::new(),

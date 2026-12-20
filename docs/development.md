@@ -29,11 +29,13 @@
 
 外观边界：`Library.appearance` 是外观唯一权威，`commands/normalize.rs` 是写入唯一归一化入口，持久化到 `appearance.json`。前端经 `get_appearance` / `save_appearance` 与 `appearance.changed` 订阅取得外观，不另建设置语义缓存。
 
-背景档位使用 `none`、`grid` 和 `image`，分别对应透明、网格和图片。前端壁纸文件存入本机 IndexedDB，`wallpaperPath` 为空也可使用图片档。材质仅作用于应用内背景和界面面板，壁纸模糊滑块在材质自带的模糊量上累加。背景图片在应用页面间持续显示。
+背景档位使用 `none`、`grid` 和 `image`，分别对应透明、网格和图片。前端壁纸文件存入本机 IndexedDB，`wallpaperPath` 为空也可使用图片档。材质仅作用于应用内背景和界面面板，壁纸模糊滑块在材质自带的模糊量上累加。图片档的自定义壁纸在应用页面间持续显示。
 
 设置、游戏库和下载任务页的标题栏与侧栏底色读取 `backgroundOpacity`，默认 50%。这三页的主内容区叠加 80% 的画布底色，设置和下载卡片的底色以及游戏库的封面使用 90% 不透明度。
 
-透明档的 `showGameArtworkInTransparent` 默认关闭。开启后，选中游戏时用 `backgroundOpacity` 控制背景图与黑色遮罩所在图层的不透明度。欢迎页或缺图时仍由该数值控制画布底色。旧配置缺少此字段时按关闭处理。
+透明档的 `showGameArtworkInTransparent` 默认关闭。开启后，选中游戏时用 `backgroundOpacity` 控制背景图与黑色遮罩所在图层的不透明度。图片范围限于主内容区，随侧栏宽度裁切。欢迎页或缺图时仍由该数值控制画布底色。旧配置缺少此字段时按关闭处理。
+
+网格档的 `showGameArtworkInGrid` 默认关闭。开启后，选中游戏时游戏页在主内容区显示游戏背景图，标题栏和侧栏区域保留网格，用 `backgroundOpacity` 控制背景图与遮罩所在图层的不透明度。设置、游戏库和下载任务三页只显示网格底层。
 
 侧栏常驻首页入口，点击后清除当前游戏选择并回到启动器欢迎页。最近游戏从宿主的成功启动记录派生。模组管理沿用当前游戏的选中状态，Esc 返回上一个页面并恢复该历史条目的滚动位置；新页面从顶部开始，进入首页重置导航历史。离开未保存的整合包编辑器前需确认。
 
@@ -148,6 +150,7 @@ MeetStar-Launcher/
 | `plugins.json` | 已安装插件与授权表：`{ installed: [{ id, name, version, grantedPermissions }], grants: [{ pluginId, permissions }] }` |
 | `appearance.json` 的 `logLevel` | 日志落盘阈值 `"debug"` / `"info"` / `"warn"` / `"error"`，默认 `"info"`；低于阈值的行既不落盘也不推 `log.written`，保存后立即生效 |
 | `appearance.json` 的 `showGameArtworkInTransparent` | 透明档游戏页是否显示游戏背景图，缺省为关闭 |
+| `appearance.json` 的 `showGameArtworkInGrid` | 网格档游戏页是否显示游戏背景图，缺省为关闭 |
 | `logs/host.log` | 运行日志，格式 `时间 [级别] [标签] 消息`；超 5 MiB 轮转为 `logs/host.<时间戳>.log`，保留最近 10 份 |
 | `plugins/{id}/` | 插件私有目录，含 `manifest.json`、`plugin.wasm`（入口）与可选 `assets/` |
 | `downloads/` | 下载任务数据：`<taskId>.part`（部分文件）与 `<taskId>.meta.json`（断点元数据）；完成时同盘原子改名到目标路径 |
@@ -169,7 +172,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
 - 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
 - 外观与配置：`get_appearance`、`save_appearance`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档套用、其他档位清除）
-- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 可传 `logo: true`，按游戏可执行文件对应的 Steam App ID 读取本机库缓存中的 `logo.png`，返回 PNG 字节或空值。缺图或解码失败时，游戏页显示文字标题。省略 `logo` 时优先读取游戏安装目录的 `assets/app-background.png` 或旧版 `launcher-assets/app-background.png`，缺图时回落 Steam 横幅，再回落游戏封面。自定义壁纸和透明背景遵循背景档位设置。
+- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 可传 `logo: true`，中文界面优先读取 Steam 库缓存的 `logo_schinese.png`，然后尝试 `logo.png` 和安装目录的 `assets/game-logo.png` 或旧版 `launcher-assets/game-logo.png`。缺图或解码失败时，游戏页显示文字标题。省略 `logo` 时优先读取游戏安装目录的 `assets/app-background.png` 或旧版 `launcher-assets/app-background.png`，缺图时回落 Steam 横幅，再回落游戏封面。自定义壁纸和透明背景遵循背景档位设置。
 - 对话框：`dialog_pick_executable`、`dialog_pick_folder`、`dialog_pick_image`、`dialog_pick_wallpaper`、`dialog_pick_plugin`
 - 模块与账户：`modules_list`、`account_invoke`
 - 下载器：`downloader_invoke`

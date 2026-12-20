@@ -99,10 +99,8 @@ export function useHomeChrome(
         )
         context.filter = 'none'
         context.globalAlpha = dim
-        context.fillStyle =
-          style.getPropertyValue('--wallpaper-shade-color').trim() ||
-          style.getPropertyValue('--backdrop-dim-color').trim() ||
-          canvasColor
+        const shade = frame.querySelector('.backdrop-shade')
+        context.fillStyle = shade ? getComputedStyle(shade).backgroundColor : canvasColor
         context.fillRect(0, 0, width, height)
 
         try {

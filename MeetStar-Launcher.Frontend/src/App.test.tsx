@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import App from './App'
 import { installMockHost } from './api/mock'
 import { writeSelectedGame } from './selected-game'
+import { writeBackground } from './wallpaper'
 import { introFor } from './game-intros'
 import { toContentLocale } from './content-locale'
 import { currentLocale } from './i18n'
@@ -17,9 +18,46 @@ vi.mock('./wallpaper', async (importOriginal) => ({
   loadWallpaper: async () => null,
 }))
 
-it('页面切换保留背景，导航返回与整合包离开确认一致', async () => {
+it('网格档默认不显示游戏背景，开启开关后游戏页恢复显示', async () => {
   installMockHost()
   writeSelectedGame('Hearts of Iron IV')
+  // 默认关闭：游戏页只有网格底层
+  localStorage.setItem(
+    'meetstar.background',
+    JSON.stringify({ kind: 'grid', opacity: 50, dim: 35, blur: 0 }),
+  )
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    expect(container.querySelector('.home-mark h1')?.textContent).toBe('Hearts of Iron IV')
+    expect(container.querySelector('.backdrop-image')).toBeNull()
+
+    // 开关写入后重挂载：游戏页出现背景图层，副标题仍随语言取介绍
+    writeBackground({ kind: 'grid', opacity: 50, showGameArtworkInGrid: true })
+    await act(async () => root.unmount())
+    const container2 = document.createElement('div')
+    document.body.appendChild(container2)
+    const root2 = createRoot(container2)
+    try {
+      await act(async () => root2.render(<App />))
+      expect(container2.querySelector('.backdrop-image')).not.toBeNull()
+    } finally {
+      await act(async () => root2.unmount())
+      container2.remove()
+    }
+  } finally {
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('网格档只在游戏页显示游戏背景，导航返回与整合包离开确认一致', async () => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  // 开启网格档游戏背景开关，用例核对的是开启后的背景与导航行为
+  writeBackground({ kind: 'grid', opacity: 50, showGameArtworkInGrid: true })
   localStorage.setItem('meetstar.launches', JSON.stringify([{ name: 'Stellaris', at: 1 }]))
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -40,9 +78,10 @@ it('页面切换保留背景，导航返回与整合包离开确认一致', asyn
   try {
     await act(async () => root.render(<App />))
     expect(container.querySelector('.home-mark h1')?.textContent).toBe('Hearts of Iron IV')
-    expect(container.querySelector('.home-tagline')?.textContent).toBe(
-      introFor('Hearts of Iron IV', toContentLocale(currentLocale())),
-    )
+    // 副标题随界面语言取中英介绍，本用例核对的是背景与导航，按当前语言校验对应文案
+    const tagline = container.querySelector('.home-tagline')?.textContent
+    expect(tagline?.length).toBeGreaterThan(10)
+    expect(tagline).toBe(introFor('Hearts of Iron IV', toContentLocale(currentLocale())))
     const background = container.querySelector('.backdrop-image')
     expect(background).not.toBeNull()
     expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('false')
@@ -74,11 +113,12 @@ it('页面切换保留背景，导航返回与整合包离开确认一致', asyn
         .querySelector('.sb-settings-slot button:nth-child(2)')
         ?.getAttribute('aria-selected'),
     ).toBe('true')
-    expect(container.querySelector('.backdrop-image')).toBe(background)
+    expect(container.querySelector('.backdrop')).not.toBeNull()
+    expect(container.querySelector('.backdrop-image')).toBeNull()
     main.scrollTop = 80
     await back()
     expect(container.querySelector('.home')).not.toBeNull()
-    expect(container.querySelector('.backdrop-image')).toBe(background)
+    expect(container.querySelector('.backdrop-image')).not.toBeNull()
     // 回到先前的库视图条目，滚动位置随条目恢复（弹窗时代弹窗不再随之重开）
     expect(main.scrollTop).toBe(240)
 
@@ -102,6 +142,13 @@ it('页面切换保留背景，导航返回与整合包离开确认一致', asyn
       introFor('Stellaris', toContentLocale(currentLocale())),
     )
     expect(container.querySelector('.sb-recent-game')?.getAttribute('aria-selected')).toBe('true')
+    for (const selector of ['.sb-collection', '.sb-settings']) {
+      await click(selector)
+      expect(container.querySelector('.backdrop')).not.toBeNull()
+      expect(container.querySelector('.backdrop-image')).toBeNull()
+      await back()
+      expect(container.querySelector('.backdrop-image')).not.toBeNull()
+    }
     await click('.sb-home')
     expect(container.querySelector('.home-mark h1')?.textContent).toBe('MeetStar Launcher')
     expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('true')

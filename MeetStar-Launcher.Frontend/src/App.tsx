@@ -134,6 +134,8 @@ const STARTUP_SHAPES: Record<View, SkeletonShape[]> = {
 }
 const COVER_FALLBACK_BLUR = 18
 const GAME_BACKDROP_DIM = 0.18
+const TRANSPARENT_GAME_BACKDROP_DIM = 0.12
+const GRID_GAME_BACKDROP_DIM = 0.5
 /** 背景图饱和度增强为固定值：材质档位只作用于面板类表面，换材质时背景保持不变。 */
 const WALLPAPER_SATURATION = 1.16
 /** 启动再快也让忙碌态留足时间，否则用户看不到任何反馈 */
@@ -239,6 +241,7 @@ function syncAppearance(
       kind: appearance.backgroundKind,
       opacity: appearance.backgroundOpacity,
       showGameArtworkInTransparent: appearance.showGameArtworkInTransparent,
+      showGameArtworkInGrid: appearance.showGameArtworkInGrid,
       dim: appearance.backgroundDim,
       blur: appearance.backgroundBlur,
     }),
@@ -459,7 +462,10 @@ function LauncherApp() {
    * 请求带序号，快速连点时只接受最后一次的结果。
    */
   const executablePath = selected?.executablePath ?? null
-  const canLoadGameArtwork = background.kind !== 'none' || background.showGameArtworkInTransparent
+  const canLoadGameArtwork =
+    background.kind !== 'none' ||
+    background.showGameArtworkInTransparent ||
+    background.showGameArtworkInGrid
   useEffect(() => {
     const request = ++artworkRequest.current
     setHeroArtwork(null)
@@ -503,7 +509,7 @@ function LauncherApp() {
     }
   }, [executablePath, desktop])
 
-  /** 窗口背景与页面路由独立，背景图跨页面持续显示。 */
+  /** 缓存所选游戏的图片，切回游戏页时可立即显示。 */
   const gameCover = selected ? coverFor(selected.name) : null
   const heroImage =
     heroArtwork?.executablePath === executablePath && heroArtwork.locale === locale
@@ -512,6 +518,7 @@ function LauncherApp() {
   const [displayedEntry, viewLeaving, stageRef] = useViewPresence(navigationEntry)
   const displayedView = displayedEntry.view
   const isHome = displayedView === 'library'
+  const isTransparentHome = isHome && background.kind === 'none'
   const hasPageSurfaces =
     displayedView === 'settings' || displayedView === 'collection' || displayedView === 'downloads'
   const gameArtwork = heroImage ?? gameCover
@@ -521,8 +528,19 @@ function LauncherApp() {
     isHome &&
     selected !== null &&
     gameArtwork !== null
+  const clipGridArtwork =
+    background.kind === 'grid' && background.showGameArtworkInGrid && isHome && selected !== null
   const showBackground = startupReady && (background.kind !== 'none' || showTransparentArtwork)
-  const backdropImage = showBackground ? (hasWallpaper ? wallpaperUrl : gameArtwork) : null
+  const hideGridArtwork = background.kind === 'grid' && hasPageSurfaces
+  // 网格档只有在开关开启时才把游戏图叠进主内容区；关闭时只有网格底层。
+  const backdropImage =
+    showBackground && !hideGridArtwork
+      ? hasWallpaper
+        ? wallpaperUrl
+        : showTransparentArtwork || clipGridArtwork
+          ? gameArtwork
+          : null
+      : null
   const hasBackdrop = !!backdropImage && (!showTransparentArtwork || background.opacity > 0)
 
   useLayoutEffect(() => {
@@ -599,16 +617,17 @@ function LauncherApp() {
   const usingCoverFallback = !hasWallpaper && !heroImage && !!gameCover
 
   const shadeGameBackdrop = isHome && selected !== null && hasBackdrop && !hasWallpaper
-  const backdropDim = hasWallpaper
-    ? background.dim / 100
-    : shadeGameBackdrop
-      ? GAME_BACKDROP_DIM
-      : 0
+  const gameBackdropDim = clipGridArtwork
+    ? GRID_GAME_BACKDROP_DIM
+    : showTransparentArtwork
+      ? TRANSPARENT_GAME_BACKDROP_DIM
+      : GAME_BACKDROP_DIM
+  const backdropDim = hasWallpaper ? background.dim / 100 : shadeGameBackdrop ? gameBackdropDim : 0
   const backdropBlur = hasWallpaper ? background.blur : usingCoverFallback ? COVER_FALLBACK_BLUR : 0
   const wallpaperSaturation = WALLPAPER_SATURATION
   useHomeChrome(
     frameRef,
-    isHome && hasBackdrop ? backdropImage : null,
+    isHome && hasBackdrop && !showTransparentArtwork && !clipGridArtwork ? backdropImage : null,
     backdropDim,
     backdropBlur,
     wallpaperSaturation,
@@ -618,6 +637,7 @@ function LauncherApp() {
   const backdropStyle = {
     '--wallpaper-image': backdropImage ? `url("${backdropImage}")` : 'none',
     '--wallpaper-dim': String(backdropDim),
+    '--wallpaper-shade-color': shadeGameBackdrop ? (clipGridArtwork ? '#444' : '#000') : undefined,
     '--wallpaper-blur': `${backdropBlur}px`,
     '--wallpaper-saturation': wallpaperSaturation,
   } as React.CSSProperties
@@ -1103,6 +1123,7 @@ function LauncherApp() {
       backgroundKind: normalized.kind,
       backgroundOpacity: normalized.opacity,
       showGameArtworkInTransparent: normalized.showGameArtworkInTransparent,
+      showGameArtworkInGrid: normalized.showGameArtworkInGrid,
       backgroundDim: normalized.dim,
       backgroundBlur: normalized.blur,
     })
@@ -1193,25 +1214,27 @@ function LauncherApp() {
   return (
     <div
       ref={frameRef}
-      className={`window${isHome ? ' is-home' : ''}${hasPageSurfaces ? ' has-page-surfaces' : ''}${windowFocused ? '' : ' is-inactive'}`}
-      style={
-        {
-          '--chrome-opacity': `${background.opacity}%`,
-          '--wallpaper-shade-color': shadeGameBackdrop ? '#000' : undefined,
-        } as React.CSSProperties
-      }
+      className={`window${isHome ? ' is-home' : ''}${isTransparentHome ? ' is-home-transparent' : ''}${hasPageSurfaces ? ' has-page-surfaces' : ''}${windowFocused ? '' : ' is-inactive'}`}
+      style={{ '--chrome-opacity': `${background.opacity}%` } as React.CSSProperties}
     >
       {/* 透明档的半透底色：单独一层，网格与游戏背景都不在时也生效 */}
       <div className="surface-veil" style={{ opacity: surfaceVeil }} />
       {showBackground && (
         <div
-          className={`backdrop${hasBackdrop ? ' has-backdrop' : ''}`}
+          className={`backdrop${hasBackdrop ? ' has-backdrop' : ''}${showTransparentArtwork ? ' backdrop-game-bounds' : ''}`}
           style={showTransparentArtwork ? { opacity: background.opacity / 100 } : undefined}
         >
           {hasBackdrop && (
-            <div ref={backdropRef} className="backdrop-image" style={backdropStyle}>
+            <div
+              ref={backdropRef}
+              className={`backdrop-image${clipGridArtwork ? ' backdrop-game-bounds' : ''}`}
+              style={backdropStyle}
+            >
               <div className="backdrop-wallpaper" />
               <div className="backdrop-shade" />
+              {isHome && !showTransparentArtwork && (
+                <div className="home-scrim" aria-hidden="true" />
+              )}
             </div>
           )}
         </div>
@@ -1409,12 +1432,6 @@ function LauncherApp() {
         <div className="sb-scrim" onClick={collapseSidebar} onWheel={onScrimWheel} />
       </div>
 
-      {/* 底部暗角按窗口定位：放在 .home 里会被 .main 的 padding 收进内容盒，
-          右缘与底缘停在离窗边 26px 处，与铺满整窗的背景图之间露出一条硬边 */}
-      {hasBackdrop && isHome && !showTransparentArtwork && (
-        <div className="home-scrim" aria-hidden="true" />
-      )}
-
       <AccountView
         open={accountOpen}
         unavailableCode={accountUnavailable}
@@ -1513,6 +1530,7 @@ function HomeMark({
   const taglineRef = useTaglineChars(tagline)
   const [gameLogo, setGameLogo] = useState<{
     path: string
+    locale: string
     url: string
     bounds: NonNullable<ReturnType<typeof measureLogo>>
   } | null>(null)
@@ -1531,7 +1549,7 @@ function HomeMark({
         await image.decode()
         if (cancelled) return
         const bounds = measureLogo(image)
-        if (bounds) setGameLogo({ path, url, bounds })
+        if (bounds) setGameLogo({ path, locale, url, bounds })
       } catch (error) {
         if (!cancelled) console.warn('读取游戏标题图失败', error)
       }
@@ -1543,12 +1561,15 @@ function HomeMark({
       setGameLogo((current) => (current?.path === path ? null : current))
     }
   }, [executablePath, locale])
-  const logo = gameLogo?.path === executablePath ? gameLogo : null
+  const logo = gameLogo?.path === executablePath && gameLogo.locale === locale ? gameLogo : null
+  const logoRef = useChangeTween<HTMLHeadingElement>(logo?.url ?? null, (el) =>
+    playEnter(el, 'page'),
+  )
   return (
     <div ref={riseRef} className="home-mark">
       {!isGame && <span className="home-star" aria-hidden="true" />}
       {logo ? (
-        <h1 className="home-game-logo-heading">
+        <h1 ref={logoRef} className="home-game-logo-heading">
           <HomeGameLogo title={title} url={logo.url} bounds={logo.bounds} />
         </h1>
       ) : (
