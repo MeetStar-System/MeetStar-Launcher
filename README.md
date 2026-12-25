@@ -47,6 +47,8 @@
 
 启动的 exe 与参数由你填写。HOI4 的整合包启动会在游戏用户数据目录生成模组加载配置，并备份原配置。
 
+在启动器的启动命令或快捷方式目标末尾加上 `--splash-duration-ms 3000`，可让冷启动窗口至少显示 3 秒。默认在首屏就绪后立即进入主窗口。
+
 ## 遇到问题或有建议？
 
 在 [GitHub Issues](https://github.com/MeetStar-System/MeetStar-Launcher/issues) 反馈时，请说明遇到的问题、之前的操作，并按需附上截图；提交前遮住账号等个人信息。

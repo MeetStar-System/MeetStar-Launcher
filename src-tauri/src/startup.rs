@@ -3,8 +3,8 @@
 //! 原生控件与窗体切换在主线程执行。库初始化及 WebView 创建从工作线程发起，
 //! 让原生窗口能处理绘制和关闭消息，也避开 WebView2 同步创建的死锁限制。
 
-use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow, WebviewWindowBuilder, Window};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
@@ -12,11 +12,27 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 const SPLASH_LABEL: &str = "startup";
 pub const MAIN_LABEL: &str = "main";
 const BRAND_NAME: &str = "MeetStar Launcher";
+// 与前端 tokens.css 的 --stagger 同步。启动窗不等 WebView 加载，也不延迟交接。
+const TITLE_STEP: Duration = Duration::from_millis(26);
+
+fn visible_title(elapsed: Duration, animate: bool) -> &'static str {
+    if !animate {
+        return BRAND_NAME;
+    }
+    let steps = elapsed.as_millis() / TITLE_STEP.as_millis();
+    let count = steps.min(BRAND_NAME.chars().count() as u128) as usize + 1;
+    match BRAND_NAME.char_indices().nth(count) {
+        Some((end, _)) => &BRAND_NAME[..end],
+        None => BRAND_NAME,
+    }
+}
+
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Loading,
+    Waiting,
     Ready,
     Failed,
 }
@@ -24,6 +40,47 @@ enum Phase {
 struct Startup {
     phase: Mutex<Phase>,
     is_chinese: bool,
+    shown_at: OnceLock<Instant>,
+    minimum_duration: Duration,
+}
+
+fn splash_duration(mut args: impl Iterator<Item = String>) -> Duration {
+    while let Some(arg) = args.next() {
+        if arg == "--" {
+            break;
+        }
+        let value = if arg == "--splash-duration-ms" {
+            args.next()
+        } else if let Some(value) = arg.strip_prefix("--splash-duration-ms=") {
+            Some(value.to_owned())
+        } else {
+            continue;
+        };
+        if let Some(ms) = value.and_then(|v| v.parse::<u32>().ok()) {
+            return Duration::from_millis(ms.into());
+        }
+        crate::logging::warn("startup", "启动窗展示时间无效，使用默认时间");
+        break;
+    }
+    Duration::ZERO
+}
+
+fn report_stage(app: &AppHandle, zh: &'static str, en: &'static str) {
+    let handle = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || {
+        if is_loading(&handle) {
+            set_status(
+                &handle,
+                if handle.state::<Startup>().is_chinese {
+                    zh
+                } else {
+                    en
+                },
+            );
+        }
+    }) {
+        crate::logging::warn("startup", &format!("更新启动阶段失败：{error}"));
+    }
 }
 
 /// 创建原生加载窗口。创建失败时由调用方显示原生错误并结束启动。
@@ -38,6 +95,8 @@ pub fn prepare(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Startup {
         phase: Mutex::new(Phase::Loading),
         is_chinese,
+        shown_at: OnceLock::new(),
+        minimum_duration: splash_duration(std::env::args().skip(1)),
     });
     let splash = tauri::window::WindowBuilder::new(app, SPLASH_LABEL)
         .title(BRAND_NAME)
@@ -66,6 +125,7 @@ pub fn prepare(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         theme == tauri::Theme::Dark,
     )?;
     splash.show()?;
+    app.state::<Startup>().shown_at.get_or_init(Instant::now);
     Ok(())
 }
 
@@ -83,7 +143,17 @@ pub fn start(app: &AppHandle) {
 
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        report_stage(
+            &app,
+            "正在读取游戏库与版本信息…",
+            "Loading games and versions…",
+        );
         app.manage(crate::domain::library::init_library());
+        report_stage(
+            &app,
+            "正在初始化下载与插件…",
+            "Loading downloads and plugins…",
+        );
         crate::bus::bridge::attach(&app);
         downloader_bridge::attach(&app);
         crate::commands::mods::attach_download_install(&app);
@@ -91,6 +161,7 @@ pub fn start(app: &AppHandle) {
         if !is_loading(&app) {
             return;
         }
+        report_stage(&app, "正在加载主界面…", "Loading main interface…");
         let Some(config) = app
             .config()
             .app
@@ -147,26 +218,67 @@ pub fn startup_ready(window: WebviewWindow) {
     let app = window.app_handle().clone();
     let callback_app = app.clone();
     if let Err(error) = app.run_on_main_thread(move || {
-        if !is_loading(&callback_app) {
-            return;
-        }
-        if let Err(error) = window.show() {
-            fail(&callback_app, &format!("显示主窗口失败：{error}"));
-            return;
-        }
         let startup = callback_app.state::<Startup>();
-        *startup.phase.lock().expect("启动状态锁被毒化") = Phase::Ready;
-
-        if let Some(splash) = callback_app.get_window(SPLASH_LABEL) {
-            let _ = splash.hide();
-            if let Err(error) = splash.destroy() {
-                crate::logging::warn("startup", &format!("关闭加载窗口失败：{error}"));
+        {
+            let mut phase = startup.phase.lock().expect("启动状态锁被毒化");
+            if *phase != Phase::Loading {
+                return;
             }
+            *phase = Phase::Waiting;
         }
-        let _ = window.set_focus();
+        let remaining = startup.minimum_duration.saturating_sub(
+            startup
+                .shown_at
+                .get()
+                .map(Instant::elapsed)
+                .unwrap_or_default(),
+        );
+        if remaining.is_zero() {
+            show_main(window);
+            return;
+        }
+        let count = callback_app
+            .try_state::<crate::domain::library::SharedLibrary>()
+            .and_then(|library| library.try_lock().ok().map(|lib| lib.items.len()));
+        let message = match (startup.is_chinese, count) {
+            (true, Some(n)) => format!("准备就绪 · 已加载 {n} 款游戏"),
+            (false, Some(1)) => "Ready · 1 game loaded".to_owned(),
+            (false, Some(n)) => format!("Ready · {n} games loaded"),
+            (true, None) => "准备就绪".to_owned(),
+            (false, None) => "Ready".to_owned(),
+        };
+        set_status(&callback_app, &message);
+        // 等待期间保持消息循环畅通，关闭按钮仍可退出。
+        std::thread::spawn(move || {
+            std::thread::sleep(remaining);
+            if let Err(error) = callback_app.run_on_main_thread(move || show_main(window)) {
+                crate::logging::error("startup", &format!("提交延迟交接失败：{error}"));
+            }
+        });
     }) {
         crate::logging::error("startup", &format!("提交窗口交接失败：{error}"));
     }
+}
+
+fn show_main(window: WebviewWindow) {
+    let callback_app = window.app_handle();
+    if !has_phase(callback_app, Phase::Waiting) {
+        return;
+    }
+    if let Err(error) = window.show() {
+        fail(callback_app, &format!("显示主窗口失败：{error}"));
+        return;
+    }
+    let startup = callback_app.state::<Startup>();
+    *startup.phase.lock().expect("启动状态锁被毒化") = Phase::Ready;
+
+    if let Some(splash) = callback_app.get_window(SPLASH_LABEL) {
+        let _ = splash.hide();
+        if let Err(error) = splash.destroy() {
+            crate::logging::warn("startup", &format!("关闭加载窗口失败：{error}"));
+        }
+    }
+    let _ = window.set_focus();
 }
 
 /// 用户关闭加载窗口时退出整个应用，避免后台留下隐藏的主窗口。
@@ -184,7 +296,11 @@ pub fn on_window_event(window: &Window, event: &tauri::WindowEvent) {
 fn report_failure(app: &AppHandle, reason: &str) {
     let callback_app = app.clone();
     let reason = reason.to_owned();
-    let _ = app.run_on_main_thread(move || fail(&callback_app, &reason));
+    let _ = app.run_on_main_thread(move || {
+        if is_loading(&callback_app) {
+            fail(&callback_app, &reason);
+        }
+    });
 }
 
 /// 记录启动错误并用系统对话框告知用户。关闭对话框后以失败状态退出。
@@ -192,7 +308,7 @@ pub fn fail(app: &AppHandle, reason: &str) {
     let startup = app.state::<Startup>();
     {
         let mut phase = startup.phase.lock().expect("启动状态锁被毒化");
-        if *phase != Phase::Loading {
+        if !matches!(*phase, Phase::Loading | Phase::Waiting) {
             return;
         }
         *phase = Phase::Failed;
@@ -216,7 +332,7 @@ pub fn fail(app: &AppHandle, reason: &str) {
 }
 
 #[cfg(target_os = "windows")]
-use windows_splash::install_progress;
+use windows_splash::{install_progress, set_status};
 
 #[cfg(target_os = "windows")]
 mod windows_splash {
@@ -248,7 +364,9 @@ mod windows_splash {
                     DRAWITEMSTRUCT, MARGINS, ODS_FOCUS, ODS_SELECTED,
                 },
                 HiDpi::GetDpiForWindow,
-                Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
+                Shell::{
+                    DefSubclassProc, GetWindowSubclass, RemoveWindowSubclass, SetWindowSubclass,
+                },
                 WindowsAndMessaging::{
                     CreateWindowExW, DrawIconEx, GetClientRect, GetDlgItem, KillTimer, LoadIconW,
                     MoveWindow, PostMessageW, SetTimer, SystemParametersInfoW, BS_OWNERDRAW,
@@ -268,6 +386,7 @@ mod windows_splash {
         message: Vec<u16>,
         icon: HICON,
         started: Instant,
+        title: &'static str,
         animate: bool,
         colors: Palette,
     }
@@ -376,6 +495,7 @@ mod windows_splash {
                 icon,
                 message: message.encode_utf16().chain([0]).collect(),
                 started: Instant::now(),
+                title: super::BRAND_NAME,
                 animate: animate != 0,
                 colors: Palette::new(dark, apply_backdrop(hwnd, dark)),
             });
@@ -406,8 +526,33 @@ mod windows_splash {
             if (*state).animate {
                 (*state).animate = SetTimer(hwnd, PROGRESS_TIMER, 24, None) != 0;
             }
+            (*state).title = super::visible_title((*state).started.elapsed(), (*state).animate);
         }
         Ok(())
+    }
+
+    // 只在主线程读取子类状态，窗口销毁后不保留状态指针。
+    pub(super) fn set_status(app: &tauri::AppHandle, message: &str) {
+        use tauri::Manager;
+        let Some(window) = app.get_window(super::SPLASH_LABEL) else {
+            return;
+        };
+        let Ok(hwnd) = window.hwnd() else { return };
+        let mut reference = 0;
+        unsafe {
+            if GetWindowSubclass(hwnd.0, Some(splash_proc), SUBCLASS_ID, &mut reference) == 0
+                || reference == 0
+            {
+                return;
+            }
+            (*(reference as *mut SplashPaint)).message =
+                message.encode_utf16().chain([0]).collect();
+            let mut rect = track_rect(hwnd.0);
+            rect.left = control_pixels(hwnd.0, 94);
+            rect.top = control_pixels(hwnd.0, 52);
+            rect.bottom = control_pixels(hwnd.0, 75);
+            InvalidateRect(hwnd.0, &rect, 0);
+        }
     }
 
     unsafe extern "system" fn splash_proc(
@@ -425,7 +570,14 @@ mod windows_splash {
                 0
             }
             WM_TIMER if wparam == PROGRESS_TIMER => {
-                let rect = track_rect(hwnd);
+                let mut rect = track_rect(hwnd);
+                if (*state).title != super::BRAND_NAME {
+                    let next = super::visible_title((*state).started.elapsed(), true);
+                    if next != (*state).title {
+                        (*state).title = next;
+                        rect.top = control_pixels(hwnd, 22);
+                    }
+                }
                 InvalidateRect(hwnd, &rect, 0);
                 0
             }
@@ -616,9 +768,10 @@ mod windows_splash {
                 right: track.right,
                 bottom: px(75),
             };
+            let title_text: Vec<u16> = state.title.encode_utf16().chain([0]).collect();
             paint_text(
                 dc,
-                w!("MeetStar Launcher"),
+                title_text.as_ptr(),
                 &mut title,
                 px(22),
                 600,
@@ -712,6 +865,35 @@ mod windows_splash {
 }
 
 #[cfg(target_os = "macos")]
+const STATUS_TAG: isize = 0x4d54;
+
+#[cfg(target_os = "macos")]
+fn set_status(app: &AppHandle, message: &str) {
+    set_splash_label(app, STATUS_TAG, message);
+}
+
+#[cfg(target_os = "macos")]
+fn set_splash_label(app: &AppHandle, tag: isize, message: &str) {
+    use objc2_app_kit::{NSTextField, NSWindow};
+    use objc2_foundation::NSString;
+    let Some(window) = app.get_window(SPLASH_LABEL) else {
+        return;
+    };
+    let Ok(ptr) = window.ns_window() else { return };
+    // 仅在主线程访问仍由 Tauri 持有的窗口。
+    let native = unsafe { &*ptr.cast::<NSWindow>() };
+    let Some(view) = native
+        .contentView()
+        .and_then(|content| content.viewWithTag(tag))
+    else {
+        return;
+    };
+    if let Some(field) = view.downcast_ref::<NSTextField>() {
+        field.setStringValue(&NSString::from_str(message));
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn install_progress(
     window: &Window,
     message: &str,
@@ -722,7 +904,7 @@ fn install_progress(
     use objc2_app_kit::{
         NSAutoresizingMaskOptions, NSColor, NSFont, NSImage, NSImageView, NSProgressIndicator,
         NSTextField, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-        NSVisualEffectView, NSWindow, NSWindowButton, NSWindowTitleVisibility,
+        NSVisualEffectView, NSWindow, NSWindowButton, NSWindowTitleVisibility, NSWorkspace,
     };
     use objc2_foundation::{NSData, NSPoint, NSRect, NSSize, NSString};
 
@@ -761,7 +943,13 @@ fn install_progress(
         content.addSubview(&image);
     }
 
-    let title = NSTextField::labelWithString(&NSString::from_str(BRAND_NAME), main_thread);
+    const TITLE_TAG: isize = 0x4d53;
+    let animate = !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion();
+    let title = NSTextField::labelWithString(
+        &NSString::from_str(visible_title(Duration::ZERO, animate)),
+        main_thread,
+    );
+    title.setTag(TITLE_TAG);
     title.setFont(Some(&NSFont::systemFontOfSize_weight(22.0, 0.3)));
     title.setFrame(NSRect::new(
         NSPoint::new(94.0, 80.0),
@@ -770,6 +958,7 @@ fn install_progress(
     content.addSubview(&title);
 
     let label = NSTextField::labelWithString(&NSString::from_str(message), main_thread);
+    label.setTag(STATUS_TAG);
     label.setFont(Some(&NSFont::systemFontOfSize(14.0)));
     label.setTextColor(Some(&NSColor::secondaryLabelColor()));
     label.setFrame(NSRect::new(
@@ -785,5 +974,61 @@ fn install_progress(
     progress.setIndeterminate(true);
     content.addSubview(&progress);
     unsafe { progress.startAnimation(None) };
+    if animate {
+        // 只向主线程投递时间点，不跨线程持有 AppKit 控件。交接后窗口可能已经销毁。
+        let app = window.app_handle().clone();
+        let started = std::time::Instant::now();
+        tauri::async_runtime::spawn_blocking(move || loop {
+            std::thread::sleep(TITLE_STEP);
+            if is_ready(&app) || has_phase(&app, Phase::Failed) {
+                break;
+            }
+            let is_last_frame = visible_title(started.elapsed(), true) == BRAND_NAME;
+            let handle = app.clone();
+            if let Err(error) = app.run_on_main_thread(move || {
+                set_splash_label(&handle, TITLE_TAG, visible_title(started.elapsed(), true));
+            }) {
+                crate::logging::warn("startup", &format!("更新启动标题失败：{error}"));
+                break;
+            }
+            if is_last_frame {
+                break;
+            }
+        });
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duration_accepts_both_forms_and_ignores_unrelated_args() {
+        let parse = |args: &str| splash_duration(args.split_whitespace().map(str::to_owned));
+        assert_eq!(
+            parse("test.mslplugin --splash-duration-ms 3000"),
+            Duration::from_secs(3)
+        );
+        assert_eq!(parse("--splash-duration-ms=45000"), Duration::from_secs(45));
+        for args in [
+            "",
+            "--splash-duration-ms",
+            "--splash-duration-ms -1",
+            "--splash-duration-ms=abc",
+            "-- --splash-duration-ms 1",
+        ] {
+            assert_eq!(parse(args), Duration::ZERO);
+        }
+    }
+
+    #[test]
+    fn title_reveals_once_and_skips_missed_frames() {
+        assert_eq!(visible_title(Duration::ZERO, true), "M");
+        assert_eq!(visible_title(TITLE_STEP * 7, true), "MeetStar");
+        assert_eq!(visible_title(TITLE_STEP * 9, true), "MeetStar L");
+        assert_eq!(visible_title(TITLE_STEP * 16, true), BRAND_NAME);
+        assert_eq!(visible_title(STARTUP_TIMEOUT, true), BRAND_NAME);
+        assert_eq!(visible_title(Duration::ZERO, false), BRAND_NAME);
+    }
 }
