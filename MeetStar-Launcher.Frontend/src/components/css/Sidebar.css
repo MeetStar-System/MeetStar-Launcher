@@ -8,8 +8,12 @@
     opacity var(--dur-base) var(--ease);
 }
 
+/* 展开时给右缘一道投影，把「压在内容之上」这层关系说出来。
+   面板同时换更厚的玻璃：底下的内容透上来会跟侧栏文字抢注意力。
+   固定用黑色而不是 --ink：深色主题里 --ink 是浅色，混出来会变成发光边 */
 .sidebar:not(.collapsed) {
   background-color: var(--pane-fill-strong);
+  box-shadow: 10px 32px 20px -10px rgba(0, 0, 0, 0.28);
 }
 
 /* 拖拽期间关掉过渡，宽度直接跟手 */
@@ -129,6 +133,10 @@
 }
 
 .sb-recent-emblem {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--face-sunken);
   font-size: var(--fs-sm);
   font-weight: 600;
 }
@@ -137,13 +145,27 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   filter: grayscale(55%);
   transition: filter var(--dur-fast) var(--ease);
 }
 
+.sb-recent-emblem:has(img)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink-3) 65%, var(--pane-solid));
+  opacity: 0.28;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
 .sb-recent-game:is(:hover, :focus-visible, [aria-selected='true']) .sb-recent-emblem img {
   filter: grayscale(15%);
+}
+
+.sb-recent-game:is(:hover, :focus-visible, [aria-selected='true']) .sb-recent-emblem::after {
+  opacity: 0.1;
 }
 
 /* 启动期最近游戏的骨架行：复用 .game-row 的行盒与高度，只放占位块。

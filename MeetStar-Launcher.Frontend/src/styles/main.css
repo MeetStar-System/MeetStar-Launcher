@@ -460,6 +460,7 @@ svg {
 .window.is-home .sidebar:not(.collapsed) {
   /* 展开面板压在内容之上，边缘加重以承接投影 */
   border-right-color: color-mix(in srgb, var(--chrome-ink) 45%, transparent);
+  box-shadow: 8px 0 20px -12px rgb(0 0 0 / 55%);
 }
 
 .window.is-home:has(.home-game) .sidebar:not(.collapsed) {
@@ -510,6 +511,11 @@ svg {
 .window.is-home .sidebar .game-row {
   --row-ink: var(--chrome-ink);
   --row-emblem-ink: var(--chrome-ink);
+}
+
+.window.is-home .sb-recent-emblem {
+  border-color: transparent;
+  background: transparent;
 }
 
 .window.is-home .sidebar .game-row:hover,
