@@ -916,20 +916,38 @@ svg {
 
 .home-game {
   grid-template-columns: minmax(0, 1fr);
-  align-content: start;
+  grid-template-areas: 'mark';
   place-items: start;
   gap: 20px;
   margin-left: 0;
   padding-block: 0 116px;
 }
 
-@media (min-width: 761px) {
+.home-game .home-tip {
+  grid-area: tip;
+}
+
+@media (width < 761px) {
   .home-game:has(.home-tip) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, min(300px, 35%));
+    grid-template-areas: 'tip' 'mark';
+    grid-template-rows: auto 1fr;
+  }
+}
+
+@media (min-width: 761px) {
+  .home-game {
+    --home-actions-width: min(360px, 45%);
+    grid-template-areas: 'mark tip';
+    grid-template-columns: minmax(0, 1fr) var(--home-actions-width);
+    padding-bottom: 0;
   }
 
   .home-game .home-tip {
     justify-self: end;
+  }
+
+  .home-game .home-launch {
+    max-width: var(--home-actions-width);
   }
 }
 
@@ -991,6 +1009,8 @@ svg {
 }
 
 .home-game .home-mark {
+  grid-area: mark;
+  align-self: end;
   align-items: flex-start;
   gap: 10px;
   padding-inline: 0;
