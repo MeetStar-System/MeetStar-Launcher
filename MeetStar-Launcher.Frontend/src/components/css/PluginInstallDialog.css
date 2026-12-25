@@ -1,12 +1,9 @@
-/* 插件安装确认对话框：元数据、权限清单、依赖解析三段，层次靠底色与描边。 */
 .plugin-install-meta {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: var(--face-sunken);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line);
 }
 
 .plugin-install-row {
@@ -57,18 +54,19 @@
 .plugin-perm-list {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
 }
 
 .plugin-perm-row {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--face);
+  padding-block: var(--sp-2);
   cursor: pointer;
+}
+
+.plugin-perm-row + .plugin-perm-row,
+.plugin-install-dep + .plugin-install-dep {
+  border-top: 1px solid var(--line);
 }
 
 .plugin-perm-row:hover {
@@ -103,8 +101,5 @@
   display: flex;
   align-items: baseline;
   gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--face-sunken);
+  padding-block: var(--sp-2);
 }

@@ -175,6 +175,12 @@ it('设置分区更新内容、滚动位置并记住最后一次手动选择', a
     const buttons = container.querySelectorAll<HTMLButtonElement>('.settings-nav button')
     const title = () => container.querySelector('.settings-section-title')?.textContent
     expect(title()).toBe(buttons[0].textContent)
+    for (const value of ['dark', 'solid']) {
+      const option = content.querySelector<HTMLButtonElement>(`[role="radio"][value="${value}"]`)!
+      await act(async () => option.click())
+      expect(option.getAttribute('aria-checked')).toBe('true')
+      expect(option.parentElement?.querySelectorAll('[aria-checked="true"]')).toHaveLength(1)
+    }
 
     content.scrollTop = 120
     await act(async () => {

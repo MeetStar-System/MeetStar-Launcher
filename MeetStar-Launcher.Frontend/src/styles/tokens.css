@@ -34,9 +34,9 @@
   /* 圆角：控件 8 / 面 12 / 浮层 16 / 徽标 13 */
   --r-control: 8px;
   --r-card: 10px;
-  --r-panel: 14px;
-  --r-modal: 18px;
-  --r-emblem: 13px;
+  --r-panel: 10px;
+  --r-modal: 12px;
+  --r-emblem: 5px;
 
   /* 间距六档 */
   --sp-1: 4px;
@@ -80,7 +80,7 @@
   /* 亮色（默认） */
   --canvas: #e3e7ee;
   --canvas-2: #eef1f6;
-  --pane-solid: #f8fafd;
+  --pane-solid: #edf0f5;
   --grain-strength: 0.065;
 
   /* 底图网格：用 SVG 画 1px 线，不用 linear-gradient（项目禁用渐变语法）。
@@ -89,7 +89,7 @@
   --grid-minor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M0 .5H32M.5 0V32' fill='none' stroke='%23121821' stroke-opacity='.04'/%3E%3C/svg%3E");
   --grid-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M0 .5H26M.5 0V26' fill='none' stroke='%23121821' stroke-opacity='.05'/%3E%3C/svg%3E");
 
-  --face: rgba(255, 255, 255, 0.55);
+  --face: rgba(255, 255, 255, 0.32);
   --face-hover: rgba(255, 255, 255, 0.82);
   --face-active: rgba(255, 255, 255, 0.96);
   --face-sunken: rgba(16, 24, 34, 0.045);
@@ -113,17 +113,15 @@
   --success: #1f8f55;
   --danger: #c33a2c;
 
-  --shadow-card: 0 10px 26px -20px rgba(16, 22, 32, 0.5);
+  --shadow-card: 0 2px 6px rgba(16, 22, 32, 0.06);
   --shadow-hover: 0 14px 30px -22px rgba(16, 22, 32, 0.42);
-  --shadow-pop: 0 28px 60px -24px rgba(16, 22, 32, 0.4);
+  --shadow-pop: 0 6px 24px rgba(16, 22, 32, 0.12);
   /* 背景图上的文字用深色边缘兜底；明暗主题共用同一组阴影 */
   --text-on-backdrop: #ffffff;
   --text-shadow-edge: 0 2px 5px rgba(6, 9, 14, 0.55), 0 0 18px rgba(6, 9, 14, 0.32);
   --text-shadow-edge-soft: 0 1px 2px rgba(6, 9, 14, 0.85), 0 0 10px rgba(6, 9, 14, 0.65);
   --scrim: rgba(20, 26, 36, 0.36);
-  /* 抽屉左缘投影：y 正向偏移 32px，让阴影从标题栏下方 50 多像素处才渐入，
-     贴住标题栏的一段保持干净；x 向只收 -10px，沿边均匀铺开不出现断层 */
-  --shadow-edge: -10px 32px 20px -10px rgba(16, 22, 32, 0.38);
+  --shadow-edge: -3px 0 12px rgba(16, 22, 32, 0.09);
   --raised: #fbfcfe;
 
   /* 窗口按钮：跟随 Windows 的固定色，不参与明暗主题 */
@@ -167,11 +165,11 @@ html[data-theme='dark'] {
   --success: #4ec98a;
   --danger: #e0574a;
 
-  --shadow-card: 0 12px 32px -18px rgba(0, 0, 0, 0.9);
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.16);
   --shadow-hover: 0 20px 44px -24px rgba(0, 0, 0, 0.9);
-  --shadow-pop: 0 24px 64px -20px rgba(0, 0, 0, 0.85);
+  --shadow-pop: 0 6px 24px rgba(0, 0, 0, 0.3);
   --scrim: rgba(6, 8, 12, 0.5);
-  --shadow-edge: -10px 32px 20px -10px rgba(0, 0, 0, 0.55);
+  --shadow-edge: -3px 0 12px rgba(0, 0, 0, 0.2);
   --raised: #1a2029;
 }
 

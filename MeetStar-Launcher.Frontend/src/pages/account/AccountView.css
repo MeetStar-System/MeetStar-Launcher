@@ -242,9 +242,6 @@
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 7px;
-  border: 1px solid var(--line);
-  background: var(--face);
   color: var(--ink-2);
   font-size: var(--fs-sm);
   font-weight: 600;

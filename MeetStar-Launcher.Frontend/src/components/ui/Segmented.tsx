@@ -1,13 +1,13 @@
-interface SegmentedOption {
-  value: string
+interface SegmentedOption<T extends string> {
+  value: T
   label: string
 }
 
-interface SegmentedProps {
-  value: string
-  options: SegmentedOption[]
+interface SegmentedProps<T extends string> {
+  value: T
+  options: readonly SegmentedOption<T>[]
   label: string
-  onChange: (value: string) => void
+  onChange: (value: T) => void
 }
 
 /**
@@ -15,7 +15,12 @@ interface SegmentedProps {
  * 不重排按钮；语义 role="radiogroup" 自绘，不依赖 radix 原件
  * （radix 无 Segmented，toggle-group 的语义与滑块动画不匹配）。
  */
-export default function Segmented({ value, options, label, onChange }: SegmentedProps) {
+export default function Segmented<T extends string>({
+  value,
+  options,
+  label,
+  onChange,
+}: SegmentedProps<T>) {
   const index = Math.max(
     0,
     options.findIndex((option) => option.value === value),
@@ -34,6 +39,7 @@ export default function Segmented({ value, options, label, onChange }: Segmented
           key={option.value}
           type="button"
           role="radio"
+          value={option.value}
           aria-checked={option.value === value}
           onClick={() => onChange(option.value)}
         >

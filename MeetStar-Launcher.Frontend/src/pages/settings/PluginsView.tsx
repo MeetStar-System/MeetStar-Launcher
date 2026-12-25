@@ -208,68 +208,95 @@ export default function PluginsView() {
     <>
       <section className="plugins-view">
         <header className="settings-panel-heading">
-          <h2>{t('plugins.title')}</h2>
+          <h2>
+            {t('plugins.title')}
+            {listStatus === 'ready' && <span className="plugins-count">{plugins.length}</span>}
+          </h2>
           <Btn variant="primary" onClick={() => void handleInstall()}>
-            <Icon name="folder" size={13} />
+            <Icon name="folder" size={16} />
             {t('plugins.install')}
           </Btn>
         </header>
-        <p className="plugins-hint">{t('plugins.installHint')}</p>
-
-        {listStatus === 'loading' ? (
-          <div role="status" aria-label={t('common.loading')}>
-            <SkeletonGroup shapes={['line', 'line', 'line']} />
-          </div>
-        ) : listStatus === 'failed' ? (
-          <p className="plugins-empty">{t('plugins.loadFailed')}</p>
-        ) : plugins.length === 0 ? (
-          <p className="plugins-empty">{t('plugins.empty')}</p>
-        ) : (
-          <div className="plugins-list">
-            {plugins.map((plugin) => (
-              <div key={plugin.id} className="plugins-card">
-                <div className="plugins-card-head">
-                  <span className="plugins-name">{plugin.name}</span>
-                  <span className="plugins-version plugins-mono">{plugin.version}</span>
-                  <span className="spacer" />
-                  <Btn
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setInvoke({
-                        pluginId: plugin.id,
-                        exportName: 'on_command',
-                        argsJson: '{}',
-                        result: '',
-                      })
-                    }
-                  >
-                    {t('plugins.invoke')}
-                  </Btn>
-                  <Btn variant="danger" size="sm" onClick={() => void handleUninstall(plugin.id)}>
-                    {t('plugins.uninstall')}
-                  </Btn>
-                </div>
-                <div className="plugins-id plugins-mono">{plugin.id}</div>
-                <div className="plugins-grants">
-                  <span className="plugins-grants-label">{t('plugins.grantedPermissions')}</span>
-                  {plugin.grantedPermissions.length === 0 ? (
-                    <span className="plugins-grant-none">{t('plugins.none')}</span>
-                  ) : (
-                    plugin.grantedPermissions.map((permission) => {
-                      const labelKey = PERMISSION_LABEL_KEYS[permission]
-                      return (
-                        <span key={permission} className="plugins-grant-tag">
-                          {labelKey ? t(labelKey) : permission}
-                        </span>
-                      )
-                    })
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <div className="plugins-list">
+          <table aria-label={t('plugins.title')}>
+            <thead>
+              <tr>
+                <th scope="col">{t('plugins.name')}</th>
+                <th scope="col">{t('plugins.version')}</th>
+                <th scope="col">{t('plugins.grantedPermissions')}</th>
+                <th scope="col">{t('plugins.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {listStatus !== 'ready' || plugins.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="plugins-status">
+                    {listStatus === 'loading' ? (
+                      <div role="status" aria-label={t('common.loading')}>
+                        <SkeletonGroup shapes={['line', 'line', 'line']} />
+                      </div>
+                    ) : listStatus === 'failed' ? (
+                      <span role="alert">{t('plugins.loadFailed')}</span>
+                    ) : (
+                      t('plugins.empty')
+                    )}
+                  </td>
+                </tr>
+              ) : (
+                plugins.map((plugin) => (
+                  <tr key={plugin.id}>
+                    <td>
+                      <strong>{plugin.name}</strong>
+                      <div className="plugins-id">{plugin.id}</div>
+                    </td>
+                    <td className="plugins-version">{plugin.version}</td>
+                    <td>
+                      <div className="plugins-grants">
+                        {plugin.grantedPermissions.length === 0 ? (
+                          <span className="plugins-grant-none">{t('plugins.none')}</span>
+                        ) : (
+                          plugin.grantedPermissions.map((permission) => {
+                            const labelKey = PERMISSION_LABEL_KEYS[permission]
+                            return (
+                              <span key={permission} className="plugins-grant-tag">
+                                {labelKey ? t(labelKey) : permission}
+                              </span>
+                            )
+                          })
+                        )}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="plugins-actions">
+                        <Btn
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setInvoke({
+                              pluginId: plugin.id,
+                              exportName: 'on_command',
+                              argsJson: '{}',
+                              result: '',
+                            })
+                          }
+                        >
+                          {t('plugins.invoke')}
+                        </Btn>
+                        <Btn
+                          variant="danger"
+                          size="sm"
+                          onClick={() => void handleUninstall(plugin.id)}
+                        >
+                          {t('plugins.uninstall')}
+                        </Btn>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {preview && (

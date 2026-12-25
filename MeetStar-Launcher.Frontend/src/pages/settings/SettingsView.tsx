@@ -273,7 +273,6 @@ export default function SettingsView(props: SettingsViewProps) {
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.theme.title')}</h3>
-                    <p>{t('settings.theme.desc')}</p>
                   </div>
                   <div className="set-control">
                     <Segmented
@@ -288,7 +287,6 @@ export default function SettingsView(props: SettingsViewProps) {
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.material.title')}</h3>
-                    <p>{t('settings.material.desc')}</p>
                   </div>
                   <div className="set-control">
                     <Segmented
@@ -306,7 +304,6 @@ export default function SettingsView(props: SettingsViewProps) {
                   <div className="set-block-head">
                     <div className="set-copy">
                       <h3>{t('settings.accent.title')}</h3>
-                      <p>{t('settings.accent.desc')}</p>
                     </div>
                     <Btn
                       size="sm"
@@ -362,7 +359,6 @@ export default function SettingsView(props: SettingsViewProps) {
                   <div className="set-block-head">
                     <div className="set-copy">
                       <h3>{t('settings.background.title')}</h3>
-                      <p>{t('settings.background.desc')}</p>
                     </div>
                     <Segmented
                       label={t('settings.background.title')}
@@ -516,7 +512,6 @@ export default function SettingsView(props: SettingsViewProps) {
                   <div className="set-block-head">
                     <div className="set-copy">
                       <h3>{t('settings.homeCopy.title')}</h3>
-                      <p>{t('settings.homeCopy.desc')}</p>
                     </div>
                     <Btn
                       size="sm"
@@ -550,8 +545,6 @@ export default function SettingsView(props: SettingsViewProps) {
                       />
                     </label>
                   </div>
-
-                  <p className="home-copy-hint">{t('settings.homeCopy.hint')}</p>
                 </div>
               </div>
             )}
@@ -561,7 +554,6 @@ export default function SettingsView(props: SettingsViewProps) {
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.language.title')}</h3>
-                    <p>{t('settings.language.desc')}</p>
                   </div>
                   <div className="set-control">
                     <Segmented
@@ -576,7 +568,6 @@ export default function SettingsView(props: SettingsViewProps) {
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.config.title')}</h3>
-                    <p>{t('settings.config.desc')}</p>
                   </div>
                   <div className="set-path">
                     <span className="mono" title={props.configPath}>
@@ -592,7 +583,6 @@ export default function SettingsView(props: SettingsViewProps) {
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.logLevel.title')}</h3>
-                    <p>{t('settings.logLevel.desc')}</p>
                   </div>
                   <div className="set-control">
                     <Segmented
@@ -630,7 +620,6 @@ export default function SettingsView(props: SettingsViewProps) {
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.library.title')}</h3>
-                    <p>{t('settings.library.desc')}</p>
                   </div>
                   <div className="set-control set-actions">
                     <span ref={countRef} className="set-count">
@@ -650,7 +639,6 @@ export default function SettingsView(props: SettingsViewProps) {
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.library.autoScan')}</h3>
-                    <p>{t('settings.library.autoScanDesc')}</p>
                   </div>
                   <div className="set-control">
                     <Switch
@@ -700,8 +688,8 @@ function AboutSection() {
   })()
 
   return (
-    <div className="about-page">
-      <section className="settings-card about-card" aria-labelledby="about-product-name">
+    <div className="settings-card about-page">
+      <section className="about-card" aria-labelledby="about-product-name">
         <div className="about-product">
           <div className="about-emblem" aria-hidden="true">
             <span className="about-star" />
@@ -745,7 +733,7 @@ function AboutSection() {
         </dl>
       </section>
 
-      <section className="settings-card about-card" aria-labelledby="about-technology">
+      <section className="about-card" aria-labelledby="about-technology">
         <h3 id="about-technology">{t('settings.about.stack')}</h3>
         <div className="about-tech-groups">
           {aboutTechnologyGroups.map(({ id, entries }) => (
