@@ -111,7 +111,7 @@ export default function SettingsView(props: SettingsViewProps) {
   const themeOptions = [
     { value: 'light', label: t('settings.theme.light') },
     { value: 'dark', label: t('settings.theme.dark') },
-  ]
+  ] as const
 
   const logLevelOptions = [
     { value: 'error', label: t('settings.logLevel.error') },
@@ -124,7 +124,7 @@ export default function SettingsView(props: SettingsViewProps) {
     { value: 'acrylic', label: t('settings.material.acrylic') },
     { value: 'frosted', label: t('settings.material.frosted') },
     { value: 'solid', label: t('settings.material.solid') },
-  ]
+  ] as const
 
   const accentPresets: readonly AccentPreset[] = ACCENT_PRESETS
 
@@ -270,33 +270,52 @@ export default function SettingsView(props: SettingsViewProps) {
             {!widePanel && <h2 className="settings-section-title">{t(sectionLabel)}</h2>}
             {section === 'theme' && (
               <div className="set-group">
-                <div className="set-row">
-                  <div className="set-copy">
+                <div className="appearance-previews">
+                  <div>
                     <h3>{t('settings.theme.title')}</h3>
+                    <div
+                      className="appearance-options"
+                      role="radiogroup"
+                      aria-label={t('settings.theme.title')}
+                    >
+                      {themeOptions.map(({ value, label }) => (
+                        <button
+                          key={value}
+                          type="button"
+                          role="radio"
+                          value={value}
+                          aria-checked={props.theme === value}
+                          onClick={() => props.onUpdateTheme(value)}
+                        >
+                          <span className="sample-window" aria-hidden="true">
+                            <span />
+                          </span>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="set-control">
-                    <Segmented
-                      label={t('settings.theme.title')}
-                      value={props.theme}
-                      options={themeOptions}
-                      onChange={(value) => props.onUpdateTheme(value as 'light' | 'dark')}
-                    />
-                  </div>
-                </div>
-
-                <div className="set-row">
-                  <div className="set-copy">
+                  <div>
                     <h3>{t('settings.material.title')}</h3>
-                  </div>
-                  <div className="set-control">
-                    <Segmented
-                      label={t('settings.material.title')}
-                      value={props.material}
-                      options={materialOptions}
-                      onChange={(value) =>
-                        props.onUpdateMaterial(value as 'acrylic' | 'frosted' | 'solid')
-                      }
-                    />
+                    <div
+                      className="appearance-options"
+                      role="radiogroup"
+                      aria-label={t('settings.material.title')}
+                    >
+                      {materialOptions.map(({ value, label }) => (
+                        <button
+                          key={value}
+                          type="button"
+                          role="radio"
+                          value={value}
+                          aria-checked={props.material === value}
+                          onClick={() => props.onUpdateMaterial(value)}
+                        >
+                          <span className="sample-material" aria-hidden="true" />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -618,13 +637,13 @@ export default function SettingsView(props: SettingsViewProps) {
             {section === 'games' && (
               <div className="set-group">
                 <div className="set-row">
-                  <div className="set-copy">
+                  <div className="set-copy game-library-label">
                     <h3>{t('settings.library.title')}</h3>
-                  </div>
-                  <div className="set-control set-actions">
                     <span ref={countRef} className="set-count">
                       {formatCount(props.gameCount)}
                     </span>
+                  </div>
+                  <div className="set-control set-actions">
                     <Btn disabled={props.scanning || !props.desktop} onClick={props.onScan}>
                       <Icon
                         name={props.scanning ? 'radar-2' : 'refresh'}
