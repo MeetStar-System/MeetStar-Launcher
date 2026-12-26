@@ -26,7 +26,7 @@ interface TitleBarProps {
   accountActive: boolean
   theme: 'light' | 'dark'
   onAccount: () => void
-  onToggleTheme: () => void
+  onToggleTheme: (origin: HTMLButtonElement) => void
 }
 
 export default function TitleBar({
@@ -121,7 +121,7 @@ export default function TitleBar({
             aria-label={
               theme === 'light' ? t('titlebar.switchToDark') : t('titlebar.switchToLight')
             }
-            onClick={onToggleTheme}
+            onClick={(event) => onToggleTheme(event.currentTarget)}
           >
             <Icon name={theme === 'light' ? 'moon-filled' : 'sun-filled'} size={13} />
           </button>

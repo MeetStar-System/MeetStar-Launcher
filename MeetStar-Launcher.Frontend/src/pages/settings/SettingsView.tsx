@@ -53,7 +53,7 @@ interface SettingsViewProps {
   /** 日志落盘阈值：'debug' / 'info' / 'warn' / 'error' */
   logLevel: string
   /** 首次拉取未结束：数量与配置路径显示骨架 */
-  onUpdateTheme: (value: 'light' | 'dark') => void
+  onUpdateTheme: (value: 'light' | 'dark', origin: HTMLButtonElement) => void
   onUpdateMaterial: (value: 'acrylic' | 'frosted' | 'solid') => void
   onUpdateAccent: (value: string) => void
   onUpdateBackground: (value: BackgroundSettings) => void
@@ -331,8 +331,8 @@ export default function SettingsView(props: SettingsViewProps) {
     if (sectionChanged && scrollRef.current) scrollRef.current.scrollTop = 0
 
     const tweens = sectionChanged ? [playEnter(panel, 'page')] : []
-    // 内容块的位移由布局补间独占，依次淡入时只改透明度。
-    tweens.push(...playStaggerEnter(panel, settingsEntranceBlocks, 'fade', 4))
+    // 内容块的位移由布局补间独占，入场只补间透明度与清晰度。
+    tweens.push(...playStaggerEnter(panel, settingsEntranceBlocks, 'soft-reveal', 4))
     return () => tweens.forEach((tween) => tween.progress(1).kill())
   }, [panelRef, section, scrollRef])
 
@@ -393,7 +393,7 @@ export default function SettingsView(props: SettingsViewProps) {
                             role="radio"
                             value={value}
                             aria-checked={props.theme === value}
-                            onClick={() => props.onUpdateTheme(value)}
+                            onClick={(event) => props.onUpdateTheme(value, event.currentTarget)}
                           >
                             <span className="sample-window" aria-hidden="true">
                               <span />

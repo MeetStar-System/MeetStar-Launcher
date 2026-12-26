@@ -91,6 +91,15 @@
 
 .settings-nav-icon {
   flex: none;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.settings-nav button:is(:hover, :focus-visible) .settings-nav-icon {
+  transform: translateX(2px) rotate(-6deg);
+}
+
+.settings-nav button:active .settings-nav-icon {
+  transform: scale(0.88);
 }
 
 .settings-content {
@@ -193,10 +202,20 @@
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--canvas);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-base) var(--ease),
+    transform var(--dur-base) var(--ease-out);
 }
 
-.appearance-options button:hover > span {
+.appearance-options button:is(:hover, :focus-visible) > span {
   border-color: var(--line-strong);
+  box-shadow: 0 4px 12px var(--accent-soft);
+  transform: translateY(-2px);
+}
+
+.appearance-options button:active > span {
+  transform: scale(0.97);
 }
 
 .appearance-options button[aria-checked='true'] > span {

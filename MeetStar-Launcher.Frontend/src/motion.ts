@@ -652,26 +652,77 @@ export function useCountUp(
 export function playStaggerEnter(
   container: HTMLElement,
   selector: string,
-  variant: 'rise' | 'deal' | 'fade' = 'deal',
+  variant: 'rise' | 'deal' | 'soft-reveal' = 'deal',
   maxDelaySteps = 9,
 ): gsap.core.Tween[] {
   const duration = durations()
-  const preset =
-    variant === 'fade'
-      ? { from: { opacity: 0 }, duration: duration.enter, ease: easeOf('--ease') }
-      : enterPreset(variant, duration)
+  const softReveal = variant === 'soft-reveal'
+  if (softReveal && prefersReducedMotion()) return []
+  const preset = softReveal
+    ? {
+        from: { opacity: 0, filter: 'blur(3px)' },
+        duration: duration.enter,
+        ease: easeOf('--ease'),
+      }
+    : enterPreset(variant, duration)
   const step = prefersReducedMotion() ? 0 : duration.stagger / 1000
   const items = Array.from(container.querySelectorAll<HTMLElement>(selector))
   return items.map((item, index) => {
     gsap.set(item, { ...preset.from })
     return gsap.to(item, {
       ...settleVars(preset.from),
+      ...(softReveal ? { filter: 'blur(0px)' } : {}),
       duration: seconds(preset.duration),
       delay: step * Math.min(index, maxDelaySteps),
       ease: preset.ease,
-      clearProps: variant === 'fade' ? 'opacity' : 'opacity,transform',
+      clearProps: softReveal ? 'opacity,filter' : 'opacity,transform',
     })
   })
+}
+
+// ---------- 主题切换 ----------
+
+let themeRevealSequence = 0
+
+/** 从触发控件位置展开新主题，系统减少动效或 WebView 缺少视图过渡时立即更新。 */
+export function revealTheme(origin: HTMLElement, update: () => void): void {
+  const sequence = ++themeRevealSequence
+  if (
+    prefersReducedMotion() ||
+    !document.startViewTransition ||
+    !CSS.supports('selector(:active-view-transition-type(theme))')
+  ) {
+    update()
+    return
+  }
+
+  const bounds = origin.getBoundingClientRect()
+  const x = bounds.left + bounds.width / 2
+  const y = bounds.top + bounds.height / 2
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+  const transition = document.startViewTransition({
+    types: ['theme'],
+    update: () => {
+      if (sequence === themeRevealSequence) update()
+    },
+  })
+  void transition.ready.then(
+    () => {
+      if (sequence !== themeRevealSequence) return
+      // 视图快照是浏览器伪元素，补间需要通过 Web Animations 指定目标。
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        {
+          duration: durations().layout,
+          easing: EASE_FALLBACK['--ease-swift'],
+          pseudoElement: '::view-transition-new(root)',
+        },
+      )
+    },
+    () => {
+      // 连续切换时浏览器会跳过尚未就绪的旧快照。
+    },
+  )
 }
 
 // ---------- 视图交叉淡入淡出 ----------

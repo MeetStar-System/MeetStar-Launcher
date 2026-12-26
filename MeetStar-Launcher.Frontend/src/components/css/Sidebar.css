@@ -157,6 +157,18 @@
   color: var(--row-emblem-ink);
 }
 
+.row-emblem > svg {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.game-row:enabled:is(:hover, :focus-visible) .row-emblem > svg {
+  transform: translateY(-2px) rotate(-6deg);
+}
+
+.game-row:enabled:active .row-emblem > svg {
+  transform: scale(0.88);
+}
+
 .sb-recent-emblem {
   overflow: hidden;
   border: 1px solid var(--line);

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { LocaleProvider, useLocale } from './i18n/react'
 import homeQuotesText from './i18n/locales/homeQuotes.zh-CN.txt?raw'
 import {
   playEnter,
   playExit,
   playFadeIn,
+  revealTheme,
   useChangeTween,
   useEnter,
   useLayoutMotion,
@@ -1110,6 +1112,11 @@ function LauncherApp() {
     persistAppearance({ theme: value })
   }
 
+  function setThemeFromControl(value: Theme, origin: HTMLElement) {
+    if (value === theme) return
+    revealTheme(origin, () => flushSync(() => setTheme(value)))
+  }
+
   function setAccent(value: string) {
     const normalized = writeAccent(value)
     setAccentState(normalized)
@@ -1255,7 +1262,9 @@ function LauncherApp() {
         accountActive={accountOpen}
         theme={theme}
         onAccount={() => setAccountOpen((open) => !open)}
-        onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+        onToggleTheme={(origin) =>
+          setThemeFromControl(theme === 'light' ? 'dark' : 'light', origin)
+        }
       />
 
       <div className="body">
@@ -1310,7 +1319,7 @@ function LauncherApp() {
                 gameCount={apps.length}
                 scanOnStart={scanOnStart}
                 logLevel={logLevel}
-                onUpdateTheme={setTheme}
+                onUpdateTheme={setThemeFromControl}
                 onUpdateMaterial={setMaterial}
                 onUpdateAccent={setAccent}
                 onUpdateBackground={setBackground}

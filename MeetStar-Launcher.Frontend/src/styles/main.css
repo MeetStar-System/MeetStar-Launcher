@@ -129,6 +129,17 @@ svg {
   }
 }
 
+:root:active-view-transition-type(theme)::view-transition {
+  pointer-events: none;
+}
+
+:root:active-view-transition-type(theme)::view-transition-group(root),
+:root:active-view-transition-type(theme)::view-transition-old(root),
+:root:active-view-transition-type(theme)::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 /* ─────────────────────────────────────────────────────────────
    窗口骨架：标题栏 / 侧栏 / 主区 / 状态栏
    侧栏与浮层共用 --pane-fill，材质档位切换时整体一致。
@@ -1169,6 +1180,14 @@ svg {
 .home-launch .home-mods-btn:hover {
   background: var(--raised);
   border-color: var(--accent-text);
+}
+
+.home-launch-btn > svg {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.home-launch-btn:enabled:is(:hover, :focus-visible) > svg {
+  transform: translateX(2px);
 }
 
 .home-launch .btn:hover {
