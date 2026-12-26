@@ -274,23 +274,28 @@ function LauncherApp() {
   const [startupReady, setStartupReady] = useState(false)
   const desktop = isDesktop()
   const startupBlocking = !useStartupExperience(startupReady, desktop)
+  const [startupNoticeDismissed, dismissStartupNotice] = useState(false)
+  const startupNoticeOpen =
+    !startupBlocking &&
+    !startupNoticeDismissed &&
+    (__APP_RELEASE_CHANNEL__ === 'development' || __APP_RELEASE_CHANNEL__ === 'beta') &&
+    requiresStartupNotice(__APP_RELEASE_CHANNEL__)
+  const startupNotice = t('release.startupNotice', {
+    channel: t(`release.channels.${__APP_RELEASE_CHANNEL__}`),
+    version: __APP_VERSION__,
+  })
   const startupNoticeShown = useRef(false)
   useEffect(() => {
     if (
       startupBlocking ||
       startupNoticeShown.current ||
+      __APP_RELEASE_CHANNEL__ !== 'preview' ||
       !requiresStartupNotice(__APP_RELEASE_CHANNEL__)
     )
       return
     startupNoticeShown.current = true
-    notify(
-      t('release.startupNotice', {
-        channel: t(`release.channels.${__APP_RELEASE_CHANNEL__}`),
-        version: __APP_VERSION__,
-      }),
-      { dismissible: true },
-    )
-  }, [startupBlocking, t])
+    notify(startupNotice, { dismissible: true })
+  }, [startupBlocking, startupNotice])
   const [pluginOpenRequests, setPluginOpenRequests] = useState(0)
   const handledPluginOpen = useRef(0)
   const [developerMode, setDeveloperModeState] = useState(() => {
@@ -883,10 +888,11 @@ function LauncherApp() {
   }, [requestView])
 
   useEffect(() => {
-    if (startupBlocking || pluginOpenRequests === handledPluginOpen.current) return
+    if (startupBlocking || startupNoticeOpen || pluginOpenRequests === handledPluginOpen.current)
+      return
     handledPluginOpen.current = pluginOpenRequests
     openPluginSettings()
-  }, [startupBlocking, pluginOpenRequests, openPluginSettings])
+  }, [startupBlocking, startupNoticeOpen, pluginOpenRequests, openPluginSettings])
 
   /**
    * 首帧使用本地缓存，静默续期时按宿主错误码更新账户入口。
@@ -940,7 +946,14 @@ function LauncherApp() {
    * 避免和对话框的 Esc、列表的上下键抢同一批按键。
    */
   function onGlobalKey(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.repeat || !startupReady || startupBlocking) return
+    if (
+      event.defaultPrevented ||
+      event.repeat ||
+      !startupReady ||
+      startupBlocking ||
+      startupNoticeOpen
+    )
+      return
     if (menu || dialogVisible || pendingDelete || accountOpen) return
     if (document.querySelector('.dialog:not([hidden])')) return
 
@@ -1009,6 +1022,7 @@ function LauncherApp() {
     launching,
     startupReady,
     startupBlocking,
+    startupNoticeOpen,
     goBack,
   ])
 
@@ -1542,6 +1556,16 @@ function LauncherApp() {
         onSave={(app) => void onSave(app)}
         onDelete={(name) => setPendingDelete(apps.find((item) => item.name === name) ?? null)}
       />
+
+      <ModalDialog
+        open={startupNoticeOpen}
+        title={startupNotice}
+        width={420}
+        onClose={() => dismissStartupNotice(true)}
+        footer={<Btn onClick={() => dismissStartupNotice(true)}>{t('common.close')}</Btn>}
+      >
+        <p>{t('release.startupCaution')}</p>
+      </ModalDialog>
 
       <ModalDialog
         open={pendingDelete !== null}

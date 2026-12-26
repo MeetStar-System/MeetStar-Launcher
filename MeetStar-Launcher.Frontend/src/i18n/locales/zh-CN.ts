@@ -142,6 +142,7 @@ export default {
   release: {
     channels: { development: '开发版', beta: '测试版', preview: '预发布版', stable: '正式版' },
     startupNotice: '当前为{channel}（{version}）',
+    startupCaution: '此版本用于测试，可能遇到尚未修复的问题。',
     developer: {
       title: '开发者模式',
       description: '显示构建信息和首页动画调试工具。',

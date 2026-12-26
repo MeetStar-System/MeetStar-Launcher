@@ -144,6 +144,7 @@ export default {
   release: {
     channels: { development: 'Development', beta: 'Beta', preview: 'Preview', stable: 'Stable' },
     startupNotice: 'Current build: {channel} ({version})',
+    startupCaution: 'This build is intended for testing and may contain unresolved issues.',
     developer: {
       title: 'Developer mode',
       description: 'Show build information and home animation tools.',
