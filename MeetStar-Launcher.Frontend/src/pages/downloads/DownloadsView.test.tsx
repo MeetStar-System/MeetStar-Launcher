@@ -9,7 +9,6 @@ import type { ModTask } from '../../api/mods'
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
 vi.mock('../../api/mods', () => ({
-  addModTask: vi.fn(),
   forgetModTask: vi.fn(),
   installModTask: vi.fn(),
   retryModTask: vi.fn(),
@@ -43,7 +42,7 @@ it('首次拉取未结束时显示骨架占位，数据到位后切换为真实�
   document.body.appendChild(host)
   const root = createRoot(host)
   try {
-    await act(async () => root.render(<DownloadsView games={['HOI4']} errorMessage={String} />))
+    await act(async () => root.render(<DownloadsView errorMessage={String} />))
     expect(host.querySelector('.task-list[aria-busy="true"] .skeleton')).not.toBeNull()
     expect(host.textContent).not.toContain('downloads.empty')
     await act(async () => {
@@ -71,7 +70,7 @@ it('首次拉取失败时骨架退场，由错误提示接管画面', async () =
   document.body.appendChild(host)
   const root = createRoot(host)
   try {
-    await act(async () => root.render(<DownloadsView games={['HOI4']} errorMessage={String} />))
+    await act(async () => root.render(<DownloadsView errorMessage={String} />))
     await act(async () => {})
     await act(async () => {})
     expect(host.querySelector('.task-list[aria-busy="true"] .skeleton')).toBeNull()
@@ -129,7 +128,7 @@ it('分别显示真实下载进度、等待安装与外部平台状态', async (
   const button = (key: string) =>
     [...host.querySelectorAll('button')].find((item) => item.textContent === key)!
   try {
-    await act(async () => root.render(<DownloadsView games={['HOI4']} errorMessage={String} />))
+    await act(async () => root.render(<DownloadsView errorMessage={String} />))
     expect(host.textContent).toContain('downloads.state.external')
     expect(host.textContent).toContain('downloads.state.ready')
     expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('50')
@@ -190,7 +189,7 @@ it('合并传输和模组状态，暂停后将任务从进行中移入待处理'
   const root = createRoot(container)
 
   try {
-    await act(async () => root.render(<DownloadsView games={[mod.game]} errorMessage={String} />))
+    await act(async () => root.render(<DownloadsView errorMessage={String} />))
     const groups = () => [...container.querySelectorAll('.task-section')]
     expect(groups().map((group) => group.querySelector('h3')?.textContent)).toEqual([
       mod.localName,

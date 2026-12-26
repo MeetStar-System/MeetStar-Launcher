@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  addModTask,
   forgetModTask,
   installModTask,
   retryModTask,
@@ -12,12 +11,10 @@ import { list, pause, resume, cancel, remove, type TaskSnapshot } from '../../ap
 import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
-import Input from '../../components/ui/Input'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import './DownloadsView.css'
 
 interface Props {
-  games: string[]
   errorMessage: (error: unknown) => string
 }
 
@@ -53,7 +50,7 @@ function taskGroup(state: TaskState): 'active' | 'pending' | 'completed' {
 }
 
 /** 统一显示下载引擎快照与模组任务；平台任务没有进度时显示等待状态。 */
-export default function DownloadsView({ games, errorMessage }: Props) {
+export default function DownloadsView({ errorMessage }: Props) {
   const { t, locale } = useLocale()
   const [jobs, setJobs] = useState<ModTask[] | null>(null)
   const [downloads, setDownloads] = useState<TaskSnapshot[] | null>(null)
@@ -61,11 +58,7 @@ export default function DownloadsView({ games, errorMessage }: Props) {
   const [downloadError, setDownloadError] = useState<unknown>(null)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
-  const [selectedGame, setSelectedGame] = useState('')
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
   const refreshing = useRef<Promise<void> | null>(null)
-  const game = games.includes(selectedGame) ? selectedGame : (games[0] ?? '')
 
   const refresh = useCallback(() => {
     refreshing.current ??= Promise.allSettled([listModTasks(), list()])
@@ -357,45 +350,6 @@ export default function DownloadsView({ games, errorMessage }: Props) {
           })}
         </>
       )}
-
-      <section className="task-card task-add">
-        <h2>{t('downloads.direct')}</h2>
-        <div className="task-add-fields">
-          <select
-            aria-label={t('downloads.game')}
-            value={game}
-            onChange={(event) => setSelectedGame(event.target.value)}
-          >
-            {games.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-          <Input
-            aria-label={t('downloads.name')}
-            placeholder={t('downloads.name')}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <Input
-            aria-label={t('downloads.url')}
-            placeholder={t('downloads.url')}
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-          />
-          <Btn
-            disabled={busy || !game || !name.trim() || !url.trim() || downloadError !== null}
-            onClick={() =>
-              void run(async () => {
-                await addModTask(game, 'direct', '', name.trim(), url.trim())
-                setUrl('')
-                setName('')
-              })
-            }
-          >
-            {t('downloads.enqueue')}
-          </Btn>
-        </div>
-      </section>
     </section>
   )
 }

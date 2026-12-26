@@ -1347,10 +1347,7 @@ function LauncherApp() {
             )}
 
             {startupReady && displayedView === 'downloads' && (
-              <DownloadsView
-                games={apps.filter(supportsMods).map((app) => app.name)}
-                errorMessage={errorMessage}
-              />
+              <DownloadsView errorMessage={errorMessage} />
             )}
 
             {startupReady && displayedView === 'library' && (
