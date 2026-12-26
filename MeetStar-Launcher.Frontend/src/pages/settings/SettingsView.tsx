@@ -331,8 +331,9 @@ export default function SettingsView(props: SettingsViewProps) {
     if (sectionChanged && scrollRef.current) scrollRef.current.scrollTop = 0
 
     const tweens = sectionChanged ? [playEnter(panel, 'page')] : []
-    // 内容块的位移由布局补间独占，入场只补间透明度与清晰度。
-    tweens.push(...playStaggerEnter(panel, settingsEntranceBlocks, 'soft-reveal', 4))
+    // 主视图入场时已有整体位移，卡片淡入即可。分区切换再补间清晰度。
+    const entrance = sectionChanged ? 'soft-reveal' : 'fade'
+    tweens.push(...playStaggerEnter(panel, settingsEntranceBlocks, entrance, 4))
     return () => tweens.forEach((tween) => tween.progress(1).kill())
   }, [panelRef, section, scrollRef])
 

@@ -136,7 +136,7 @@ export function easeOf(token: string): string {
 }
 
 /** 入场变体的时长与缓动由 tokens.css 提供。 */
-type EnterVariant = 'rise' | 'page' | 'deal' | 'pop' | 'menu' | 'toast' | 'scrim'
+type EnterVariant = 'rise' | 'page' | 'view' | 'deal' | 'pop' | 'menu' | 'toast' | 'scrim'
 
 interface MotionPreset {
   from: gsap.TweenVars
@@ -153,6 +153,11 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
   const table: Record<EnterVariant, MotionPreset> = {
     rise: { ...slideUp, from: { opacity: 0, y: 6 } },
     page: slideUp,
+    view: {
+      from: { opacity: 0, y: 16 },
+      duration: duration.layout,
+      ease: easeOf('--ease-swift'),
+    },
     deal: slideUp,
     pop: slideUp,
     menu: { ...slideUp, from: { opacity: 0, y: 4 }, duration: duration.fast },
@@ -652,15 +657,16 @@ export function useCountUp(
 export function playStaggerEnter(
   container: HTMLElement,
   selector: string,
-  variant: 'rise' | 'deal' | 'soft-reveal' = 'deal',
+  variant: 'rise' | 'deal' | 'fade' | 'soft-reveal' = 'deal',
   maxDelaySteps = 9,
 ): gsap.core.Tween[] {
   const duration = durations()
   const softReveal = variant === 'soft-reveal'
-  if (softReveal && prefersReducedMotion()) return []
-  const preset = softReveal
+  const fadesInPlace = variant === 'fade' || softReveal
+  if (fadesInPlace && prefersReducedMotion()) return []
+  const preset = fadesInPlace
     ? {
-        from: { opacity: 0, filter: 'blur(3px)' },
+        from: softReveal ? { opacity: 0, filter: 'blur(3px)' } : { opacity: 0 },
         duration: duration.enter,
         ease: easeOf('--ease'),
       }
@@ -675,7 +681,7 @@ export function playStaggerEnter(
       duration: seconds(preset.duration),
       delay: step * Math.min(index, maxDelaySteps),
       ease: preset.ease,
-      clearProps: softReveal ? 'opacity,filter' : 'opacity,transform',
+      clearProps: softReveal ? 'opacity,filter' : fadesInPlace ? 'opacity' : 'opacity,transform',
     })
   })
 }
@@ -762,9 +768,12 @@ export function useViewPresence<T extends string | object>(
       previousDisplayed.current = displayed
       if (!hasSwapped) gsap.set(el, { clearProps: 'transform' })
       const tween = hasSwapped
-        ? playEnter(el, 'page')
+        ? playEnter(el, 'view').pause(0)
         : playFadeIn(el, Number(gsap.getProperty(el, 'opacity')))
+      // 先定位新视图的起始态，下一帧再计时，避免首轮布局占掉入场前段。
+      const frame = hasSwapped ? requestAnimationFrame(() => tween.play()) : null
       return () => {
+        if (frame !== null) cancelAnimationFrame(frame)
         tween.kill()
       }
     }
