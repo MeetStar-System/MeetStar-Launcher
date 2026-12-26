@@ -7,7 +7,7 @@
  * 搜索框按子串过滤，级别下拉按 logLevelOf 过滤，ERROR/WARN 行单独着色。
  * 设置页负责分区导航，日志分区负责加载与筛选记录。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import { listLogFiles, logLevelOf, readLog, type ParsedLogLevel } from '../../api/logs'
 import { onLogWritten } from '../../api/bus'
@@ -15,6 +15,7 @@ import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import Input from '../../components/ui/Input'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
+import Switch from '../../components/ui/Switch'
 import './LogView.css'
 
 /** 当前日志文件名：轮转后的 host.log 仍是写入目标。 */
@@ -54,6 +55,9 @@ export default function LogView() {
   const [truncated, setTruncated] = useState(false)
   const [query, setQuery] = useState('')
   const [level, setLevel] = useState<LevelFilter>('ALL')
+  const [followLatest, setFollowLatest] = useState(true)
+  const logLinesRef = useRef<HTMLDivElement>(null)
+  const isCurrentLog = activeFile === CURRENT_LOG
   /** 刷新按钮触发重新拉取：自增序号让 effect 重新执行。 */
   const [refreshToken, setRefreshToken] = useState(0)
   const requestKey = `${refreshToken}:${activeFile}`
@@ -131,6 +135,13 @@ export default function LogView() {
     })
   }, [lines, query, level])
 
+  useLayoutEffect(() => {
+    const logLines = logLinesRef.current
+    if (isCurrentLog && followLatest && !loading && logLines) {
+      logLines.scrollTop = logLines.scrollHeight
+    }
+  }, [isCurrentLog, followLatest, loading, visibleLines])
+
   const levelOptions: { value: LevelFilter; label: string }[] = [
     { value: 'ALL', label: t('logView.levelAll') },
     { value: 'DEBUG', label: t('logView.levelDebug') },
@@ -183,11 +194,20 @@ export default function LogView() {
             </option>
           ))}
         </select>
+        <div className="log-follow">
+          <span>{t('logView.followLatest')}</span>
+          <Switch
+            label={t('logView.followLatest')}
+            checked={isCurrentLog && followLatest}
+            onCheckedChange={setFollowLatest}
+            disabled={!isCurrentLog}
+          />
+        </div>
       </div>
 
       {!loading && truncated && <div className="log-truncated">{t('logView.truncated')}</div>}
 
-      <div className="log-lines" role="log" aria-label={t('logView.title')}>
+      <div ref={logLinesRef} className="log-lines" role="log" aria-label={t('logView.title')}>
         {loading ? (
           <div role="status" aria-label={t('common.loading')}>
             <SkeletonGroup shapes={5} />

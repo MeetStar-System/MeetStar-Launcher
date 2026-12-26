@@ -491,6 +491,7 @@ export default {
     title: 'Runtime log',
     search: 'Search',
     searchPlaceholder: 'Filter log lines by keyword',
+    followLatest: 'Follow latest logs',
     file: 'Log file',
     levelAll: 'All levels',
     levelDebug: 'DEBUG',

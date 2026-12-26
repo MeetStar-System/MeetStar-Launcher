@@ -487,6 +487,7 @@ export default {
     title: '运行日志',
     search: '搜索',
     searchPlaceholder: '按关键字过滤日志行',
+    followLatest: '追踪最新日志',
     file: '日志文件',
     levelAll: '全部级别',
     levelDebug: 'DEBUG',

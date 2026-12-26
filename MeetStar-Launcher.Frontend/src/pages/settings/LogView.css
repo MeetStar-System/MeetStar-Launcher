@@ -37,6 +37,14 @@
   outline-offset: 1px;
 }
 
+.log-follow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
 .log-truncated {
   flex: none;
   color: var(--ink-2);
