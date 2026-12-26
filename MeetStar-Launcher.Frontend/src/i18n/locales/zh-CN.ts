@@ -302,6 +302,11 @@ export default {
     },
     accent: {
       title: '强调色',
+      picker: '自定义强调色',
+      red: '红',
+      green: '绿',
+      blue: '蓝',
+      hex: 'HEX',
       custom: '自定义',
       use: '使用{name}',
       reset: '恢复默认',

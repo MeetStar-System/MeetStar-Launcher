@@ -305,6 +305,11 @@ export default {
     },
     accent: {
       title: 'Accent color',
+      picker: 'Custom accent color',
+      red: 'Red',
+      green: 'Green',
+      blue: 'Blue',
+      hex: 'HEX',
       custom: 'Custom',
       use: 'Use {name}',
       reset: 'Reset',

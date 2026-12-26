@@ -372,13 +372,90 @@
   outline-offset: 2px;
 }
 
-.accent-custom input {
-  position: absolute;
-  inset: 0;
+.accent-palette {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+}
+.accent-palette button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.accent-palette button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  outline: 2px solid var(--ink-2);
+  outline-offset: 1px;
+}
+.accent-channels {
+  display: grid;
+  gap: 6px;
+}
+.accent-channels label {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.accent-channels [data-channel='red'] {
+  --channel: #d85760;
+}
+.accent-channels [data-channel='green'] {
+  --channel: #339568;
+}
+.accent-channels [data-channel='blue'] {
+  --channel: #487edc;
+}
+.accent-channels input {
+  appearance: none;
   width: 100%;
-  height: 100%;
-  opacity: 0;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  background: transparent;
   cursor: pointer;
+}
+.accent-channels input::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--channel) 38%, var(--pane-solid));
+}
+.accent-channels input::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -5px;
+  border: 2px solid var(--raised);
+  border-radius: 50%;
+  background: var(--channel);
+}
+.accent-channels output {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.accent-hex {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+.accent-hex span {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.accent-hex .input {
+  margin-left: auto;
+  width: 112px;
+  font-family: var(--font-mono);
+  text-align: center;
 }
 
 .accent-custom-dot {

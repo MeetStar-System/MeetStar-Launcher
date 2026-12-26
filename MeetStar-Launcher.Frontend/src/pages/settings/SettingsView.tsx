@@ -8,6 +8,7 @@ import Icon from '../../components/ui/Icon'
 import Input from '../../components/ui/Input'
 import Segmented from '../../components/ui/Segmented'
 import Switch from '../../components/ui/Switch'
+import AccentPicker from './AccentPicker'
 import LogView from './LogView'
 import PluginsView from './PluginsView'
 import {
@@ -357,20 +358,11 @@ export default function SettingsView(props: SettingsViewProps) {
                       </button>
                     ))}
 
-                    <label className={`accent-custom${isCustom ? ' active' : ''}`}>
-                      <input
-                        type="color"
-                        value={customAccent}
-                        aria-label={t('settings.accent.custom')}
-                        onChange={(event) => props.onUpdateAccent(event.target.value)}
-                      />
-                      <span
-                        className="accent-custom-dot"
-                        style={{ background: customAccent }}
-                        aria-hidden="true"
-                      />
-                      <span>{t('settings.accent.custom')}</span>
-                    </label>
+                    <AccentPicker
+                      color={customAccent}
+                      active={isCustom}
+                      onChange={props.onUpdateAccent}
+                    />
                   </div>
                 </div>
 
