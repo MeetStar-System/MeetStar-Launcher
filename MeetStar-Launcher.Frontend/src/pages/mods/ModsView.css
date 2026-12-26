@@ -616,3 +616,18 @@
 .mods-current .mods-catalog {
   margin-bottom: var(--sp-2);
 }
+
+.mods-comparison {
+  display: grid;
+  gap: var(--sp-2);
+  max-height: 56vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.mods-comparison summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.mods-comparison details > div {
+  padding: var(--sp-1) var(--sp-3);
+}

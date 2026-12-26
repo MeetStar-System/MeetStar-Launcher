@@ -7,7 +7,7 @@ use std::{collections::HashMap, path::Path};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Item {
+pub(super) struct Item {
     id: String,
     status: &'static str,
     expected: Option<String>,
@@ -70,6 +70,21 @@ pub fn check(game: &str, documents: &Path, pack: &Modpack) -> Result<impl Serial
     if record.pack != *pack {
         return Err(stale.into());
     }
+    let items = inspect_pack(game, documents, kind, pack, record.current().locks.as_ref())?;
+    let latest = read_record(kind, &pack.name)?;
+    if latest.id != record.id || latest.current().number != record.current().number {
+        return Err(stale.into());
+    }
+    Ok(items)
+}
+
+pub(super) fn inspect_pack(
+    game: &str,
+    documents: &Path,
+    kind: Kind,
+    pack: &Modpack,
+    locks: Option<&revisions::Locks>,
+) -> Result<Vec<Item>, String> {
     let tracked = tasks::tracked(game)?;
     let (entries, warnings) =
         tasks::scan_game(game, documents).unwrap_or_else(|reason| (vec![], vec![reason]));
@@ -82,10 +97,7 @@ pub fn check(game: &str, documents: &Path, pack: &Modpack) -> Result<impl Serial
     let mut items = Vec::new();
     for id in &pack.mod_ids {
         // 城市天际线按真实安装目录启动，历史快照不参与就绪判断。
-        let expected = record
-            .current()
-            .locks
-            .as_ref()
+        let expected = locks
             .filter(|_| kind == Kind::Hoi4)
             .and_then(|locks| locks.get(id))
             .cloned();
@@ -108,10 +120,6 @@ pub fn check(game: &str, documents: &Path, pack: &Modpack) -> Result<impl Serial
             Err(reason) => item.detail = Some(reason),
         }
         items.push(item);
-    }
-    let latest = read_record(kind, &pack.name)?;
-    if latest.id != record.id || latest.current().number != record.current().number {
-        return Err(stale.into());
     }
     Ok(items)
 }

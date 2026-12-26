@@ -55,6 +55,8 @@ pub fn run() {
             commands::mods::modpack_delete,
             commands::mods::mods_import,
             commands::mods::modpack_import,
+            commands::mods::modpack_preview,
+            commands::mods::modpack_update,
             commands::mods::modpack_export,
             commands::mods::mods_workshop_lookup,
             commands::mods::mods_open_page,

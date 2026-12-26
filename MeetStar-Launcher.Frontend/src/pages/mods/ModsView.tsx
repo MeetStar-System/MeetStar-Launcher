@@ -22,6 +22,9 @@ import {
   saveModpack,
   analyzeMods,
   checkModpack,
+  previewModpack,
+  updateModpack,
+  type PackPreview,
   type ModCheck,
   modpackHistory,
   lockModpack,
@@ -35,6 +38,7 @@ import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import Switch from '../../components/ui/Switch'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
+import { packDiff } from './packDiff'
 import './ModsView.css'
 
 /** 页面导航在卸载编辑器前询问是否丢弃未保存的整合包。 */
@@ -142,6 +146,7 @@ export default function ModsView({
     scan: ModState | null
     value: ModAnalysis
   } | null>(null)
+  const [preview, setPreview] = useState<PackPreview | null>(null)
   const [checking, setChecking] = useState(false)
   const [checked, setChecked] = useState<{ scan: ModState; items: ModCheck[] } | null>(null)
   const checks = checked?.scan === data ? checked.items : null
@@ -298,6 +303,27 @@ export default function ModsView({
         setData(await loadMods(game))
         setStatus(t('mods.imported'))
       }
+    })
+  }
+
+  const diff = preview && packDiff(preview)
+  const pendingItems =
+    preview?.items.filter((item) => item.status !== 'installed' && item.status !== 'verified') ?? []
+  const changed =
+    diff &&
+    (diff.lockChanged ||
+      diff.added.length + diff.removed.length + diff.moved.length + diff.changed.length > 0)
+  function applyUpdate() {
+    if (!preview || !changed || busy) return
+    const unlock = !!preview.current.locks && !preview.locks
+    if (unlock && !window.confirm(t('mods.confirmUnlock'))) return
+    setPreview(null)
+    void perform(async () => {
+      const pack = await updateModpack(game, preview.token, unlock)
+      edit(pack)
+      setData(await loadMods(game))
+      setChecking(true)
+      setStatus(t('mods.updated'))
     })
   }
 
@@ -598,6 +624,19 @@ export default function ModsView({
                   </Menu.Item>
                   <Menu.Item
                     className="menu-item"
+                    disabled={locked || !originalName}
+                    onSelect={() => {
+                      if (isDirty) {
+                        setStatus(t('mods.saveFirst'))
+                        return
+                      }
+                      void perform(async () => setPreview(await previewModpack(game, draft)))
+                    }}
+                  >
+                    {t('mods.compare')}
+                  </Menu.Item>
+                  <Menu.Item
+                    className="menu-item"
                     disabled={locked || isDirty || !originalName}
                     onSelect={() =>
                       originalName &&
@@ -712,6 +751,96 @@ export default function ModsView({
           </div>
         )}
       </header>
+      <ModalDialog
+        open={!!preview}
+        title={t('mods.updateTitle', { name: preview?.current.pack.name ?? '' })}
+        width={590}
+        onClose={() => setPreview(null)}
+        footer={
+          <>
+            <Btn onClick={() => setPreview(null)}>{t('common.cancel')}</Btn>
+            <Btn variant="primary" disabled={!changed || locked} onClick={applyUpdate}>
+              {t('mods.applyUpdate')}
+            </Btn>
+          </>
+        }
+      >
+        {preview && diff && (
+          <div className="mods-comparison">
+            <strong>
+              {t('mods.updateFrom', {
+                source: preview.candidate.name,
+                number: preview.current.number,
+              })}
+            </strong>
+            <div>
+              {t(preview.current.locks ? 'mods.locked' : 'mods.referencesOnly')} →{' '}
+              {t(preview.locks ? 'mods.locked' : 'mods.referencesOnly')}
+            </div>
+            {(!preview.current.locks || !preview.locks) && (
+              <p className="mods-subtitle">{t('mods.unknownVersion')}</p>
+            )}
+            {!changed && <strong>{t('mods.samePack')}</strong>}
+            {(
+              [
+                ['added', diff.added],
+                ['removed', diff.removed],
+                ['moved', diff.moved],
+                ['contentChanged', diff.changed],
+              ] as const
+            ).map(
+              ([key, ids]) =>
+                ids.length > 0 && (
+                  <details key={key} open={ids.length <= 5}>
+                    <summary>
+                      {t(`mods.${key}`)} · {ids.length}
+                    </summary>
+                    {ids.map((id) => (
+                      <div key={id}>
+                        {modById.get(id)?.name ?? id} {modById.has(id) && <small>{id}</small>}{' '}
+                        {key === 'moved' && (
+                          <strong>
+                            {preview.current.pack.modIds.indexOf(id) + 1} →{' '}
+                            {preview.candidate.modIds.indexOf(id) + 1}
+                          </strong>
+                        )}
+                        {key === 'contentChanged' && (
+                          <small>
+                            {' '}
+                            {preview.current.locks?.[id]} → {preview.locks?.[id]}
+                          </small>
+                        )}
+                      </div>
+                    ))}
+                  </details>
+                ),
+            )}
+            {pendingItems.length > 0 && (
+              <details open>
+                <summary>{t('mods.attention', { count: pendingItems.length })}</summary>
+                {pendingItems.map((item) => (
+                  <div key={item.id}>
+                    {item.id} ·{' '}
+                    {t(item.status === 'missing' ? 'mods.missingItem' : `mods.${item.status}`)}{' '}
+                    {item.detail}
+                  </div>
+                ))}
+              </details>
+            )}
+            <details>
+              <summary>
+                {t('mods.newOrder')} · {preview.candidate.modIds.length}
+              </summary>
+              <ol>
+                {preview.candidate.modIds.map((id) => (
+                  <li key={id}>{modById.get(id)?.name ?? id}</li>
+                ))}
+              </ol>
+            </details>
+            <p className="mods-subtitle">{t('mods.keepSelection')}</p>
+          </div>
+        )}
+      </ModalDialog>
       <ModalDialog
         open={!!naming}
         title={
@@ -1189,6 +1318,7 @@ export default function ModsView({
                             await rollbackModpack(game, originalName, revision.number)
                             setData(await loadMods(game))
                             edit(revision.pack)
+                            setChecking(true)
                             setHistory(await modpackHistory(game, revision.pack.name))
                           })
                         }

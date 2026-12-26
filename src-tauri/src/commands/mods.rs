@@ -421,6 +421,49 @@ pub async fn mods_import(
     .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
+/// 预检用户选择的清单，取消选择时返回空值。
+#[tauri::command]
+pub async fn modpack_preview(
+    app: AppHandle,
+    game: String,
+    pack: Modpack,
+) -> Result<Option<impl serde::Serialize>, String> {
+    let Some(path) = dialogs::pick_modpack(&app).await else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        let kind = with_library(&state, |lib| {
+            mods::require_game(lib, &game).map(|(_, kind)| kind)
+        })?;
+        mods::update::preview(&game, kind, &documents, &pack, Path::new(&path)).map(Some)
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 应用一次预览；文件或目标修订变化时要求重新比较。
+#[tauri::command]
+pub async fn modpack_update(
+    app: AppHandle,
+    game: String,
+    token: String,
+    unlock: bool,
+) -> Result<Modpack, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            mods::update::apply(lib, &game, &token, unlock)
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
 /// 导入选中的整合包；取消返回 None。
 #[tauri::command]
 pub async fn modpack_import(

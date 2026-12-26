@@ -119,6 +119,25 @@ export function importMod(
   return invokeCommand('mods_import', { game, sourceType, localName, paradoxId })
 }
 
+/** 清单预览保留原始包名，提交时只传一次性标识。 */
+export interface PackPreview {
+  token: string
+  current: ModpackRevision
+  candidate: Modpack
+  locks: ModpackRevision['locks']
+  items: ModCheck[]
+}
+
+/** 选择外部清单并预检，取消时返回 null。 */
+export function previewModpack(game: string, pack: Modpack): Promise<PackPreview | null> {
+  return invokeCommand('modpack_preview', { game, pack })
+}
+
+/** 确认追加修订，预览失效时由调用者引导重新比较。 */
+export function updateModpack(game: string, token: string, unlock: boolean): Promise<Modpack> {
+  return invokeCommand('modpack_update', { game, token, unlock })
+}
+
 /** 导入社区整合包清单，取消时返回 null。 */
 export function importModpack(game: string): Promise<Modpack | null> {
   return invokeCommand('modpack_import', { game })

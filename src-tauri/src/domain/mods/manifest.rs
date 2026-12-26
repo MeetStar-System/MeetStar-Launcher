@@ -66,6 +66,10 @@ pub(super) fn read_versioned(
     path: &Path,
     game_id: &str,
 ) -> Result<(Modpack, Option<super::revisions::Locks>), String> {
+    parse(&read_bytes(path)?, game_id)
+}
+
+pub(super) fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
     check_path(path)?;
     let mut bytes = Vec::new();
     fs::File::open(path)
@@ -74,8 +78,15 @@ pub(super) fn read_versioned(
     if bytes.len() as u64 > MAX_BYTES {
         return Err("MOD_INVALID: 整合包文件过大".into());
     }
+    Ok(bytes)
+}
+
+pub(super) fn parse(
+    bytes: &[u8],
+    game_id: &str,
+) -> Result<(Modpack, Option<super::revisions::Locks>), String> {
     let manifest: Manifest =
-        serde_json::from_slice(&bytes).map_err(|e| format!("MOD_INVALID: {e}"))?;
+        serde_json::from_slice(bytes).map_err(|e| format!("MOD_INVALID: {e}"))?;
     if manifest.format != "meetstar.modpack"
         || !matches!(manifest.format_version, 1 | 2)
         || manifest.game_id != game_id

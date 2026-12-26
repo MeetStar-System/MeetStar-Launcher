@@ -116,6 +116,9 @@ function profile() {
 }
 
 /** mock 支持的方法名（供测试断言），与 handlers 键一致 */
+const demoHistory = new Map<string, Modpack[]>()
+let pendingUpdate: Modpack | null = null
+
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
   list_apps: () => [...state.apps],
   mods_active: (params) =>
@@ -200,12 +203,43 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     warnings: [],
     suggestedOrder: (params?.pack as Modpack).modIds,
   }),
+  modpack_preview: (params) => {
+    const pack = params?.pack as Modpack
+    const candidate = { name: pack.name, modIds: ['local:demo.mod', 'steam:1001', 'steam:1002'] }
+    pendingUpdate = candidate
+    const history = demoHistory.get(pack.name) ?? [pack]
+    demoHistory.set(pack.name, history)
+    return {
+      token: 'demo',
+      current: { number: history.length, timestamp: 0, pack, locks: null },
+      candidate,
+      locks: null,
+      items: mockHandlers.modpack_check({ pack: candidate }),
+    }
+  },
+  modpack_update: () => {
+    if (!pendingUpdate) throw new Error('MOD_INVALID')
+    const pack = pendingUpdate
+    pendingUpdate = null
+    demoHistory.get(pack.name)?.push(pack)
+    state.packs = state.packs.map((item) => (item.name === pack.name ? pack : item))
+    return pack
+  },
   modpack_history: (params) =>
-    state.packs
-      .filter((pack) => pack.name === params?.name)
-      .map((pack) => ({ number: 1, timestamp: 0, pack, locks: null })),
+    (
+      demoHistory.get(String(params?.name)) ??
+      state.packs.filter((pack) => pack.name === params?.name)
+    ).map((pack, index) => ({ number: index + 1, timestamp: 0, pack, locks: null })),
   modpack_lock: () => state.packs,
-  modpack_rollback: () => state.packs,
+  modpack_rollback: (params) => {
+    const history = demoHistory.get(String(params?.name))
+    const pack = history?.[Number(params?.number) - 1]
+    if (pack) {
+      history?.push(pack)
+      state.packs = state.packs.map((item) => (item.name === pack.name ? pack : item))
+    }
+    return state.packs
+  },
   mods_tasks: () => [],
   mods_task_add: (params) => ({
     id: 'mock-task',

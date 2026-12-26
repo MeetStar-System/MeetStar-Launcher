@@ -13,6 +13,7 @@ mod manifest;
 pub mod online;
 mod preflight;
 mod revisions;
+pub(crate) mod update;
 pub use preflight::check;
 pub(crate) mod tasks;
 
