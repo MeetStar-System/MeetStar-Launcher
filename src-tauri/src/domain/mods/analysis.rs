@@ -208,7 +208,7 @@ pub(super) fn analyze(
     let mut index: FileIndex = BTreeMap::new();
     let mut replacements = Vec::new();
     let mut count = 0usize;
-    let mut bytes = 0u64;
+    let mut zip_bytes = 0u64;
     for id in selected {
         let Some(entry) = by_id.get(id) else {
             continue;
@@ -231,11 +231,13 @@ pub(super) fn analyze(
         match content::scan_inventory(root, None, events.as_mut().map(|scan| (id.as_str(), scan))) {
             Ok(files) => {
                 count += files.len();
-                bytes += files.values().map(|record| record.bytes).sum::<u64>();
-                if count > 250_000 || bytes > 16 * 1024 * 1024 * 1024 {
+                if root.is_file() {
+                    zip_bytes += files.values().map(|record| record.bytes).sum::<u64>();
+                }
+                if count > 250_000 || zip_bytes > content::MAX_ZIP_BYTES {
                     result
                         .warnings
-                        .push("MOD_IO: 文件索引超过 250000 条或 16 GiB".into());
+                        .push("MOD_IO: 文件索引超过 250000 条或 ZIP 解压总量超过 16 GiB".into());
                     break;
                 }
                 for (path, record) in files {

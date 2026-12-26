@@ -7,7 +7,9 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-const MAX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_COPY_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// 单个 ZIP 与整合包分析共用的解压字节上限。
+pub(super) const MAX_ZIP_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_ENTRIES: usize = 100_000;
 
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
@@ -30,10 +32,21 @@ pub(super) fn safe_relative(name: &str) -> bool {
             .all(|part| super::import::portable_component(part))
 }
 
+// 只读目录逐块哈希，文件体积不占用索引内存。解压和落盘分别限制资源消耗。
+fn byte_budget(is_zip: bool, is_copy: bool) -> u64 {
+    if is_copy {
+        MAX_COPY_BYTES
+    } else if is_zip {
+        MAX_ZIP_BYTES
+    } else {
+        u64::MAX
+    }
+}
+
 struct Scan<'a> {
     inventory: Inventory,
     entries: usize,
-    bytes: u64,
+    remaining: u64,
     target: Option<&'a Path>,
     events: Option<(&'a str, &'a mut super::events::Scan)>,
 }
@@ -48,9 +61,16 @@ impl Scan<'_> {
     }
 
     fn file(&mut self, name: String, mut input: impl Read, expected: u64) -> Result<(), String> {
-        if self.inventory.contains_key(&name) || expected > MAX_BYTES - self.bytes {
-            return Err(error("模组内容重复或超过 4 GiB"));
+        if self.inventory.contains_key(&name) {
+            return Err(error("模组内容路径重复"));
         }
+        let remaining = self.remaining.checked_sub(expected).ok_or_else(|| {
+            error(if self.target.is_some() {
+                "模组快照超过 4 GiB"
+            } else {
+                "ZIP 解压内容超过 16 GiB"
+            })
+        })?;
         let mut output = if let Some(target) = self.target {
             let path = target.join(&name);
             fs::create_dir_all(path.parent().ok_or_else(|| error("无效路径"))?).map_err(error)?;
@@ -84,7 +104,7 @@ impl Scan<'_> {
                 break;
             }
             bytes += count as u64;
-            if bytes > expected || bytes > MAX_BYTES - self.bytes {
+            if bytes > expected {
                 return Err(error("模组内容读取期间发生变化或超限"));
             }
             if let Some(script) = &mut script {
@@ -104,7 +124,7 @@ impl Scan<'_> {
         if let (Some(script), Some((id, scan))) = (script, self.events.as_mut()) {
             scan.file(id, &name, &script);
         }
-        self.bytes += bytes;
+        self.remaining = remaining;
         self.inventory.insert(
             name,
             FileRecord {
@@ -195,7 +215,7 @@ pub(super) fn scan_inventory(
     let mut scan = Scan {
         inventory: BTreeMap::new(),
         entries: 0,
-        bytes: 0,
+        remaining: byte_budget(metadata.is_file(), target.is_some()),
         target,
         events,
     };
@@ -219,4 +239,36 @@ pub(super) fn is_hash(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn large_directory_scan_keeps_zip_and_copy_limits_separate() {
+        let gib = 1024u64.pow(3);
+        assert!(byte_budget(false, false) >= 20 * gib);
+        assert_eq!(byte_budget(true, false), 16 * gib);
+        for is_zip in [true, false] {
+            assert_eq!(byte_budget(is_zip, true), 4 * gib);
+        }
+    }
+
+    #[test]
+    fn streaming_checks_declared_length_and_remaining_budget() {
+        let mut scan = Scan {
+            inventory: Inventory::new(),
+            entries: 0,
+            remaining: 3,
+            target: None,
+            events: None,
+        };
+        assert!(scan.file("bad".into(), &b"abcd"[..], 3).is_err());
+        assert!(scan.file("short".into(), &b"a"[..], 3).is_err());
+        scan.file("ok".into(), &b"abc"[..], 3).unwrap();
+        assert_eq!(scan.remaining, 0);
+        assert!(scan.file("extra".into(), &b"d"[..], 1).is_err());
+        assert_eq!(scan.inventory.len(), 1);
+    }
 }
