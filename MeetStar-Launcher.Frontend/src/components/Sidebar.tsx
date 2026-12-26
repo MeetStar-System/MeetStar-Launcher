@@ -228,6 +228,11 @@ export default function Sidebar({
         <span className="sb-brand-logo" aria-hidden="true" />
         <span className="row-body">
           <span className="row-name">{t('settings.about.name')}</span>
+          {__APP_RELEASE_CHANNEL__ !== 'stable' && (
+            <span className="sb-brand-channel" aria-hidden={size.collapsed}>
+              {t(`release.channels.${__APP_RELEASE_CHANNEL__}`)}
+            </span>
+          )}
         </span>
       </div>
       <nav ref={listRef} className="sb-nav" role="listbox" aria-label={t('sidebar.nav')}>

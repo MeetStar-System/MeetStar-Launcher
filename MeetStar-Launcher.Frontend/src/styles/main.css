@@ -359,10 +359,6 @@ svg {
   white-space: nowrap;
 }
 
-.title-release-channel {
-  margin-inline-start: var(--sp-3);
-}
-
 .win-controls {
   display: flex;
   margin-left: 6px;

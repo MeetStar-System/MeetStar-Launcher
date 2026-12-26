@@ -88,11 +88,6 @@ export default function TitleBar({
         void onToggleMaximize()
       }}
     >
-      {__APP_RELEASE_CHANNEL__ !== 'stable' && (
-        <span className="release-channel title-release-channel">
-          {t(`release.channels.${__APP_RELEASE_CHANNEL__}`)}
-        </span>
-      )}
       <div className="titlebar-right">
         <Tooltip content={accountTip} disabled={accountActive} side="bottom">
           <button

@@ -247,6 +247,13 @@
   letter-spacing: normal;
 }
 
+.sb-brand-channel {
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
 /* 折叠态：整行变成居中的裸图标，选中态仍由同一组行变量表达。
    居中靠「轨道内边距 + 行内边距 + 30px 图标槽」自然对位，不写 justify-content：
    它不可过渡，会在切换瞬间把图标甩到中间。 */
