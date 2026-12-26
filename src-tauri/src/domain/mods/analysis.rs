@@ -197,7 +197,7 @@ pub(super) fn analyze(entries: &[Entry], selected: &[String]) -> Report {
         .iter()
         .map(|entry| (&entry.info.id, entry))
         .collect();
-    let mut index: BTreeMap<String, Vec<(String, String, String)>> = BTreeMap::new();
+    let mut index: FileIndex = BTreeMap::new();
     let mut replacements = Vec::new();
     let mut count = 0usize;
     let mut bytes = 0u64;
@@ -244,7 +244,21 @@ pub(super) fn analyze(entries: &[Entry], selected: &[String]) -> Report {
             Err(error) => result.warnings.push(format!("{id}: {error}")),
         }
     }
-    for (path, files) in &index {
+    append_conflicts(&mut result, &index, replacements, selected);
+    result
+}
+
+type FileIndex = BTreeMap<String, Vec<(String, String, String)>>;
+
+fn append_conflicts(
+    result: &mut Report,
+    index: &FileIndex,
+    replacements: Vec<(String, String)>,
+    selected: &[String],
+) {
+    let mut duplicates = Vec::new();
+    let mut truncated = false;
+    for (path, files) in index {
         let ids: Vec<_> = files.iter().map(|(id, _, _)| id.clone()).collect();
         if files.len() > 1 {
             let kind = if files.iter().any(|(_, name, _)| name != &files[0].1) {
@@ -254,20 +268,25 @@ pub(super) fn analyze(entries: &[Entry], selected: &[String]) -> Report {
             } else {
                 "overwrite"
             };
-            result.conflicts.push(Conflict {
+            let target = if kind == "duplicate" {
+                &mut duplicates
+            } else {
+                &mut result.conflicts
+            };
+            if target.len() == 2000 {
+                truncated = true;
+                continue;
+            }
+            target.push(Conflict {
                 kind,
                 path: path.clone(),
                 mod_ids: ids,
             });
         }
-        if result.conflicts.len() >= 2000 {
-            result.warnings.push("MOD_IO: 冲突结果超过 2000 条".into());
-            break;
-        }
     }
     for (id, prefix) in replacements {
         let mut affected = HashSet::new();
-        for (path, files) in &index {
+        for (path, files) in index {
             if path == &prefix
                 || path
                     .strip_prefix(&prefix)
@@ -282,6 +301,10 @@ pub(super) fn analyze(entries: &[Entry], selected: &[String]) -> Report {
             }
         }
         if !affected.is_empty() {
+            if result.conflicts.len() == 2000 {
+                truncated = true;
+                break;
+            }
             result.conflicts.push(Conflict {
                 kind: "replacePath",
                 path: prefix,
@@ -292,10 +315,43 @@ pub(super) fn analyze(entries: &[Entry], selected: &[String]) -> Report {
                     .collect(),
             });
         }
-        if result.conflicts.len() >= 2000 {
-            result.warnings.push("MOD_IO: 冲突结果超过 2000 条".into());
-            break;
-        }
+    }
+    let remaining = 2000 - result.conflicts.len();
+    if truncated || duplicates.len() > remaining {
+        result.warnings.push("MOD_IO: 冲突结果超过 2000 条".into());
     }
     result
+        .conflicts
+        .extend(duplicates.into_iter().take(remaining));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn combined_limit_prefers_risks_and_warns_only_on_omission() {
+        let ids = vec!["a".to_string(), "b".to_string()];
+        let mut index = FileIndex::new();
+        for i in 0..2000 {
+            let path = format!("events/{i}");
+            index.insert(
+                path.clone(),
+                ids.iter()
+                    .map(|id| (id.clone(), path.clone(), "equal".into()))
+                    .collect(),
+            );
+            if i >= 1997 {
+                let mut report = dependencies(&[], &[]);
+                append_conflicts(
+                    &mut report,
+                    &index,
+                    vec![("a".into(), "events".into())],
+                    &ids,
+                );
+                assert_eq!(report.conflicts.len(), (i + 2).min(2000));
+                assert_eq!(report.conflicts[0].kind, "replacePath");
+                assert_eq!(report.warnings.is_empty(), i < 1999);
+            }
+        }
+    }
 }

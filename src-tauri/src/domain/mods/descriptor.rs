@@ -104,7 +104,18 @@ fn parse_details(text: &str) -> Result<Details, String> {
                         && !equals.1
                         && (value.1 || !matches!(value.0.as_str(), "{" | "}" | "="))
                     {
-                        fields.insert(token.0.clone(), value.0.clone());
+                        // 扩展字段仅保留在快照原文中，避免进入启动器的业务字段表。
+                        if matches!(
+                            token.0.as_str(),
+                            "name"
+                                | "version"
+                                | "supported_version"
+                                | "path"
+                                | "archive"
+                                | "remote_file_id"
+                        ) {
+                            fields.insert(token.0.clone(), value.0.clone());
+                        }
                         if token.0 == "replace_path" {
                             replace_paths.push(value.0.clone());
                             if replace_paths.len() > 2000 {
@@ -164,6 +175,15 @@ fn parse_details(text: &str) -> Result<Details, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ignores_extension_fields_without_changing_portable_text() {
+        let text = r#"extra="value" tags={ name="nested" } name="shown" custom={ path="ignored" }"#;
+        let details = parse_details(text).unwrap();
+        assert_eq!(details.fields.len(), 1);
+        assert_eq!(details.fields["name"], "shown");
+        assert_eq!(details.portable_text, text);
+    }
 
     #[test]
     fn reads_top_level_fields_and_skips_lists() {
