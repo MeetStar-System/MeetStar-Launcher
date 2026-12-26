@@ -55,9 +55,6 @@
 .plugins-list td {
   border-top: 1px solid var(--line);
 }
-.plugins-list tr:hover td:not(.plugins-status) {
-  background: var(--face-sunken);
-}
 .plugins-list .plugins-status {
   padding: var(--sp-6);
   color: var(--ink-3);
