@@ -180,7 +180,6 @@ svg {
 
 .backdrop.backdrop-game-bounds,
 .backdrop-image.backdrop-game-bounds {
-  inset-block-start: var(--h-titlebar);
   inset-inline-start: var(--game-backdrop-left);
   overflow: hidden;
 }
@@ -195,7 +194,6 @@ svg {
 }
 
 .backdrop-game-bounds .backdrop-wallpaper {
-  inset-block-start: calc(-1 * var(--h-titlebar) - 2 * var(--wallpaper-blur, 0px));
   inset-inline-start: calc(-1 * var(--game-backdrop-left) - 2 * var(--wallpaper-blur, 0px));
 }
 
@@ -246,14 +244,17 @@ svg {
 }
 
 .is-home-transparent > .surface-veil {
-  inset-block-start: var(--h-titlebar);
   inset-inline-start: var(--sb-cover-width, var(--sb-rail));
 }
 
-.window.has-page-surfaces > .titlebar,
 .window.has-page-surfaces .sidebar,
 .window.is-home:not(.is-home-transparent):has(.home-game) .sidebar:not(.collapsed) {
   background-color: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 50%), transparent);
+}
+
+/* 透明边框让背景和模糊铺到顶边，滚动区从窗口按钮下方开始。设置页自带固定标题。 */
+.window.has-page-surfaces .main:not(:has(> .view-stage > .settings)) {
+  border-top: var(--h-titlebar) solid transparent;
 }
 
 .window.has-page-surfaces .main {
@@ -278,6 +279,8 @@ svg {
 .sb-scrim {
   position: absolute;
   inset: 0;
+  /* 半透明侧栏会透出下方的遮罩，遮罩须从侧栏实际右缘开始。 */
+  inset-inline-start: var(--sb-cover-width, var(--sb-rail));
   z-index: 1;
   background: color-mix(in srgb, #000 32%, transparent);
   opacity: 0;
@@ -290,26 +293,16 @@ svg {
   pointer-events: auto;
 }
 
-/* 标题栏 */
+/* 顶部空白区保留窗口拖动和双击操作，左侧避开侧栏开关。 */
 .titlebar {
-  position: relative;
+  position: absolute;
+  inset: 0 0 auto var(--sb-cover-width, var(--sb-rail));
   z-index: 3;
-  flex: none;
   height: var(--h-titlebar);
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  /* 15px 星标放在 24 起，中心在 31.5，与侧栏图标列（轨道 8 + 行内边距 8 + 槽半宽 15）对齐 */
-  padding-left: 24px;
-  border-bottom: 1px solid var(--line);
-  background-color: var(--pane-fill);
-  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   user-select: none;
-  transition:
-    opacity var(--dur-base) var(--ease),
-    background-color var(--dur-base) var(--ease),
-    border-color var(--dur-base) var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
 }
 
 /* 失焦：标题栏、侧栏、主视觉一起退半档，不改变布局与可点击性 */
@@ -337,28 +330,6 @@ svg {
 
 .window.is-inactive .sb-pill {
   opacity: 0.5;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.brand-mark {
-  width: 15px;
-  height: 15px;
-  color: var(--accent-text);
-  background: currentColor;
-  -webkit-mask: url('../assets/mark.png') center / contain no-repeat;
-  mask: url('../assets/mark.png') center / contain no-repeat;
-}
-
-.brand-name {
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
 }
 
 .titlebar-right {
@@ -431,7 +402,6 @@ svg {
   --chrome-shadow: rgb(255 255 255 / 42%);
 }
 
-.window.is-home .titlebar,
 .window.is-home .sidebar {
   background-color: transparent;
   box-shadow: none;
@@ -439,24 +409,8 @@ svg {
   -webkit-backdrop-filter: none;
 }
 
-.window.is-home-transparent .titlebar,
 .window.is-home-transparent .sidebar {
   background-color: color-mix(in srgb, var(--canvas) var(--chrome-opacity, 50%), transparent);
-}
-
-/* 首页两条分区线用虚线映衬：颜色挂 --chrome-ink 随壁纸采样切换明暗，
-   主题线色在亮暗壁纸总有一侧不可读；虚线只覆盖约一半长度，透明度比实线口径加倍 */
-.window.is-home .titlebar {
-  border-bottom: 1px dashed color-mix(in srgb, var(--chrome-ink) 30%, transparent);
-}
-
-.window > .titlebar:has(.title-account[aria-expanded='true']) {
-  --chrome-ink: var(--ink);
-  --chrome-shadow: transparent;
-  background-color: var(--pane-fill-strong);
-  border-bottom: 1px solid var(--line-strong);
-  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
 }
 
 .window.is-home .sidebar {
@@ -466,6 +420,10 @@ svg {
 .window.is-home .sidebar:not(.collapsed) {
   /* 展开面板压在内容之上，边缘加重以承接投影 */
   border-right-color: color-mix(in srgb, var(--chrome-ink) 45%, transparent);
+}
+
+.window.is-home .sidebar:not(.collapsed),
+.body:has(.view-stage > .settings) .sidebar:not(.collapsed) {
   box-shadow: 8px 0 20px -12px rgb(0 0 0 / 55%);
 }
 
@@ -473,10 +431,13 @@ svg {
   border-right: 1px solid var(--line);
 }
 
-.main:has(.home-game) {
+.main:has(.home-game, > .view-stage > .settings) {
   /* 侧栏展开时只裁去重叠的内容，裁切位置跟随侧栏的实际宽度。 */
   clip-path: inset(0 0 0 max(0px, calc(var(--sb-cover-width, var(--sb-rail)) - var(--sb-rail))));
-  padding: 38px;
+}
+
+.main:has(.home-game) {
+  padding: calc(var(--h-titlebar) + 12px) 38px 38px;
   scrollbar-gutter: auto;
 }
 
@@ -484,8 +445,6 @@ svg {
   opacity: 0;
 }
 
-.window.is-home .brand,
-.window.is-home .brand-mark,
 .window.is-home .title-account,
 .window.is-home .title-theme,
 .window.is-home .win-btn:not(.close:hover),
@@ -498,7 +457,6 @@ svg {
   background: transparent;
 }
 
-.window.is-home .brand-name,
 .window.is-home .account-text,
 .window.is-home .row-name {
   text-shadow: 0 0 3px var(--chrome-shadow);
@@ -986,7 +944,7 @@ svg {
 
 .home-quote {
   position: absolute;
-  inset-block-start: 0;
+  inset-block-start: var(--h-titlebar);
   inset-inline-end: 0;
   z-index: 1;
   max-width: calc(100% - var(--sb-rail));
@@ -1198,6 +1156,19 @@ svg {
     border-color var(--dur-fast) var(--ease),
     opacity var(--dur-base) var(--ease),
     transform var(--dur-press) var(--ease);
+}
+
+.home-launch .home-mods-btn {
+  gap: var(--sp-2);
+  padding-inline: 16px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--raised) 90%, transparent);
+  border-color: var(--line-strong);
+}
+
+.home-launch .home-mods-btn:hover {
+  background: var(--raised);
+  border-color: var(--accent-text);
 }
 
 .home-launch .btn:hover {

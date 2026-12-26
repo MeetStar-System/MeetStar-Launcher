@@ -1,6 +1,14 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import ModalDialog from '../../components/ui/ModalDialog'
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from 'react'
 import { onBusEvent, BUS_TOPICS } from '../../api/bus'
 import {
   deleteModpack,
@@ -8,6 +16,7 @@ import {
   importMod,
   importModpack,
   loadMods,
+  loadModIcon,
   lookupWorkshop,
   openModPage,
   saveModpack,
@@ -41,6 +50,58 @@ interface ModsViewProps {
 }
 
 const newDraft = (): Modpack => ({ name: '', modIds: [] })
+
+const sourceIcons = { steam: 'brand-steam', local: 'folder', paradox: 'world' }
+
+function ModIcon({ mod, name }: { mod?: InstalledMod; name: string }) {
+  const frameRef = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    const frame = frameRef.current
+    const path = mod?.iconPath
+    if (!frame || !path) return
+    let disposed = false
+    const image = new Image()
+    image.alt = ''
+    image.draggable = false
+    image.onload = () => {
+      if (!disposed) frame.append(image)
+    }
+    async function load(iconPath: string) {
+      try {
+        const url = await loadModIcon(iconPath)
+        if (!url) return
+        if (disposed) URL.revokeObjectURL(url)
+        else image.src = url
+      } catch (error) {
+        console.warn('读取模组图标失败', error)
+      }
+    }
+    // 模组扫描会创建新条目，即使路径相同也需要重读已替换的图片。
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        observer.disconnect()
+        void load(path)
+      },
+      { rootMargin: '160px' },
+    )
+    observer.observe(frame)
+    return () => {
+      disposed = true
+      observer.disconnect()
+      image.remove()
+      if (image.src) URL.revokeObjectURL(image.src)
+    }
+  }, [mod])
+
+  const initial = name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase()
+  return (
+    <span className="mods-icon" ref={frameRef} aria-hidden="true">
+      {initial || <Icon name="puzzle" size={20} />}
+    </span>
+  )
+}
 
 export default function ModsView({
   ref,
@@ -155,6 +216,10 @@ export default function ModsView({
   const draftKey = JSON.stringify(draft)
   const currentReport = report?.key === draftKey ? report.value : null
   const searchQuery = query.trim().toLowerCase()
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0
+  }, [listRef, searchQuery, sorting])
+
   // 保留扫描顺序，切换开关不会移动行。清单里缺少本地文件的引用也要能移除。
   const catalog = [
     ...(data?.mods.map((mod) => mod.id) ?? []),
@@ -346,17 +411,25 @@ export default function ModsView({
   function modLabel(mod: InstalledMod | undefined, id: string) {
     const name = mod?.name ?? id
     return (
-      <span className="mods-row-label">
-        <strong title={name}>{name}</strong>
-        <span className="mods-row-meta">
-          {mod?.version && <span>{mod.version}</span>}
-          {mod && <span className="mods-inline-provider">{t(`mods.source.${mod.source}`)}</span>}
-          {mod?.supportedVersion && (
-            <span>{t('mods.supportedVersion', { version: mod.supportedVersion })}</span>
-          )}
-          {!mod?.isAvailable && <span className="mods-missing">{t('mods.missing')}</span>}
+      <>
+        <ModIcon mod={mod} name={name} />
+        <span className="mods-row-label">
+          <strong title={name}>{name}</strong>
+          <span className="mods-row-meta">
+            {mod?.version && <span>{mod.version}</span>}
+            {mod && <span className="mods-inline-provider">{t(`mods.source.${mod.source}`)}</span>}
+            {mod?.supportedVersion && (
+              <span>{t('mods.supportedVersion', { version: mod.supportedVersion })}</span>
+            )}
+            {!mod?.isAvailable && (
+              <span className="mods-missing">
+                <Icon name="info-circle" size={14} />
+                {t('mods.missing')}
+              </span>
+            )}
+          </span>
         </span>
-      </span>
+      </>
     )
   }
 
@@ -379,12 +452,7 @@ export default function ModsView({
   }
 
   return (
-    <section
-      className="mods-view mods-manager"
-      onScroll={({ currentTarget }) =>
-        currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop > 0)
-      }
-    >
+    <section className="mods-view mods-manager">
       <header className="mods-heading">
         <Btn
           variant="ghost"
@@ -654,6 +722,7 @@ export default function ModsView({
               aria-pressed={!sorting}
               onClick={() => setSorting(false)}
             >
+              <Icon name="puzzle" size={16} />
               {t('mods.installed')}{' '}
               <span>
                 {searchQuery && !sorting
@@ -667,6 +736,7 @@ export default function ModsView({
               aria-pressed={sorting}
               onClick={() => setSorting(true)}
             >
+              <Icon name="file-text" size={16} />
               {t('mods.enabled')} <span>{draft.modIds.length}</span>
             </button>
             <div className="mods-utilities">
@@ -707,14 +777,15 @@ export default function ModsView({
               </Btn>
               {data && (
                 <Btn
-                  variant="ghost"
+                  className="mods-add"
                   aria-expanded={showSources}
                   aria-controls="mods-sources"
                   onClick={() => {
                     setShowSources(!showSources)
                   }}
                 >
-                  ＋ {t('mods.addMods')}
+                  <span aria-hidden="true">＋</span>
+                  {t('mods.addMods')}
                 </Btn>
               )}
             </div>
@@ -984,7 +1055,7 @@ export default function ModsView({
             )}
           </section>
 
-          <div ref={listRef}>
+          <div className="mods-catalog" ref={listRef}>
             {sorting ? (
               <section className="mods-enabled">
                 {draft.modIds.length === 0 && <p className="mods-empty">{t('mods.noEnabled')}</p>}
@@ -1051,12 +1122,17 @@ export default function ModsView({
                     const mod = modById.get(id)
                     const name = mod?.name ?? id
                     return (
-                      <li className="mods-row mods-item" key={id}>
+                      <li
+                        className="mods-row mods-item"
+                        key={id}
+                        data-enabled={enabled.has(id) || undefined}
+                      >
                         {modLabel(mod, id)}
                         <div className="mods-item-actions">
                           <div className="mods-links">{sourceButton(id)}</div>
                           {mod && (
                             <span className="mods-subtitle mods-provider">
+                              <Icon name={sourceIcons[mod.source]} size={15} />
                               {t(`mods.source.${mod.source}`)}
                             </span>
                           )}

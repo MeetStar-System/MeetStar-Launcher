@@ -198,25 +198,47 @@
   --ink-2: color-mix(in srgb, var(--ink) 80%, transparent);
   --ink-3: var(--ink-2);
   container-type: inline-size;
+  display: flex;
+  flex-direction: column;
   padding: 0 clamp(18px, 3vw, 40px) var(--sp-5);
   scrollbar-gutter: stable;
+}
+
+.mods-manager > * {
+  flex: none;
+}
+
+/* 工具栏留在列表上方；矮窗口和展开的分析报告使用整页滚动。 */
+@media (min-height: 560px) {
+  .mods-manager:not(:has(.mods-sources:not([hidden]), .mods-editor > .mods-notice, details[open]))
+    .mods-catalog {
+    flex: 1;
+    min-height: 160px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 
 .mods-manager .mods-heading {
   flex-wrap: wrap;
   gap: var(--sp-2);
-  margin: var(--sp-5) 0 var(--sp-4);
+  margin: var(--sp-3) 0 var(--sp-4);
 }
 
 .mods-heading-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
   min-width: 0;
-  flex: 1 1 160px;
+  flex: 1 1 240px;
   overflow-wrap: anywhere;
 }
 
-.mods-heading-copy .mods-subtitle {
-  display: block;
-  margin-top: var(--sp-1);
+.mods-heading-copy .page-title {
+  font-size: 20px;
+  letter-spacing: normal;
+  line-height: 1.4;
 }
 
 .mods-back-icon {
@@ -285,9 +307,6 @@
   font-size: var(--fs-sm);
   color: var(--ink-2);
 }
-.mods-search {
-  height: var(--h-control);
-}
 .mods-pack {
   max-width: min(210px, 100%);
 }
@@ -329,59 +348,84 @@
   gap: var(--sp-2);
 }
 .mods-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   flex-wrap: wrap;
-  gap: var(--sp-5);
-  border-bottom: 1px solid var(--line-strong);
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: color-mix(in srgb, var(--pane-solid) 76%, transparent);
 }
-.mods-manager[data-scrolled] .mods-toolbar {
-  margin-inline: calc(-1 * var(--sp-2));
-  padding-inline: var(--sp-2);
-  background: var(--pane-fill-strong);
-  -webkit-backdrop-filter: blur(var(--pane-blur));
-  backdrop-filter: blur(var(--pane-blur));
-}
+
 .mods-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding-inline: var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: transparent;
   color: var(--ink-2);
-  background: none;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  padding: var(--sp-3) 0;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition:
-    color var(--dur-fast),
-    border-color var(--dur-fast);
 }
+
 .mods-tab span {
-  font-size: var(--fs-sm);
-  margin-inline-start: var(--sp-1);
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 12px;
+  background: var(--face-sunken);
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
-.mods-tab[aria-pressed='true'],
+
 .mods-tab:hover {
+  background: var(--face-hover);
+}
+
+.mods-tab[aria-pressed='true'] {
+  color: var(--accent-text);
+  background: var(--raised);
+  border-color: var(--line);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+
+.mods-tab[aria-pressed='true'] span,
+.mods-add[aria-expanded='true'] {
+  background: var(--accent-soft);
   color: var(--accent-text);
 }
-.mods-tab[aria-pressed='true'] {
-  border-color: currentColor;
-}
+
 .mods-utilities {
   margin-inline-start: auto;
   min-width: 0;
 }
+
 .mods-search-control {
   position: relative;
   min-width: 0;
-  width: 220px;
+  width: clamp(160px, 21cqi, 280px);
 }
+
 .mods-search {
+  height: 34px;
   padding-inline-end: var(--h-control);
   background: var(--face-sunken);
   border-color: transparent;
 }
+
+.mods-search:focus {
+  border-color: var(--accent-text);
+  background: var(--raised);
+}
+
+.mods-add {
+  font-weight: 600;
+  background: var(--raised);
+}
+
 .mods-search-clear {
   position: absolute;
   inset-block: 0;
@@ -403,19 +447,60 @@
 .mods-manager .mods-list {
   margin: 0;
 }
-.mods-installed .mods-list,
-.mods-enabled .mods-list {
-  margin-inline: calc(-1 * var(--sp-2));
+.mods-catalog {
+  border-radius: var(--r-panel);
 }
+
+.mods-catalog .mods-list:not(:empty) {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: color-mix(in srgb, var(--pane-solid) 85%, transparent);
+}
+
 .mods-item {
   gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-2);
   min-height: 64px;
+  padding: 9px var(--sp-4);
+  transition: background-color var(--dur-fast) var(--ease);
 }
+
+.mods-item[data-enabled] {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
 .mods-item:hover,
 .mods-item:focus-within {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  background: var(--accent-soft);
 }
+
+.mods-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: var(--r-control);
+  background: var(--face-sunken);
+  color: var(--ink-2);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+}
+
+.mods-icon img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mods-icon:has(img) {
+  color: transparent;
+}
+
 .mods-item-heading {
   gap: var(--sp-3);
   flex: 1;
@@ -446,6 +531,9 @@
   font-weight: 600;
 }
 .mods-provider {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   width: 132px;
   margin-inline-start: var(--sp-3);
 }
@@ -453,6 +541,9 @@
   display: none;
 }
 .mods-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--danger);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -468,25 +559,24 @@
   }
 }
 
-@container (max-width: 630px) {
+@container (max-width: 720px) {
   .mods-toolbar {
-    gap: var(--sp-2) var(--sp-4);
+    gap: var(--sp-2) var(--sp-1);
     padding-bottom: var(--sp-2);
   }
-  .mods-utilities:has(.mods-search-control) {
+  .mods-utilities {
+    flex-wrap: wrap;
     width: 100%;
     justify-content: flex-end;
   }
   .mods-search-control {
-    flex: 1;
+    flex: 1 1 120px;
   }
-}
-
-@container (max-width: 720px) {
   .mods-item {
     flex-wrap: wrap;
   }
   .mods-item-actions {
+    margin-inline-start: auto;
     flex-wrap: wrap;
     justify-content: flex-end;
   }

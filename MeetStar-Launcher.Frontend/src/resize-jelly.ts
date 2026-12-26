@@ -2,12 +2,12 @@ import gsap from 'gsap'
 import { prefersReducedMotion } from './motion'
 
 /**
- * 容器尺寸变化后的果冻回弹。
+ * 窗口尺寸变化后的果冻回弹。
  *
  * 宽高没有可过渡的属性：窗口一拖，布局在同一帧就重排到新尺寸，CSS 过渡接不住。
  * 所以只能在尺寸停稳之后补一段形变。本模块拆成两层：
  * `resizeJellyAmplitude` 把尺寸净增量换算成两轴形变量（纯函数，可单测），
- * `attachResizeJelly` 观察元素尺寸、停稳后用 GSAP 播放。
+ * `attachResizeJelly` 观察窗口尺寸、停稳后用 GSAP 播放。
  *
  * 首个相位就把盒子放大到峰值，之后越过零点（缩放比短暂小于 1）再收回 1。
  * 起点写 1 而不是「变化前的比例」，是为了不在动画首帧把盒子缩到小于新尺寸——
@@ -104,10 +104,10 @@ export function playJelly(element: HTMLElement, amplitude: JellyAmplitude): gsap
 }
 
 /**
- * 观察元素尺寸，停稳后播放一次回弹，返回取消函数。
+ * 观察窗口尺寸，停稳后在主区播放一次回弹，返回取消函数。
  *
- * 用 ResizeObserver 而不是窗口的 `resize` 事件：容器尺寸由布局决定，
- * 窗口事件只覆盖其中一部分来源，而观察到的就是「布局已经定下来」这个事实。
+ * 根元素铺满窗口。主区内容盒会随页面内边距和滚动条变化，
+ * 直接观察主区会在切换页面时误触发缩放。
  *
  * 系统要求减少动效时整段跳过：`main.css` 的降级规则只压 CSS 动画与过渡，
  * GSAP 的补间不受它管，判断统一走 `motion.ts` 的 `prefersReducedMotion`。
@@ -166,7 +166,7 @@ export function attachResizeJelly(element: HTMLElement): () => void {
     cancelTimer()
     timer = setTimeout(play, SETTLE_MS)
   })
-  observer.observe(element)
+  observer.observe(document.documentElement)
 
   return () => {
     cancelTimer()

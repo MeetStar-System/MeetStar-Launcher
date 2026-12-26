@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocale } from '../i18n/react'
 import Avatar from './ui/Avatar'
 import Icon from './ui/Icon'
@@ -11,8 +11,6 @@ import {
   onMaximizeChanged,
   startDraggingWindow,
 } from '../api/windowApi'
-import { gsap } from 'gsap'
-import { durations, easeOf } from '../motion'
 import './css/TitleBar.css'
 
 interface TitleBarProps {
@@ -46,8 +44,6 @@ export default function TitleBar({
   const { t } = useLocale()
   const [maximized, setMaximized] = useState(false)
   const desktop = isDesktop()
-  const brandRef = useRef<HTMLDivElement>(null)
-
   useEffect(() => {
     // 双击拖拽区、系统贴靠都会改最大化状态；订阅后按钮图标与真实状态对齐
     let unsubscribe: (() => void) | null = null
@@ -61,28 +57,6 @@ export default function TitleBar({
     return () => {
       cancelled = true
       unsubscribe?.()
-    }
-  }, [])
-
-  // 品牌字标入场：轻微上浮 + 淡入，一次即止。
-  // 用 to() 显式从起始态到终态，cleanup 里恢复内联样式：React StrictMode 下
-  // effect 会双调用，gsap.from 的 immediateRender 把元素停在 opacity:0，
-  // 第一次 cleanup kill 后第二次渲染就再也回不来——标题会凭空消失。
-  // 时长与缓动读 tokens.css 令牌，与其余入场动画共用同一套节奏。
-  useEffect(() => {
-    const el = brandRef.current
-    if (!el) return
-    gsap.set(el, { y: -6, opacity: 0 })
-    const anim = gsap.to(el, {
-      y: 0,
-      opacity: 1,
-      duration: durations().drawer / 1000,
-      ease: easeOf('--ease-out'),
-    })
-    return () => {
-      anim.kill()
-      gsap.killTweensOf(el)
-      gsap.set(el, { clearProps: 'y,opacity' })
     }
   }, [])
 
@@ -114,11 +88,6 @@ export default function TitleBar({
         void onToggleMaximize()
       }}
     >
-      <div className="brand" ref={brandRef}>
-        <span className="brand-mark" aria-hidden="true" />
-        <span className="brand-name">MeetStar Launcher</span>
-      </div>
-
       <div className="titlebar-right">
         <Tooltip content={accountTip} disabled={accountActive} side="bottom">
           <button

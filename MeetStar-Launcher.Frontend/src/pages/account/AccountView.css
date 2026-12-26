@@ -1,9 +1,8 @@
 .drawer-root {
-  /* 从标题栏下沿起覆盖内容区：面板与遮罩都不压标题栏，
-     品牌区与窗口按钮保持可见、可点，抽屉也不抢标题栏的层级 */
+  /* 遮罩铺满窗口，层级位于主内容和顶部窗口按钮之间。 */
   position: fixed;
-  inset: var(--h-titlebar) 0 0 0;
-  z-index: 60;
+  inset: 0;
+  z-index: 2;
   pointer-events: none;
 }
 
@@ -37,15 +36,15 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   outline: none;
+  /* 背景延伸到顶边，滚动内容始终避开窗口按钮。 */
+  border-top: var(--h-titlebar) solid transparent;
   border-left: 1px solid var(--line-strong);
   /* 抽屉是导航面级表面，用 pane-fill-strong 跟随材质档位；
      原先用 pop-fill，三档差异 92/96/100% 肉眼难辨，用户判定为「不遵循材质」 */
   background-color: var(--pane-fill-strong);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-  box-shadow:
-    inset 0 1px 0 var(--line-top),
-    var(--shadow-edge);
+  box-shadow: var(--shadow-edge);
   transform: translateX(calc(100% + 48px));
   /* 无过冲曲线 + 210ms：460ms 的弹簧曲线会让面板冲过终点 50 多像素再退回来 */
   transition: transform var(--dur-enter) var(--ease-out);
@@ -98,7 +97,6 @@
   min-width: 0;
   background-color: color-mix(in srgb, var(--raised) 72%, var(--pane-fill-strong));
 }
-.credentials .drawer-head,
 .drawer:has(> .account-profile) .drawer-head {
   margin: 0;
   padding: 0;

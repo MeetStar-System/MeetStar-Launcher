@@ -11,6 +11,13 @@ export function loadMods(game: string): Promise<ModState> {
   return invokeCommand<ModState>('mods_state', { game })
 }
 
+/** 读取扫描结果中的本机模组图标；缺图返回 null，调用方负责释放临时地址。 */
+export async function loadModIcon(path: string): Promise<string | null> {
+  const bytes = await invokeCommand<number[] | null>('image_read', { path })
+  if (!bytes?.length) return null
+  return URL.createObjectURL(new Blob([Uint8Array.from(bytes)]))
+}
+
 /** 分析草稿依赖与文件覆盖风险。 */
 export function analyzeMods(game: string, pack: Modpack): Promise<ModAnalysis> {
   return invokeCommand('mods_analyze', { game, pack })

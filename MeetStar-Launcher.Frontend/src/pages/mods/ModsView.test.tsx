@@ -7,7 +7,7 @@ import ModsView from './ModsView'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
-  useChangeTween: () => null,
+  useChangeTween: () => ({ current: null }),
   useForceMountPresence: (open: boolean) => [!open, null],
   useEnter: () => null,
   useSkeletonPulse: () => ({ current: null }),
@@ -49,10 +49,12 @@ it('首次拉取期间显示骨架占位，数据到位后切换为真实内容'
     expect(host.querySelector('.mods-skeleton')).not.toBeNull()
     expect(host.querySelector('.mods-skeleton')!.getAttribute('aria-busy')).toBe('true')
     await act(async () => {
-      resolveFirst(await originalLoadMods('Hearts of Iron IV'))
+      const state = await originalLoadMods('Hearts of Iron IV')
+      resolveFirst({ ...state, mods: [{ ...state.mods[0], name: '[测试] 模组' }] })
     })
     expect(host.querySelector('.mods-skeleton')).toBeNull()
     expect(host.querySelector('.mods-sources')).not.toBeNull()
+    expect(host.querySelector('.mods-installed .mods-icon')?.textContent).toBe('测')
     loadSpy.mockRestore()
   } finally {
     await act(async () => root.unmount())
@@ -173,6 +175,7 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(host.querySelectorAll('.mods-installed [role="switch"]')[1]).toBe(enable)
     await act(async () => host.querySelectorAll<HTMLButtonElement>('.mods-tab')[1].click())
     expect(host.querySelectorAll('.mods-enabled li')).toHaveLength(2)
+    expect(host.querySelectorAll('.mods-enabled .mods-icon')).toHaveLength(2)
     expect(host.textContent).toContain('mods.analysisStale')
     expect(button('mods.launch').disabled).toBe(true)
     await act(async () =>

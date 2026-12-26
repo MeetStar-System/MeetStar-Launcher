@@ -364,10 +364,6 @@
   font-weight: 600;
 }
 
-.drawer-head .icon-btn {
-  margin-left: auto;
-}
-
 .drawer-body {
   flex: 1;
   min-height: 0;

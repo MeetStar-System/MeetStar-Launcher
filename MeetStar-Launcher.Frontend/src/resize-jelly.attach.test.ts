@@ -39,12 +39,14 @@ class FakeResizeObserver {
   constructor(callback: ObserverCallback) {
     observerCallback = callback
   }
-  observe() {}
+  observe = observeSpy
   unobserve() {}
   disconnect() {
     observerDisconnected = true
   }
 }
+
+const observeSpy = vi.fn()
 
 function fakeElement(): HTMLElement {
   return {} as HTMLElement
@@ -59,6 +61,7 @@ describe('attachResizeJelly', () => {
     reducedMotion = false
     observerCallback = null
     observerDisconnected = false
+    observeSpy.mockClear()
     timelineSpy.mockClear()
     timelineKill.mockClear()
     setSpy.mockClear()
@@ -69,6 +72,12 @@ describe('attachResizeJelly', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('只观察铺满窗口的根元素，避免切页改变主区尺寸时回弹', () => {
+    const detach = attachResizeJelly(document.createElement('main'))
+    expect(observeSpy).toHaveBeenCalledExactlyOnceWith(document.documentElement)
+    detach()
   })
 
   it('records the first size without animating', () => {

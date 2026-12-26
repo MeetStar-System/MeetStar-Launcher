@@ -14,6 +14,7 @@ export interface InstalledMod {
   supportedVersion: string | null
   source: 'local' | 'steam' | 'paradox'
   isAvailable: boolean
+  iconPath?: string | null
 }
 
 /** 整合包保存启用模组 ID，数组顺序为加载顺序。 */

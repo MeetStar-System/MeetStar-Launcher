@@ -1,9 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 import { contrastRatio } from './theme'
 
-// 顶栏与侧栏容器也在列：两条虚线分区边要跟随壁纸明暗取色
-const CONTROLS =
-  '.titlebar, .sidebar, .brand, .title-account, .title-theme, .win-btn, .sidebar .game-row'
+const CONTROLS = '.sidebar, .title-account, .title-theme, .win-btn, .sidebar .game-row'
 const SAMPLE_SIZE = 160
 
 function sampleInk(image: ImageData, bounds: DOMRect, frame: DOMRect): 'light' | 'dark' {

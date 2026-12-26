@@ -133,7 +133,7 @@ export function easeOf(token: string): string {
   return name
 }
 
-/** 入场变体 → 起始态、时长与缓动。数值逐条对齐原 CSS 关键帧，改动节奏就改 tokens.css */
+/** 入场变体的时长与缓动由 tokens.css 提供。 */
 type EnterVariant = 'rise' | 'page' | 'deal' | 'pop' | 'menu' | 'toast' | 'scrim'
 
 interface MotionPreset {
@@ -143,36 +143,17 @@ interface MotionPreset {
 }
 
 function enterPreset(variant: EnterVariant, duration: Record<string, number>): MotionPreset {
+  const slideUp = {
+    from: { opacity: 0, y: 12 },
+    duration: duration.enter,
+    ease: easeOf('--ease'),
+  }
   const table: Record<EnterVariant, MotionPreset> = {
-    // 原 rise-in：上浮 6px，210ms
-    rise: {
-      from: { opacity: 0, y: 6 },
-      duration: duration.enter,
-      ease: easeOf('--ease-out'),
-    },
-    page: {
-      from: { opacity: 0, y: 12 },
-      duration: duration.enter,
-      ease: easeOf('--ease-swift'),
-    },
-    // 原 gf-deal：从牌堆方向发牌，210ms
-    deal: {
-      from: { opacity: 0, x: -16, y: 24, rotation: -7 },
-      duration: duration.enter,
-      ease: easeOf('--ease-overshoot'),
-    },
-    // 原 dialog-in：上浮 + 放大，弹簧过冲，460ms
-    pop: {
-      from: { opacity: 0, y: 16, scale: 0.94 },
-      duration: duration.drawer,
-      ease: easeOf('--ease-overshoot'),
-    },
-    // 原 menu-in：110ms 快速收进，不是对话框的 460ms
-    menu: {
-      from: { opacity: 0, scale: 0.98 },
-      duration: duration.fast,
-      ease: easeOf('--ease-out'),
-    },
+    rise: { ...slideUp, from: { opacity: 0, y: 6 } },
+    page: slideUp,
+    deal: slideUp,
+    pop: slideUp,
+    menu: { ...slideUp, from: { opacity: 0, y: 4 }, duration: duration.fast },
     // 原 snackbar-in：从下方 8px 浮起，170ms
     toast: {
       from: { opacity: 0, y: 8 },
@@ -192,17 +173,12 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
 /** 把 preset.from 里的键逐个补到终态（0 / 1），其余属性不碰 */
 function settleVars(from: gsap.TweenVars): gsap.TweenVars {
   const to: gsap.TweenVars = { opacity: 1 }
-  if (from.x !== undefined) to.x = 0
   if (from.y !== undefined) to.y = 0
-  if (from.scale !== undefined) to.scale = 1
-  if (from.rotation !== undefined) to.rotation = 0
   return to
 }
 
 /**
- * 挂载时播放入场：opacity 0→1 加位移/缩放，一次性。
- * 变体的起始态与时长对齐被替换掉的那批 @keyframes（见 enterPreset），
- * 播完清内联样式让 CSS hover 态接管。
+ * 挂载时淡入或向上滑入，播完清内联样式让 CSS hover 态接管。
  */
 export function playEnter(
   el: HTMLElement,
@@ -222,7 +198,7 @@ export function playEnter(
   })
 }
 
-/** 出场补间变体：fade=只淡出（遮罩）、rise=淡出下沉（牌排/提示条）、pop=淡出收缩、menu=快速收起 */
+/** 遮罩只淡出，其他浮层淡出时下移。 */
 type ExitVariant = 'fade' | 'rise' | 'pop' | 'menu'
 
 /**
@@ -238,8 +214,8 @@ export function playExit(
   const to: gsap.TweenVars = {
     fade: { opacity: 0 },
     rise: { opacity: 0, y: 10 },
-    pop: { opacity: 0, y: 12, scale: 0.96 },
-    menu: { opacity: 0, scale: 0.98 },
+    pop: { opacity: 0, y: 12 },
+    menu: { opacity: 0, y: 4 },
   }[variant]
   return gsap.to(el, {
     ...to,
@@ -255,8 +231,8 @@ export function useEnter<E extends HTMLElement>(
   options: { delay?: number } = {},
 ): React.RefObject<E | null> {
   const ref = useRef<E | null>(null)
-  // 每次挂载新元素都重播（配合条件渲染的视图切换）；deps 空数组 + ref 复用
-  useEffect(() => {
+  // 首次绘制前设好起点，避免先显示终点再跳到下方。
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const tween = playEnter(el, variant, options)
@@ -662,32 +638,9 @@ function useHomeChars<E extends HTMLElement>(
   return ref
 }
 
-/**
- * 首页标题逐字符入场：按索引循环三式起始态（左入 / 上升 / 旋转），
- * 逐字延迟 --stagger。空格字符没有可见形变但仍占一个延迟位，
- * 保证后续字符的节拍与标题逐字对应。
- * 最长已知标题约 40 字符，级联全程约 1s，封顶会截断节奏，这里不设上限。
- */
+/** 标题各字符同步上移，最后一个补间完成后可切换标题图。 */
 export function playTitleChars(el: HTMLElement): gsap.core.Tween[] {
-  const duration = durations()
-  const step = prefersReducedMotion() ? 0 : duration.stagger / 1000
-  const fromTable: gsap.TweenVars[] = [
-    { opacity: 0, x: -16 },
-    { opacity: 0, y: 14 },
-    { opacity: 0, rotation: -90 },
-  ]
-  const chars = Array.from(el.querySelectorAll<HTMLElement>('[data-char]'))
-  return chars.map((char, index) => {
-    const from = fromTable[index % fromTable.length]
-    gsap.set(char, { ...from, transformOrigin: '50% 60%' })
-    return gsap.to(char, {
-      ...settleVars(from),
-      duration: seconds(duration.enter),
-      delay: step * index,
-      ease: easeOf('--ease-overshoot'),
-      clearProps: 'opacity,transform',
-    })
-  })
+  return playStaggerEnter(el, '[data-char]', 'rise', 0)
 }
 
 /** 标题变更时逐字入场；游戏页传入完成回调，每次挂载都播放，播完后允许切换标题图。 */

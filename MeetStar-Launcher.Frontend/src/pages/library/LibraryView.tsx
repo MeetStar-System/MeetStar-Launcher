@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useLocale } from '../../i18n/react'
-import { playStaggerEnter, useCountUp, useEnter } from '../../motion'
+import { useCountUp } from '../../motion'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -48,23 +48,10 @@ export default function LibraryView({
 
   const formatCount = (value: number) => countText(value, t('collection.count'))
   const countRef = useCountUp(apps.length, formatCount)
-  const riseRef = useEnter<HTMLElement>('rise')
-  const gridRef = useRef<HTMLDivElement>(null)
   const hasGrid = !loading && cards.length > 0
 
-  // 按网格是否存在触发入场，扫描更新非空列表时保留已显示的卡片。
-  useEffect(() => {
-    const grid = gridRef.current
-    if (!hasGrid || !grid) return
-    const tweens = playStaggerEnter(grid, '.col-card', 'deal')
-    return () => {
-      // StrictMode 会清理尚未完成的入场，先到终点清除补间留下的内联样式。
-      tweens.forEach((tween) => tween.progress(1).kill())
-    }
-  }, [hasGrid])
-
   return (
-    <section ref={riseRef} className="collection" aria-busy={loading}>
+    <section className="collection" aria-busy={loading}>
       <header className="col-head">
         <h1 className="page-title">{t('collection.title')}</h1>
         {loading ? (
@@ -92,7 +79,7 @@ export default function LibraryView({
       {loading ? (
         <SkeletonGroup shapes={Array(8).fill('card' as const)} className="skeleton-grid" />
       ) : hasGrid ? (
-        <div ref={gridRef} className="col-grid">
+        <div className="col-grid">
           {cards.map((card) => (
             <button
               key={card.app.name}

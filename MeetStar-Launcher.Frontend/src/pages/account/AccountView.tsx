@@ -651,17 +651,11 @@ export default function AccountView({
         aria-label={t('account.title')}
         tabIndex={-1}
       >
-        <header className="drawer-head">
-          {content !== 'credentials' && <h2 className="drawer-title">{t('account.title')}</h2>}
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={t('common.close')}
-            onClick={onClose}
-          >
-            <Icon name="x" size={15} />
-          </button>
-        </header>
+        {content !== 'credentials' && (
+          <header className="drawer-head">
+            <h2 className="drawer-title">{t('account.title')}</h2>
+          </header>
+        )}
 
         {!ready && !unavailable && (
           <div

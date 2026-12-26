@@ -9,6 +9,7 @@ vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 import gsap from 'gsap'
 import {
   easeOf,
+  playEnter,
   playSkeletonPulse,
   playStaggerEnter,
   useTaglineChars,
@@ -66,6 +67,25 @@ describe('动效运行时冒烟', () => {
   it('真 GSAP 下注册具名 CustomEase 并能解析', () => {
     const name = easeOf('--ease-out')
     expect(typeof gsap.parseEase(name)).toBe('function')
+  })
+
+  it.each(['page', 'pop', 'menu', 'deal', 'rise'] as const)('%s 只向上滑入且不回弹', (variant) => {
+    const el = mount(<div />)
+    const tween = playEnter(el, variant).pause()
+    let previousY = Number(gsap.getProperty(el, 'y'))
+    expect(previousY).toBeGreaterThan(0)
+    for (let step = 1; step <= 20; step++) {
+      tween.progress(step / 20)
+      const y = Number(gsap.getProperty(el, 'y'))
+      expect(y).toBeGreaterThanOrEqual(0)
+      expect(y).toBeLessThanOrEqual(previousY)
+      expect(gsap.getProperty(el, 'x')).toBe(0)
+      expect(gsap.getProperty(el, 'rotation')).toBe(0)
+      expect(gsap.getProperty(el, 'scaleX')).toBe(1)
+      expect(gsap.getProperty(el, 'scaleY')).toBe(1)
+      previousY = y
+    }
+    expect(previousY).toBe(0)
   })
 
   it('骨架呼吸生成无限 yoyo 补间且不抛错', () => {

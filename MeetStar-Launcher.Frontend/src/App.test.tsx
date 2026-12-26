@@ -135,6 +135,7 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     // 弹窗开着时主区滚动停留在 240，遮罩滚轮在其上叠加 120
     expect(main.scrollTop).toBe(360)
     await click('.sb-recent-game')
+    expect(container.querySelector('.mods-overlay')).toBeNull()
     expect(container.querySelector('.home-mark h1')?.textContent).toBe('Stellaris')
     expect(container.querySelector('.home-tagline')?.textContent).toBe(
       introFor('Stellaris', toContentLocale(currentLocale())),
@@ -196,6 +197,32 @@ it('设置分区更新内容、滚动位置并记住最后一次手动选择', a
       buttons[4].textContent,
     )
   } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('模组管理中点击首页，确认放弃修改后关闭面板并显示欢迎页', async () => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const confirmLeave = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => container.querySelector<HTMLButtonElement>('.home-mods-btn')!.click())
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.mods-installed [role="switch"]')!.click(),
+    )
+    await act(async () => container.querySelector<HTMLButtonElement>('.sb-home')!.click())
+    expect(confirmLeave).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('.mods-overlay')).toBeNull()
+    expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('true')
+    expect(container.querySelector('.home-mark h1')?.textContent).toBe('MeetStar Launcher')
+  } finally {
+    confirmLeave.mockRestore()
     await act(async () => root.unmount())
     container.remove()
     localStorage.clear()

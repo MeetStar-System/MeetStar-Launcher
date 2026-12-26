@@ -969,6 +969,7 @@ function LauncherApp() {
 
   function onSelect(name: string | null) {
     if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
+    setModsGameName(null)
     setSelectedName(name)
     writeSelectedGame(name)
     persistAppearance({ selectedGame: name ?? '' })
@@ -1377,12 +1378,14 @@ function LauncherApp() {
                   <div ref={gameActionsRef} className="home-launch home-mods-actions">
                     {supportsMods(selected) && (
                       <Btn
+                        className="home-mods-btn"
                         disabled={launching !== null}
                         onClick={() => {
                           setModsGameName(selected.name)
                         }}
                       >
-                        {t('mods.title')}
+                        <Icon name="puzzle" size={18} />
+                        <span className="home-launch-text">{t('mods.title')}</span>
                       </Btn>
                     )}
                     <Btn
@@ -1540,7 +1543,7 @@ function HomeTypedText({
   )
 }
 
-/** 首页品牌区：随挂载播一次 GSAP 入场（原 .rise 关键帧）；切换游戏时标题逐字入场、副标题打字机显现 */
+/** 首页品牌区随页面整体滑入，切换游戏时单独更新标题和副标题。 */
 function HomeMark({
   title,
   tagline,
@@ -1558,11 +1561,10 @@ function HomeMark({
   locale: string
   version: string | null
 }) {
-  const riseRef = useEnter<HTMLDivElement>('rise')
   const titleRef = useTitleChars(title)
   const taglineRef = useTaglineChars(tagline)
   return (
-    <div ref={riseRef} className="home-mark">
+    <div className="home-mark">
       {!isGame && <span className="home-star" aria-hidden="true" />}
       {executablePath ? (
         <HomeGameHeading
