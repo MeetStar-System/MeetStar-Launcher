@@ -190,12 +190,13 @@ function settleVars(from: gsap.TweenVars): gsap.TweenVars {
 export function playEnter(
   el: HTMLElement,
   variant: EnterVariant = 'rise',
-  options: { delay?: number } = {},
+  options: { delay?: number; offsetY?: number } = {},
 ): gsap.core.Tween {
   const preset = enterPreset(variant, durations())
-  gsap.set(el, { ...preset.from })
+  const from = options.offsetY === undefined ? preset.from : { ...preset.from, y: options.offsetY }
+  gsap.set(el, { ...from })
   return gsap.to(el, {
-    ...settleVars(preset.from),
+    ...settleVars(from),
     duration: seconds(preset.duration),
     delay: seconds(options.delay ?? 0),
     ease: preset.ease,
@@ -215,7 +216,7 @@ type ExitVariant = 'fade' | 'rise' | 'pop' | 'menu'
 export function playExit(
   el: HTMLElement,
   variant: ExitVariant = 'pop',
-  options: { onDone?: () => void } = {},
+  options: { onDone?: () => void; offsetY?: number } = {},
 ): gsap.core.Tween {
   const duration = durations()
   const to: gsap.TweenVars = {
@@ -226,6 +227,7 @@ export function playExit(
   }[variant]
   return gsap.to(el, {
     ...to,
+    ...(options.offsetY === undefined ? {} : { y: options.offsetY }),
     duration: seconds(duration.fast),
     ease: easeOf('--ease'),
     onComplete: options.onDone,
@@ -743,11 +745,13 @@ export function revealTheme(origin: HTMLElement, update: () => void): void {
  */
 export function useViewPresence<T extends string | object>(
   target: T,
+  directionFor?: (from: T, to: T) => 1 | -1,
 ): [displayed: T, leaving: boolean, stageRef: React.RefObject<HTMLDivElement | null>] {
   const [displayed, setDisplayed] = useState<T>(target)
   const stageRef = useRef<HTMLDivElement | null>(null)
   const isTransitioning = useRef(false)
   const previousDisplayed = useRef(displayed)
+  const direction = useRef<1 | -1 | undefined>(undefined)
 
   useLayoutEffect(() => {
     const el = stageRef.current
@@ -766,10 +770,15 @@ export function useViewPresence<T extends string | object>(
       isTransitioning.current = false
       const hasSwapped = previousDisplayed.current !== displayed
       previousDisplayed.current = displayed
-      if (!hasSwapped) gsap.set(el, { clearProps: 'transform' })
       const tween = hasSwapped
-        ? playEnter(el, 'view').pause(0)
-        : playFadeIn(el, Number(gsap.getProperty(el, 'opacity')))
+        ? playEnter(el, 'view', { offsetY: direction.current && direction.current * 26 }).pause(0)
+        : gsap.to(el, {
+            opacity: 1,
+            y: 0,
+            duration: seconds(durations().base),
+            ease: easeOf('--ease'),
+            clearProps: 'opacity,transform',
+          })
       // 先定位新视图的起始态，下一帧再计时，避免首轮布局占掉入场前段。
       const frame = hasSwapped ? requestAnimationFrame(() => tween.play()) : null
       return () => {
@@ -780,13 +789,15 @@ export function useViewPresence<T extends string | object>(
 
     previousDisplayed.current = displayed
     isTransitioning.current = true
+    direction.current = directionFor?.(displayed, target)
     const tween = playExit(el, 'fade', {
+      offsetY: direction.current && -direction.current * 12,
       onDone: () => setDisplayed(target),
     })
     return () => {
       tween.kill()
     }
-  }, [target, displayed])
+  }, [target, displayed, directionFor])
 
   return [displayed, displayed !== target, stageRef]
 }

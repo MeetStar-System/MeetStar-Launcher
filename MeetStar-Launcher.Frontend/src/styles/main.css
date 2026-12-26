@@ -1243,12 +1243,13 @@ svg {
   inset: 0 0 auto;
   border-radius: var(--r-control);
   background: color-mix(in srgb, var(--pane-solid) 86%, var(--accent));
+  box-shadow: inset 3px 0 var(--accent);
   pointer-events: none;
 }
 
 .settings .settings-nav-indicator[data-ready] {
   transition:
-    transform var(--dur-enter) var(--ease-swift),
+    transform var(--dur-layout) var(--ease-swift),
     height var(--dur-enter) var(--ease-swift);
 }
 

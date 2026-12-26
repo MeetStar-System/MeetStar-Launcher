@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import {
-  playEnter,
   playFadeIn,
   playStaggerEnter,
   useChangeTween,
   useCountUp,
   useLayoutMotion,
+  useViewPresence,
 } from '../../motion'
 import { persistLocale, SUPPORTED_LOCALES, isAppLocale, translate } from '../../i18n'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
@@ -185,6 +185,12 @@ const sections: { id: SettingsSection; icon: string; label: string }[] = [
   { id: 'about', icon: 'info-circle', label: 'settings.nav.about' },
 ]
 
+function settingsSectionDirection(from: SettingsSection, to: SettingsSection): 1 | -1 {
+  return sections.findIndex(({ id }) => id === to) > sections.findIndex(({ id }) => id === from)
+    ? 1
+    : -1
+}
+
 /** 恢复上次手动选择的设置分区，存储无效时显示外观。 */
 export function readSettingsSection(): SettingsSection {
   try {
@@ -198,7 +204,11 @@ export function readSettingsSection(): SettingsSection {
 
 export default function SettingsView(props: SettingsViewProps) {
   const { t, locale } = useLocale()
-  const { section, onSelectSection, scrollRef } = props
+  const { section: requestedSection, onSelectSection, scrollRef } = props
+  const [section, sectionLeaving, sectionStageRef] = useViewPresence(
+    requestedSection,
+    settingsSectionDirection,
+  )
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   function selectSection(value: SettingsSection) {
@@ -318,10 +328,17 @@ export default function SettingsView(props: SettingsViewProps) {
     observer.observe(nav)
     for (const button of nav.querySelectorAll('button')) observer.observe(button)
     return () => observer.disconnect()
-  }, [section])
+  }, [requestedSection])
 
   const widePanel = section === 'plugins' || section === 'logs'
   const panelRef = useLayoutMotion(true, settingsLayoutBlocks)
+  const bindPanel = useCallback(
+    (panel: HTMLDivElement | null) => {
+      panelRef.current = panel
+      sectionStageRef.current = panel
+    },
+    [panelRef, sectionStageRef],
+  )
   const previousSection = useRef(section)
   useLayoutEffect(() => {
     const panel = panelRef.current
@@ -330,10 +347,9 @@ export default function SettingsView(props: SettingsViewProps) {
     previousSection.current = section
     if (sectionChanged && scrollRef.current) scrollRef.current.scrollTop = 0
 
-    const tweens = sectionChanged ? [playEnter(panel, 'page')] : []
     // 主视图入场时已有整体位移，卡片淡入即可。分区切换再补间清晰度。
     const entrance = sectionChanged ? 'soft-reveal' : 'fade'
-    tweens.push(...playStaggerEnter(panel, settingsEntranceBlocks, entrance, 4))
+    const tweens = playStaggerEnter(panel, settingsEntranceBlocks, entrance, 4)
     return () => tweens.forEach((tween) => tween.progress(1).kill())
   }, [panelRef, section, scrollRef])
 
@@ -361,7 +377,7 @@ export default function SettingsView(props: SettingsViewProps) {
               key={item.id}
               type="button"
               aria-controls="settings-panel"
-              aria-current={section === item.id ? 'page' : undefined}
+              aria-current={requestedSection === item.id ? 'page' : undefined}
               onClick={() => selectSection(item.id)}
             >
               <Icon name={item.icon} size={17} className="settings-nav-icon" />
@@ -372,7 +388,8 @@ export default function SettingsView(props: SettingsViewProps) {
 
         <div className="settings-content" ref={scrollRef} id="settings-panel">
           <div
-            ref={panelRef}
+            ref={bindPanel}
+            inert={sectionLeaving}
             className={`settings-panel${widePanel ? ' settings-panel-wide' : ''}`}
           >
             {!widePanel && <h2 className="settings-section-title">{t(sectionLabel)}</h2>}
