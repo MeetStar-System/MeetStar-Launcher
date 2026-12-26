@@ -12,7 +12,7 @@ interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'>
 export default function Input({ invalid = false, className, ...rest }: InputProps) {
   return (
     <input
-      className={className ?? 'input'}
+      className={className ? `input ${className}` : 'input'}
       aria-invalid={invalid || undefined}
       {...rest}
     />

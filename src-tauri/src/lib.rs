@@ -79,6 +79,7 @@ pub fn run() {
             commands::plugins::plugin_install_confirm,
             commands::plugins::plugin_install_reject,
             commands::plugins::plugin_list,
+            commands::plugins::plugin_set_enabled,
             commands::plugins::plugin_uninstall,
             commands::plugins::plugin_invoke,
             commands::plugins::plugin_take_pending_path,

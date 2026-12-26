@@ -26,6 +26,7 @@
 }
 
 .drawer {
+  --account-form-width: 420px;
   position: absolute;
   top: 0;
   right: 0;
@@ -56,22 +57,20 @@
 }
 
 .drawer-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-4);
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  margin: 0 auto var(--sp-4);
+  padding: 0 0 var(--sp-2);
 }
 
-.drawer-head .icon-btn {
-  margin-left: auto;
+.drawer:has(> .page-body.narrow) .drawer-head {
+  max-width: var(--account-form-width);
 }
 
-.drawer-title {
-  font-family: var(--font-display);
+.drawer-head .drawer-title {
   font-size: var(--fs-title);
-  font-weight: 600;
   letter-spacing: -0.15px;
-  margin: 0;
 }
 
 .account-loading {
@@ -89,38 +88,143 @@
   /* 宽度写死成容器宽度再受 max-width 限制：抽屉是 flex 列，auto 外边距会让
      本元素按内容宽度收缩，切到「注册」页时整块会变窄并横向平移 */
   width: 100%;
-  max-width: 420px;
+  max-width: var(--account-form-width);
   margin: 0 auto;
 }
 
-.seg-tabs.account-tabs {
+.drawer.credentials,
+.drawer:has(> .account-profile) {
+  width: min(440px, 100vw);
+  min-width: 0;
+  background-color: color-mix(in srgb, var(--raised) 72%, var(--pane-fill-strong));
+}
+.credentials .drawer-head,
+.drawer:has(> .account-profile) .drawer-head {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.credentials .page-body.narrow {
+  flex: none;
+  max-width: 344px;
+  margin: auto;
+  gap: 22px;
+  padding: 16px 0 30px;
+}
+.auth-heading,
+.auth-note,
+.auth-switch {
+  text-align: center;
+}
+.auth-mark {
+  display: block;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 14px;
+  background: var(--accent-text);
+  mask: url('../../assets/mark.png') center/contain no-repeat;
+}
+.auth-heading h2 {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0;
+}
+.auth-heading p,
+.auth-switch,
+.auth-note {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.auth-heading p {
+  margin: 6px 0 0;
+}
+.credentials .form {
+  gap: 17px;
+}
+.credentials .field {
+  min-width: 0;
+  gap: 8px;
+}
+.credentials .field-label,
+.credentials .check {
+  font-size: 13px;
+  color: var(--ink);
+}
+.credentials .input,
+.credentials .btn-primary {
+  height: 42px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+.credentials .btn-primary {
+  height: 44px;
+  font-weight: 600;
+}
+.credentials .btn-primary:disabled {
+  opacity: 0.68;
+  cursor: default;
+}
+.auth-input {
   position: relative;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0;
-  margin-bottom: 0;
+  display: flex;
+  align-items: center;
+  color: var(--ink-2);
 }
-
-.account-tabs::after {
+.auth-input:focus-within > svg {
+  color: var(--accent-text);
+}
+.auth-input > svg {
+  transition: color var(--dur-enter) var(--ease-swift);
   position: absolute;
-  inset: auto auto -1px 0;
-  width: 50%;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  content: '';
+  left: 13px;
   pointer-events: none;
-  transition: transform var(--dur-enter) var(--ease-swift);
 }
-
-.account-tabs[data-tab='register']::after {
-  transform: translateX(100%);
+.auth-input .input {
+  width: 100%;
+  padding-left: 40px;
 }
-
-.seg-tabs.account-tabs button.active {
-  border-bottom-color: transparent;
+.auth-input input#login-password {
+  padding-right: 44px;
 }
-
+.auth-input .icon-btn {
+  position: absolute;
+  right: 6px;
+}
+.auth-switch button {
+  padding: 4px;
+  margin-left: 4px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.auth-switch button:hover {
+  text-decoration: underline;
+}
+.credentials .note,
+.auth-note {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.auth-note {
+  padding: 12px 0;
+}
+@media (max-height: 740px) {
+  .credentials .page-body.narrow {
+    gap: 14px;
+    padding: 8px 0 18px;
+  }
+  .auth-mark {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 8px;
+  }
+  .credentials .form {
+    gap: 12px;
+    padding: 0;
+  }
+}
 .notice {
   padding: 14px 16px;
   border: 1px solid var(--line);
@@ -131,55 +235,98 @@
   color: var(--ink-2);
 }
 
-.profile {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--face);
+.account-profile {
+  flex: none;
+  gap: 24px;
+  padding: 0 6px 16px;
 }
-
+.profile,
 .profile-text {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.profile-name {
-  font-size: 14px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.profile-mail {
-  font-size: var(--fs-meta);
-  color: var(--ink-3);
+  align-items: center;
+  text-align: center;
+  gap: 4px;
   overflow-wrap: anywhere;
 }
+.profile {
+  gap: 12px;
+  padding-bottom: 4px;
+}
+.profile-text {
+  max-width: 100%;
+}
+.profile-name {
+  font-size: 18px;
+  font-weight: 600;
+}
+.profile-mail,
+.profile-provider {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.profile-provider {
+  color: var(--accent-text);
+}
 
+.account-profile .btn-sm {
+  height: 30px;
+  padding: 0 13px;
+  font-size: 13px;
+}
+.account-profile .row-sub:has(.binding-status) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.binding-status {
+  flex: none;
+  color: var(--accent-text);
+}
+.binding-id {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 740px) {
+  .account-profile .row {
+    padding-block: 8px;
+    min-height: 48px;
+  }
+  .account-profile .section-label {
+    margin-bottom: 5px;
+  }
+  .account-profile {
+    gap: 16px;
+  }
+  .profile {
+    flex-direction: row;
+    padding: 0 4px;
+  }
+  .profile-text {
+    align-items: flex-start;
+    text-align: left;
+    min-width: 0;
+  }
+}
 .section-label {
-  font-size: var(--fs-meta);
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink-2);
   margin: 0 0 var(--sp-2);
 }
 
-.block {
+.account-section {
   display: flex;
   flex-direction: column;
 }
 
 /* 成组的行：一个外框，内部用分隔线，读起来像系统设置而不是零散卡片 */
 .rows {
-  border-radius: var(--r-control);
+  border-radius: var(--r-card);
   border: 1px solid var(--line);
-  background: var(--face-sunken);
+  background: var(--face);
   overflow: hidden;
 }
 
@@ -191,9 +338,9 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 52px;
-  padding: 8px 12px;
+  padding: 12px 14px;
   width: 100%;
   text-align: left;
 }
@@ -217,11 +364,11 @@
 }
 
 .row-title {
-  font-size: var(--fs-body);
+  font-size: 14px;
 }
 
 .row-sub {
-  font-size: var(--fs-meta);
+  font-size: 13px;
   color: var(--ink-2);
   margin-top: 2px;
   line-height: 1.45;
@@ -232,19 +379,13 @@
   overflow: hidden;
 }
 
-.row-sub.warn {
-  color: var(--ink-3);
-}
-
 .brand-glyph {
-  width: 26px;
-  height: 26px;
+  width: 34px;
+  height: 34px;
   flex: none;
   display: grid;
   place-items: center;
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  color: var(--accent-text);
 }
 
 .row-extra {
@@ -361,10 +502,48 @@
   background-repeat: no-repeat;
 }
 
-.eula-body {
-  max-height: 50vh;
-  overflow-y: auto;
-  margin: 0;
+.scrim.eula-scrim {
+  position: absolute;
+}
+.dialog.eula-modal {
+  position: absolute;
+  width: min(820px, calc(100% - 48px));
+  max-height: calc(100% - 48px);
+  background: var(--raised);
+  overflow: hidden;
+}
+.eula-modal .dialog-head {
+  padding: 14px 18px 14px 28px;
+  border-bottom: 1px solid var(--line);
+}
+.eula-modal .dialog-body {
+  display: block;
+  flex: 0 1 auto;
+  padding: 24px clamp(22px, 4vw, 48px) 36px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.eula-modal .dialog-body:focus-visible {
+  box-shadow: inset 0 2px var(--accent);
+}
+.eula-modal .note {
+  margin: 0 0 12px;
+}
+.eula-modal .eula-doc {
+  font-size: 15px;
+  gap: 14px;
+  color: var(--ink);
+}
+.eula-modal .eula-h1 {
+  font-size: 21px;
+}
+.eula-modal .eula-h2 {
+  font-size: 18px;
+}
+.eula-modal .eula-h3 {
+  font-size: 16px;
 }
 
 .epic-code {

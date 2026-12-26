@@ -18,10 +18,10 @@ vi.mock('./wallpaper', async (importOriginal) => ({
   loadWallpaper: async () => null,
 }))
 
-it('网格档默认不显示游戏背景，开启开关后游戏页恢复显示', async () => {
+it('「无」档默认不显示游戏背景，开启开关后游戏页恢复显示', async () => {
   installMockHost()
   writeSelectedGame('Hearts of Iron IV')
-  // 默认关闭：游戏页只有网格底层
+  // 默认关闭：游戏页只有主题底色
   localStorage.setItem(
     'meetstar.background',
     JSON.stringify({ kind: 'grid', opacity: 50, dim: 35, blur: 0 }),
@@ -53,10 +53,10 @@ it('网格档默认不显示游戏背景，开启开关后游戏页恢复显示'
   }
 })
 
-it('网格档只在游戏页显示游戏背景，导航返回与整合包离开确认一致', async () => {
+it('「无」档只在游戏页显示游戏背景，导航返回与整合包离开确认一致', async () => {
   installMockHost()
   writeSelectedGame('Hearts of Iron IV')
-  // 开启网格档游戏背景开关，用例核对的是开启后的背景与导航行为
+  // 开启「无」档游戏背景开关，用例核对的是开启后的背景与导航行为
   writeBackground({ kind: 'grid', opacity: 50, showGameArtworkInGrid: true })
   localStorage.setItem('meetstar.launches', JSON.stringify([{ name: 'Stellaris', at: 1 }]))
   const container = document.createElement('div')
@@ -179,6 +179,7 @@ it('设置分区更新内容、滚动位置并记住最后一次手动选择', a
       expect(option.getAttribute('aria-checked')).toBe('true')
       expect(option.parentElement?.querySelectorAll('[aria-checked="true"]')).toHaveLength(1)
     }
+    expect(content.querySelector('.preview-copy strong')?.textContent).toBeTruthy()
 
     content.scrollTop = 120
     await act(async () => {

@@ -43,4 +43,10 @@ pub struct InstalledPlugin {
     pub name: String,
     pub version: String,
     pub granted_permissions: Vec<String>,
+    #[serde(default = "default_plugin_enabled")]
+    pub enabled: bool,
+}
+
+fn default_plugin_enabled() -> bool {
+    true
 }

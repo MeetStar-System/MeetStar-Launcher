@@ -28,8 +28,8 @@ function Probe({ target = 'a' }: { target?: 'a' | 'b' | 'c' }) {
   )
 }
 
-function HomeTextProbe({ text }: { text: string }) {
-  const titleRef = useTitleChars(text)
+function HomeTextProbe({ text, onTitleDone }: { text: string; onTitleDone?: () => void }) {
+  const titleRef = useTitleChars(text, onTitleDone)
   const taglineRef = useTaglineChars(text)
   return (
     <>
@@ -119,6 +119,28 @@ describe('动效运行时冒烟', () => {
       ['', ''],
       ['', ''],
     ])
+  })
+
+  it('回到同一游戏页时重播标题，再通知标题图入场', () => {
+    const onTitleDone = vi.fn()
+    const game = (
+      <StrictMode>
+        <HomeTextProbe text="当前游戏" onTitleDone={onTitleDone} />
+      </StrictMode>
+    )
+    const el = mount(game)
+    const titleTweens = () => gsap.getTweensOf(el.querySelector('h1 [data-char]'))
+    expect(titleTweens()).toHaveLength(1)
+    expect(onTitleDone).not.toHaveBeenCalled()
+    act(() => titleTweens().forEach((tween) => tween.progress(1)))
+    expect(onTitleDone).toHaveBeenCalledTimes(1)
+
+    act(() => root!.render(null))
+    act(() => root!.render(game))
+    expect(titleTweens()).toHaveLength(1)
+    expect(onTitleDone).toHaveBeenCalledTimes(1)
+    act(() => titleTweens().forEach((tween) => tween.progress(1)))
+    expect(onTitleDone).toHaveBeenCalledTimes(2)
   })
 
   it('快速导航只提交最后一个页面，且取消导航恢复原页面', () => {

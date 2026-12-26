@@ -1,6 +1,6 @@
 .log-view {
   display: grid;
-  gap: 12px;
+  gap: 16px;
 }
 
 .log-toolbar {
@@ -25,7 +25,7 @@
   height: 34px;
   padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: var(--r-panel);
+  border-radius: var(--r-control);
   background: var(--face);
   color: var(--ink);
   font-family: inherit;

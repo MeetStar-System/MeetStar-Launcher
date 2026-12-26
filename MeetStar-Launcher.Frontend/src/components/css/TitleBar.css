@@ -21,6 +21,11 @@
   background: var(--face-active);
 }
 
+.window .titlebar .title-account[aria-expanded='true'] {
+  background-color: color-mix(in srgb, var(--accent-text) 12%, transparent);
+  color: var(--accent-text);
+}
+
 /* 只有头像时收成正方形，视觉上是个圆钮，不再是胶囊 */
 .title-account.signed-in {
   gap: 0;

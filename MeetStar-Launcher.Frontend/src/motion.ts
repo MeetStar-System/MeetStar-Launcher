@@ -636,6 +636,7 @@ function useHomeChars<E extends HTMLElement>(
   kind: HomeText,
   text: string,
   play: (element: HTMLElement) => gsap.core.Tween[],
+  onDone?: () => void,
 ): React.RefObject<E | null> {
   const ref = useRef<E | null>(null)
   const animatedText = useRef<string | null>(null)
@@ -646,14 +647,17 @@ function useHomeChars<E extends HTMLElement>(
     const lastShown = lastShownHomeText[kind]
     const changed = lastShown !== undefined && lastShown !== text
     lastShownHomeText[kind] = text
-    // 只在同一次挂载内重播被 StrictMode 清理的补间，新挂载用自己的记录。
-    if (!changed && animatedText.current !== text) return
+    // 没有完成回调时，同一次挂载可重播被 StrictMode 清理的补间。
+    if (!onDone && !changed && animatedText.current !== text) return
     animatedText.current = text
     const context = gsap.context(() => {
-      play(element)
+      const lastTween = play(element).at(-1)
+      if (!onDone) return
+      if (lastTween && !prefersReducedMotion()) lastTween.eventCallback('onComplete', onDone)
+      else onDone()
     }, element)
     return () => context.revert()
-  }, [kind, text, play])
+  }, [kind, text, play, onDone])
 
   return ref
 }
@@ -686,26 +690,31 @@ export function playTitleChars(el: HTMLElement): gsap.core.Tween[] {
   })
 }
 
-/** 标题 hook：与上次在首页展示的标题不同才重播逐字入场（挂载即切换、常驻时值变化同理） */
-export function useTitleChars(title: string): React.RefObject<HTMLHeadingElement | null> {
-  return useHomeChars<HTMLHeadingElement>('title', title, playTitleChars)
+/** 标题变更时逐字入场；游戏页传入完成回调，每次挂载都播放，播完后允许切换标题图。 */
+export function useTitleChars(
+  title: string,
+  onDone?: () => void,
+): React.RefObject<HTMLHeadingElement | null> {
+  return useHomeChars<HTMLHeadingElement>('title', title, playTitleChars, onDone)
 }
 
 /**
  * 副标题逐字显现（打字机）：字符 span 从 autoAlpha 0 逐个弹出，占位预先留足，
  * 显现过程中无回流，下方内容不抖动。逐字微淡用 press 档（最短的现成令牌），
- * 节奏仍走 --stagger；visibility 隐藏的字符不进无障碍树，显现后才可读。
+ * 字符间隔取 --stagger 或慢速模式的 --dur-press；隐藏的字符在显现后才可读。
  */
-export function playTaglineChars(el: HTMLElement): gsap.core.Tween[] {
+export function playTaglineChars(el: HTMLElement, isSlow = false): gsap.core.Tween[] {
   const duration = durations()
-  const step = prefersReducedMotion() ? 0 : duration.stagger / 1000
+  const step = seconds(isSlow ? duration.press : duration.stagger)
+  // 一言等页面入场结束后起笔，避免短句在淡入时已经打完。
+  const startDelay = isSlow ? seconds(duration.enter) : 0
   const chars = Array.from(el.querySelectorAll<HTMLElement>('[data-char]'))
   return chars.map((char, index) => {
     gsap.set(char, { autoAlpha: 0 })
     return gsap.to(char, {
       autoAlpha: 1,
       duration: seconds(duration.press),
-      delay: step * index,
+      delay: startDelay + step * index,
       ease: 'none',
       clearProps: 'opacity,visibility',
     })
@@ -717,22 +726,24 @@ export function useTaglineChars(text: string): React.RefObject<HTMLParagraphElem
   return useHomeChars<HTMLParagraphElement>('tagline', text, playTaglineChars)
 }
 
-// ---------- 小贴士打字机 ----------
+// ---------- 首页打字机 ----------
 
 /**
- * 小贴士文本的打字机：与 useTaglineChars 同一套逐字显现原语，挂载即播。
- * 重播靠调用方以 key 重挂载驱动，无跨挂载状态——挂载即换新文案，
- * 「上次文本」没有可比对象，StrictMode 双挂载下两轮都重播同一文本，语义一致。
+ * 一言和小贴士的逐字显现，挂载或文案变更时播放。
+ * 慢速模式在页面入场后开始，系统减少动态效果开启时跳过逐字延迟。
  */
-export function useTypeChars(text: string): React.RefObject<HTMLParagraphElement | null> {
+export function useTypeChars(
+  text: string,
+  isSlow = false,
+): React.RefObject<HTMLParagraphElement | null> {
   const ref = useRef<HTMLParagraphElement | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const tweens = playTaglineChars(el)
+    const tweens = playTaglineChars(el, isSlow)
     return () => {
       tweens.forEach((tween) => tween.kill())
     }
-  }, [text])
+  }, [text, isSlow])
   return ref
 }

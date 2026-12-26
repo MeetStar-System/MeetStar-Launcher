@@ -36,6 +36,7 @@ import {
   pickPluginPackage,
   preparePluginInstall,
   rejectPluginInstall,
+  setPluginEnabled,
   takePendingPluginPaths,
   uninstallPlugin,
   type InstallPreview,
@@ -59,6 +60,7 @@ const INSTALLED: InstalledPlugin = {
   name: '示例插件',
   version: '1.2.3',
   grantedPermissions: ['network:fetch'],
+  enabled: true,
 }
 
 beforeEach(() => {
@@ -136,6 +138,16 @@ describe('列表、卸载与调用', () => {
     expect(mocks.invoke).toHaveBeenCalledWith('plugin_list')
   })
 
+  it('setPluginEnabled 保存状态并返回宿主确认后的插件', async () => {
+    const disabled = { ...INSTALLED, enabled: false }
+    mocks.invoke.mockResolvedValue(disabled)
+    await expect(setPluginEnabled(INSTALLED.id, false)).resolves.toEqual(disabled)
+    expect(mocks.invoke).toHaveBeenCalledWith('plugin_set_enabled', {
+      pluginId: INSTALLED.id,
+      enabled: false,
+    })
+  })
+
   it('uninstallPlugin 走 plugin_uninstall 并传 { pluginId }', async () => {
     mocks.invoke.mockResolvedValue(undefined)
     await uninstallPlugin('com.example.demo')
@@ -197,6 +209,7 @@ describe('文件选择与浏览器预览降级', () => {
       name: '',
       version: '',
       grantedPermissions: [],
+      enabled: true,
     })
     await expect(rejectPluginInstall()).resolves.toBeUndefined()
     expect(await listPlugins()).toEqual([])

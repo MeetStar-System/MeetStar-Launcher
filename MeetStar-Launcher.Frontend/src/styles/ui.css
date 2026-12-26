@@ -154,38 +154,59 @@
 }
 
 .input {
+  --input-focus: var(--accent-text);
   min-width: 0;
-  height: var(--h-control);
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 12px;
   border-radius: var(--r-control);
-  border: 1px solid var(--line-strong);
-  background: var(--face);
+  border: 1px solid var(--line);
+  border-bottom-color: var(--line-strong);
+  background-color: var(--face);
   color: var(--ink);
+  caret-color: var(--input-focus);
   font-family: inherit;
-  font-size: var(--fs-sm);
+  font-size: 13px;
+  box-shadow:
+    inset 0 -1px transparent,
+    0 0 0 1px transparent;
   transition:
-    border-color var(--dur-fast) var(--ease),
-    background var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+    border-color var(--dur-enter) var(--ease-swift),
+    background-color var(--dur-enter) var(--ease-swift),
+    box-shadow var(--dur-enter) var(--ease-swift);
 }
 
 .input::placeholder {
-  color: var(--ink-3);
+  color: color-mix(in srgb, var(--ink-2) 70%, var(--ink-3));
 }
 
-.input:hover {
-  border-color: color-mix(in srgb, var(--ink-3) 55%, transparent);
-}
-
-.input:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  background: var(--face);
+.input:enabled:hover {
+  border-color: var(--line-strong);
+  background-color: var(--face-hover);
 }
 
 .input[aria-invalid='true'] {
-  border-color: color-mix(in srgb, var(--danger) 70%, transparent);
+  --input-focus: var(--danger);
+}
+
+.input[aria-invalid='true']:enabled,
+.input:enabled:focus {
+  border-color: color-mix(in srgb, var(--input-focus) 55%, var(--line));
+  border-bottom-color: var(--input-focus);
+}
+
+.input:enabled:focus {
+  outline: 2px solid transparent;
+  background-color: var(--raised);
+  box-shadow:
+    inset 0 -1px var(--input-focus),
+    0 0 0 3px color-mix(in srgb, var(--input-focus) 10%, transparent);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  background-color: var(--face-sunken);
+  color: var(--ink-3);
+  border-color: var(--line);
 }
 
 .field-error {
@@ -566,53 +587,58 @@
   }
 }
 
-/* ─────────────────────────────────────────────────────────────
-   分段控件：M3E 的 button group 只取「一条轨道 + 一块滑块」，
-   滑块位置由 --seg-index 决定，动效走弹簧曲线，不重排布局。
-   ───────────────────────────────────────────────────────────── */
+/* ---------- 分段选择器 ---------- */
 .segmented {
+  --seg-inset: 3px;
   position: relative;
   display: inline-grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  padding: 2px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
+  grid-auto-columns: minmax(0, 1fr);
+  width: max-content;
+  max-width: 100%;
+  padding: var(--seg-inset);
+  border-radius: var(--r-control);
   background: var(--face-sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .segmented-thumb {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  width: calc((100% - 4px) / var(--seg-count, 2));
+  inset: var(--seg-inset) auto var(--seg-inset) var(--seg-inset);
+  width: calc((100% - 2 * var(--seg-inset)) / var(--seg-count));
   border-radius: 5px;
   background: color-mix(in srgb, var(--accent) 15%, var(--pane-solid));
-  transform: translateX(calc(100% * var(--seg-index, 0)));
-  transition: transform var(--dur-base) var(--ease-spring);
+  transform: translateX(calc(100% * var(--seg-index)));
+  transition: transform var(--dur-enter) var(--ease-swift);
   pointer-events: none;
 }
 
 .segmented button {
   position: relative;
-  z-index: 1;
-  height: 26px;
-  padding: 0 12px;
-  border-radius: 7px;
-  color: var(--ink-3);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-  transition: color var(--dur-fast) var(--ease);
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 14px;
+  border-radius: 5px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    color var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease);
 }
 
-.segmented button:hover {
+.segmented button:hover:not([aria-checked='true']) {
   color: var(--ink);
+  background-color: var(--face-hover);
 }
 
 .segmented button[aria-checked='true'] {
-  color: var(--ink);
-  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.segmented button:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
 }
 
 /* —————— radix 组件观感映射 —————— */
@@ -707,7 +733,7 @@ button.switch {
 .skeleton--line {
   width: 100%;
   height: 14px;
-  border-radius: 5px;
+  border-radius: 8px;
 }
 
 .skeleton--block {

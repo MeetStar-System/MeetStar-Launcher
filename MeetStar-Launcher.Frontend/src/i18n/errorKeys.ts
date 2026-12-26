@@ -56,6 +56,7 @@ const CODE_TO_KEY: Record<string, string> = {
   [IpcErrorCode.PLUGIN_MANIFEST_INVALID]: 'error.pluginManifestInvalid',
   [IpcErrorCode.PLUGIN_ALREADY_INSTALLED]: 'error.pluginAlreadyInstalled',
   [IpcErrorCode.PLUGIN_NOT_FOUND]: 'error.pluginNotFound',
+  [IpcErrorCode.PLUGIN_DISABLED]: 'error.pluginDisabled',
   [IpcErrorCode.PLUGIN_USER_REJECTED]: 'error.pluginUserRejected',
   [IpcErrorCode.PLUGIN_PERMISSION_DENIED]: 'error.pluginPermissionDenied',
   [IpcErrorCode.PLUGIN_DEPENDENCY_MISSING]: 'error.pluginDependencyMissing',

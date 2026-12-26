@@ -52,6 +52,8 @@ export interface InstalledPlugin {
   version: string
   /** 安装时实际授予的权限项 */
   grantedPermissions: string[]
+  /** 是否接收事件并允许调用导出函数 */
+  enabled: boolean
 }
 
 /** 已安装插件的展示信息，字段名与 InstalledPlugin 一致。 */
@@ -110,7 +112,7 @@ export async function preparePluginInstall(packagePath: string): Promise<Install
 /** 用户同意安装；`grantedPermissions` 是安装对话框勾选的权限项。 */
 export async function confirmPluginInstall(grantedPermissions: string[]): Promise<InstalledPlugin> {
   if (!hasHost()) {
-    return { id: '', name: '', version: '', grantedPermissions: [] }
+    return { id: '', name: '', version: '', grantedPermissions: [], enabled: true }
   }
   return invokeCommand<InstalledPlugin>('plugin_install_confirm', { grantedPermissions })
 }
@@ -135,6 +137,15 @@ export async function rejectPluginInstall(): Promise<void> {
 export async function listPlugins(): Promise<InstalledPlugin[]> {
   if (!hasHost()) return []
   return invokeCommand<InstalledPlugin[]>('plugin_list')
+}
+
+/** 保存插件启停状态；浏览器预览没有已安装插件，返回 null。 */
+export async function setPluginEnabled(
+  pluginId: string,
+  enabled: boolean,
+): Promise<InstalledPlugin | null> {
+  if (!hasHost()) return null
+  return invokeCommand<InstalledPlugin>('plugin_set_enabled', { pluginId, enabled })
 }
 
 /** 卸载插件。 */

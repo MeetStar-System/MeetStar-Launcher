@@ -16,7 +16,7 @@
 }
 .plugins-list table {
   width: 100%;
-  min-width: 500px;
+  min-width: 560px;
   border-collapse: collapse;
   table-layout: fixed;
   text-align: left;
@@ -40,6 +40,9 @@
 }
 .plugins-list th:nth-child(2) {
   width: 16%;
+}
+.plugins-list .plugins-enabled-heading {
+  width: 76px;
 }
 .plugins-list th:last-child {
   width: 174px;

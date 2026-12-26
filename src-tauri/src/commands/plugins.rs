@@ -1,4 +1,4 @@
-//! 插件系统命令：两段式安装、列表、卸载、调用与「外部双击打开」的路径交接。
+//! 插件系统命令：两段式安装、启停、列表、卸载、调用与「外部双击打开」的路径交接。
 //!
 //! `plugin_install_prepare` 只返回预览，用户同意后 `plugin_install_confirm` 才落盘；
 //! 拒绝走 `plugin_install_reject`，授权表保持原样。
@@ -47,6 +47,12 @@ pub fn plugin_install_reject() -> Result<(), String> {
 #[tauri::command]
 pub fn plugin_list() -> Vec<InstalledPlugin> {
     service::list()
+}
+
+/// 启用或停用插件；成功后返回已保存的状态。
+#[tauri::command]
+pub fn plugin_set_enabled(plugin_id: String, enabled: bool) -> Result<InstalledPlugin, String> {
+    service::set_enabled(&plugin_id, enabled).map_err(map_error)
 }
 
 /// 卸载插件。

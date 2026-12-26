@@ -125,6 +125,8 @@ export default function TitleBar({
             type="button"
             className={`title-account${accountSignedIn ? ' signed-in' : ''}`}
             aria-label={accountTip}
+            aria-expanded={accountActive}
+            aria-controls="account-drawer"
             onClick={onAccount}
           >
             <Avatar

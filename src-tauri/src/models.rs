@@ -53,7 +53,7 @@ pub struct AppearanceSettings {
     /// 在透明档的游戏页显示半透明游戏背景图。
     #[serde(default)]
     pub show_game_artwork_in_transparent: bool,
-    /// 在网格档的游戏页显示游戏背景图。
+    /// 在「无」档的游戏页显示游戏背景图。
     #[serde(default)]
     pub show_game_artwork_in_grid: bool,
     /// 底图遮罩的不透明度（0–100），保证图片上的文字仍可读。

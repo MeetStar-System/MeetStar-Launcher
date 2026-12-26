@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LocaleProvider, useLocale } from './i18n/react'
+import homeQuotesText from './i18n/locales/homeQuotes.zh-CN.txt?raw'
 import {
   playEnter,
+  playExit,
   playFadeIn,
   useChangeTween,
   useEnter,
@@ -88,6 +90,7 @@ import { requestGameVersion } from './game-version'
 import type { AppearanceSettings, GameItem, LauncherApp } from './types'
 
 type LaunchEvent = { name: string; at: number }
+
 // library 是首页（选中游戏后同一页切背景与启动按钮）；collection 是独立的游戏库网格，两者互斥
 type View = 'library' | 'collection' | 'settings' | 'downloads'
 type NavigationEntry = { view: View }
@@ -142,6 +145,7 @@ const WALLPAPER_SATURATION = 1.16
 const MIN_LAUNCH_FEEDBACK = 420
 /** 小贴士自动换条周期；进度条动画时长必须与此一致（main.css .home-tip-progress） */
 const TIP_ROTATE_MS = 10_000
+const homeQuotes = homeQuotesText.trim().split(/\r?\n/).filter(Boolean)
 
 function isLaunchEvent(value: unknown): value is LaunchEvent {
   if (typeof value !== 'object' || value === null) return false
@@ -257,6 +261,7 @@ function syncAppearance(
 function LauncherApp() {
   const { t, locale } = useLocale()
 
+  const [lastHomeQuote, setLastHomeQuote] = useState<string>()
   const [apps, setApps] = useState<LauncherApp[]>([])
   const [startupReady, setStartupReady] = useState(false)
   const desktop = isDesktop()
@@ -531,7 +536,7 @@ function LauncherApp() {
     background.kind === 'grid' && background.showGameArtworkInGrid && isHome && selected !== null
   const showBackground = startupReady && (background.kind !== 'none' || showTransparentArtwork)
   const hideGridArtwork = background.kind === 'grid' && hasPageSurfaces
-  // 网格档只有在开关开启时才把游戏图叠进主内容区；关闭时只有网格底层。
+  // 「无」档只有在开关开启时才把游戏图叠进主内容区；关闭时只有主题底色。
   const backdropImage =
     showBackground && !hideGridArtwork
       ? hasWallpaper
@@ -573,7 +578,7 @@ function LauncherApp() {
     return stopRestoring
   }, [displayedEntry, stageRef])
 
-  // 只补间图片层，网格画布保持可见，避免露出透明窗口底层。
+  // 只补间图片层，纯色画布保持可见，避免露出透明窗口底层。
   const backdropRef = useChangeTween<HTMLDivElement>(backdropImage, (el) => playFadeIn(el, 0))
 
   /**
@@ -1213,7 +1218,7 @@ function LauncherApp() {
       className={`window${isHome ? ' is-home' : ''}${isTransparentHome ? ' is-home-transparent' : ''}${hasPageSurfaces ? ' has-page-surfaces' : ''}${windowFocused ? '' : ' is-inactive'}`}
       style={{ '--chrome-opacity': `${background.opacity}%` } as React.CSSProperties}
     >
-      {/* 透明档的半透底色：单独一层，网格与游戏背景都不在时也生效 */}
+      {/* 透明档的半透底色：单独一层，未显示游戏背景时也生效 */}
       <div className="surface-veil" style={{ opacity: surfaceVeil }} />
       {showBackground && (
         <div
@@ -1344,10 +1349,12 @@ function LauncherApp() {
                   title={homeTitle}
                   tagline={homeTagline}
                   isGame={selected !== null}
+                  isModsOpen={modsGame !== null}
                   executablePath={executablePath}
                   locale={locale}
                   version={selected ? gameVersionLabel : null}
                 />
+                {!selected && <HomeQuote previousQuote={lastHomeQuote} onShow={setLastHomeQuote} />}
                 {showHomeTip && (
                   <div ref={tipRef} className="home-tip" key={homeTip}>
                     <div className="home-tip-head">
@@ -1362,7 +1369,7 @@ function LauncherApp() {
                         <Icon name="refresh" size={14} />
                       </button>
                     </div>
-                    <TipText text={homeTip} />
+                    <HomeTypedText text={homeTip} className="home-tip-text" />
                     <span className="home-tip-progress" aria-hidden="true" />
                   </div>
                 )}
@@ -1491,11 +1498,39 @@ function LauncherApp() {
   )
 }
 
-/** 小贴士文本：逐字打字机显现，key 重挂载即重播（原语见 motion.ts useTypeChars） */
-function TipText({ text }: { text: string }) {
-  const ref = useTypeChars(text)
+function HomeQuote({
+  previousQuote,
+  onShow,
+}: {
+  previousQuote: string | undefined
+  onShow: (quote: string) => void
+}) {
+  const [quote] = useState(() => {
+    const choices = homeQuotes.filter((line) => line !== previousQuote)
+    return choices.length ? choices[Math.floor(Math.random() * choices.length)] : homeQuotes[0]
+  })
+  useEffect(() => onShow(quote), [onShow, quote])
+
+  return <HomeTypedText text={quote} className="home-quote" lang="zh-CN" title={quote} isSlow />
+}
+
+/** 首页一言和小贴士沿用副标题的逐字显现动效。 */
+function HomeTypedText({
+  text,
+  className,
+  lang,
+  title,
+  isSlow,
+}: {
+  text: string
+  className: string
+  lang?: string
+  title?: string
+  isSlow?: boolean
+}) {
+  const ref = useTypeChars(text, isSlow)
   return (
-    <p ref={ref} className="home-tip-text">
+    <p ref={ref} className={className} lang={lang} title={title}>
       {Array.from(text).map((char, index) => (
         <span key={index} data-char>
           {char}
@@ -1510,6 +1545,7 @@ function HomeMark({
   title,
   tagline,
   isGame,
+  isModsOpen,
   executablePath,
   locale,
   version,
@@ -1517,6 +1553,7 @@ function HomeMark({
   title: string
   tagline: string
   isGame: boolean
+  isModsOpen: boolean
   executablePath: string | null
   locale: string
   version: string | null
@@ -1524,59 +1561,18 @@ function HomeMark({
   const riseRef = useEnter<HTMLDivElement>('rise')
   const titleRef = useTitleChars(title)
   const taglineRef = useTaglineChars(tagline)
-  const [gameLogo, setGameLogo] = useState<{
-    path: string
-    locale: string
-    url: string
-    bounds: NonNullable<ReturnType<typeof measureLogo>>
-  } | null>(null)
-  useEffect(() => {
-    if (!executablePath) return
-    const path = executablePath
-    let cancelled = false
-    let url: string | null = null
-    async function loadLogo() {
-      try {
-        const file = await loadGameLogo(path, locale)
-        if (!file || cancelled) return
-        url = URL.createObjectURL(file)
-        const image = new Image()
-        image.src = url
-        await image.decode()
-        if (cancelled) return
-        const bounds = measureLogo(image)
-        if (bounds) setGameLogo({ path, locale, url, bounds })
-      } catch (error) {
-        if (!cancelled) console.warn('读取游戏标题图失败', error)
-      }
-    }
-    void loadLogo()
-    return () => {
-      cancelled = true
-      if (url) URL.revokeObjectURL(url)
-      setGameLogo((current) => (current?.path === path ? null : current))
-    }
-  }, [executablePath, locale])
-  const logo = gameLogo?.path === executablePath && gameLogo.locale === locale ? gameLogo : null
-  const logoRef = useChangeTween<HTMLHeadingElement>(logo?.url ?? null, (el) =>
-    playEnter(el, 'page'),
-  )
   return (
     <div ref={riseRef} className="home-mark">
       {!isGame && <span className="home-star" aria-hidden="true" />}
-      {logo ? (
-        <h1 ref={logoRef} className="home-game-logo-heading">
-          <HomeGameLogo title={title} url={logo.url} bounds={logo.bounds} />
-        </h1>
+      {executablePath ? (
+        <HomeGameHeading
+          key={JSON.stringify([executablePath, locale, title, isModsOpen])}
+          title={title}
+          executablePath={executablePath}
+          locale={locale}
+        />
       ) : (
-        <h1 ref={titleRef}>
-          {Array.from(title).map((char, index) => (
-            // 按位拆分的动画 span：同一字符可重复出现，且整个 h1 随 title 切换重建，index 即位次
-            <span key={index} data-char>
-              {char}
-            </span>
-          ))}
-        </h1>
+        <h1 ref={titleRef}>{homeTitleCharacters(title)}</h1>
       )}
       <p ref={taglineRef} className="home-tagline">
         {Array.from(tagline).map((char, index) => (
@@ -1587,6 +1583,87 @@ function HomeMark({
       </p>
       {version && <HomeVersion key={version} version={version} />}
     </div>
+  )
+}
+
+function homeTitleCharacters(title: string) {
+  return Array.from(title).map((char, index) => (
+    <span key={index} data-char>
+      {char}
+    </span>
+  ))
+}
+
+function HomeGameHeading({
+  title,
+  executablePath,
+  locale,
+}: {
+  title: string
+  executablePath: string
+  locale: string
+}) {
+  const [logo, setLogo] = useState<{
+    url: string
+    bounds: NonNullable<ReturnType<typeof measureLogo>>
+  } | null>(null)
+  const [isTitleComplete, setIsTitleComplete] = useState(false)
+  const [isTitleHidden, setIsTitleHidden] = useState(false)
+  const onTitleDone = useCallback(() => setIsTitleComplete(true), [])
+  const titleRef = useTitleChars(title, onTitleDone)
+  const titleTextRef = useRef<HTMLSpanElement>(null)
+  const logoRef = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    let url: string | null = null
+    async function loadLogo() {
+      try {
+        const file = await loadGameLogo(executablePath, locale)
+        if (!file || cancelled) return
+        url = URL.createObjectURL(file)
+        const image = new Image()
+        image.src = url
+        await image.decode()
+        if (cancelled) return
+        const bounds = measureLogo(image)
+        if (bounds) setLogo({ url, bounds })
+      } catch (error) {
+        if (!cancelled) console.warn('读取游戏标题图失败', error)
+      }
+    }
+    void loadLogo()
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [executablePath, locale])
+  const visibleLogo = isTitleComplete ? logo : null
+  useLayoutEffect(() => {
+    const text = titleTextRef.current
+    const image = logoRef.current
+    if (!visibleLogo || !text || !image) return
+    const titleExit = playExit(text, 'fade', { onDone: () => setIsTitleHidden(true) })
+    const logoEnter = playEnter(image, 'rise')
+    return () => {
+      titleExit.kill()
+      logoEnter.kill()
+    }
+  }, [visibleLogo])
+
+  return (
+    <h1 ref={titleRef} className="home-game-heading" aria-label={title}>
+      {!isTitleHidden && (
+        <span ref={titleTextRef} className="home-game-title-text" aria-hidden={!!visibleLogo}>
+          {homeTitleCharacters(title)}
+        </span>
+      )}
+      {visibleLogo && (
+        <span ref={logoRef} className="home-game-logo-heading">
+          <HomeGameLogo title={title} url={visibleLogo.url} bounds={visibleLogo.bounds} />
+        </span>
+      )}
+    </h1>
   )
 }
 

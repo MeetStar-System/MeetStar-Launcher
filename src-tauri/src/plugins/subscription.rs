@@ -1,6 +1,6 @@
 //! 插件总线订阅者。
 //!
-//! 已安装且被授予 `bus:subscribe` 的插件，按清单 `subscribes` 声明的主题
+//! 已启用且被授予 `bus:subscribe` 的插件，按清单 `subscribes` 声明的主题
 //! 注册到事件总线。事件到达时同步调用插件导出的 `on_event`；WASM 执行有
 //! epoch 上限，失败记 `plugin.failed`，不阻断其余订阅者。
 //!
@@ -94,22 +94,34 @@ impl Subscriber for PluginSubscriber {
 }
 
 impl PluginSubscriber {
-    fn call_on_event(&self, event: &Event) -> Result<runtime::CallResult, runtime::RuntimeError> {
+    fn call_on_event(&self, event: &Event) -> Result<(), runtime::RuntimeError> {
+        // 总线在锁外分发；停用前已取得的快照也应在执行前检查状态。
+        if !registry::load()
+            .installed
+            .iter()
+            .any(|plugin| plugin.id == self.plugin_id && plugin.enabled)
+        {
+            return Ok(());
+        }
         let args = serde_json::json!({
             "topic": event.topic,
             "source": event.source,
             "payload": event.payload,
         })
         .to_string();
-        runtime::call_export(&self.plugin_id, "on_event", &args)
+        runtime::call_export(&self.plugin_id, "on_event", &args).map(|_| ())
     }
 }
 
-/// 按当前注册表重建全部插件订阅者；启动时与安装、卸载后调用。
+/// 按当前注册表重建全部插件订阅者；启动时与安装、启停、卸载后调用。
 pub fn refresh() {
     let registry_state = registry::load();
     let mut active: Vec<String> = Vec::new();
-    for plugin in registry_state.installed {
+    for plugin in registry_state
+        .installed
+        .into_iter()
+        .filter(|plugin| plugin.enabled)
+    {
         let granted = registry_state
             .grants
             .iter()
@@ -142,7 +154,7 @@ pub fn refresh() {
         active.push(subscription_id(&plugin.id));
         crate::bus::subscribe(Arc::new(PluginSubscriber::new(plugin.id.clone(), topics)));
     }
-    // 注册表之外残留的插件订阅者（已卸载但进程未重启）按前缀摘除。
+    // 不再有效的插件订阅者（如停用或卸载）按前缀摘除。
     crate::bus::prune(move |id| !id.starts_with(ID_PREFIX) || active.contains(&id.to_string()));
 }
 

@@ -63,7 +63,7 @@ describe('normalizeBackground', () => {
     ).toBe(false)
   })
 
-  it('仅在明确启用时保留网格档游戏背景开关', () => {
+  it('仅在明确启用时保留「无」档游戏背景开关', () => {
     expect(normalizeBackground({ showGameArtworkInGrid: true }).showGameArtworkInGrid).toBe(true)
     expect(normalizeBackground({ showGameArtworkInGrid: 'on' }).showGameArtworkInGrid).toBe(false)
     expect(normalizeBackground({}).showGameArtworkInGrid).toBe(false)

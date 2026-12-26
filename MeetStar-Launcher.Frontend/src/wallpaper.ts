@@ -5,7 +5,7 @@ export interface BackgroundSettings {
   opacity: number
   /** 透明档的游戏页可用这层图片代替画布底色。 */
   showGameArtworkInTransparent: boolean
-  /** 网格档的游戏页显示游戏背景图。 */
+  /** 「无」档的游戏页显示游戏背景图。 */
   showGameArtworkInGrid: boolean
   /** 画布色遮罩的不透明度（0–80），保证图片上的文字仍可读 */
   dim: number
@@ -49,7 +49,7 @@ export function readBackground(): BackgroundSettings {
     const raw = localStorage.getItem(BACKGROUND_KEY)
     if (raw) return normalizeBackground(JSON.parse(raw))
   } catch {
-    // 记录损坏时按默认网格启动
+    // 记录损坏时按默认纯色背景启动
   }
   return { ...DEFAULT_BACKGROUND }
 }

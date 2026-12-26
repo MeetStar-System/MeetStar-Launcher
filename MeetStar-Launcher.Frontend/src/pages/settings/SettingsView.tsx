@@ -1,8 +1,8 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import { playEnter, playFadeIn, useChangeTween, useCountUp } from '../../motion'
-import { persistLocale, SUPPORTED_LOCALES, currentLocale, translate } from '../../i18n'
-import type { AppLocale } from '../../i18n'
+import { persistLocale, SUPPORTED_LOCALES, isAppLocale, translate } from '../../i18n'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import Input from '../../components/ui/Input'
@@ -61,6 +61,99 @@ interface SettingsViewProps {
   onRemoveBackground: () => void
 }
 
+function LanguageSelector() {
+  const { locale, t } = useLocale()
+  const [open, setOpen] = useState(false)
+  // 调整窗口时内容区有缩放动效，收起菜单以免浮层在变换中反复测量锚点。
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    window.addEventListener('resize', close)
+    return () => window.removeEventListener('resize', close)
+  }, [open])
+  function setLocaleAndPersist(value: string) {
+    if (!isAppLocale(value) || value === locale) return
+    persistLocale(value)
+    window.location.reload()
+  }
+  return (
+    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger
+        className="language-trigger"
+        aria-label={t('settings.language.title') + ' ' + t('settings.language.nativeName')}
+      >
+        <Icon name="world" size={17} />
+        <span>{t('settings.language.nativeName')}</span>
+        <Icon name="chevron-right" className="language-chevron" size={14} />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="language-menu"
+          sideOffset={5}
+          align="start"
+          collisionPadding={12}
+          aria-label={t('settings.language.title')}
+        >
+          <DropdownMenu.RadioGroup value={locale} onValueChange={setLocaleAndPersist}>
+            {SUPPORTED_LOCALES.map((code) => (
+              <DropdownMenu.RadioItem
+                className="language-option"
+                key={code}
+                value={code}
+                lang={code}
+              >
+                {translate(code, 'settings.language.nativeName')}
+                <DropdownMenu.ItemIndicator>
+                  <Icon name="check" size={16} />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+function BackgroundSlider({
+  label,
+  value,
+  max,
+  step,
+  unit,
+  onChange,
+}: {
+  label: string
+  value: number
+  max: number
+  step: number
+  unit: '%' | 'px'
+  onChange: (value: number) => void
+}) {
+  const formatted = `${value}${unit}`
+  return (
+    <label className="set-range">
+      <span>{label}</span>
+      <span className="range-control">
+        <span className="range-track" aria-hidden="true">
+          <span style={{ width: `${(value / max) * 100}%` }} />
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={max}
+          step={step}
+          value={value}
+          aria-label={label}
+          aria-valuetext={formatted}
+          onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
+        />
+      </span>
+      <output>{formatted}</output>
+    </label>
+  )
+}
+
 export type SettingsSection = 'theme' | 'launcher' | 'games' | 'plugins' | 'logs' | 'about'
 
 const SECTION_KEY = 'meetstar.settings.section'
@@ -98,16 +191,6 @@ export default function SettingsView(props: SettingsViewProps) {
       // 记不住分区只影响下次打开时的落点
     }
   }
-
-  // 语言项直接写语言自己的名字：中文用户在英文界面里也找得到「中文」
-  const languageOptions = useMemo(
-    () =>
-      SUPPORTED_LOCALES.map((value) => ({
-        value,
-        label: value === 'zh-CN' ? '中文' : 'English',
-      })),
-    [],
-  )
 
   const themeOptions = [
     { value: 'light', label: t('settings.theme.light') },
@@ -182,11 +265,6 @@ export default function SettingsView(props: SettingsViewProps) {
     input.value = ''
   }
 
-  function setLocaleAndPersist(value: AppLocale) {
-    persistLocale(value)
-    window.location.reload()
-  }
-
   /** 英文语言包用 `单数 | 复数` 两条候选，按数量选一条；中文包只有一条 */
   const formatCount = (value: number): string => {
     const template = t('settings.library.count')
@@ -257,7 +335,7 @@ export default function SettingsView(props: SettingsViewProps) {
               aria-current={section === item.id ? 'page' : undefined}
               onClick={() => selectSection(item.id)}
             >
-              <Icon name={item.icon} size={15} className="settings-nav-icon" />
+              <Icon name={item.icon} size={17} className="settings-nav-icon" />
               <span>{t(item.label)}</span>
             </button>
           ))}
@@ -270,362 +348,325 @@ export default function SettingsView(props: SettingsViewProps) {
           >
             {!widePanel && <h2 className="settings-section-title">{t(sectionLabel)}</h2>}
             {section === 'theme' && (
-              <div className="set-group">
-                <div className="appearance-previews">
-                  <div>
-                    <h3>{t('settings.theme.title')}</h3>
-                    <div
-                      className="appearance-options"
-                      role="radiogroup"
-                      aria-label={t('settings.theme.title')}
-                    >
-                      {themeOptions.map(({ value, label }) => (
-                        <button
-                          key={value}
-                          type="button"
-                          role="radio"
-                          value={value}
-                          aria-checked={props.theme === value}
-                          onClick={() => props.onUpdateTheme(value)}
-                        >
-                          <span className="sample-window" aria-hidden="true">
-                            <span />
-                          </span>
-                          {label}
-                        </button>
-                      ))}
+              <>
+                <div className="set-group">
+                  <div className="appearance-previews">
+                    <div>
+                      <h3>{t('settings.theme.title')}</h3>
+                      <div
+                        className="appearance-options"
+                        role="radiogroup"
+                        aria-label={t('settings.theme.title')}
+                      >
+                        {themeOptions.map(({ value, label }) => (
+                          <button
+                            key={value}
+                            type="button"
+                            role="radio"
+                            value={value}
+                            aria-checked={props.theme === value}
+                            onClick={() => props.onUpdateTheme(value)}
+                          >
+                            <span className="sample-window" aria-hidden="true">
+                              <span />
+                            </span>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <h3>{t('settings.material.title')}</h3>
+                      <div
+                        className="appearance-options"
+                        role="radiogroup"
+                        aria-label={t('settings.material.title')}
+                      >
+                        {materialOptions.map(({ value, label }) => (
+                          <button
+                            key={value}
+                            type="button"
+                            role="radio"
+                            value={value}
+                            aria-checked={props.material === value}
+                            onClick={() => props.onUpdateMaterial(value)}
+                          >
+                            <span className="sample-material" aria-hidden="true" />
+                            {label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <h3>{t('settings.material.title')}</h3>
-                    <div
-                      className="appearance-options"
-                      role="radiogroup"
-                      aria-label={t('settings.material.title')}
-                    >
-                      {materialOptions.map(({ value, label }) => (
-                        <button
-                          key={value}
-                          type="button"
-                          role="radio"
-                          value={value}
-                          aria-checked={props.material === value}
-                          onClick={() => props.onUpdateMaterial(value)}
-                        >
-                          <span className="sample-material" aria-hidden="true" />
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="set-block">
-                  <div className="set-block-head">
+                  <div className="set-row">
                     <div className="set-copy">
                       <h3>{t('settings.accent.title')}</h3>
                     </div>
-                    <Btn
-                      size="sm"
-                      variant="ghost"
-                      disabled={currentAccent === DEFAULT_ACCENT}
-                      onClick={() => props.onUpdateAccent(DEFAULT_ACCENT)}
+                    <div
+                      className="accent-row"
+                      role="group"
+                      aria-label={t('settings.accent.title')}
                     >
-                      {t('settings.accent.reset')}
-                    </Btn>
-                  </div>
+                      {accentPresets.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
 
-                  <div
-                    className="accent-row"
-                    role="radiogroup"
-                    aria-label={t('settings.accent.title')}
-                  >
-                    {accentPresets.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        role="radio"
-                        className={`accent-swatch${currentAccent === preset.choice ? ' active' : ''}`}
-                        style={swatch(preset)}
-                        aria-checked={currentAccent === preset.choice}
-                        aria-label={t('settings.accent.use').replace(
-                          '{name}',
-                          presetLabel(preset.id),
-                        )}
-                        onClick={() => props.onUpdateAccent(preset.choice)}
+                          className={`accent-swatch${currentAccent === preset.choice ? ' active' : ''}`}
+                          style={swatch(preset)}
+                          aria-pressed={currentAccent === preset.choice}
+                          aria-label={t('settings.accent.use').replace(
+                            '{name}',
+                            presetLabel(preset.id),
+                          )}
+                          onClick={() => props.onUpdateAccent(preset.choice)}
+                        >
+                          {currentAccent === preset.choice && <Icon name="check" size={14} />}
+                        </button>
+                      ))}
+
+                      <AccentPicker
+                        color={customAccent}
+                        active={isCustom}
+                        onChange={props.onUpdateAccent}
+                      />
+                      <Btn
+                        size="sm"
+                        variant="ghost"
+                        disabled={currentAccent === DEFAULT_ACCENT}
+                        onClick={() => props.onUpdateAccent(DEFAULT_ACCENT)}
                       >
-                        {currentAccent === preset.choice && <Icon name="check" size={14} />}
-                      </button>
-                    ))}
-
-                    <AccentPicker
-                      color={customAccent}
-                      active={isCustom}
-                      onChange={props.onUpdateAccent}
-                    />
+                        {t('settings.accent.reset')}
+                      </Btn>
+                    </div>
                   </div>
                 </div>
-
-                <div className="set-block background-settings">
-                  <div className="set-block-head">
-                    <div className="set-copy">
-                      <h3>{t('settings.background.title')}</h3>
-                    </div>
-                    <Segmented
-                      label={t('settings.background.title')}
-                      value={props.background.kind}
-                      options={backgroundOptions}
-                      onChange={onKind}
-                    />
-                  </div>
-
-                  <div className="wallpaper">
-                    <button
-                      type="button"
-                      className="wallpaper-preview"
-                      aria-label={t('settings.background.pick')}
-                      onClick={pickFile}
-                    >
-                      {hasWallpaper ? (
-                        <img
-                          ref={wallpaperRef}
-                          src={props.wallpaperUrl ?? undefined}
-                          alt={t('settings.background.image')}
-                        />
-                      ) : (
-                        <span className="wallpaper-empty">
-                          <Icon name="photo" size={18} />
-                          {t('settings.background.empty')}
-                        </span>
-                      )}
-                    </button>
-
-                    <div className="wallpaper-side">
-                      <div className="wallpaper-actions">
-                        <Btn size="sm" onClick={pickFile}>
-                          <Icon name="photo" size={13} />
-                          {hasWallpaper
-                            ? t('settings.background.replace')
-                            : t('settings.background.pick')}
-                        </Btn>
-                        {hasWallpaper && (
-                          <Btn size="sm" variant="ghost" onClick={props.onRemoveBackground}>
-                            {t('settings.background.remove')}
-                          </Btn>
-                        )}
+                <div className="set-group">
+                  <div className="set-block background-settings">
+                    <div className="set-block-head">
+                      <div className="set-copy">
+                        <h3>{t('settings.background.title')}</h3>
                       </div>
-                      <p className="wallpaper-hint">{t('settings.background.hint')}</p>
-                      {props.background.kind === 'none' && (
-                        <div className="wallpaper-tweaks">
-                          <div className="wallpaper-option">
-                            <span>{t('settings.background.showGameArtwork')}</span>
-                            <Switch
-                              label={t('settings.background.showGameArtwork')}
-                              checked={props.background.showGameArtworkInTransparent}
-                              onCheckedChange={(value) =>
-                                setBackground({ showGameArtworkInTransparent: value })
-                              }
+                      <Segmented
+                        label={t('settings.background.title')}
+                        value={props.background.kind}
+                        options={backgroundOptions}
+                        onChange={onKind}
+                      />
+                    </div>
+
+                    <div className="wallpaper">
+                      <button
+                        type="button"
+                        className="wallpaper-preview"
+                        aria-label={t('settings.background.pick')}
+                        onClick={pickFile}
+                      >
+                        <span className="preview-scene" aria-hidden="true">
+                          {props.background.kind === 'image' && props.wallpaperUrl ? (
+                            <>
+                              <img
+                                ref={wallpaperRef}
+                                src={props.wallpaperUrl}
+                                alt=""
+                                style={{ filter: `blur(${props.background.blur / 4}px)` }}
+                              />
+                              <span
+                                className="preview-shade"
+                                style={{ opacity: props.background.dim / 100 }}
+                              />
+                            </>
+                          ) : (
+                            <span
+                              className="preview-canvas"
+                              style={{ opacity: props.background.opacity / 100 }}
                             />
-                          </div>
-                          {/* opacity 只控制底色浓度，透明档游戏图浓度走独立图层变量，标签不随开关切换 */}
-                          <label className="set-range">
-                            <span>{t('settings.background.opacity')}</span>
-                            <input
-                              type="range"
-                              min={0}
+                          )}
+                          <span className="preview-bar">
+                            <Icon name="x" size={9} />
+                          </span>
+                          <span className="preview-rail">
+                            <Icon name="home" size={11} />
+                            <Icon name="settings" size={10} />
+                          </span>
+                          <span className="preview-copy">
+                            <span className="about-star" />
+                            <strong>{props.homeTitle.trim() || t('home.title')}</strong>
+                            <span>{props.homeTagline.trim() || t('home.tagline')}</span>
+                          </span>
+                        </span>
+                      </button>
+
+                      <div className="wallpaper-side">
+                        <div className="wallpaper-actions">
+                          <Btn size="sm" onClick={pickFile}>
+                            <Icon name="photo" size={13} />
+                            {hasWallpaper
+                              ? t('settings.background.replace')
+                              : t('settings.background.pick')}
+                          </Btn>
+                          {hasWallpaper && (
+                            <Btn size="sm" variant="ghost" onClick={props.onRemoveBackground}>
+                              {t('settings.background.remove')}
+                            </Btn>
+                          )}
+                        </div>
+                        <p className="wallpaper-hint">{t('settings.background.hint')}</p>
+                        {props.background.kind === 'none' && (
+                          <div className="wallpaper-tweaks">
+                            <div className="wallpaper-option">
+                              <span>{t('settings.background.showGameArtwork')}</span>
+                              <Switch
+                                label={t('settings.background.showGameArtwork')}
+                                checked={props.background.showGameArtworkInTransparent}
+                                onCheckedChange={(value) =>
+                                  setBackground({ showGameArtworkInTransparent: value })
+                                }
+                              />
+                            </div>
+                            {/* opacity 只控制底色浓度，透明档游戏图浓度走独立图层变量，标签不随开关切换 */}
+                            <BackgroundSlider
+                              label={t('settings.background.opacity')}
+                              value={props.background.opacity}
                               max={100}
                               step={5}
-                              value={props.background.opacity}
-                              onChange={(event) =>
-                                setBackground({ opacity: Number(event.target.value) })
-                              }
-                            />
-                            <output>{props.background.opacity}%</output>
-                          </label>
-                        </div>
-                      )}
-
-                      {props.background.kind === 'grid' && (
-                        <div className="wallpaper-tweaks">
-                          <div className="wallpaper-option">
-                            <span>{t('settings.background.showGameArtwork')}</span>
-                            <Switch
-                              label={t('settings.background.showGameArtwork')}
-                              checked={props.background.showGameArtworkInGrid}
-                              onCheckedChange={(value) =>
-                                setBackground({ showGameArtworkInGrid: value })
-                              }
+                              unit="%"
+                              onChange={(value) => setBackground({ opacity: value })}
                             />
                           </div>
-                          {/* 网格档的 opacity 只控制底色浓度，游戏图裁切走固定遮罩，标签不随开关切换 */}
-                          <label className="set-range">
-                            <span>{t('settings.background.opacity')}</span>
-                            <input
-                              type="range"
-                              min={0}
+                        )}
+
+                        {props.background.kind === 'grid' && (
+                          <div className="wallpaper-tweaks">
+                            <div className="wallpaper-option">
+                              <span>{t('settings.background.showGameArtwork')}</span>
+                              <Switch
+                                label={t('settings.background.showGameArtwork')}
+                                checked={props.background.showGameArtworkInGrid}
+                                onCheckedChange={(value) =>
+                                  setBackground({ showGameArtworkInGrid: value })
+                                }
+                              />
+                            </div>
+                            {/* 「无」档的 opacity 只控制底色浓度，游戏图裁切走固定遮罩，标签不随开关切换 */}
+                            <BackgroundSlider
+                              label={t('settings.background.opacity')}
+                              value={props.background.opacity}
                               max={100}
                               step={5}
-                              value={props.background.opacity}
-                              onChange={(event) =>
-                                setBackground({ opacity: Number(event.target.value) })
-                              }
+                              unit="%"
+                              onChange={(value) => setBackground({ opacity: value })}
                             />
-                            <output>{props.background.opacity}%</output>
-                          </label>
-                        </div>
-                      )}
+                          </div>
+                        )}
 
-                      {props.background.kind === 'image' && hasWallpaper && (
-                        <div className="wallpaper-tweaks">
-                          <label className="set-range">
-                            <span>{t('settings.background.dim')}</span>
-                            <input
-                              type="range"
-                              min={0}
+                        {props.background.kind === 'image' && hasWallpaper && (
+                          <div className="wallpaper-tweaks">
+                            <BackgroundSlider
+                              label={t('settings.background.dim')}
+                              value={props.background.dim}
                               max={80}
                               step={5}
-                              value={props.background.dim}
-                              onChange={(event) =>
-                                setBackground({ dim: Number(event.target.value) })
-                              }
+                              unit="%"
+                              onChange={(value) => setBackground({ dim: value })}
                             />
-                            <output>{props.background.dim}%</output>
-                          </label>
-                          <label className="set-range">
-                            <span>{t('settings.background.blur')}</span>
-                            <input
-                              type="range"
-                              min={0}
+                            <BackgroundSlider
+                              label={t('settings.background.blur')}
+                              value={props.background.blur}
                               max={24}
                               step={2}
-                              value={props.background.blur}
-                              onChange={(event) =>
-                                setBackground({ blur: Number(event.target.value) })
-                              }
+                              unit="px"
+                              onChange={(value) => setBackground({ blur: value })}
                             />
-                            <output>{props.background.blur}px</output>
-                          </label>
-                        </div>
-                      )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={onFileChange}
+                    />
+                  </div>
+
+                  <div className="set-block">
+                    <div className="set-block-head">
+                      <div className="set-copy">
+                        <h3>{t('settings.homeCopy.title')}</h3>
+                      </div>
+                      <Btn
+                        size="sm"
+                        variant="ghost"
+                        disabled={!hasHomeCopy}
+                        onClick={props.onResetHomeCopy}
+                      >
+                        {t('settings.homeCopy.reset')}
+                      </Btn>
+                    </div>
+
+                    <div className="home-copy-fields">
+                      <label className="home-copy-field">
+                        <span>{t('settings.homeCopy.titleLabel')}</span>
+                        <Input
+                          value={props.homeTitle}
+                          maxLength={HOME_TITLE_MAX}
+                          placeholder={t('home.title')}
+                          aria-label={t('settings.homeCopy.titleLabel')}
+                          onChange={(event) => props.onUpdateHomeTitle(event.target.value)}
+                        />
+                      </label>
+                      <label className="home-copy-field">
+                        <span>{t('settings.homeCopy.taglineLabel')}</span>
+                        <Input
+                          value={props.homeTagline}
+                          maxLength={HOME_TAGLINE_MAX}
+                          placeholder={t('home.tagline')}
+                          aria-label={t('settings.homeCopy.taglineLabel')}
+                          onChange={(event) => props.onUpdateHomeTagline(event.target.value)}
+                        />
+                      </label>
                     </div>
                   </div>
-
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={onFileChange}
-                  />
                 </div>
-
-                <div className="set-block">
-                  <div className="set-block-head">
-                    <div className="set-copy">
-                      <h3>{t('settings.homeCopy.title')}</h3>
-                    </div>
-                    <Btn
-                      size="sm"
-                      variant="ghost"
-                      disabled={!hasHomeCopy}
-                      onClick={props.onResetHomeCopy}
-                    >
-                      {t('settings.homeCopy.reset')}
-                    </Btn>
-                  </div>
-
-                  <div className="home-copy-fields">
-                    <label className="home-copy-field">
-                      <span>{t('settings.homeCopy.titleLabel')}</span>
-                      <Input
-                        value={props.homeTitle}
-                        maxLength={HOME_TITLE_MAX}
-                        placeholder={t('home.title')}
-                        aria-label={t('settings.homeCopy.titleLabel')}
-                        onChange={(event) => props.onUpdateHomeTitle(event.target.value)}
-                      />
-                    </label>
-                    <label className="home-copy-field">
-                      <span>{t('settings.homeCopy.taglineLabel')}</span>
-                      <Input
-                        value={props.homeTagline}
-                        maxLength={HOME_TAGLINE_MAX}
-                        placeholder={t('home.tagline')}
-                        aria-label={t('settings.homeCopy.taglineLabel')}
-                        onChange={(event) => props.onUpdateHomeTagline(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
+              </>
             )}
 
             {section === 'launcher' && (
-              <div className="set-group">
+              <div className="set-group launcher-settings">
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.language.title')}</h3>
                   </div>
-                  <div className="set-control">
-                    <Segmented
-                      label={t('settings.language.title')}
-                      value={currentLocale()}
-                      options={languageOptions}
-                      onChange={(value) => setLocaleAndPersist(value as AppLocale)}
-                    />
-                  </div>
+                  <LanguageSelector />
                 </div>
-
-                <div className="set-row">
-                  <div className="set-copy">
-                    <h3>{t('settings.config.title')}</h3>
-                  </div>
-                  <div className="set-path">
-                    <span className="mono" title={props.configPath}>
-                      {props.configPath || '—'}
-                    </span>
-                    <Btn disabled={!props.desktop} onClick={props.onOpenFolder}>
-                      <Icon name="folder" size={13} />
-                      {t('settings.config.open')}
-                    </Btn>
-                  </div>
-                </div>
-
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.logLevel.title')}</h3>
                   </div>
-                  <div className="set-control">
-                    <Segmented
-                      label={t('settings.logLevel.title')}
-                      value={props.logLevel}
-                      options={logLevelOptions}
-                      onChange={props.onUpdateLogLevel}
-                    />
-                  </div>
+                  <Segmented
+                    label={t('settings.logLevel.title')}
+                    value={props.logLevel}
+                    options={logLevelOptions}
+                    onChange={props.onUpdateLogLevel}
+                  />
                 </div>
-
-                <div className="set-block">
+                <div className="set-row">
                   <div className="set-copy">
-                    <h3>{t('settings.keys.title')}</h3>
-                    <p>{t('settings.keys.desc')}</p>
+                    <h3>{t('settings.config.title')}</h3>
+                    {props.configPath && <p className="mono selectable">{props.configPath}</p>}
                   </div>
-                  <div className="set-keys">
-                    <span>
-                      <kbd className="kbd">↑</kbd>
-                      <kbd className="kbd">↓</kbd> {t('settings.keys.navigate')}
-                    </span>
-                    <span>
-                      <kbd className="kbd">Enter</kbd> {t('settings.keys.launch')}
-                    </span>
-                    <span>
-                      <kbd className="kbd">F2</kbd> {t('settings.keys.edit')}
-                    </span>
+                  <div className="set-control">
+                    <Btn disabled={!props.desktop} onClick={props.onOpenFolder}>
+                      <Icon name="folder" size={15} />
+                      {t('settings.config.open')}
+                    </Btn>
                   </div>
                 </div>
               </div>
             )}
-
             {section === 'games' && (
               <div className="set-group">
                 <div className="set-row">

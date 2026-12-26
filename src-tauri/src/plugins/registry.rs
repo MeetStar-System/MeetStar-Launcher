@@ -81,6 +81,7 @@ mod tests {
                 name: "示例".into(),
                 version: "1.0.0".into(),
                 granted_permissions: vec!["network:fetch".into()],
+                enabled: false,
             }],
             grants: vec![Grant {
                 plugin_id: "com.example.sample".into(),
@@ -90,7 +91,17 @@ mod tests {
         let json = serde_json::to_string(&registry).unwrap();
         let parsed: PluginRegistry = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed.installed.len(), 1);
+        assert!(!parsed.installed[0].enabled);
         assert_eq!(parsed.grants[0].plugin_id, "com.example.sample");
+    }
+
+    #[test]
+    fn legacy_registry_entries_are_enabled_by_default() {
+        let parsed: PluginRegistry = serde_json::from_str(
+            r#"{"installed":[{"id":"com.example.sample","name":"示例","version":"1.0.0","grantedPermissions":[]}]}"#,
+        )
+        .unwrap();
+        assert!(parsed.installed[0].enabled);
     }
 
     #[test]

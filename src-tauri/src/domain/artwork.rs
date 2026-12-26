@@ -1,7 +1,8 @@
 //! 优先读取游戏安装目录的 Paradox 启动器背景，再按 App ID 查找 Steam 客户端素材。
-//! 只读取约定的文件名，不接受前端指定的素材路径。
+//! 优先读取游戏主题声明的素材，解析后的路径必须位于游戏安装目录内。
 
 use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -10,6 +11,7 @@ use crate::domain::steam;
 
 /// 单张背景图上限；实际 hero 约 200–300 KB，上限只用于挡住异常大文件。
 const MAX_ARTWORK_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_THEME_CONFIG_BYTES: u64 = 256 * 1024;
 
 const HERO_FILE_NAME: &str = "library_hero.jpg";
 const HERO_CHINESE_FILE_NAME: &str = "library_hero_schinese.jpg";
@@ -133,24 +135,49 @@ fn load_launcher_png(executable_path: &Path, file_name: &str) -> Option<Vec<u8>>
     } else {
         executable_dir
     };
-    if !game_dir.join("launcher-settings.json").is_file() {
-        return None;
-    }
     let game_dir = game_dir.canonicalize().ok()?;
+    let settings_path = file_inside(&game_dir, &game_dir.join("launcher-settings.json"))?;
+    if let Some(bytes) = load_theme_png(&game_dir, &settings_path, file_name) {
+        return Some(bytes);
+    }
     // 官方启动器的资产目录历经三版命名：launcher-assets（旧）、assets（中期）、
     // LauncherAssets（现行，camelCase）。macOS 卷区分大小写，三种都要列出。
     for assets_dir in ["LauncherAssets", "assets", "launcher-assets"] {
-        let Ok(path) = game_dir.join(assets_dir).join(file_name).canonicalize() else {
-            continue;
-        };
-        if !path.starts_with(&game_dir) {
-            continue;
-        }
-        if let Some(bytes) = try_load(&path).filter(|bytes| bytes.starts_with(PNG_SIGNATURE)) {
+        let asset_path = game_dir.join(assets_dir).join(file_name);
+        if let Some(bytes) = read_game_png(&game_dir, &asset_path) {
             return Some(bytes);
         }
     }
     None
+}
+
+fn load_theme_png(game_dir: &Path, settings_path: &Path, file_name: &str) -> Option<Vec<u8>> {
+    let field = match file_name {
+        "app-background.png" => "/background/backgroundImage",
+        "game-logo.png" => "/logo/imagePath",
+        _ => return None,
+    };
+    let settings = read_theme_json(settings_path)?;
+    let theme_path = file_inside(
+        game_dir,
+        &game_dir.join(settings.get("themeFile")?.as_str()?),
+    )?;
+    let theme = read_theme_json(&theme_path)?;
+    let asset_path = theme_path.parent()?.join(theme.pointer(field)?.as_str()?);
+    read_game_png(game_dir, &asset_path)
+}
+
+fn read_theme_json(path: &Path) -> Option<serde_json::Value> {
+    serde_json::from_slice(&read_limited(path, MAX_THEME_CONFIG_BYTES)?).ok()
+}
+
+fn file_inside(game_dir: &Path, path: &Path) -> Option<PathBuf> {
+    let path = path.canonicalize().ok()?;
+    (path.starts_with(game_dir) && path.is_file()).then_some(path)
+}
+
+fn read_game_png(game_dir: &Path, path: &Path) -> Option<Vec<u8>> {
+    try_load(&file_inside(game_dir, path)?).filter(|bytes| bytes.starts_with(PNG_SIGNATURE))
 }
 
 /// 优先中文变体（界面为中文时），其次基准英文图；中文图缺失时也允许英文图兜底。
@@ -208,18 +235,93 @@ fn find_artwork_in_cache_dir(cache_dir: &Path, names: &[&str]) -> Option<PathBuf
 
 /// 读出图片字节。超大或损坏的文件返回 None，界面回退封面。
 fn try_load(path: &Path) -> Option<Vec<u8>> {
-    let Ok(metadata) = std::fs::metadata(path) else {
-        return None;
-    };
-    if metadata.len() == 0 || metadata.len() > MAX_ARTWORK_BYTES {
+    read_limited(path, MAX_ARTWORK_BYTES)
+}
+
+fn read_limited(path: &Path, limit: u64) -> Option<Vec<u8>> {
+    let metadata = path.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() == 0 || metadata.len() > limit {
         return None;
     }
-    std::fs::read(path).ok()
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (!bytes.is_empty() && bytes.len() as u64 <= limit).then_some(bytes)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn configured_theme_uses_assets_relative_to_theme_file() {
+        let install = tempfile::tempdir().unwrap();
+        let game_dir = install.path();
+        let executable = game_dir.join("game.exe");
+        let theme_dir = game_dir.join("custom-theme");
+        std::fs::create_dir_all(theme_dir.join("images")).unwrap();
+        std::fs::write(&executable, []).unwrap();
+        std::fs::write(
+            game_dir.join("launcher-settings.json"),
+            br#"{"themeFile":"./custom-theme/theme.json"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            theme_dir.join("theme.json"),
+            br#"{"background":{"backgroundImage":"images/banner.png"},"logo":{"imagePath":"images/title.png"}}"#,
+        )
+        .unwrap();
+        let banner = [PNG_SIGNATURE, b"banner"].concat();
+        let title = [PNG_SIGNATURE, b"title"].concat();
+        std::fs::write(theme_dir.join("images/banner.png"), &banner).unwrap();
+        std::fs::write(theme_dir.join("images/title.png"), &title).unwrap();
+        let fallback_dir = game_dir.join("LauncherAssets");
+        std::fs::create_dir(&fallback_dir).unwrap();
+        std::fs::write(
+            fallback_dir.join("app-background.png"),
+            [PNG_SIGNATURE, b"fallback"].concat(),
+        )
+        .unwrap();
+        assert_eq!(
+            load_launcher_png(&executable, "app-background.png"),
+            Some(banner)
+        );
+        assert_eq!(load_launcher_png(&executable, "game-logo.png"), Some(title));
+    }
+
+    #[test]
+    fn configured_asset_outside_installation_uses_fallback() {
+        let install = tempfile::tempdir().unwrap();
+        let game_dir = install.path().join("game");
+        let executable = game_dir.join("game.exe");
+        let assets_dir = game_dir.join("LauncherAssets");
+        std::fs::create_dir_all(&assets_dir).unwrap();
+        std::fs::write(&executable, []).unwrap();
+        std::fs::write(
+            game_dir.join("launcher-settings.json"),
+            br#"{"themeFile":"theme.json"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            game_dir.join("theme.json"),
+            br#"{"background":{"backgroundImage":"../outside.png"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            install.path().join("outside.png"),
+            [PNG_SIGNATURE, b"outside"].concat(),
+        )
+        .unwrap();
+        let fallback = [PNG_SIGNATURE, b"fallback"].concat();
+        std::fs::write(assets_dir.join("app-background.png"), &fallback).unwrap();
+        assert_eq!(
+            load_launcher_png(&executable, "app-background.png"),
+            Some(fallback)
+        );
+    }
 
     #[test]
     fn hero_is_found_inside_hash_subdirectory() {

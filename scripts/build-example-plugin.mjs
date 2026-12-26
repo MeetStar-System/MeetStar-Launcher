@@ -205,85 +205,143 @@ const buildZip = (entries) => {
   return Buffer.concat([...parts, ...central, end])
 }
 
+// ---------- 启停示例 ----------
+
+function writeToggleDemo() {
+  const demoManifest = {
+    id: 'com.example.toggle-demo',
+    name: '插件启停示例 / Plugin Toggle Demo',
+    version: '1.0.0',
+    minLauncherVersion: '0.1.0',
+    entry: { wasm: 'plugin.wasm' },
+    permissions: ['bus:subscribe', 'log:write'],
+    dependencies: [],
+    subscribes: ['appearance.changed'],
+  }
+  const messages = ['toggle-demo: appearance.changed', 'toggle-demo: on_command'].map(
+    (message) => Buffer.from(JSON.stringify({ message })),
+  )
+  const offsets = [1024, 2048]
+  const dataSegments = messages.map((message, index) => [
+    0x00, 0x41, ...sleb(offsets[index]), 0x0b, ...uleb(message.length), ...message,
+  ])
+  const logEntries = messages.map((message, index) => {
+    const logBody = [
+      0x00,                          // 无局部变量
+      0x41, ...sleb(offsets[index]), // i32.const：消息起点
+      0x41, ...sleb(message.length), // i32.const：消息长度
+      0x10, 0x00,                   // call env.host_log，返回宿主返回码
+      0x0b,
+    ]
+    return [...uleb(logBody.length), ...logBody]
+  })
+  const demoExports = [exports[0], ...['on_load', 'on_event', 'on_command'].map((name, index) => [
+    ...str(name), 0x00, ...uleb(index + 1),
+  ])]
+  const demoWasm = Buffer.from([
+    ...wasm.subarray(0, 8),
+    ...section(1, vec([funcType])),
+    ...section(2, vec([imports[1]])),
+    ...functionSection,
+    ...memorySection,
+    ...section(7, vec(demoExports)),
+    ...section(10, vec([codeEntry, ...logEntries])),
+    ...section(11, vec(dataSegments)),
+  ])
+  if (!WebAssembly.validate(demoWasm)) throw new Error('启停示例 WASM 无效')
+  const output = join(root, 'out')
+  mkdirSync(output, { recursive: true })
+  const packagePath = join(output, 'toggle-demo.mslplugin')
+  writeFileSync(packagePath, buildZip([
+    ['manifest.json', Buffer.from(JSON.stringify(demoManifest, null, 2))],
+    ['plugin.wasm', demoWasm],
+  ]))
+  console.log(`启停示例插件已生成：${packagePath}`)
+}
+
 // ---------- 写出 ----------
 
-mkdirSync(srcDir, { recursive: true })
-mkdirSync(join(srcDir, 'src'), { recursive: true })
-mkdirSync(sampleSrcDir, { recursive: true })
-mkdirSync(join(sampleSrcDir, 'assets'), { recursive: true })
-mkdirSync(fixtureDir, { recursive: true })
+if (process.argv.includes('--toggle-demo')) {
+  writeToggleDemo()
+} else {
+  mkdirSync(srcDir, { recursive: true })
+  mkdirSync(join(srcDir, 'src'), { recursive: true })
+  mkdirSync(sampleSrcDir, { recursive: true })
+  mkdirSync(join(sampleSrcDir, 'assets'), { recursive: true })
+  mkdirSync(fixtureDir, { recursive: true })
 
-writeFileSync(join(srcDir, 'README.md'), [
-  '# 示例插件',
-  '',
-  '本目录的 Rust 源码是 `wasm32-wasip1` 插件的写法示例，导出 `on_load` /',
-  '`on_event` / `on_command`，经 `env.host_*` 调用宿主能力。',
-  '',
-  '构建：',
-  '',
-  '```bash',
-  'rustup target add wasm32-wasip1   # 本机未安装时；该命令需联网',
-  'cargo build --target wasm32-wasip1 --release --manifest-path scripts/example-plugin/Cargo.toml',
-  'node scripts/build-example-plugin.mjs   # 不依赖目标平台，直接产出同名二进制与 .mslplugin',
-  '```',
-  '',
-  '产物 `plugin.wasm` 与 `manifest.json` 打包为 zip 即 `.mslplugin`。',
-  '',
-].join('\n'))
+  writeFileSync(join(srcDir, 'README.md'), [
+    '# 示例插件',
+    '',
+    '本目录的 Rust 源码是 `wasm32-wasip1` 插件的写法示例，导出 `on_load` /',
+    '`on_event` / `on_command`，经 `env.host_*` 调用宿主能力。',
+    '',
+    '构建：',
+    '',
+    '```bash',
+    'rustup target add wasm32-wasip1   # 本机未安装时；该命令需联网',
+    'cargo build --target wasm32-wasip1 --release --manifest-path scripts/example-plugin/Cargo.toml',
+    'node scripts/build-example-plugin.mjs   # 不依赖目标平台，直接产出同名二进制与 .mslplugin',
+    '```',
+    '',
+    '产物 `plugin.wasm` 与 `manifest.json` 打包为 zip 即 `.mslplugin`。',
+    '',
+  ].join('\n'))
 
-writeFileSync(join(srcDir, 'Cargo.toml'), [
-  '[package]',
-  'name = "msl-example-plugin"',
-  'version = "1.0.0"',
-  'edition = "2021"',
-  '',
-  '[lib]',
-  'crate-type = ["cdylib"]',
-  '',
-  '[profile.release]',
-  'opt-level = "s"',
-  'lto = true',
-  '',
-].join('\n'))
+  writeFileSync(join(srcDir, 'Cargo.toml'), [
+    '[package]',
+    'name = "msl-example-plugin"',
+    'version = "1.0.0"',
+    'edition = "2021"',
+    '',
+    '[lib]',
+    'crate-type = ["cdylib"]',
+    '',
+    '[profile.release]',
+    'opt-level = "s"',
+    'lto = true',
+    '',
+  ].join('\n'))
 
-writeFileSync(join(srcDir, 'src', 'lib.rs'), [
-  '//! 示例 WASI 插件：三个导出函数都返回 0，宿主函数以 ABI 约定声明。',
-  '',
-  '#[link(wasm_import_module = "env")]',
-  'unsafe extern "C" {',
-  '    fn host_log(ptr: i32, len: i32) -> i32;',
-  '    fn host_bus_publish(ptr: i32, len: i32) -> i32;',
-  '    fn host_file_read(ptr: i32, len: i32) -> i32;',
-  '}',
-  '',
-  '/// 安装完成时调用；返回值 0 表示成功。',
-  '#[no_mangle]',
-  'pub extern "C" fn on_load(_ptr: i32, _len: i32) -> i32 { 0 }',
-  '',
-  '/// 收到订阅事件时调用；参数 JSON 含 topic / source / payload。',
-  '#[no_mangle]',
-  'pub extern "C" fn on_event(_ptr: i32, _len: i32) -> i32 { 0 }',
-  '',
-  '/// 前端 plugin_invoke 调用 on_command 时进入这里。',
-  '#[no_mangle]',
-  'pub extern "C" fn on_command(ptr: i32, len: i32) -> i32 {',
-  '    unsafe { host_bus_publish(ptr, len) }',
-  '}',
-  '',
-].join('\n'))
+  writeFileSync(join(srcDir, 'src', 'lib.rs'), [
+    '//! 示例 WASI 插件：三个导出函数都返回 0，宿主函数以 ABI 约定声明。',
+    '',
+    '#[link(wasm_import_module = "env")]',
+    'unsafe extern "C" {',
+    '    fn host_log(ptr: i32, len: i32) -> i32;',
+    '    fn host_bus_publish(ptr: i32, len: i32) -> i32;',
+    '    fn host_file_read(ptr: i32, len: i32) -> i32;',
+    '}',
+    '',
+    '/// 安装完成时调用；返回值 0 表示成功。',
+    '#[no_mangle]',
+    'pub extern "C" fn on_load(_ptr: i32, _len: i32) -> i32 { 0 }',
+    '',
+    '/// 收到订阅事件时调用；参数 JSON 含 topic / source / payload。',
+    '#[no_mangle]',
+    'pub extern "C" fn on_event(_ptr: i32, _len: i32) -> i32 { 0 }',
+    '',
+    '/// 前端 plugin_invoke 调用 on_command 时进入这里。',
+    '#[no_mangle]',
+    'pub extern "C" fn on_command(ptr: i32, len: i32) -> i32 {',
+    '    unsafe { host_bus_publish(ptr, len) }',
+    '}',
+    '',
+  ].join('\n'))
 
-const wasmBuffer = Buffer.from(wasm)
-const manifestBuffer = Buffer.from(manifestJson, 'utf8')
-const assetBuffer = Buffer.from('示例插件附带资源\n', 'utf8')
-const packageBuffer = buildZip([
-  ['manifest.json', manifestBuffer],
-  ['plugin.wasm', wasmBuffer],
-  ['assets/readme.txt', assetBuffer],
-])
+  const wasmBuffer = Buffer.from(wasm)
+  const manifestBuffer = Buffer.from(manifestJson, 'utf8')
+  const assetBuffer = Buffer.from('示例插件附带资源\n', 'utf8')
+  const packageBuffer = buildZip([
+    ['manifest.json', manifestBuffer],
+    ['plugin.wasm', wasmBuffer],
+    ['assets/readme.txt', assetBuffer],
+  ])
 
-writeFileSync(join(sampleSrcDir, 'manifest.json'), manifestBuffer)
-writeFileSync(join(sampleSrcDir, 'plugin.wasm'), wasmBuffer)
-writeFileSync(join(sampleSrcDir, 'assets', 'readme.txt'), assetBuffer)
-writeFileSync(join(fixtureDir, 'sample.mslplugin'), packageBuffer)
+  writeFileSync(join(sampleSrcDir, 'manifest.json'), manifestBuffer)
+  writeFileSync(join(sampleSrcDir, 'plugin.wasm'), wasmBuffer)
+  writeFileSync(join(sampleSrcDir, 'assets', 'readme.txt'), assetBuffer)
+  writeFileSync(join(fixtureDir, 'sample.mslplugin'), packageBuffer)
 
-console.log(`示例插件已生成：${packageBuffer.length} 字节，WASM ${wasmBuffer.length} 字节`)
+  console.log(`示例插件已生成：${packageBuffer.length} 字节，WASM ${wasmBuffer.length} 字节`)
+}

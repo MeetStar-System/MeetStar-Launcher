@@ -64,8 +64,8 @@ const PLATFORM_LABELS: Record<AccountPlatform, string> = {
 }
 
 const PLATFORM_GLYPHS: Record<AccountPlatform, string> = {
-  steam: 'S',
-  epic: 'E',
+  steam: 'brand-steam',
+  epic: 'device-gamepad-2',
 }
 
 const EPIC_POLL_INTERVAL = 2500
@@ -104,6 +104,8 @@ export default function AccountView({
   const formRef = useChangeTween<HTMLFormElement>(tab, (el) => playEnter(el, 'page'))
   const [eula, setEula] = useState<EulaInfo | null>(null)
   const [eulaVisible, setEulaVisible] = useState(false)
+  const [isEulaLoading, setEulaLoading] = useState(false)
+  const loadEulaRef = useRef<(() => Promise<EulaInfo>) | null>(null)
 
   /** 本机 Steam 库里识别到的游戏；多于一次时让用户选 */
   const [epicCode, setEpicCode] = useState<EpicDeviceCode | null>(null)
@@ -112,10 +114,13 @@ export default function AccountView({
   const epicTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // 内层弹窗出入场：关闭时 GSAP 播完补间才真正卸载（keep 相位）
+  const agreementButtonRef = useRef<HTMLButtonElement>(null)
+  const readerRef = useRef<HTMLDivElement>(null)
   const eulaPresence = useInnerDialog(eulaVisible)
   const epicPresence = useInnerDialog(epicDialogVisible)
 
   const [loginEmail, setLoginEmail] = useState('')
+  const [isPasswordVisible, setPasswordVisible] = useState(false)
   const [loginPassword, setLoginPassword] = useState('')
   const [loginRemember, setLoginRemember] = useState(true)
 
@@ -126,8 +131,8 @@ export default function AccountView({
   const [regBirth, setRegBirth] = useState('')
   const [regMarketing, setRegMarketing] = useState(false)
 
-  const displayName =
-    profile?.displayName || profile?.email || rememberedEmail || t('account.fallbackName')
+  const profileEmail = profile?.email || rememberedEmail
+  const displayName = profile?.displayName || profileEmail || t('account.fallbackName')
   const avatarLetter = displayName.trim().charAt(0).toUpperCase() || 'P'
 
   const registerError = (() => {
@@ -167,6 +172,39 @@ export default function AccountView({
     // 用户主动关窗：撤销后台轮询，避免留下一个还会突然绑定成功的任务
     await cancelEpicSignIn().catch(() => undefined)
   }
+
+  useEffect(() => {
+    setPasswordVisible(false)
+  }, [open, content, tab])
+
+  useEffect(() => {
+    setEulaLoading(false)
+    setEulaVisible(false)
+    if (!open || content !== 'profile') return
+
+    // 每次打开账户页重新读取协议，本次打开期间复用预加载结果。
+    let request: Promise<EulaInfo> | undefined
+    function loadEula(): Promise<EulaInfo> {
+      request ??= getEula().catch((error: unknown) => {
+        request = undefined
+        throw error
+      })
+      return request
+    }
+
+    loadEulaRef.current = loadEula
+    // 预加载失败时保留按钮入口，由用户点击重试并接收错误提示。
+    void loadEula().catch(() => undefined)
+    return () => {
+      loadEulaRef.current = null
+    }
+  }, [open, content])
+
+  useEffect(() => {
+    if (eulaVisible) readerRef.current?.focus()
+    else if (open && eulaPresence.keeping)
+      agreementButtonRef.current?.focus({ preventScroll: true })
+  }, [eulaVisible, eulaPresence.keeping, open])
 
   /** Esc 分层：内层弹窗（EULA / Epic 设备码）开着时先关内层 */
   useEffect(() => {
@@ -585,12 +623,18 @@ export default function AccountView({
   }
 
   async function openEula() {
+    const loadEula = loadEulaRef.current
+    if (!loadEula || isEulaLoading) return
+    setEulaLoading(true)
     try {
-      const info = await getEula()
+      const info = await loadEula()
+      if (loadEulaRef.current !== loadEula) return
       setEula(info)
       setEulaVisible(true)
     } catch (error) {
-      toastError(error)
+      if (loadEulaRef.current === loadEula) toastError(error)
+    } finally {
+      if (loadEulaRef.current === loadEula) setEulaLoading(false)
     }
   }
 
@@ -600,13 +644,15 @@ export default function AccountView({
 
       <aside
         ref={panelRef}
-        className="drawer"
+        inert={eulaVisible}
+        id="account-drawer"
+        className={content === 'credentials' ? 'drawer credentials' : 'drawer'}
         role="dialog"
         aria-label={t('account.title')}
         tabIndex={-1}
       >
         <header className="drawer-head">
-          <h2 className="drawer-title">{t('account.title')}</h2>
+          {content !== 'credentials' && <h2 className="drawer-title">{t('account.title')}</h2>}
           <button
             type="button"
             className="icon-btn"
@@ -639,32 +685,51 @@ export default function AccountView({
 
         {/* 已登录 */}
         {ready && !unavailable && signedIn && (
-          <div ref={contentRef} className="page-body">
-            <div className="profile surface">
-              <Avatar email={profile?.email || rememberedEmail} letter={avatarLetter} size={40} />
+          <div ref={contentRef} className="page-body account-profile">
+            <div className="profile">
+              <Avatar email={profileEmail} letter={avatarLetter} size={64} />
               <div className="profile-text">
                 <span className="profile-name">{displayName}</span>
-                <span className="profile-mail">{profile?.email || rememberedEmail || '—'}</span>
+                {profileEmail &&
+                  profileEmail.toLowerCase() !== displayName.trim().toLowerCase() && (
+                    <span className="profile-mail">{profileEmail}</span>
+                  )}
+                <span className="profile-provider">
+                  {t('account.provider')}
+                  {profile?.country && ` · ${profile.country}`}
+                </span>
               </div>
-              {profile?.country && <span className="chip active">{profile.country}</span>}
             </div>
 
-            <section className="block">
+            <section className="account-section">
               <h3 className="section-label">{t('account.bindings.title')}</h3>
               <div className="rows">
                 {bindings.map((item) => (
                   <div key={item.platform} className="row-wrap">
                     <div className="row">
-                      <span className="brand-glyph">{PLATFORM_GLYPHS[item.platform]}</span>
+                      <span className="brand-glyph">
+                        <Icon name={PLATFORM_GLYPHS[item.platform]} size={21} />
+                      </span>
                       <div className="row-body">
                         <div className="row-title">{PLATFORM_LABELS[item.platform]}</div>
-                        <div className={`row-sub${item.linked ? '' : ' warn'}`}>
-                          {item.linked
-                            ? t('account.bindings.linked').replace(
-                                '{id}',
-                                item.platformUserId ?? '',
-                              )
-                            : (statusOf(item.platform)?.reason ?? t('account.bindings.unlinked'))}
+                        <div
+                          className="row-sub"
+                          title={
+                            item.linked
+                              ? (item.platformUserId ?? undefined)
+                              : (statusOf(item.platform)?.reason ?? undefined)
+                          }
+                        >
+                          {item.linked ? (
+                            <>
+                              <span className="binding-status">{t('account.bindings.linked')}</span>
+                              {item.platformUserId && (
+                                <span className="binding-id">{item.platformUserId}</span>
+                              )}
+                            </>
+                          ) : (
+                            (statusOf(item.platform)?.reason ?? t('account.bindings.unlinked'))
+                          )}
                         </div>
                       </div>
                       {item.linked ? (
@@ -709,10 +774,13 @@ export default function AccountView({
               </div>
             </section>
 
-            <section className="block">
+            <section className="account-section">
               <h3 className="section-label">{t('account.newsletter.title')}</h3>
               <div className="rows">
                 <div className="row">
+                  <span className="brand-glyph">
+                    <Icon name="mail" size={19} />
+                  </span>
                   <div className="row-body">
                     <div className="row-title">{t('account.newsletter.label')}</div>
                     <div className="row-sub">
@@ -735,17 +803,28 @@ export default function AccountView({
               </div>
             </section>
 
-            <section className="block">
+            <section className="account-section">
               <h3 className="section-label">{t('account.legal.title')}</h3>
               <div className="rows">
-                <button type="button" className="row row-button" onClick={() => void openEula()}>
+                <button
+                  type="button"
+                  className="row row-button"
+                  ref={agreementButtonRef}
+                  aria-disabled={isEulaLoading}
+                  aria-busy={isEulaLoading}
+                  onClick={() => void openEula()}
+                >
                   <span className="brand-glyph">
-                    <Icon name="shield" size={14} />
+                    <Icon name="shield" size={19} />
                   </span>
                   <span className="row-body">
                     <span className="row-title">{t('account.legal.eula')}</span>
                   </span>
-                  <Icon name="chevron-right" size={13} />
+                  {isEulaLoading ? (
+                    <Icon name="refresh" size={13} className="icon-spin" />
+                  ) : (
+                    <Icon name="chevron-right" size={13} />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -754,7 +833,7 @@ export default function AccountView({
                   onClick={() => void doSignOut()}
                 >
                   <span className="brand-glyph">
-                    <Icon name="user" size={14} />
+                    <Icon name="logout" size={19} />
                   </span>
                   <span className="row-body">
                     <span className="row-title">{t('account.actions.signOut')}</span>
@@ -768,27 +847,11 @@ export default function AccountView({
         {/* 未登录 */}
         {ready && !unavailable && !signedIn && (
           <div ref={contentRef} className="page-body narrow">
-            <div className="seg-tabs account-tabs" role="tablist" data-tab={tab}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'signIn'}
-                className={tab === 'signIn' ? 'active' : ''}
-                onClick={() => setTab('signIn')}
-              >
-                {t('account.tabs.signIn')}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'register'}
-                className={tab === 'register' ? 'active' : ''}
-                onClick={() => setTab('register')}
-              >
-                {t('account.tabs.register')}
-              </button>
+            <div className="auth-heading">
+              <span className="auth-mark" aria-hidden="true" />
+              <h2>{tab === 'signIn' ? t('account.welcome') : t('account.createTitle')}</h2>
+              {tab === 'signIn' && <p>{t('account.subtitle')}</p>}
             </div>
-
             {tab === 'signIn' && (
               <form
                 ref={formRef}
@@ -804,35 +867,51 @@ export default function AccountView({
                       浏览器侧自动填充会再记一份明文历史，并弹「保存密码」气泡，
                       因此这里显式关掉：autoComplete=off + 非语义化 name 让 Chromium
                       的字段启发式匹配不到账号/密码槽位。 */}
-                  <input
-                    id="login-email"
-                    className="input"
-                    value={loginEmail}
-                    onChange={(event) => setLoginEmail(event.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="off"
-                    name="msl-account-id"
-                    spellCheck={false}
-                  />
+                  <div className="auth-input">
+                    <Icon name="mail" size={18} />
+                    <input
+                      id="login-email"
+                      className="input"
+                      value={loginEmail}
+                      onChange={(event) => setLoginEmail(event.target.value)}
+                      placeholder="you@example.com"
+                      autoComplete="off"
+                      name="msl-account-id"
+                      spellCheck={false}
+                    />
+                  </div>
                 </div>
                 <div className="field">
                   <label className="field-label" htmlFor="login-password">
                     {t('account.fields.password')}
                   </label>
-                  <input
-                    id="login-password"
-                    className="input"
-                    type="password"
-                    value={loginPassword}
-                    onChange={(event) => setLoginPassword(event.target.value)}
-                    placeholder={t('account.fields.passwordPlaceholder')}
-                    autoComplete="off"
-                    name="msl-account-secret"
-                    spellCheck={false}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') void doSignIn()
-                    }}
-                  />
+                  <div className="auth-input">
+                    <Icon name="lock" size={18} />
+                    <input
+                      id="login-password"
+                      className="input"
+                      type={isPasswordVisible ? 'text' : 'password'}
+                      value={loginPassword}
+                      onChange={(event) => setLoginPassword(event.target.value)}
+                      placeholder={t('account.fields.passwordPlaceholder')}
+                      autoComplete="off"
+                      name="msl-account-secret"
+                      spellCheck={false}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void doSignIn()
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={
+                        isPasswordVisible ? t('account.hidePassword') : t('account.showPassword')
+                      }
+                      onClick={() => setPasswordVisible(!isPasswordVisible)}
+                    >
+                      <Icon name={isPasswordVisible ? 'eye-off' : 'eye'} size={18} />
+                    </button>
+                  </div>
                 </div>
                 <label className="check">
                   <input
@@ -851,7 +930,6 @@ export default function AccountView({
                   {busy && <span className="btn-spinner" aria-hidden="true" />}
                   {t('account.actions.signIn')}
                 </button>
-                <p className="note">{t('account.signInNote')}</p>
               </form>
             )}
 
@@ -963,49 +1041,25 @@ export default function AccountView({
                 <p className="note">{t('account.registerNote')}</p>
               </form>
             )}
-          </div>
-        )}
-
-        {/* EULA 弹窗：keeping 相位期间 DOM 还在，GSAP 播完出场才卸载 */}
-        {(eulaVisible || eulaPresence.keeping) && (
-          <div ref={eulaPresence.scrimRef} className="scrim" onClick={() => setEulaVisible(false)}>
-            <div
-              ref={eulaPresence.dialogRef}
-              className="dialog eula-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-label={eula?.title || t('account.legal.eula')}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="dialog-head">
-                <h2>{eula?.title || t('account.legal.eula')}</h2>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={t('common.close')}
-                  onClick={() => setEulaVisible(false)}
-                >
-                  <Icon name="x" size={15} />
-                </button>
-              </div>
-              <div className="dialog-body">
-                {eula?.version && (
-                  <p className="note">
-                    {t('account.legal.version').replace('{version}', eula.version)}
-                  </p>
-                )}
-                {eula?.body ? (
-                  <div className="eula-body">
-                    <EulaDocument text={eula.body} />
-                  </div>
-                ) : (
-                  <p className="note">{t('account.legal.empty')}</p>
-                )}
-              </div>
+            <div className="auth-switch">
+              {tab === 'signIn' ? t('account.newHere') : t('account.existing')}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setTab(tab === 'signIn' ? 'register' : 'signIn')
+                  panelRef.current?.scrollTo(0, 0)
+                }}
+              >
+                {tab === 'signIn' ? t('account.registerLink') : t('account.loginLink')}
+              </button>
             </div>
           </div>
         )}
 
+        {content === 'credentials' && tab === 'signIn' && (
+          <p className="auth-note">{t('account.signInNote')}</p>
+        )}
         {/* Epic 设备码弹窗：同 EULA，出场播完才卸载 */}
         {(epicDialogVisible || epicPresence.keeping) && (
           <div ref={epicPresence.scrimRef} className="scrim" onClick={() => void closeEpicDialog()}>
@@ -1064,6 +1118,47 @@ export default function AccountView({
           </div>
         )}
       </aside>
+      {/* EULA 弹窗：keeping 相位期间 DOM 还在，GSAP 播完出场才卸载 */}
+      {(eulaVisible || eulaPresence.keeping) && (
+        <div
+          ref={eulaPresence.scrimRef}
+          className="scrim eula-scrim"
+          onClick={() => setEulaVisible(false)}
+        >
+          <div
+            ref={eulaPresence.dialogRef}
+            className="dialog eula-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={eula?.title || t('account.legal.eula')}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="dialog-head">
+              <h2>{eula?.title || t('account.legal.eula')}</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={t('common.close')}
+                onClick={() => setEulaVisible(false)}
+              >
+                <Icon name="x" size={15} />
+              </button>
+            </div>
+            <div className="dialog-body" tabIndex={0} ref={readerRef}>
+              {eula?.version && (
+                <p className="note">
+                  {t('account.legal.version').replace('{version}', eula.version)}
+                </p>
+              )}
+              {eula?.body ? (
+                <EulaDocument text={eula.body} />
+              ) : (
+                <p className="note">{t('account.legal.empty')}</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

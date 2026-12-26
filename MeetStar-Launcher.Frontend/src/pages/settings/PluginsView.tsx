@@ -3,7 +3,7 @@
  *
  * 挂载时拉一次已安装列表；安装走「挑包 → 预览 → 对话框确认 → 刷新」链路，
  * 拒绝时让宿主清理暂存。系统文件关联带来的路径走「取快照 → 预览 → 回执」队列，
- * 第二实例推送的事件同样并入这条链路。列表每行提供卸载与调用导出函数。
+ * 第二实例推送的事件同样并入这条链路。列表每行提供启停、卸载与调用导出函数。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
@@ -16,6 +16,7 @@ import {
   pickPluginPackage,
   preparePluginInstall,
   rejectPluginInstall,
+  setPluginEnabled,
   takePendingPluginPaths,
   uninstallPlugin,
   type InstallPreview,
@@ -28,6 +29,7 @@ import Icon from '../../components/ui/Icon'
 import Input from '../../components/ui/Input'
 import ModalDialog from '../../components/ui/ModalDialog'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
+import Switch from '../../components/ui/Switch'
 import PluginInstallDialog from '../../components/PluginInstallDialog'
 import './PluginsView.css'
 
@@ -45,6 +47,7 @@ export default function PluginsView() {
   const [listStatus, setListStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [preview, setPreview] = useState<InstallPreview | null>(null)
   const [busy, setBusy] = useState(false)
+  const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set())
   const [invoke, setInvoke] = useState<InvokeState | null>(null)
   const disposed = useRef(false)
   /** 正在处理的文件关联路径：预览对话框关闭前挡住重复入队。 */
@@ -183,6 +186,30 @@ export default function PluginsView() {
     if (!disposed.current) void drainPending()
   }
 
+  const handleSetEnabled = async (pluginId: string, enabled: boolean): Promise<void> => {
+    setTogglingIds((current) => new Set(current).add(pluginId))
+    try {
+      const updated = await setPluginEnabled(pluginId, enabled)
+      if (updated && !disposed.current) {
+        setPlugins((current) =>
+          current.map((plugin) =>
+            plugin.id === pluginId ? { ...plugin, enabled: updated.enabled } : plugin,
+          ),
+        )
+      }
+    } catch {
+      notify(t('plugins.toggleFailed'), { dismissible: true })
+    } finally {
+      if (!disposed.current) {
+        setTogglingIds((current) => {
+          const next = new Set(current)
+          next.delete(pluginId)
+          return next
+        })
+      }
+    }
+  }
+
   const handleUninstall = async (pluginId: string): Promise<void> => {
     try {
       await uninstallPlugin(pluginId)
@@ -224,13 +251,16 @@ export default function PluginsView() {
                 <th scope="col">{t('plugins.name')}</th>
                 <th scope="col">{t('plugins.version')}</th>
                 <th scope="col">{t('plugins.grantedPermissions')}</th>
+                <th scope="col" className="plugins-enabled-heading">
+                  {t('plugins.enabled')}
+                </th>
                 <th scope="col">{t('plugins.actions')}</th>
               </tr>
             </thead>
             <tbody>
               {listStatus !== 'ready' || plugins.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="plugins-status">
+                  <td colSpan={5} className="plugins-status">
                     {listStatus === 'loading' ? (
                       <div role="status" aria-label={t('common.loading')}>
                         <SkeletonGroup shapes={['line', 'line', 'line']} />
@@ -267,10 +297,19 @@ export default function PluginsView() {
                       </div>
                     </td>
                     <td>
+                      <Switch
+                        label={t('plugins.enabledFor', { name: plugin.name })}
+                        checked={plugin.enabled}
+                        onCheckedChange={(enabled) => void handleSetEnabled(plugin.id, enabled)}
+                        disabled={togglingIds.has(plugin.id)}
+                      />
+                    </td>
+                    <td>
                       <div className="plugins-actions">
                         <Btn
                           variant="ghost"
                           size="sm"
+                          disabled={!plugin.enabled || togglingIds.has(plugin.id)}
                           onClick={() =>
                             setInvoke({
                               pluginId: plugin.id,
@@ -285,6 +324,7 @@ export default function PluginsView() {
                         <Btn
                           variant="danger"
                           size="sm"
+                          disabled={togglingIds.has(plugin.id)}
                           onClick={() => void handleUninstall(plugin.id)}
                         >
                           {t('plugins.uninstall')}

@@ -29,19 +29,19 @@
 
 外观边界：`Library.appearance` 是外观唯一权威，`commands/normalize.rs` 是写入唯一归一化入口，持久化到 `appearance.json`。前端经 `get_appearance` / `save_appearance` 与 `appearance.changed` 订阅取得外观，不另建设置语义缓存。
 
-背景档位使用 `none`、`grid` 和 `image`，分别对应透明、网格和图片。前端壁纸文件存入本机 IndexedDB，`wallpaperPath` 为空也可使用图片档。材质仅作用于应用内背景和界面面板，壁纸模糊滑块在材质自带的模糊量上累加。图片档的自定义壁纸在应用页面间持续显示。
+背景档位使用 `none`、`grid` 和 `image`，分别对应「透明」、「无」和「图片」。为兼容已保存的配置，「无」继续使用 `grid`，显示主题底色。前端壁纸文件存入本机 IndexedDB，`wallpaperPath` 为空也可使用图片档。材质仅作用于应用内背景和界面面板，壁纸模糊滑块在材质自带的模糊量上累加。图片档的自定义壁纸在应用页面间持续显示。
 
 设置、游戏库和下载任务页的标题栏与侧栏底色读取 `backgroundOpacity`，默认 50%。这三页的主内容区叠加 80% 的画布底色，设置和下载卡片的底色以及游戏库的封面使用 90% 不透明度。
 
 透明档的 `showGameArtworkInTransparent` 默认关闭。开启后，选中游戏时用 `backgroundOpacity` 控制背景图与黑色遮罩所在图层的不透明度。图片范围限于主内容区，随侧栏宽度裁切。欢迎页或缺图时仍由该数值控制画布底色。旧配置缺少此字段时按关闭处理。
 
-网格档的 `showGameArtworkInGrid` 默认关闭。开启后，选中游戏时游戏页在主内容区显示游戏背景图，标题栏和侧栏区域保留网格，用 `backgroundOpacity` 控制背景图与遮罩所在图层的不透明度。设置、游戏库和下载任务三页只显示网格底层。
+「无」档的 `showGameArtworkInGrid` 默认关闭。开启后，选中游戏时游戏页在主内容区显示游戏背景图，标题栏和侧栏区域保留主题底色，用 `backgroundOpacity` 控制背景图与遮罩所在图层的不透明度。设置、游戏库和下载任务三页只显示主题底色。
 
 侧栏常驻首页入口，点击后清除当前游戏选择并回到启动器欢迎页。最近游戏从宿主的成功启动记录派生。游戏背景图只在对应游戏主页显示。模组管理保留当前游戏选择和自定义壁纸，顶部栏与侧栏沿用普通页面的透明度，内容区使用半透明主题底色和轻度模糊。Esc 返回上一个页面并恢复该历史条目的滚动位置；新页面从顶部开始，进入首页重置导航历史。整合包只管理模组选择和加载顺序。下拉菜单用于切换、新建和导入，更多菜单管理当前整合包。没有整合包时可先勾选模组，首次保存时命名。离开未保存的整合包编辑器前需确认。
 
 设置页承载外观、启动器、游戏、插件、运行日志和关于分区。右侧内容独立滚动，页标题和左侧导航不随内容移动；窗口高度不足时，左侧导航可独立滚动以访问全部分区。窄窗口下设置控件换行，插件和运行日志可使用内容区的完整宽度。切换分区时，左侧选中底色滑到当前项，右侧滚回顶部并让新内容淡入上移。系统启用减少动效时直接显示。设置页恢复上次手动选择的分区。外部插件包打开事件由应用导航层引导至插件分区，插件组件负责安装队列与确认流程。
 
-设置页按功能分组，组内使用分隔线。外观分区通过预览图选择主题和窗口材质，下方依次是强调色、背景和首页文字。
+设置页按功能分组，组内使用分隔线。外观分区通过预览图选择主题和窗口材质，下方依次是强调色、背景和首页文字。缩略预览直接使用当前外观参数、首页文案和本地壁纸 URL，不写入独立配置，也不改变其他页面的背景。验证时切换六个分区，检查深浅主题、窄窗口换行、图片与「无」切换、文字预览和滚动复位。
 
 Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，HOI4 的文件格式由该目录中的适配实现维护。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，平台页面负责账号订阅和下载。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
 
@@ -54,7 +54,7 @@ MeetStar-Launcher/
 ├─ AGENTS.md                        项目规范与协作约束
 ├─ docs/                            开发文档，索引 docs/README.md
 ├─ scripts/                         封面烘焙、图标、文案辅助、示例插件与验证脚本
-│  ├─ build-example-plugin.mjs      生成示例 WASM 二进制与 .mslplugin 夹具
+│  ├─ build-example-plugin.mjs      生成示例 WASM、测试夹具与启停演示包
 │  └─ example-plugin/               wasm32-wasip1 示例插件源码
 ├─ MeetStar-Launcher.Frontend/      WebView 前端（React 19 + radix-ui）
 ├─ MeetStar-Launcher.Downloader/    下载器子模块
@@ -149,10 +149,10 @@ MeetStar-Launcher/
 | `modpacks/hoi4.json` | HOI4 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |
 | `modpacks/objects/<sha256>/` | 独立锁定模组的 `effective.mod` 与 `content/`；同哈希复用，启动前校验。删除整合包不删除内容快照 |
 | `mod-tasks/tasks.json`、`mod-tasks/<id>.zip` | 模组任务关联及下载完成的暂存 ZIP。下载进度由下载器内核提供，业务任务保留安装结果 |
-| `plugins.json` | 已安装插件与授权表：`{ installed: [{ id, name, version, grantedPermissions }], grants: [{ pluginId, permissions }] }` |
+| `plugins.json` | 已安装插件与授权表：`{ installed: [{ id, name, version, grantedPermissions, enabled }], grants: [{ pluginId, permissions }] }` |
 | `appearance.json` 的 `logLevel` | 日志落盘阈值 `"debug"` / `"info"` / `"warn"` / `"error"`，默认 `"info"`；低于阈值的行既不落盘也不推 `log.written`，保存后立即生效 |
 | `appearance.json` 的 `showGameArtworkInTransparent` | 透明档游戏页是否显示游戏背景图，缺省为关闭 |
-| `appearance.json` 的 `showGameArtworkInGrid` | 网格档游戏页是否显示游戏背景图，缺省为关闭 |
+| `appearance.json` 的 `showGameArtworkInGrid` | 「无」档游戏页是否显示游戏背景图，缺省为关闭 |
 | `logs/host.log` | 运行日志，格式 `时间 [级别] [标签] 消息`；超 5 MiB 轮转为 `logs/host.<时间戳>.log`，保留最近 10 份 |
 | `plugins/{id}/` | 插件私有目录，含 `manifest.json`、`plugin.wasm`（入口）与可选 `assets/` |
 | `downloads/` | 下载任务数据：`<taskId>.part`（部分文件）与 `<taskId>.meta.json`（断点元数据）；完成时同盘原子改名到目标路径 |
@@ -174,12 +174,12 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
 - 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
 - 外观与配置：`get_appearance`、`save_appearance`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档套用、其他档位清除）
-- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 可传 `logo: true`，中文界面优先读取 Steam 库缓存的 `logo_schinese.png`，然后尝试 `logo.png` 和安装目录的 `assets/game-logo.png` 或旧版 `launcher-assets/game-logo.png`。缺图或解码失败时，游戏页显示文字标题。省略 `logo` 时优先读取游戏安装目录的 `assets/app-background.png` 或旧版 `launcher-assets/app-background.png`，缺图时回落 Steam 横幅，再回落游戏封面。自定义壁纸和透明背景遵循背景档位设置。
+- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 可传 `logo: true`，中文界面优先读取 Steam 库缓存的 `logo_schinese.png`，然后尝试 `logo.png` 和官方启动器标题图。缺图或解码失败时，游戏页显示文字标题。省略 `logo` 时优先取官方启动器背景，缺图时回落 Steam 横幅，再回落游戏封面。官方启动器素材先按安装目录中 `launcher-settings.json` 引用的主题文件查找，图片路径相对主题文件解析，且文件必须位于游戏安装目录内。主题缺失或图片无效时尝试 `LauncherAssets`、`assets`、`launcher-assets` 内的标准 PNG 文件名。自定义壁纸和透明背景遵循背景档位设置。
 - 对话框：`dialog_pick_executable`、`dialog_pick_folder`、`dialog_pick_image`、`dialog_pick_wallpaper`、`dialog_pick_plugin`
 - 模块与账户：`modules_list`、`account_invoke`
 - 下载器：`downloader_invoke`
 - 日志：`log_list`、`log_read`
-- 插件：`plugin_install_prepare`、`plugin_install_confirm`、`plugin_install_reject`、`plugin_list`、`plugin_uninstall`、`plugin_invoke`、`plugin_take_pending_path`、`plugin_take_complete`
+- 插件：`plugin_install_prepare`、`plugin_install_confirm`、`plugin_install_reject`、`plugin_list`、`plugin_set_enabled`、`plugin_uninstall`、`plugin_invoke`、`plugin_take_pending_path`、`plugin_take_complete`
 
 `plugin_take_pending_path` 与 `plugin_take_complete` 是「外部打开插件包」的交接对：前者返回待处理路径的**全量快照而不清空**，前端逐条处理完调后者回执，宿主核对一致才移除。取出即清空会在界面尚未就绪时丢路径；只推事件不清理会重复安装同一个包。
 
@@ -231,6 +231,7 @@ command 返回带稳定码前缀的错误串，前端按码分支，不依赖文
 | `PLUGIN_MANIFEST_INVALID` | 清单字段缺失或非法 |
 | `PLUGIN_ALREADY_INSTALLED` | 同 id 同版本已安装 |
 | `PLUGIN_NOT_FOUND` | 插件未安装 |
+| `PLUGIN_DISABLED` | 已停用的插件不能手动调用导出函数 |
 | `PLUGIN_USER_REJECTED` | 用户在安装对话框点拒绝 |
 | `PLUGIN_PERMISSION_DENIED` | 运行时调用超出授权表 |
 | `PLUGIN_DEPENDENCY_MISSING` | 必选依赖缺失 |
@@ -253,6 +254,14 @@ command 返回带稳定码前缀的错误串，前端按码分支，不依赖文
 | `DOWNLOADER_INTERNAL` | 下载器内部错误 |
 
 前端按码分支常量在 `MeetStar-Launcher.Frontend/src/api/ipc.ts` 的 `IpcErrorCode`。
+
+### 插件启停
+
+在「设置 → 插件」切换启用状态。`plugin_set_enabled` 接收 `{ pluginId, enabled }`，成功返回已保存的 `InstalledPlugin`。新装插件默认启用，旧 `plugins.json` 未包含 `enabled` 的记录也视为启用。
+
+停用后不再分发新事件，手动调用返回 `PLUGIN_DISABLED`；已开始的回调不会被中断。插件文件、依赖记录与授权均保留，重启后状态不变。重新启用会恢复已授权的订阅，不重跑安装时的 `on_load`。依赖解析仍以是否安装为准，启停不会级联改变其他插件的状态。
+
+可用[启停示例插件](../scripts/example-plugin/toggle-demo.md)在运行日志中验证行为。
 
 ### 权限项
 

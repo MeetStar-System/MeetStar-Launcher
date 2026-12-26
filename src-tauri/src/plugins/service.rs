@@ -1,4 +1,4 @@
-//! 插件安装编排：两段式安装、列表、卸载与调用。
+//! 插件安装编排：两段式安装、启停、列表、卸载与调用。
 //!
 //! prepare 阶段解包到临时目录并校验清单与依赖，把预览返回给对话框；
 //! confirm 阶段在用户同意后才写入 `plugins.json` 与插件私有目录，
@@ -43,6 +43,7 @@ pub enum ServiceError {
     Dependency(DependencyError),
     AlreadyInstalled,
     NotFound,
+    Disabled,
     UserRejected,
     NoPending,
     /// 预览里有缺失的必选依赖；用户点确认时阻断落盘。
@@ -62,6 +63,7 @@ impl ServiceError {
             ServiceError::Dependency(DependencyError::Cycle) => "PLUGIN_DEPENDENCY_CYCLE",
             ServiceError::AlreadyInstalled => "PLUGIN_ALREADY_INSTALLED",
             ServiceError::NotFound => "PLUGIN_NOT_FOUND",
+            ServiceError::Disabled => "PLUGIN_DISABLED",
             ServiceError::UserRejected => "PLUGIN_USER_REJECTED",
             ServiceError::NoPending => "PLUGIN_MANIFEST_INVALID",
             ServiceError::MissingRequired(_) => "PLUGIN_DEPENDENCY_MISSING",
@@ -212,12 +214,14 @@ pub fn confirm(granted_permissions: Vec<String>) -> Result<InstalledPlugin, Serv
         .map_err(|e| ServiceError::Io(e.to_string()))?;
 
     let mut registry = registry::load();
-    registry.installed.push(InstalledPlugin {
+    let installed = InstalledPlugin {
         id: pending.manifest.id.clone(),
         name: pending.manifest.name.clone(),
         version: pending.manifest.version.clone(),
         granted_permissions: granted.clone(),
-    });
+        enabled: true,
+    };
+    registry.installed.push(installed.clone());
     registry.grants.push(Grant {
         plugin_id: pending.manifest.id.clone(),
         permissions: granted.clone(),
@@ -233,12 +237,7 @@ pub fn confirm(granted_permissions: Vec<String>) -> Result<InstalledPlugin, Serv
                 crate::bus::event::PLUGIN_INSTALLED,
                 &serde_json::json!({ "id": pending.manifest.id, "version": pending.manifest.version }),
             ));
-            Ok(InstalledPlugin {
-                id: pending.manifest.id,
-                name: pending.manifest.name,
-                version: pending.manifest.version,
-                granted_permissions: granted,
-            })
+            Ok(installed)
         }
         Err(error) => {
             crate::logging::error(
@@ -281,6 +280,29 @@ pub fn list() -> Vec<InstalledPlugin> {
     registry::load().installed
 }
 
+/// 保存启停状态并同步订阅；不改授权与文件，也不重跑安装回调。
+pub fn set_enabled(plugin_id: &str, enabled: bool) -> Result<InstalledPlugin, ServiceError> {
+    let mut registry = registry::load();
+    let mut matches = registry
+        .installed
+        .iter_mut()
+        .filter(|item| item.id == plugin_id);
+    let plugin = matches.next().ok_or(ServiceError::NotFound)?;
+    let mut changed = plugin.enabled != enabled;
+    plugin.enabled = enabled;
+    let updated = plugin.clone();
+    // 旧注册表可能有相同 id 的多条记录；它们共用同一个目录和订阅标识。
+    for plugin in matches {
+        changed |= plugin.enabled != enabled;
+        plugin.enabled = enabled;
+    }
+    if changed {
+        registry::save(&registry).map_err(ServiceError::Io)?;
+        crate::plugins::subscription::refresh();
+    }
+    Ok(updated)
+}
+
 /// 卸载插件：删除私有目录与授权表记录，发布 `plugin.uninstalled`。
 pub fn uninstall(plugin_id: &str) -> Result<(), ServiceError> {
     let mut registry = registry::load();
@@ -308,8 +330,13 @@ pub fn invoke(
     args_json: &str,
 ) -> Result<runtime::CallResult, ServiceError> {
     let registry = registry::load();
-    if !registry.installed.iter().any(|item| item.id == plugin_id) {
-        return Err(ServiceError::NotFound);
+    let plugin = registry
+        .installed
+        .iter()
+        .find(|item| item.id == plugin_id)
+        .ok_or(ServiceError::NotFound)?;
+    if !plugin.enabled {
+        return Err(ServiceError::Disabled);
     }
     let result = runtime::call_export(plugin_id, export, args_json)?;
     Ok(result)
@@ -403,6 +430,7 @@ mod tests {
         );
         assert_eq!(ServiceError::UserRejected.code(), "PLUGIN_USER_REJECTED");
         assert_eq!(ServiceError::NotFound.code(), "PLUGIN_NOT_FOUND");
+        assert_eq!(ServiceError::Disabled.code(), "PLUGIN_DISABLED");
         assert_eq!(
             ServiceError::MissingRequired(vec![]).code(),
             "PLUGIN_DEPENDENCY_MISSING"
@@ -437,10 +465,10 @@ mod tests {
         assert_eq!(reject(), Err(ServiceError::UserRejected));
     }
 
-    /// 夹具端到端：解包真实 `.mslplugin` → 校验 → 预览 → 安装 → 调用导出。
+    /// 夹具端到端：安装真实 `.mslplugin`，验证启停、订阅、调用与卸载。
     /// 注册表写到真实数据目录，测试结束前卸载并清除记录。
     #[test]
-    fn fixture_package_installs_and_invokes() {
+    fn fixture_package_respects_enabled_state() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         clean_installed_sample();
         let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -452,8 +480,10 @@ mod tests {
         assert!(preview.permissions.contains(&"network:fetch".to_string()));
         assert_eq!(preview.skipped_optional, vec!["com.example.core"]);
 
-        let installed = confirm(vec!["network:fetch".to_string()]).expect("夹具应安装成功");
+        let grants = vec!["network:fetch".to_string(), "bus:subscribe".to_string()];
+        let installed = confirm(grants.clone()).expect("夹具应安装成功");
         assert_eq!(installed.id, "com.example.sample");
+        assert!(installed.enabled);
         assert_eq!(
             list()
                 .iter()
@@ -461,8 +491,50 @@ mod tests {
                 .count(),
             1
         );
-        let result = invoke("com.example.sample", "on_load", "{}").expect("on_load 应可调用");
-        assert_eq!(result.return_code, 0);
-        assert_eq!(uninstall("com.example.sample"), Ok(()));
+        let plugin_id = "com.example.sample";
+        let subscribed = || {
+            let (subscribers, _) = crate::bus::bus()
+                .lock()
+                .unwrap()
+                .dispatch_plan(crate::bus::event::APPS_CHANGED);
+            let id = crate::plugins::subscription::subscription_id(plugin_id);
+            subscribers
+                .iter()
+                .any(|subscriber| subscriber.id() == id.as_str())
+        };
+        assert!(subscribed());
+        assert_eq!(
+            invoke(plugin_id, "on_command", "{}").unwrap().return_code,
+            0
+        );
+
+        let disabled = set_enabled(plugin_id, false).unwrap();
+        assert!(!disabled.enabled);
+        assert_eq!(disabled.granted_permissions, grants);
+        assert!(registry::plugin_dir(plugin_id)
+            .join("plugin.wasm")
+            .is_file());
+        crate::plugins::subscription::refresh();
+        let stored = list().into_iter().find(|p| p.id == plugin_id).unwrap();
+        assert!(!stored.enabled);
+        assert!(!subscribed());
+        assert!(matches!(
+            invoke(plugin_id, "on_command", "{}"),
+            Err(ServiceError::Disabled)
+        ));
+
+        let enabled = set_enabled(plugin_id, true).unwrap();
+        assert!(enabled.enabled);
+        assert_eq!(enabled.granted_permissions, grants);
+        assert!(subscribed());
+        assert_eq!(
+            invoke(plugin_id, "on_command", "{}").unwrap().return_code,
+            0
+        );
+        assert_eq!(uninstall(plugin_id), Ok(()));
+        assert!(matches!(
+            set_enabled(plugin_id, true),
+            Err(ServiceError::NotFound)
+        ));
     }
 }
