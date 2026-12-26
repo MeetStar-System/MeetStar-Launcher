@@ -352,8 +352,11 @@ export function useInnerDialog(visible: boolean): {
 
 // ---------- 布局补间 ----------
 
-/** 让容器内标记了 data-layout-motion 的直属元素滑到新位置，首次布局直接落位。 */
-export function useLayoutMotion(enabled: boolean): React.RefObject<HTMLDivElement | null> {
+/** 让匹配的元素滑到新位置，首次布局直接落位。 */
+export function useLayoutMotion(
+  enabled: boolean,
+  selector = ':scope > [data-layout-motion]',
+): React.RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -362,19 +365,43 @@ export function useLayoutMotion(enabled: boolean): React.RefObject<HTMLDivElemen
       return
     }
 
-    const positions = new Map<HTMLElement, { x: number; y: number; tween?: gsap.core.Tween }>()
-    const resize = new ResizeObserver(updatePositions)
-
-    function updatePositions() {
+    const positions = new Map<
+      HTMLElement,
+      { x: number; y: number; tween?: gsap.core.Tween } | null
+    >()
+    const updatePositions = () => {
       // offset 坐标不受当前补间或主区缩放影响，始终指向实际布局位置。
-      const changes = Array.from(positions, ([element, previous]) => ({
-        element,
-        previous,
-        x: element.offsetLeft,
-        y: element.offsetTop,
-      }))
+      const offsets = new Map(
+        Array.from([container, ...positions.keys()], (element) => {
+          let x = 0
+          let y = 0
+          for (
+            let node: Element | null = element;
+            node instanceof HTMLElement;
+            node = node.offsetParent
+          ) {
+            x += node.offsetLeft
+            y += node.offsetTop
+          }
+          return [element, { x, y }]
+        }),
+      )
+      const changes = Array.from(positions, ([element, previous]) => {
+        const { x, y } = offsets.get(element)!
+        // 嵌套内容只补间相对父卡片的位移，避免父子同时移动时位移叠加。
+        for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+          const offset = offsets.get(parent)
+          if (offset) return { element, previous, x: x - offset.x, y: y - offset.y }
+          if (parent === container) break
+        }
+        return { element, previous, x, y }
+      })
 
       for (const { element, previous, x, y } of changes) {
+        if (!previous) {
+          positions.set(element, { x, y })
+          continue
+        }
         if (x === previous.x && y === previous.y) continue
 
         // 连续缩放时从当前画面位置接续，避免回跳到上一段补间的起点。
@@ -400,38 +427,49 @@ export function useLayoutMotion(enabled: boolean): React.RefObject<HTMLDivElemen
       }
     }
 
-    function syncChildren() {
-      for (const [element, { tween }] of positions) {
-        if (element.parentElement === container) continue
-        tween?.kill()
+    const resize = new ResizeObserver(updatePositions)
+
+    const syncChildren = () => {
+      for (const [element, position] of positions) {
+        if (container.contains(element)) continue
+        position?.tween?.kill()
         resize.unobserve(element)
         positions.delete(element)
       }
-      container
-        ?.querySelectorAll<HTMLElement>(':scope > [data-layout-motion]')
-        .forEach((element) => {
-          if (positions.has(element)) return
-          positions.set(element, { x: element.offsetLeft, y: element.offsetTop })
-          resize.observe(element)
-        })
+      container.querySelectorAll<HTMLElement>(selector).forEach((element) => {
+        if (positions.has(element)) return
+        positions.set(element, null)
+        resize.observe(element)
+      })
       updatePositions()
     }
 
-    const children = new MutationObserver(syncChildren)
-    children.observe(container, { childList: true })
+    const children = new MutationObserver((records) => {
+      const changed = records.some(
+        ({ target, addedNodes, removedNodes }) =>
+          target === container ||
+          [...addedNodes, ...removedNodes].some(
+            (node) =>
+              node instanceof HTMLElement &&
+              (positions.has(node) || node.matches(selector) || node.querySelector(selector)),
+          ),
+      )
+      if (changed) syncChildren()
+    })
+    children.observe(container, { childList: true, subtree: true })
     resize.observe(container)
     syncChildren()
 
     return () => {
       children.disconnect()
       resize.disconnect()
-      for (const [element, { tween }] of positions) {
-        if (!tween) continue
-        tween.kill()
+      for (const [element, position] of positions) {
+        if (!position?.tween) continue
+        position.tween.kill()
         gsap.set(element, { clearProps: 'transform' })
       }
     }
-  }, [enabled])
+  }, [enabled, selector])
 
   return ref
 }
@@ -614,11 +652,14 @@ export function useCountUp(
 export function playStaggerEnter(
   container: HTMLElement,
   selector: string,
-  variant: 'rise' | 'deal' | 'scrim' = 'deal',
+  variant: 'rise' | 'deal' | 'fade' = 'deal',
   maxDelaySteps = 9,
 ): gsap.core.Tween[] {
   const duration = durations()
-  const preset = enterPreset(variant, duration)
+  const preset =
+    variant === 'fade'
+      ? { from: { opacity: 0 }, duration: duration.enter, ease: easeOf('--ease') }
+      : enterPreset(variant, duration)
   const step = prefersReducedMotion() ? 0 : duration.stagger / 1000
   const items = Array.from(container.querySelectorAll<HTMLElement>(selector))
   return items.map((item, index) => {
@@ -628,7 +669,7 @@ export function playStaggerEnter(
       duration: seconds(preset.duration),
       delay: step * Math.min(index, maxDelaySteps),
       ease: preset.ease,
-      clearProps: variant === 'scrim' ? 'opacity' : 'opacity,transform',
+      clearProps: variant === 'fade' ? 'opacity' : 'opacity,transform',
     })
   })
 }

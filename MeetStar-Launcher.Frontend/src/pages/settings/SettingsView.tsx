@@ -164,6 +164,17 @@ function BackgroundSlider({
 export type SettingsSection = 'theme' | 'launcher' | 'games' | 'plugins' | 'logs' | 'about'
 
 const SECTION_KEY = 'meetstar.settings.section'
+const settingsEntranceBlocks = [
+  '.appearance-previews > div',
+  '.set-row',
+  '.set-block',
+  '.about-card',
+  '.settings-panel-heading',
+  '.plugins-list',
+  '.log-toolbar',
+  '.log-lines',
+].join(', ')
+const settingsLayoutBlocks = `${settingsEntranceBlocks}, .set-group, .settings-card, .set-control, .wallpaper-preview, .wallpaper-side, .about-tech-group`
 
 const sections: { id: SettingsSection; icon: string; label: string }[] = [
   { id: 'theme', icon: 'palette', label: 'settings.nav.theme' },
@@ -310,7 +321,7 @@ export default function SettingsView(props: SettingsViewProps) {
   }, [section])
 
   const widePanel = section === 'plugins' || section === 'logs'
-  const panelRef = useLayoutMotion(!widePanel)
+  const panelRef = useLayoutMotion(true, settingsLayoutBlocks)
   const previousSection = useRef(section)
   useLayoutEffect(() => {
     const panel = panelRef.current
@@ -320,16 +331,17 @@ export default function SettingsView(props: SettingsViewProps) {
     if (sectionChanged && scrollRef.current) scrollRef.current.scrollTop = 0
 
     const tweens = sectionChanged ? [playEnter(panel, 'page')] : []
-    if (!widePanel) {
-      // 卡片的位移由布局补间独占，依次淡入时只改透明度。
-      tweens.push(...playStaggerEnter(panel, '.set-group, .about-card', 'scrim'))
-    }
+    // 内容块的位移由布局补间独占，依次淡入时只改透明度。
+    tweens.push(...playStaggerEnter(panel, settingsEntranceBlocks, 'fade', 4))
     return () => tweens.forEach((tween) => tween.progress(1).kill())
-  }, [panelRef, section, scrollRef, widePanel])
+  }, [panelRef, section, scrollRef])
 
   /** 壁纸图换源后淡入；空 → 图、图 → 替换图都算一次变化 */
   const wallpaperRef = useChangeTween<HTMLImageElement>(props.wallpaperUrl, (el) =>
     playFadeIn(el, 0),
+  )
+  const wallpaperOptionsRef = useChangeTween<HTMLDivElement>(props.background.kind, (element) =>
+    playFadeIn(element),
   )
 
   const sectionLabel = sections.find(({ id }) => id === section)?.label ?? 'settings.title'
@@ -365,7 +377,7 @@ export default function SettingsView(props: SettingsViewProps) {
             {!widePanel && <h2 className="settings-section-title">{t(sectionLabel)}</h2>}
             {section === 'theme' && (
               <>
-                <div className="set-group" data-layout-motion>
+                <div className="set-group">
                   <div className="appearance-previews">
                     <div>
                       <h3>{t('settings.theme.title')}</h3>
@@ -457,7 +469,7 @@ export default function SettingsView(props: SettingsViewProps) {
                     </div>
                   </div>
                 </div>
-                <div className="set-group" data-layout-motion>
+                <div className="set-group">
                   <div className="set-block background-settings">
                     <div className="set-block-head">
                       <div className="set-copy">
@@ -529,7 +541,7 @@ export default function SettingsView(props: SettingsViewProps) {
                         </div>
                         <p className="wallpaper-hint">{t('settings.background.hint')}</p>
                         {props.background.kind === 'none' && (
-                          <div className="wallpaper-tweaks">
+                          <div ref={wallpaperOptionsRef} className="wallpaper-tweaks">
                             <div className="wallpaper-option">
                               <span>{t('settings.background.showGameArtwork')}</span>
                               <Switch
@@ -553,7 +565,7 @@ export default function SettingsView(props: SettingsViewProps) {
                         )}
 
                         {props.background.kind === 'grid' && (
-                          <div className="wallpaper-tweaks">
+                          <div ref={wallpaperOptionsRef} className="wallpaper-tweaks">
                             <div className="wallpaper-option">
                               <span>{t('settings.background.showGameArtwork')}</span>
                               <Switch
@@ -577,7 +589,7 @@ export default function SettingsView(props: SettingsViewProps) {
                         )}
 
                         {props.background.kind === 'image' && hasWallpaper && (
-                          <div className="wallpaper-tweaks">
+                          <div ref={wallpaperOptionsRef} className="wallpaper-tweaks">
                             <BackgroundSlider
                               label={t('settings.background.dim')}
                               value={props.background.dim}
@@ -651,7 +663,7 @@ export default function SettingsView(props: SettingsViewProps) {
             )}
 
             {section === 'launcher' && (
-              <div className="set-group launcher-settings" data-layout-motion>
+              <div className="set-group launcher-settings">
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.language.title')}</h3>
@@ -684,7 +696,7 @@ export default function SettingsView(props: SettingsViewProps) {
               </div>
             )}
             {section === 'games' && (
-              <div className="set-group" data-layout-motion>
+              <div className="set-group">
                 <div className="set-row">
                   <div className="set-copy game-library-label">
                     <h3>{t('settings.library.title')}</h3>
@@ -756,7 +768,7 @@ function AboutSection() {
   })()
 
   return (
-    <div className="settings-card about-page" data-layout-motion>
+    <div className="settings-card about-page">
       <section className="about-card" aria-labelledby="about-product-name">
         <div className="about-product">
           <div className="about-emblem" aria-hidden="true">
