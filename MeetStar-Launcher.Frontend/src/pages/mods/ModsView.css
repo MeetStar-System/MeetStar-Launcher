@@ -169,24 +169,6 @@
   flex-direction: column;
   gap: var(--sp-3);
 }
-.downloads-list {
-  display: grid;
-  gap: var(--sp-3);
-}
-.downloads-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  overflow-wrap: anywhere;
-}
-.downloads-card progress {
-  width: 100%;
-  height: 8px;
-  accent-color: var(--accent-text);
-}
-.downloads-card .mods-actions {
-  margin: 0;
-}
 .home-mods-actions {
   display: flex;
   flex-direction: column;

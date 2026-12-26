@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import DownloadsView from './DownloadsView'
 import { installModTask, listModTasks } from '../../api/mods'
-import { list, pause } from '../../api/downloader'
+import { list, pause, type TaskSnapshot } from '../../api/downloader'
+import type { ModTask } from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
@@ -26,8 +27,6 @@ vi.mock('../../api/downloader', () => ({
 it('首次拉取未结束时显示骨架占位，数据到位后切换为真实列表', async () => {
   let resolveTasks: (value: Awaited<ReturnType<typeof listModTasks>>) => void = () => {}
   const resolveListChain: ((value: Awaited<ReturnType<typeof list>>) => void)[] = []
-  // 首轮保持 pending；refresh 在首个 await 落定前不会发起第二个请求，
-  // 所以分两步放行：先 tasks，再等 list 调用出现后放行
   vi.mocked(listModTasks).mockImplementation(
     () =>
       new Promise((resolve) => {
@@ -45,7 +44,7 @@ it('首次拉取未结束时显示骨架占位，数据到位后切换为真实�
   const root = createRoot(host)
   try {
     await act(async () => root.render(<DownloadsView games={['HOI4']} errorMessage={String} />))
-    expect(host.querySelector('.downloads-list[aria-busy="true"] .skeleton')).not.toBeNull()
+    expect(host.querySelector('.task-list[aria-busy="true"] .skeleton')).not.toBeNull()
     expect(host.textContent).not.toContain('downloads.empty')
     await act(async () => {
       resolveTasks([])
@@ -55,7 +54,7 @@ it('首次拉取未结束时显示骨架占位，数据到位后切换为真实�
     })
     await act(async () => {})
     expect(host.textContent).toContain('downloads.empty')
-    expect(host.querySelector('.downloads-list[aria-busy="true"] .skeleton')).toBeNull()
+    expect(host.querySelector('.task-list[aria-busy="true"] .skeleton')).toBeNull()
   } finally {
     vi.mocked(listModTasks).mockReset()
     vi.mocked(list).mockReset()
@@ -75,7 +74,7 @@ it('首次拉取失败时骨架退场，由错误提示接管画面', async () =
     await act(async () => root.render(<DownloadsView games={['HOI4']} errorMessage={String} />))
     await act(async () => {})
     await act(async () => {})
-    expect(host.querySelector('.downloads-list[aria-busy="true"] .skeleton')).toBeNull()
+    expect(host.querySelector('.task-list[aria-busy="true"] .skeleton')).toBeNull()
     expect(host.textContent).toContain('mods_tasks unavailable')
   } finally {
     vi.mocked(listModTasks).mockReset()
@@ -133,7 +132,7 @@ it('分别显示真实下载进度、等待安装与外部平台状态', async (
     await act(async () => root.render(<DownloadsView games={['HOI4']} errorMessage={String} />))
     expect(host.textContent).toContain('downloads.state.external')
     expect(host.textContent).toContain('downloads.state.ready')
-    expect(host.querySelector('progress')?.value).toBe(50)
+    expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('50')
     await act(async () => button('downloads.install').click())
     expect(installModTask).toHaveBeenCalledWith('ready')
     await act(async () => button('downloads.pause').click())
@@ -141,5 +140,81 @@ it('分别显示真实下载进度、等待安装与外部平台状态', async (
   } finally {
     await act(async () => root.unmount())
     host.remove()
+  }
+})
+
+it('合并传输和模组状态，暂停后将任务从进行中移入待处理', async () => {
+  const mod: ModTask = {
+    id: 'direct',
+    game: 'Hearts of Iron IV',
+    source: 'direct',
+    itemId: '',
+    localName: '进行中的模组',
+    installedId: null,
+    error: null,
+    hasArchive: false,
+  }
+  const transfer: TaskSnapshot = {
+    taskId: mod.id,
+    url: 'https://example.com/archive.zip',
+    targetPath: '/downloads/archive.zip',
+    state: 'running',
+    downloadedBytes: 1024,
+    totalBytes: 4096,
+    speedBps: 1024,
+    percent: 25,
+    code: null,
+    message: null,
+  }
+  const external: ModTask = {
+    ...mod,
+    id: 'external',
+    source: 'steam',
+    itemId: '1',
+    localName: '平台模组',
+  }
+  const installed: ModTask = {
+    ...mod,
+    id: 'installed',
+    localName: '已装模组',
+    installedId: 'installed',
+  }
+  vi.mocked(listModTasks).mockResolvedValue([mod, external, installed])
+  vi.mocked(list).mockImplementation(async () => [{ ...transfer }])
+  vi.mocked(pause).mockImplementation(async () => {
+    transfer.state = 'paused'
+  })
+
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+
+  try {
+    await act(async () => root.render(<DownloadsView games={[mod.game]} errorMessage={String} />))
+    const groups = () => [...container.querySelectorAll('.task-section')]
+    expect(groups().map((group) => group.querySelector('h3')?.textContent)).toEqual([
+      mod.localName,
+      external.localName,
+      installed.localName,
+    ])
+    expect(container.querySelectorAll('.task-section article')).toHaveLength(3)
+    expect(groups()[0].querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe(
+      '25',
+    )
+    expect(groups()[1].querySelector('[role="progressbar"]')).toBeNull()
+
+    const pause = groups()[0].querySelector<HTMLButtonElement>('.task-actions button')!
+    await act(async () => pause.click())
+    expect(groups()).toHaveLength(2)
+    expect(groups()[0].querySelector('[data-state="paused"]')).not.toBeNull()
+    expect(groups()[0].querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe(
+      '25',
+    )
+  } finally {
+    await act(async () => root.unmount())
+    vi.mocked(listModTasks).mockReset()
+    vi.mocked(list).mockReset()
+    vi.mocked(pause).mockReset()
+    container.remove()
   }
 })

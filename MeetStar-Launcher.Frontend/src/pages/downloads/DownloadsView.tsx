@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   addModTask,
   forgetModTask,
@@ -11,52 +11,91 @@ import {
 import { list, pause, resume, cancel, remove, type TaskSnapshot } from '../../api/downloader'
 import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
+import Icon from '../../components/ui/Icon'
+import Input from '../../components/ui/Input'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
-import '../mods/ModsView.css'
+import './DownloadsView.css'
 
 interface Props {
   games: string[]
   errorMessage: (error: unknown) => string
 }
 
+type TaskState =
+  TaskSnapshot['state'] | 'installed' | 'ready' | 'external' | 'interrupted' | 'unavailable'
+
+interface TaskRow {
+  id: string
+  title: string
+  state: TaskState
+  job?: ModTask
+  transfer?: TaskSnapshot
+}
+
+function modTaskState(
+  job: ModTask,
+  transfer: TaskSnapshot | undefined,
+  unavailable: boolean,
+): TaskState {
+  if (job.installedId) return 'installed'
+  if (job.hasArchive) return 'ready'
+  if (job.source !== 'direct') return 'external'
+  if (job.error && transfer?.state === 'completed') return 'failed'
+  if (transfer) return transfer.state
+  if (job.error) return 'failed'
+  return unavailable ? 'unavailable' : 'interrupted'
+}
+
+function taskGroup(state: TaskState): 'active' | 'pending' | 'completed' {
+  if (state === 'queued' || state === 'running') return 'active'
+  if (state === 'installed' || state === 'completed') return 'completed'
+  return 'pending'
+}
+
 /** 统一显示下载引擎快照与模组任务；平台任务没有进度时显示等待状态。 */
 export default function DownloadsView({ games, errorMessage }: Props) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const [jobs, setJobs] = useState<ModTask[] | null>(null)
   const [downloads, setDownloads] = useState<TaskSnapshot[] | null>(null)
+  const [jobsError, setJobsError] = useState<unknown>(null)
   const [downloadError, setDownloadError] = useState<unknown>(null)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
-  const [game, setGame] = useState(games[0] ?? '')
+  const [selectedGame, setSelectedGame] = useState('')
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
-  const refreshing = useRef(false)
+  const refreshing = useRef<Promise<void> | null>(null)
+  const game = games.includes(selectedGame) ? selectedGame : (games[0] ?? '')
 
-  async function refresh() {
-    if (refreshing.current) return
-    refreshing.current = true
-    try {
-      setJobs(await listModTasks())
-    } catch (failure) {
-      // 错误也落空数组：骨架只在「首次拉取未结束」时展示，失败由提示条接管画面
-      setJobs([])
-      setError(failure)
-    }
-    try {
-      setDownloads(await list())
-      setDownloadError(null)
-    } catch (failure) {
-      setDownloads([])
-      setDownloadError(failure)
-    } finally {
-      refreshing.current = false
-    }
-  }
+  const refresh = useCallback(() => {
+    refreshing.current ??= Promise.allSettled([listModTasks(), list()])
+      .then(([modTasks, transfers]) => {
+        // 瞬时读取失败时保留上一份快照，以免正在进行的任务从列表消失。
+        if (modTasks.status === 'fulfilled') {
+          setJobs(modTasks.value)
+          setJobsError(null)
+        } else {
+          setJobs((current) => current ?? [])
+          setJobsError(modTasks.reason)
+        }
+        if (transfers.status === 'fulfilled') {
+          setDownloads(transfers.value)
+          setDownloadError(null)
+        } else {
+          setDownloads((current) => current ?? [])
+          setDownloadError(transfers.reason)
+        }
+      })
+      .finally(() => {
+        refreshing.current = null
+      })
+    return refreshing.current
+  }, [])
   useEffect(() => {
     void refresh()
     const timer = window.setInterval(() => void refresh(), 1500)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [refresh])
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true)
@@ -66,6 +105,8 @@ export default function DownloadsView({ games, errorMessage }: Props) {
     } catch (failure) {
       setError(failure)
     } finally {
+      // 操作可能与轮询并发，下一次快照必须在操作结束后发起。
+      await refreshing.current
       await refresh()
       setBusy(false)
     }
@@ -73,11 +114,50 @@ export default function DownloadsView({ games, errorMessage }: Props) {
 
   const byId = new Map((downloads ?? []).map((download) => [download.taskId, download]))
   const tracked = new Set((jobs ?? []).map((job) => job.id))
+  const groups: Record<ReturnType<typeof taskGroup>, TaskRow[]> = {
+    active: [],
+    pending: [],
+    completed: [],
+  }
+  for (const job of jobs ?? []) {
+    const transfer = byId.get(job.id)
+    const state = modTaskState(job, transfer, downloadError !== null)
+    groups[taskGroup(state)].push({
+      id: job.id,
+      title: job.localName || job.itemId || job.id,
+      state,
+      job,
+      transfer,
+    })
+  }
+  for (const transfer of downloads ?? []) {
+    if (tracked.has(transfer.taskId)) continue
+    groups[taskGroup(transfer.state)].push({
+      id: transfer.taskId,
+      title: transfer.targetPath.split(/[\\/]/).at(-1) || transfer.taskId,
+      state: transfer.state,
+      transfer,
+    })
+  }
+
+  const percentFormat = new Intl.NumberFormat(locale, {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  })
+  const byteFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
+
+  function formatBytes(bytes: number): string {
+    const value = Math.max(0, bytes)
+    if (value < 1024) return `${byteFormat.format(value)} B`
+    if (value < 1024 ** 2) return `${byteFormat.format(value / 1024)} KiB`
+    if (value < 1024 ** 3) return `${byteFormat.format(value / 1024 ** 2)} MiB`
+    return `${byteFormat.format(value / 1024 ** 3)} GiB`
+  }
 
   function controls(task: TaskSnapshot) {
     const params = { taskId: task.taskId }
     return (
-      <div className="mods-actions">
+      <>
         {['queued', 'running'].includes(task.state) && (
           <Btn size="sm" disabled={busy} onClick={() => void run(() => pause(params))}>
             {t('downloads.pause')}
@@ -98,58 +178,205 @@ export default function DownloadsView({ games, errorMessage }: Props) {
             {t('downloads.removeTransfer')}
           </Btn>
         )}
-      </div>
-    )
-  }
-
-  function progress(task: TaskSnapshot) {
-    return (
-      <>
-        <progress max={100} value={Number.isFinite(task.percent) ? task.percent : 0} />
-        <span className="mods-subtitle">
-          {(task.downloadedBytes / 1048576).toFixed(1)} / {(task.totalBytes / 1048576).toFixed(1)}{' '}
-          MiB · {(task.speedBps / 1048576).toFixed(2)} MiB/s
-        </span>
-        {task.message && <span role="alert">{task.message}</span>}
       </>
     )
   }
 
+  function progress(task: TaskSnapshot, title: string) {
+    const percent =
+      task.state === 'completed'
+        ? 100
+        : task.totalBytes > 0 && Number.isFinite(task.percent)
+          ? Math.min(100, Math.max(0, task.percent))
+          : undefined
+    const size =
+      task.totalBytes > 0
+        ? t('downloads.transferSize', {
+            transferred: formatBytes(task.downloadedBytes),
+            total: formatBytes(task.totalBytes),
+          })
+        : formatBytes(task.downloadedBytes)
+    return (
+      <div className="task-progress">
+        <div className="task-progress-meta">
+          <span>
+            {size}
+            {task.state === 'running' &&
+              task.speedBps > 0 &&
+              ` · ${t('downloads.transferSpeed', { speed: formatBytes(task.speedBps) })}`}
+          </span>
+          {percent === undefined ? (
+            <span>{t('downloads.unknownProgress')}</span>
+          ) : (
+            <strong>{percentFormat.format(percent / 100)}</strong>
+          )}
+        </div>
+        <div
+          className="task-progress-track"
+          role="progressbar"
+          aria-label={t('downloads.progress', { name: title })}
+          aria-valuenow={percent}
+        >
+          {percent !== undefined && <span style={{ width: `${percent}%` }} />}
+        </div>
+      </div>
+    )
+  }
+
+  const loading = jobs === null || downloads === null
+  const hasTasks = Object.values(groups).some((tasks) => tasks.length > 0)
+
   return (
-    <section className="mods-view">
-      <header className="mods-heading">
+    <section className="task-center">
+      <header className="task-center-heading">
         <h1 className="page-title">{t('downloads.title')}</h1>
-        <Btn className="mods-refresh" disabled={busy} onClick={() => void refresh()}>
-          {t('mods.refresh')}
+        <Btn variant="ghost" disabled={busy} onClick={() => void refresh()}>
+          <Icon name="refresh" size={15} />
+          {t('downloads.refresh')}
         </Btn>
       </header>
+
       {error !== null && (
-        <div className="mods-notice" role="alert">
+        <p className="task-center-error" role="alert">
           {errorMessage(error)}
-        </div>
+        </p>
       )}
-      {downloadError !== null && <div className="mods-notice">{errorMessage(downloadError)}</div>}
-      <div className="mods-panel mods-sources">
+      {jobsError !== null && (
+        <p className="task-center-error" role="alert">
+          {errorMessage(jobsError)}
+        </p>
+      )}
+      {downloadError !== null && (
+        <p className="task-center-error" role="alert">
+          {errorMessage(downloadError)}
+        </p>
+      )}
+
+      {loading ? (
+        <div className="task-list" aria-busy="true">
+          <SkeletonGroup shapes={['block', 'block']} />
+        </div>
+      ) : (
+        <>
+          {!hasTasks && jobsError === null && downloadError === null && (
+            <p className="task-card task-center-empty">{t('downloads.empty')}</p>
+          )}
+          {(Object.keys(groups) as (keyof typeof groups)[]).map((group) => {
+            const rows = groups[group]
+            if (rows.length === 0) return null
+            return (
+              <section className="task-section" key={group}>
+                <h2 className="task-section-heading">
+                  {t(`downloads.group.${group}`)}
+                  <span>{byteFormat.format(rows.length)}</span>
+                </h2>
+                <div className="task-list">
+                  {rows.map(({ id, title, state, job, transfer }) => (
+                    <article className="task-card" key={id}>
+                      <header className="task-card-heading">
+                        <div className="task-card-title">
+                          <h3>{title}</h3>
+                          {job && (
+                            <span>
+                              {job.game} · {t(`downloads.source.${job.source}`)}
+                            </span>
+                          )}
+                        </div>
+                        <span className="task-state" data-state={state}>
+                          {t(`downloads.state.${state}`)}
+                        </span>
+                      </header>
+                      {transfer && progress(transfer, title)}
+                      {job?.error && <p className="task-center-error">{job.error}</p>}
+                      {transfer?.message && transfer.message !== job?.error && (
+                        <p className="task-center-error">{transfer.message}</p>
+                      )}
+                      <div className="task-actions">
+                        {transfer && controls(transfer)}
+                        {job && (
+                          <>
+                            {job.source !== 'direct' && (
+                              <Btn
+                                size="sm"
+                                disabled={busy}
+                                onClick={() =>
+                                  void run(() =>
+                                    openModPage(
+                                      job.game,
+                                      job.source as 'steam' | 'paradox',
+                                      job.itemId,
+                                    ),
+                                  )
+                                }
+                              >
+                                {t('mods.openPage')}
+                              </Btn>
+                            )}
+                            {job.hasArchive && !job.installedId && (
+                              <Btn
+                                size="sm"
+                                variant="primary"
+                                disabled={busy}
+                                onClick={() => void run(() => installModTask(job.id))}
+                              >
+                                {t('downloads.install')}
+                              </Btn>
+                            )}
+                            {job.source === 'direct' &&
+                              !job.hasArchive &&
+                              !job.installedId &&
+                              !transfer && (
+                                <Btn
+                                  size="sm"
+                                  disabled={busy || downloadError !== null}
+                                  onClick={() => void run(() => retryModTask(job.id))}
+                                >
+                                  {t('downloads.restart')}
+                                </Btn>
+                              )}
+                            <Btn
+                              size="sm"
+                              variant="ghost"
+                              disabled={
+                                busy ||
+                                (!!transfer &&
+                                  ['queued', 'running', 'paused'].includes(transfer.state))
+                              }
+                              onClick={() => void run(() => forgetModTask(job.id))}
+                            >
+                              {t('downloads.forget')}
+                            </Btn>
+                          </>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )
+          })}
+        </>
+      )}
+
+      <section className="task-card task-add">
         <h2>{t('downloads.direct')}</h2>
-        <div className="mods-actions">
+        <div className="task-add-fields">
           <select
             aria-label={t('downloads.game')}
             value={game}
-            onChange={(event) => setGame(event.target.value)}
+            onChange={(event) => setSelectedGame(event.target.value)}
           >
             {games.map((item) => (
               <option key={item}>{item}</option>
             ))}
           </select>
-          <input
-            className="mods-source-input"
+          <Input
             aria-label={t('downloads.name')}
             placeholder={t('downloads.name')}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-          <input
-            className="mods-source-input"
+          <Input
             aria-label={t('downloads.url')}
             placeholder={t('downloads.url')}
             value={url}
@@ -168,99 +395,7 @@ export default function DownloadsView({ games, errorMessage }: Props) {
             {t('downloads.enqueue')}
           </Btn>
         </div>
-      </div>
-      {jobs === null || downloads === null ? (
-        // 首次拉取未结束：按任务卡片结构铺占位，与加载后的真实卡片不跳版
-        <div className="downloads-list" aria-busy="true">
-          <SkeletonGroup shapes={['block', 'block']} />
-        </div>
-      ) : (
-        <>
-          {!jobs.length && !downloads.length && (
-            <p className="mods-subtitle">{t('downloads.empty')}</p>
-          )}
-          <div className="downloads-list">
-            {jobs.map((job) => {
-              const task = byId.get(job.id)
-              const state = job.installedId
-                ? 'installed'
-                : job.hasArchive
-                  ? 'ready'
-                  : job.source !== 'direct'
-                    ? 'external'
-                    : task
-                      ? task.state
-                      : job.error
-                        ? 'failed'
-                        : 'interrupted'
-              return (
-                <article className="mods-panel downloads-card" key={job.id}>
-                  <strong>{job.localName || `${job.source}:${job.itemId}`}</strong>
-                  <span className="mods-subtitle">
-                    {job.game} · {t(`downloads.state.${state}`)}
-                  </span>
-                  {job.error && <p role="alert">{job.error}</p>}
-                  {task && progress(task)}
-                  {task && controls(task)}
-                  <div className="mods-actions">
-                    {job.source !== 'direct' && (
-                      <Btn
-                        size="sm"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(() =>
-                            openModPage(job.game, job.source as 'steam' | 'paradox', job.itemId),
-                          )
-                        }
-                      >
-                        {t('mods.openPage')}
-                      </Btn>
-                    )}
-                    {job.hasArchive && !job.installedId && (
-                      <Btn
-                        size="sm"
-                        variant="primary"
-                        disabled={busy}
-                        onClick={() => void run(() => installModTask(job.id))}
-                      >
-                        {t('downloads.install')}
-                      </Btn>
-                    )}
-                    {job.source === 'direct' && !job.hasArchive && !job.installedId && !task && (
-                      <Btn
-                        size="sm"
-                        disabled={busy || downloadError !== null}
-                        onClick={() => void run(() => retryModTask(job.id))}
-                      >
-                        {t('downloads.restart')}
-                      </Btn>
-                    )}
-                    <Btn
-                      size="sm"
-                      disabled={
-                        busy || (!!task && ['queued', 'running', 'paused'].includes(task.state))
-                      }
-                      onClick={() => void run(() => forgetModTask(job.id))}
-                    >
-                      {t('downloads.forget')}
-                    </Btn>
-                  </div>
-                </article>
-              )
-            })}
-            {downloads
-              .filter((task) => !tracked.has(task.taskId))
-              .map((task) => (
-                <article className="mods-panel downloads-card" key={task.taskId}>
-                  <strong>{task.targetPath.split(/[\\/]/).at(-1)}</strong>
-                  <span className="mods-subtitle">{t(`downloads.state.${task.state}`)}</span>
-                  {progress(task)}
-                  {controls(task)}
-                </article>
-              ))}
-          </div>
-        </>
-      )}
+      </section>
     </section>
   )
 }
