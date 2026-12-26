@@ -1,5 +1,6 @@
 /* 游戏页主区的 clip-path 限制子元素的背景采样，磨砂需要放在主区自身。 */
-.main:has(> .mods-overlay) {
+.window.has-page-surfaces .main:has(> .mods-overlay) {
+  background-color: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 50%), transparent);
   -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
 }
@@ -193,6 +194,7 @@
 }
 
 .mods-manager {
+  --ink-2: color-mix(in srgb, var(--ink) 80%, transparent);
   --ink-3: var(--ink-2);
   container-type: inline-size;
   padding: 0 clamp(18px, 3vw, 40px) var(--sp-5);
