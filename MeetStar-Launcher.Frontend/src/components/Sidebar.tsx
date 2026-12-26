@@ -224,6 +224,12 @@ export default function Sidebar({
         } as React.CSSProperties
       }
     >
+      <div className="sb-brand">
+        <span className="sb-brand-logo" aria-hidden="true" />
+        <span className="row-body">
+          <span className="row-name">{t('settings.about.name')}</span>
+        </span>
+      </div>
       <nav ref={listRef} className="sb-nav" role="listbox" aria-label={t('sidebar.nav')}>
         <div ref={pillRef} className="sb-pill" aria-hidden="true" />
 

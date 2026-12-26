@@ -22,6 +22,31 @@
   user-select: none;
 }
 
+.sb-brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  margin: 8px 8px 0;
+  padding: 0 8px;
+  border-bottom: 1px solid transparent;
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.sidebar:not(.collapsed) .sb-brand {
+  border-bottom-color: var(--line);
+}
+
+.sb-brand-logo {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  background: currentColor;
+  mask: url('/favicon.png') center / 24px no-repeat;
+}
+
 /* 展开开关与首页：复用 .game-row 的行样式，只补分组间距。
    这两个间距在展开态与收缩态保持一致：一旦两态纵向排布不同，切换时行会整块上/下跳，
    选中胶囊却按旧位置做过渡，看起来就是胶囊与行错开几帧的抖动。 */
