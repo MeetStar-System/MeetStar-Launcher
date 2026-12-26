@@ -81,7 +81,7 @@ export default function AccountView({
   /** 国家/地区选项：名称与排序都交给 Intl，跟随当前界面语言 */
   const countryList = useMemo<CountryOption[]>(() => countryOptions(locale), [locale])
 
-  const scrollRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
 
   const [ready, setReady] = useState(false)
   const [refreshUnavailable, setRefreshUnavailable] = useState<AccountUnavailableCode | null>(null)
@@ -229,7 +229,7 @@ export default function AccountView({
   useEffect(() => {
     if (!open) return
     void initialize()
-    scrollRef.current?.focus()
+    panelRef.current?.focus()
     return () => {
       stopEpicPolling()
     }
@@ -643,11 +643,13 @@ export default function AccountView({
       <div className="drawer-scrim" onClick={onClose} />
 
       <aside
+        ref={panelRef}
         inert={eulaVisible}
         id="account-drawer"
         className={content === 'credentials' ? 'drawer credentials' : 'drawer'}
         role="dialog"
         aria-label={t('account.title')}
+        tabIndex={-1}
       >
         {content !== 'credentials' && (
           <header className="drawer-head">
@@ -655,468 +657,460 @@ export default function AccountView({
           </header>
         )}
 
-        <div className="account-scroll" ref={scrollRef} tabIndex={-1}>
-          {!ready && !unavailable && (
-            <div
-              ref={contentRef}
-              className="account-loading"
-              aria-busy="true"
-              aria-label={t('common.loading')}
-            >
-              <SkeletonGroup
-                shapes={['title', 'circle', 'line', 'line', 'block']}
-                className="account-skeleton"
-              />
-            </div>
-          )}
+        {!ready && !unavailable && (
+          <div
+            ref={contentRef}
+            className="account-loading"
+            aria-busy="true"
+            aria-label={t('common.loading')}
+          >
+            <SkeletonGroup
+              shapes={['title', 'circle', 'line', 'line', 'block']}
+              className="account-skeleton"
+            />
+          </div>
+        )}
 
-          {unavailable && (
-            <div ref={contentRef} className="notice">
-              {t(unavailable)}
-            </div>
-          )}
+        {unavailable && (
+          <div ref={contentRef} className="notice">
+            {t(unavailable)}
+          </div>
+        )}
 
-          {/* 已登录 */}
-          {ready && !unavailable && signedIn && (
-            <div ref={contentRef} className="page-body account-profile">
-              <div className="profile">
-                <Avatar email={profileEmail} letter={avatarLetter} size={64} />
-                <div className="profile-text">
-                  <span className="profile-name">{displayName}</span>
-                  {profileEmail &&
-                    profileEmail.toLowerCase() !== displayName.trim().toLowerCase() && (
-                      <span className="profile-mail">{profileEmail}</span>
-                    )}
-                  <span className="profile-provider">
-                    {t('account.provider')}
-                    {profile?.country && ` · ${profile.country}`}
-                  </span>
-                </div>
+        {/* 已登录 */}
+        {ready && !unavailable && signedIn && (
+          <div ref={contentRef} className="page-body account-profile">
+            <div className="profile">
+              <Avatar email={profileEmail} letter={avatarLetter} size={64} />
+              <div className="profile-text">
+                <span className="profile-name">{displayName}</span>
+                {profileEmail &&
+                  profileEmail.toLowerCase() !== displayName.trim().toLowerCase() && (
+                    <span className="profile-mail">{profileEmail}</span>
+                  )}
+                <span className="profile-provider">
+                  {t('account.provider')}
+                  {profile?.country && ` · ${profile.country}`}
+                </span>
               </div>
+            </div>
 
-              <section className="account-section">
-                <h3 className="section-label">{t('account.bindings.title')}</h3>
-                <div className="rows">
-                  {bindings.map((item) => (
-                    <div key={item.platform} className="row-wrap">
-                      <div className="row">
-                        <span className="brand-glyph">
-                          <Icon name={PLATFORM_GLYPHS[item.platform]} size={21} />
-                        </span>
-                        <div className="row-body">
-                          <div className="row-title">{PLATFORM_LABELS[item.platform]}</div>
-                          <div
-                            className="row-sub"
-                            title={
-                              item.linked
-                                ? (item.platformUserId ?? undefined)
-                                : (statusOf(item.platform)?.reason ?? undefined)
-                            }
-                          >
-                            {item.linked ? (
-                              <>
-                                <span className="binding-status">
-                                  {t('account.bindings.linked')}
-                                </span>
-                                {item.platformUserId && (
-                                  <span className="binding-id">{item.platformUserId}</span>
-                                )}
-                              </>
-                            ) : (
-                              (statusOf(item.platform)?.reason ?? t('account.bindings.unlinked'))
-                            )}
-                          </div>
+            <section className="account-section">
+              <h3 className="section-label">{t('account.bindings.title')}</h3>
+              <div className="rows">
+                {bindings.map((item) => (
+                  <div key={item.platform} className="row-wrap">
+                    <div className="row">
+                      <span className="brand-glyph">
+                        <Icon name={PLATFORM_GLYPHS[item.platform]} size={21} />
+                      </span>
+                      <div className="row-body">
+                        <div className="row-title">{PLATFORM_LABELS[item.platform]}</div>
+                        <div
+                          className="row-sub"
+                          title={
+                            item.linked
+                              ? (item.platformUserId ?? undefined)
+                              : (statusOf(item.platform)?.reason ?? undefined)
+                          }
+                        >
+                          {item.linked ? (
+                            <>
+                              <span className="binding-status">{t('account.bindings.linked')}</span>
+                              {item.platformUserId && (
+                                <span className="binding-id">{item.platformUserId}</span>
+                              )}
+                            </>
+                          ) : (
+                            (statusOf(item.platform)?.reason ?? t('account.bindings.unlinked'))
+                          )}
                         </div>
-                        {item.linked ? (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={busy}
-                            onClick={() => void doUnbind(item.platform)}
-                          >
-                            {t('account.bindings.unbind')}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={busy || bindBlocked(item.platform)}
-                            onClick={() => void doBind(item.platform)}
-                          >
-                            {t('account.bindings.bind')}
-                          </button>
-                        )}
                       </div>
-
-                      {item.platform === 'steam' && !item.linked && steamGames.length > 0 && (
-                        <div className="row-extra">
-                          <span className="row-sub">{t('account.bindings.steamGame')}</span>
-                          {steamGames.map((game) => (
-                            <button
-                              key={game.appId}
-                              type="button"
-                              className={`chip${selectedSteamAppId === game.appId ? ' active' : ''}`}
-                              onClick={() => setSelectedSteamAppId(game.appId)}
-                            >
-                              {game.name}
-                              <span className="mono"> {game.appId}</span>
-                            </button>
-                          ))}
-                        </div>
+                      {item.linked ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={busy}
+                          onClick={() => void doUnbind(item.platform)}
+                        >
+                          {t('account.bindings.unbind')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          disabled={busy || bindBlocked(item.platform)}
+                          onClick={() => void doBind(item.platform)}
+                        >
+                          {t('account.bindings.bind')}
+                        </button>
                       )}
                     </div>
-                  ))}
-                </div>
-              </section>
 
-              <section className="account-section">
-                <h3 className="section-label">{t('account.newsletter.title')}</h3>
-                <div className="rows">
-                  <div className="row">
-                    <span className="brand-glyph">
-                      <Icon name="mail" size={19} />
-                    </span>
-                    <div className="row-body">
-                      <div className="row-title">{t('account.newsletter.label')}</div>
-                      <div className="row-sub">
-                        {newsletter
-                          ? t('account.newsletter.subscribed')
-                          : t('account.newsletter.unsubscribed')}
+                    {item.platform === 'steam' && !item.linked && steamGames.length > 0 && (
+                      <div className="row-extra">
+                        <span className="row-sub">{t('account.bindings.steamGame')}</span>
+                        {steamGames.map((game) => (
+                          <button
+                            key={game.appId}
+                            type="button"
+                            className={`chip${selectedSteamAppId === game.appId ? ' active' : ''}`}
+                            onClick={() => setSelectedSteamAppId(game.appId)}
+                          >
+                            {game.name}
+                            <span className="mono"> {game.appId}</span>
+                          </button>
+                        ))}
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      className={`switch${newsletter ? ' on' : ''}`}
-                      role="switch"
-                      aria-checked={newsletter}
-                      aria-label={t('account.newsletter.label')}
-                      disabled={busy}
-                      style={busy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
-                      onClick={() => void toggleNewsletter(!newsletter)}
-                    />
-                  </div>
-                </div>
-              </section>
-
-              <section className="account-section">
-                <h3 className="section-label">{t('account.legal.title')}</h3>
-                <div className="rows">
-                  <button
-                    type="button"
-                    className="row row-button"
-                    ref={agreementButtonRef}
-                    aria-disabled={isEulaLoading}
-                    aria-busy={isEulaLoading}
-                    onClick={() => void openEula()}
-                  >
-                    <span className="brand-glyph">
-                      <Icon name="shield" size={19} />
-                    </span>
-                    <span className="row-body">
-                      <span className="row-title">{t('account.legal.eula')}</span>
-                    </span>
-                    {isEulaLoading ? (
-                      <Icon name="refresh" size={13} className="icon-spin" />
-                    ) : (
-                      <Icon name="chevron-right" size={13} />
                     )}
-                  </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="account-section">
+              <h3 className="section-label">{t('account.newsletter.title')}</h3>
+              <div className="rows">
+                <div className="row">
+                  <span className="brand-glyph">
+                    <Icon name="mail" size={19} />
+                  </span>
+                  <div className="row-body">
+                    <div className="row-title">{t('account.newsletter.label')}</div>
+                    <div className="row-sub">
+                      {newsletter
+                        ? t('account.newsletter.subscribed')
+                        : t('account.newsletter.unsubscribed')}
+                    </div>
+                  </div>
                   <button
                     type="button"
-                    className="row row-button"
+                    className={`switch${newsletter ? ' on' : ''}`}
+                    role="switch"
+                    aria-checked={newsletter}
+                    aria-label={t('account.newsletter.label')}
                     disabled={busy}
-                    onClick={() => void doSignOut()}
-                  >
-                    <span className="brand-glyph">
-                      <Icon name="logout" size={19} />
-                    </span>
-                    <span className="row-body">
-                      <span className="row-title">{t('account.actions.signOut')}</span>
-                    </span>
-                  </button>
+                    style={busy ? { opacity: 0.45, pointerEvents: 'none' } : undefined}
+                    onClick={() => void toggleNewsletter(!newsletter)}
+                  />
                 </div>
-              </section>
-            </div>
-          )}
-
-          {/* 未登录 */}
-          {ready && !unavailable && !signedIn && (
-            <div ref={contentRef} className="page-body narrow">
-              <div className="auth-heading">
-                <span className="auth-mark" aria-hidden="true" />
-                <h2>{tab === 'signIn' ? t('account.welcome') : t('account.createTitle')}</h2>
-                {tab === 'signIn' && <p>{t('account.subtitle')}</p>}
               </div>
-              {tab === 'signIn' && (
-                <form
-                  ref={formRef}
-                  className="form"
-                  autoComplete="off"
-                  onSubmit={(event) => event.preventDefault()}
+            </section>
+
+            <section className="account-section">
+              <h3 className="section-label">{t('account.legal.title')}</h3>
+              <div className="rows">
+                <button
+                  type="button"
+                  className="row row-button"
+                  ref={agreementButtonRef}
+                  aria-disabled={isEulaLoading}
+                  aria-busy={isEulaLoading}
+                  onClick={() => void openEula()}
                 >
-                  <div className="field">
-                    <label className="field-label" htmlFor="login-email">
-                      {t('account.fields.email')}
-                    </label>
-                    {/* 账户凭据由应用自己的「记住登录状态」管理（加密落盘到 session.dat）。
+                  <span className="brand-glyph">
+                    <Icon name="shield" size={19} />
+                  </span>
+                  <span className="row-body">
+                    <span className="row-title">{t('account.legal.eula')}</span>
+                  </span>
+                  {isEulaLoading ? (
+                    <Icon name="refresh" size={13} className="icon-spin" />
+                  ) : (
+                    <Icon name="chevron-right" size={13} />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="row row-button"
+                  disabled={busy}
+                  onClick={() => void doSignOut()}
+                >
+                  <span className="brand-glyph">
+                    <Icon name="logout" size={19} />
+                  </span>
+                  <span className="row-body">
+                    <span className="row-title">{t('account.actions.signOut')}</span>
+                  </span>
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 未登录 */}
+        {ready && !unavailable && !signedIn && (
+          <div ref={contentRef} className="page-body narrow">
+            <div className="auth-heading">
+              <span className="auth-mark" aria-hidden="true" />
+              <h2>{tab === 'signIn' ? t('account.welcome') : t('account.createTitle')}</h2>
+              {tab === 'signIn' && <p>{t('account.subtitle')}</p>}
+            </div>
+            {tab === 'signIn' && (
+              <form
+                ref={formRef}
+                className="form"
+                autoComplete="off"
+                onSubmit={(event) => event.preventDefault()}
+              >
+                <div className="field">
+                  <label className="field-label" htmlFor="login-email">
+                    {t('account.fields.email')}
+                  </label>
+                  {/* 账户凭据由应用自己的「记住登录状态」管理（加密落盘到 session.dat）。
                       浏览器侧自动填充会再记一份明文历史，并弹「保存密码」气泡，
                       因此这里显式关掉：autoComplete=off + 非语义化 name 让 Chromium
                       的字段启发式匹配不到账号/密码槽位。 */}
-                    <div className="auth-input">
-                      <Icon name="mail" size={18} />
-                      <input
-                        id="login-email"
-                        className="input"
-                        value={loginEmail}
-                        onChange={(event) => setLoginEmail(event.target.value)}
-                        placeholder="you@example.com"
-                        autoComplete="off"
-                        name="msl-account-id"
-                        spellCheck={false}
-                      />
-                    </div>
-                  </div>
-                  <div className="field">
-                    <label className="field-label" htmlFor="login-password">
-                      {t('account.fields.password')}
-                    </label>
-                    <div className="auth-input">
-                      <Icon name="lock" size={18} />
-                      <input
-                        id="login-password"
-                        className="input"
-                        type={isPasswordVisible ? 'text' : 'password'}
-                        value={loginPassword}
-                        onChange={(event) => setLoginPassword(event.target.value)}
-                        placeholder={t('account.fields.passwordPlaceholder')}
-                        autoComplete="off"
-                        name="msl-account-secret"
-                        spellCheck={false}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') void doSignIn()
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={
-                          isPasswordVisible ? t('account.hidePassword') : t('account.showPassword')
-                        }
-                        onClick={() => setPasswordVisible(!isPasswordVisible)}
-                      >
-                        <Icon name={isPasswordVisible ? 'eye-off' : 'eye'} size={18} />
-                      </button>
-                    </div>
-                  </div>
-                  <label className="check">
+                  <div className="auth-input">
+                    <Icon name="mail" size={18} />
                     <input
-                      type="checkbox"
-                      checked={loginRemember}
-                      onChange={(event) => setLoginRemember(event.target.checked)}
-                    />
-                    <span>{t('account.fields.remember')}</span>
-                  </label>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={busy || loginEmail.trim() === '' || loginPassword === ''}
-                    onClick={() => void doSignIn()}
-                  >
-                    {busy && <span className="btn-spinner" aria-hidden="true" />}
-                    {t('account.actions.signIn')}
-                  </button>
-                </form>
-              )}
-
-              {tab === 'register' && (
-                <form
-                  ref={formRef}
-                  className="form"
-                  autoComplete="off"
-                  onSubmit={(event) => event.preventDefault()}
-                >
-                  <div className="field">
-                    <label className="field-label" htmlFor="reg-email">
-                      {t('account.fields.email')}
-                    </label>
-                    {/* 与登录表单同理：注册流程的凭据由应用保管，不让浏览器再存一份 */}
-                    <input
-                      id="reg-email"
+                      id="login-email"
                       className="input"
-                      value={regEmail}
-                      onChange={(event) => setRegEmail(event.target.value)}
+                      value={loginEmail}
+                      onChange={(event) => setLoginEmail(event.target.value)}
                       placeholder="you@example.com"
                       autoComplete="off"
-                      name="msl-register-id"
+                      name="msl-account-id"
                       spellCheck={false}
                     />
                   </div>
-                  <div className="field">
-                    <label className="field-label" htmlFor="reg-password">
-                      {t('account.fields.password')}
-                    </label>
-                    <input
-                      id="reg-password"
-                      className="input"
-                      type="password"
-                      value={regPassword}
-                      onChange={(event) => setRegPassword(event.target.value)}
-                      placeholder={t('account.fields.passwordHint')}
-                      autoComplete="off"
-                      name="msl-register-secret"
-                      spellCheck={false}
-                    />
-                  </div>
-                  <div className="field">
-                    <label className="field-label" htmlFor="reg-confirm">
-                      {t('account.fields.confirmPassword')}
-                    </label>
-                    <input
-                      id="reg-confirm"
-                      className="input"
-                      type="password"
-                      value={regConfirm}
-                      onChange={(event) => setRegConfirm(event.target.value)}
-                      placeholder={t('account.fields.confirmPlaceholder')}
-                      aria-invalid={registerError !== '' || undefined}
-                      autoComplete="off"
-                      name="msl-register-secret-confirm"
-                      spellCheck={false}
-                    />
-                    {registerError && <span className="field-error">{registerError}</span>}
-                  </div>
-                  <div className="field-pair">
-                    <div className="field">
-                      <label className="field-label" htmlFor="reg-country">
-                        {t('account.fields.country')}
-                      </label>
-                      <select
-                        id="reg-country"
-                        className="input"
-                        value={regCountry}
-                        onChange={(event) => setRegCountry(event.target.value)}
-                      >
-                        {countryList.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="field">
-                      <label className="field-label" htmlFor="reg-birth">
-                        {t('account.fields.dateOfBirth')}
-                      </label>
-                      <input
-                        id="reg-birth"
-                        className="input"
-                        type="date"
-                        value={regBirth}
-                        onChange={(event) => setRegBirth(event.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={regMarketing}
-                      onChange={(event) => setRegMarketing(event.target.checked)}
-                    />
-                    <span>{t('account.fields.marketing')}</span>
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="login-password">
+                    {t('account.fields.password')}
                   </label>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={busy || !canRegister}
-                    onClick={() => void doRegister()}
-                  >
-                    {busy && <span className="btn-spinner" aria-hidden="true" />}
-                    {t('account.actions.createAccount')}
-                  </button>
-                  <p className="note">{t('account.registerNote')}</p>
-                </form>
-              )}
-              <div className="auth-switch">
-                {tab === 'signIn' ? t('account.newHere') : t('account.existing')}
+                  <div className="auth-input">
+                    <Icon name="lock" size={18} />
+                    <input
+                      id="login-password"
+                      className="input"
+                      type={isPasswordVisible ? 'text' : 'password'}
+                      value={loginPassword}
+                      onChange={(event) => setLoginPassword(event.target.value)}
+                      placeholder={t('account.fields.passwordPlaceholder')}
+                      autoComplete="off"
+                      name="msl-account-secret"
+                      spellCheck={false}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void doSignIn()
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={
+                        isPasswordVisible ? t('account.hidePassword') : t('account.showPassword')
+                      }
+                      onClick={() => setPasswordVisible(!isPasswordVisible)}
+                    >
+                      <Icon name={isPasswordVisible ? 'eye-off' : 'eye'} size={18} />
+                    </button>
+                  </div>
+                </div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={loginRemember}
+                    onChange={(event) => setLoginRemember(event.target.checked)}
+                  />
+                  <span>{t('account.fields.remember')}</span>
+                </label>
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setTab(tab === 'signIn' ? 'register' : 'signIn')
-                    scrollRef.current?.scrollTo(0, 0)
-                  }}
+                  className="btn btn-primary"
+                  disabled={busy || loginEmail.trim() === '' || loginPassword === ''}
+                  onClick={() => void doSignIn()}
                 >
-                  {tab === 'signIn' ? t('account.registerLink') : t('account.loginLink')}
+                  {busy && <span className="btn-spinner" aria-hidden="true" />}
+                  {t('account.actions.signIn')}
                 </button>
-              </div>
-            </div>
-          )}
+              </form>
+            )}
 
-          {content === 'credentials' && tab === 'signIn' && (
-            <p className="auth-note">{t('account.signInNote')}</p>
-          )}
-          {/* Epic 设备码弹窗：同 EULA，出场播完才卸载 */}
-          {(epicDialogVisible || epicPresence.keeping) && (
-            <div
-              ref={epicPresence.scrimRef}
-              className="scrim"
-              onClick={() => void closeEpicDialog()}
-            >
-              <div
-                ref={epicPresence.dialogRef}
-                className="dialog epic-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-label={t('account.epic.title')}
-                onClick={(event) => event.stopPropagation()}
+            {tab === 'register' && (
+              <form
+                ref={formRef}
+                className="form"
+                autoComplete="off"
+                onSubmit={(event) => event.preventDefault()}
               >
-                <div className="dialog-head">
-                  <h2>{t('account.epic.title')}</h2>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={t('common.close')}
-                    onClick={() => void closeEpicDialog()}
-                  >
-                    <Icon name="x" size={15} />
-                  </button>
+                <div className="field">
+                  <label className="field-label" htmlFor="reg-email">
+                    {t('account.fields.email')}
+                  </label>
+                  {/* 与登录表单同理：注册流程的凭据由应用保管，不让浏览器再存一份 */}
+                  <input
+                    id="reg-email"
+                    className="input"
+                    value={regEmail}
+                    onChange={(event) => setRegEmail(event.target.value)}
+                    placeholder="you@example.com"
+                    autoComplete="off"
+                    name="msl-register-id"
+                    spellCheck={false}
+                  />
                 </div>
-                <div className="dialog-body">
-                  <p className="note">{t('account.epic.note')}</p>
-                  <p className="epic-code mono">{epicCode?.userCode}</p>
-                  <p className="epic-uri mono">{epicCode?.verificationUriComplete}</p>
-                  {epicMessage ? (
-                    <p className="field-error">{epicMessage}</p>
-                  ) : (
-                    <p className="note">
-                      {t('account.epic.waiting').replace(
-                        '{seconds}',
-                        String(epicCode?.expiresIn ?? 0),
-                      )}
-                    </p>
-                  )}
-                  <div className="modal-actions">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => void openEpicVerificationPage()}
+                <div className="field">
+                  <label className="field-label" htmlFor="reg-password">
+                    {t('account.fields.password')}
+                  </label>
+                  <input
+                    id="reg-password"
+                    className="input"
+                    type="password"
+                    value={regPassword}
+                    onChange={(event) => setRegPassword(event.target.value)}
+                    placeholder={t('account.fields.passwordHint')}
+                    autoComplete="off"
+                    name="msl-register-secret"
+                    spellCheck={false}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="reg-confirm">
+                    {t('account.fields.confirmPassword')}
+                  </label>
+                  <input
+                    id="reg-confirm"
+                    className="input"
+                    type="password"
+                    value={regConfirm}
+                    onChange={(event) => setRegConfirm(event.target.value)}
+                    placeholder={t('account.fields.confirmPlaceholder')}
+                    aria-invalid={registerError !== '' || undefined}
+                    autoComplete="off"
+                    name="msl-register-secret-confirm"
+                    spellCheck={false}
+                  />
+                  {registerError && <span className="field-error">{registerError}</span>}
+                </div>
+                <div className="field-pair">
+                  <div className="field">
+                    <label className="field-label" htmlFor="reg-country">
+                      {t('account.fields.country')}
+                    </label>
+                    <select
+                      id="reg-country"
+                      className="input"
+                      value={regCountry}
+                      onChange={(event) => setRegCountry(event.target.value)}
                     >
-                      {t('account.epic.reopen')}
-                    </button>
-                    <span className="spacer" />
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => void closeEpicDialog()}
-                    >
-                      {t('common.cancel')}
-                    </button>
+                      {countryList.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="reg-birth">
+                      {t('account.fields.dateOfBirth')}
+                    </label>
+                    <input
+                      id="reg-birth"
+                      className="input"
+                      type="date"
+                      value={regBirth}
+                      onChange={(event) => setRegBirth(event.target.value)}
+                    />
                   </div>
                 </div>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={regMarketing}
+                    onChange={(event) => setRegMarketing(event.target.checked)}
+                  />
+                  <span>{t('account.fields.marketing')}</span>
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy || !canRegister}
+                  onClick={() => void doRegister()}
+                >
+                  {busy && <span className="btn-spinner" aria-hidden="true" />}
+                  {t('account.actions.createAccount')}
+                </button>
+                <p className="note">{t('account.registerNote')}</p>
+              </form>
+            )}
+            <div className="auth-switch">
+              {tab === 'signIn' ? t('account.newHere') : t('account.existing')}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setTab(tab === 'signIn' ? 'register' : 'signIn')
+                  panelRef.current?.scrollTo(0, 0)
+                }}
+              >
+                {tab === 'signIn' ? t('account.registerLink') : t('account.loginLink')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {content === 'credentials' && tab === 'signIn' && (
+          <p className="auth-note">{t('account.signInNote')}</p>
+        )}
+        {/* Epic 设备码弹窗：同 EULA，出场播完才卸载 */}
+        {(epicDialogVisible || epicPresence.keeping) && (
+          <div ref={epicPresence.scrimRef} className="scrim" onClick={() => void closeEpicDialog()}>
+            <div
+              ref={epicPresence.dialogRef}
+              className="dialog epic-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t('account.epic.title')}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="dialog-head">
+                <h2>{t('account.epic.title')}</h2>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={t('common.close')}
+                  onClick={() => void closeEpicDialog()}
+                >
+                  <Icon name="x" size={15} />
+                </button>
+              </div>
+              <div className="dialog-body">
+                <p className="note">{t('account.epic.note')}</p>
+                <p className="epic-code mono">{epicCode?.userCode}</p>
+                <p className="epic-uri mono">{epicCode?.verificationUriComplete}</p>
+                {epicMessage ? (
+                  <p className="field-error">{epicMessage}</p>
+                ) : (
+                  <p className="note">
+                    {t('account.epic.waiting').replace(
+                      '{seconds}',
+                      String(epicCode?.expiresIn ?? 0),
+                    )}
+                  </p>
+                )}
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void openEpicVerificationPage()}
+                  >
+                    {t('account.epic.reopen')}
+                  </button>
+                  <span className="spacer" />
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void closeEpicDialog()}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </div>
               </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </aside>
       {/* EULA 弹窗：keeping 相位期间 DOM 还在，GSAP 播完出场才卸载 */}
       {(eulaVisible || eulaPresence.keeping) && (

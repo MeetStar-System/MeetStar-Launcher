@@ -32,7 +32,12 @@
   bottom: 0;
   width: min(50vw, 560px);
   min-width: 400px;
+  padding: var(--sp-4) var(--sp-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   outline: none;
+  /* 背景延伸到顶边，滚动内容始终避开窗口按钮。 */
+  border-top: var(--h-titlebar) solid transparent;
   border-left: 1px solid var(--line-strong);
   /* 抽屉是导航面级表面，用 pane-fill-strong 跟随材质档位；
      原先用 pop-fill，三档差异 92/96/100% 肉眼难辨，用户判定为「不遵循材质」 */
@@ -51,20 +56,15 @@
 }
 
 .drawer-head {
-  height: var(--h-titlebar);
-  padding: 0 var(--sp-5);
-  border: 0;
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  margin: 0 auto var(--sp-4);
+  padding: 0 0 var(--sp-2);
 }
 
-.account-scroll {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--sp-4) var(--sp-5);
-  outline: none;
+.drawer:has(> .page-body.narrow) .drawer-head {
+  max-width: var(--account-form-width);
 }
 
 .drawer-head .drawer-title {
@@ -92,13 +92,15 @@
 }
 
 .drawer.credentials,
-.drawer:has(> .account-scroll > .account-profile) {
+.drawer:has(> .account-profile) {
   width: min(440px, 100vw);
   min-width: 0;
   background-color: color-mix(in srgb, var(--raised) 72%, var(--pane-fill-strong));
 }
-.drawer.credentials {
-  padding-top: var(--h-titlebar);
+.drawer:has(> .account-profile) .drawer-head {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .credentials .page-body.narrow {
   flex: none;
