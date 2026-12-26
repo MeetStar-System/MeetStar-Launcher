@@ -427,13 +427,6 @@ function LauncherApp() {
     }
   }, [material])
 
-  // 主区尺寸停稳后播一次果冻回弹：窗口拖拽、最大化/还原都落在同一条路径上
-  useEffect(() => {
-    const element = mainRef.current
-    if (!element) return
-    return attachResizeJelly(element)
-  }, [])
-
   const takenNames = useMemo(() => apps.map((item) => item.name), [apps])
 
   /**
@@ -523,6 +516,14 @@ function LauncherApp() {
   const [displayedEntry, viewLeaving, stageRef] = useViewPresence(navigationEntry)
   const displayedView = displayedEntry.view
   const isHome = displayedView === 'library' && modsGame === null
+  const animatesGameLayout = startupReady && isHome && selected !== null
+  // 游戏首页的组件正在滑动时，主区回弹会再拉动一次整组内容。
+  useEffect(() => {
+    const element = mainRef.current
+    if (animatesGameLayout || !element) return
+    return attachResizeJelly(element)
+  }, [animatesGameLayout])
+
   const isTransparentHome = isHome && background.kind === 'none'
   const hasPageSurfaces = !isHome
   const gameArtwork = heroImage ?? gameCover
@@ -600,7 +601,7 @@ function LauncherApp() {
     ? tipFor(selectedTipsName, tipNth, toContentLocale(locale))
     : null
   const showHomeTip = isHome && homeTip !== null && !accountOpen
-  const homeLayoutRef = useLayoutMotion(startupReady && isHome && selected !== null)
+  const homeLayoutRef = useLayoutMotion(animatesGameLayout)
   const tipRef = useChangeTween<HTMLDivElement>(
     startupReady && showHomeTip ? homeTip : null,
     (el) => playFadeIn(el),

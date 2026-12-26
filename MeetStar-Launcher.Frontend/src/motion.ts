@@ -23,6 +23,7 @@ export function durations(): Record<string, number> {
     fast: 110,
     base: 170,
     enter: 210,
+    layout: 360,
     drawer: 460,
     stagger: 26,
     skeleton: 1100,
@@ -40,6 +41,7 @@ export function durations(): Record<string, number> {
       fast: read('fast'),
       base: read('base'),
       enter: read('enter'),
+      layout: read('layout'),
       drawer: read('drawer'),
       stagger: readStagger(fallback.stagger),
       skeleton: read('skeleton'),
@@ -75,7 +77,7 @@ function seconds(ms: number): number {
 
 /**
  * tokens.css 的 --ease-* 缓动名 → 该令牌的 cubic-bezier 字面值。
- * CSS 未就绪（单测、SSR）时回退到与 tokens.css 第 67-74 行一致的值，
+ * CSS 未就绪（单测、SSR）时回退到与 tokens.css 一致的值，
  * 保证同一变体在 CSS 与 GSAP 两侧落到同一条曲线，而非 power/back 的视觉近似。
  */
 const EASE_FALLBACK: Record<string, string> = {
@@ -378,6 +380,10 @@ export function useLayoutMotion(enabled: boolean): React.RefObject<HTMLDivElemen
         // 连续缩放时从当前画面位置接续，避免回跳到上一段补间的起点。
         const offsetX = previous.x - x + Number(gsap.getProperty(element, 'x'))
         const offsetY = previous.y - y + Number(gsap.getProperty(element, 'y'))
+        const timing = durations()
+        // 小位移紧跟窗口，跨列位移预留减速时间。
+        const distance = Math.hypot(offsetX, offsetY)
+        const duration = Math.min(timing.layout, timing.fast + distance / 2)
         previous.tween?.kill()
         const tween = gsap.fromTo(
           element,
@@ -385,8 +391,8 @@ export function useLayoutMotion(enabled: boolean): React.RefObject<HTMLDivElemen
           {
             x: 0,
             y: 0,
-            duration: seconds(durations().enter),
-            ease: easeOf('--ease-out'),
+            duration: seconds(duration),
+            ease: easeOf(duration <= timing.base ? '--ease-out' : '--ease-swift'),
             clearProps: 'transform',
           },
         )
