@@ -411,7 +411,7 @@ export default {
         vitest: { name: 'Vitest', role: '前端单元与组件测试' },
       },
       license: '开源许可',
-      licenseValue: 'MIT',
+      licenseValue: 'GPL-3.0-only',
     },
   },
   account: {

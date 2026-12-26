@@ -4,7 +4,7 @@
 
 **MSL启动器 —— 把你的 Paradox 游戏收拢到一个地方**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](./LICENSE)
+[![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue?style=flat-square)](./LICENSE)
 [![Platform](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS-64748b?style=flat-square)](https://github.com/MeetStar-System/MeetStar-Launcher)
 
 </div>
@@ -82,7 +82,7 @@ pnpm dev:desktop
 
 ## 许可证
 
-本项目基于 [MIT 许可证](./LICENSE)开源。
+本仓库采用 [GNU 通用公共许可证第 3 版（GPL-3.0-only）](./LICENSE)。原版本的 MIT 版权与许可声明保存在 [LICENSES/MIT.txt](./LICENSES/MIT.txt)。
 
 <div align="center">
 

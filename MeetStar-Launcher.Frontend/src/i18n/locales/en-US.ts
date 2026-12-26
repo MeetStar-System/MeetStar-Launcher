@@ -414,7 +414,7 @@ export default {
         vitest: { name: 'Vitest', role: 'Frontend unit and component tests' },
       },
       license: 'License',
-      licenseValue: 'MIT',
+      licenseValue: 'GPL-3.0-only',
     },
   },
   account: {
