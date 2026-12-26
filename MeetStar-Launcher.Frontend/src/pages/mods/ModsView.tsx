@@ -215,6 +215,7 @@ export default function ModsView({
       <>
         <Btn
           size="sm"
+          variant="ghost"
           disabled={locked}
           onClick={() => void perform(() => openModPage(game, provider, itemId))}
         >
@@ -222,6 +223,7 @@ export default function ModsView({
         </Btn>
         <Btn
           size="sm"
+          variant="ghost"
           disabled={locked}
           onClick={() =>
             void perform(async () => {
@@ -329,6 +331,7 @@ export default function ModsView({
         <strong title={name}>{name}</strong>
         <span className="mods-row-meta">
           {mod?.version && <span>{mod.version}</span>}
+          {mod && <span className="mods-inline-provider">{t(`mods.source.${mod.source}`)}</span>}
           {mod?.supportedVersion && (
             <span>{t('mods.supportedVersion', { version: mod.supportedVersion })}</span>
           )}
@@ -352,7 +355,7 @@ export default function ModsView({
   )
 
   return (
-    <section className="mods-view mods-manager mods-panel">
+    <section className="mods-view mods-manager">
       <header className="mods-heading">
         <Btn
           variant="ghost"
@@ -362,14 +365,14 @@ export default function ModsView({
             if (confirmLeave()) onBack()
           }}
         >
-          ←
+          <Icon name="chevron-right" className="mods-back-icon" size={17} />
         </Btn>
         <div className="mods-heading-copy">
           <h1 className="page-title">{t('mods.title')}</h1>
           <span className="mods-subtitle">{game}</span>
         </div>
         {data && (
-          <>
+          <div className="mods-pack-actions">
             <select
               className="mods-pack"
               aria-label={t('mods.packs')}
@@ -420,7 +423,7 @@ export default function ModsView({
               <Icon name="player-play-filled" size={12} />
               {launching ? t('home.launching') : t('mods.launch')}
             </Btn>
-          </>
+          </div>
         )}
       </header>
       {error !== null && (
@@ -939,18 +942,7 @@ export default function ModsView({
                     const name = mod?.name ?? id
                     return (
                       <li className="mods-row mods-item" key={id}>
-                        <div className="mods-item-heading">
-                          <span className="mods-item-icon" aria-hidden="true">
-                            {name
-                              .trim()
-                              .split(/\s+/)
-                              .slice(0, 2)
-                              .map((word) => Array.from(word)[0])
-                              .join('')
-                              .toUpperCase()}
-                          </span>
-                          {modLabel(mod, id)}
-                        </div>
+                        {modLabel(mod, id)}
                         <div className="mods-item-actions">
                           <div className="mods-links">{sourceButton(id)}</div>
                           {mod && (

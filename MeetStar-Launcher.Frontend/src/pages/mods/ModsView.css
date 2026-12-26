@@ -5,8 +5,7 @@
   z-index: var(--z-stage, 30);
   display: flex;
   flex-direction: column;
-  padding: var(--sp-5);
-  background: var(--pane-fill);
+  background: var(--pane-solid);
   overflow: hidden;
 }
 .mods-view {
@@ -186,18 +185,10 @@
 }
 
 .mods-manager {
-  /* 卡片固定 90% 实底：内页卡片压住壁纸与桌面，不随材质档走到 100% 实体 */
-  --mods-card-fill: color-mix(in srgb, var(--pane-solid) 90%, transparent);
   --ink-3: var(--ink-2);
   container-type: inline-size;
-}
-
-.mods-panel.mods-manager {
-  padding: var(--sp-5);
-  border-color: var(--line-strong);
-  background: var(--mods-card-fill);
-  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  padding: var(--sp-5) clamp(18px, 3vw, 40px);
+  scrollbar-gutter: stable;
 }
 
 .mods-manager .mods-heading {
@@ -212,9 +203,28 @@
   overflow-wrap: anywhere;
 }
 
+.mods-heading-copy .mods-subtitle {
+  display: block;
+  margin-top: var(--sp-1);
+}
+
+.mods-back-icon {
+  transform: rotate(180deg);
+}
+
+.mods-pack-actions {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
 .mods-manager .mods-notice {
   border: 0;
-  border-inline-start: 2px solid var(--line-strong);
+  padding: var(--sp-2) 0;
   border-radius: 0;
   background: transparent;
 }
@@ -226,7 +236,7 @@
 }
 
 .mods-manager .mods-notice.mods-error {
-  border-inline-start-color: var(--danger);
+  color: var(--danger);
 }
 
 .mods-manager .mods-actions {
@@ -272,7 +282,8 @@
 }
 .mods-manager .mods-field {
   min-width: 0;
-  flex: 0 1 180px;
+  width: 180px;
+  flex: 0 1 auto;
 }
 .mods-manager .mods-field input,
 .mods-pack,
@@ -302,6 +313,10 @@
   gap: var(--sp-2);
 }
 .mods-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--pane-solid);
   flex-wrap: wrap;
   gap: var(--sp-5);
   border-bottom: 1px solid var(--line-strong);
@@ -351,26 +366,54 @@
   inset-inline-end: var(--sp-1);
   margin-block: auto;
 }
+.mods-manager details.mods-notice {
+  margin: 0;
+  padding-block: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.mods-manager details.mods-notice summary {
+  cursor: pointer;
+}
+
 .mods-manager .mods-list {
   margin: 0;
 }
+.mods-installed .mods-list,
+.mods-enabled .mods-list {
+  margin-inline: calc(-1 * var(--sp-2));
+}
 .mods-item {
   gap: var(--sp-3);
-  padding: var(--sp-4) var(--sp-1);
+  padding: var(--sp-3) var(--sp-2);
+  min-height: 64px;
 }
 .mods-item:hover,
 .mods-item:focus-within {
-  background: var(--face-hover);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 .mods-item-heading {
   gap: var(--sp-3);
   flex: 1;
   min-width: 0;
 }
-.mods-item-heading strong {
-  font-size: var(--fs-title);
+.mods-item strong {
+  font-size: var(--fs-body);
+  font-weight: 600;
 }
-.mods-item-icon,
+.mods-item .mods-row-meta {
+  gap: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-sm);
+}
+.mods-inline-provider {
+  display: none;
+}
+.mods-enabled .mods-inline-provider {
+  display: inline;
+}
+
 .mods-item-heading .mods-order {
   display: grid;
   flex: none;
@@ -382,6 +425,7 @@
 }
 .mods-provider {
   width: 132px;
+  margin-inline-start: var(--sp-3);
 }
 .mods-links:empty {
   display: none;
@@ -395,41 +439,51 @@
     pointer-events: none;
   }
 }
-@container (max-width:720px) {
+@container (max-width: 850px) {
+  .mods-pack-actions {
+    width: 100%;
+    margin-top: var(--sp-2);
+  }
+  .mods-manager .mods-field {
+    flex: 1 1 140px;
+  }
+}
+
+@container (max-width: 630px) {
   .mods-toolbar {
     gap: var(--sp-2) var(--sp-4);
     padding-bottom: var(--sp-2);
   }
-  .mods-utilities {
+  .mods-utilities:has(.mods-search-control) {
     width: 100%;
     justify-content: flex-end;
   }
   .mods-search-control {
     flex: 1;
   }
+}
+
+@container (max-width: 720px) {
   .mods-item {
-    position: relative;
+    flex-wrap: wrap;
   }
   .mods-item-actions {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
   .mods-links {
-    position: absolute;
-    right: 48px;
-    background: var(--pane-solid);
-    z-index: 1;
+    flex-wrap: wrap;
   }
   .mods-provider {
     display: none;
+  }
+  .mods-inline-provider {
+    display: inline;
   }
 }
 @media (hover: none) {
   .mods-item {
     flex-wrap: wrap;
-  }
-  .mods-links {
-    position: static;
   }
   .mods-item-actions {
     margin-left: auto;
