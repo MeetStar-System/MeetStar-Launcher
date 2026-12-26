@@ -1,9 +1,9 @@
-/* 游戏页主区的 clip-path 限制子元素的背景采样，磨砂需要放在主区自身。 */
-.main:has(> .mods-overlay) {
-  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+.window:has(.mods-overlay) {
+  --pane-fill: var(--pane-solid);
+  --pane-fill-strong: var(--pane-solid);
+  background: var(--canvas);
 }
-/* 保留游戏壁纸，避免标题、提示和启动按钮透进模组列表。 */
+
 .main:has(> .mods-overlay) > .view-stage {
   visibility: hidden;
 }
@@ -325,16 +325,12 @@
   position: sticky;
   top: 0;
   z-index: 2;
+  background: var(--pane-solid);
+  margin-inline: calc(-1 * var(--sp-2));
+  padding-inline: var(--sp-2);
   flex-wrap: wrap;
   gap: var(--sp-5);
   border-bottom: 1px solid var(--line-strong);
-}
-.mods-manager[data-scrolled] .mods-toolbar {
-  margin-inline: calc(-1 * var(--sp-2));
-  padding-inline: var(--sp-2);
-  background: var(--pane-fill-strong);
-  -webkit-backdrop-filter: blur(var(--pane-blur));
-  backdrop-filter: blur(var(--pane-blur));
 }
 .mods-tab {
   color: var(--ink-2);

@@ -82,12 +82,13 @@ it('网格档只在游戏页显示游戏背景，导航返回与整合包离开�
     const tagline = container.querySelector('.home-tagline')?.textContent
     expect(tagline?.length).toBeGreaterThan(10)
     expect(tagline).toBe(introFor('Hearts of Iron IV', toContentLocale(currentLocale())))
-    const background = container.querySelector('.backdrop-image')
-    expect(background).not.toBeNull()
+    expect(container.querySelector('.backdrop-image')).not.toBeNull()
     expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('false')
     await click('.home-mods-actions button:first-child')
     expect(container.querySelector('.mods-editor')).not.toBeNull()
-    expect(container.querySelector('.backdrop-image')).toBe(background)
+    expect(container.querySelector('.backdrop-image')).toBeNull()
+    expect(container.querySelector('.window.is-home')).toBeNull()
+    expect(container.querySelector('.backdrop')).toBeNull()
 
     const main = container.querySelector<HTMLElement>('.main')!
     main.scrollTop = 240
@@ -103,6 +104,7 @@ it('网格档只在游戏页显示游戏背景，导航返回与整合包离开�
     await back()
     expect(confirmLeave).toHaveBeenCalledTimes(2)
     expect(container.querySelector('.mods-editor')).not.toBeNull()
+    expect(container.querySelector('.backdrop-image')).toBeNull()
 
     confirmLeave.mockReturnValue(true)
     await click('.sb-settings-slot button:nth-child(2)')
