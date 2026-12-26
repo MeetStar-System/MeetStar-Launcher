@@ -35,6 +35,7 @@ struct Scan<'a> {
     entries: usize,
     bytes: u64,
     target: Option<&'a Path>,
+    events: Option<(&'a str, &'a mut super::events::Scan)>,
 }
 
 impl Scan<'_> {
@@ -63,10 +64,21 @@ impl Scan<'_> {
         } else {
             None
         };
+        let mut script = self
+            .events
+            .as_mut()
+            .and_then(|(id, scan)| scan.buffer(id, &name, expected));
         let mut hash = Sha256::new();
         let mut bytes = 0;
         let mut buffer = [0u8; 64 * 1024];
         loop {
+            if self
+                .events
+                .as_ref()
+                .is_some_and(|(_, scan)| scan.cancelled())
+            {
+                return Err(error("分析已取消"));
+            }
             let count = input.read(&mut buffer).map_err(error)?;
             if count == 0 {
                 break;
@@ -74,6 +86,9 @@ impl Scan<'_> {
             bytes += count as u64;
             if bytes > expected || bytes > MAX_BYTES - self.bytes {
                 return Err(error("模组内容读取期间发生变化或超限"));
+            }
+            if let Some(script) = &mut script {
+                script.extend_from_slice(&buffer[..count]);
             }
             hash.update(&buffer[..count]);
             if let Some(output) = &mut output {
@@ -85,6 +100,9 @@ impl Scan<'_> {
         }
         if let Some(output) = output {
             output.sync_all().map_err(error)?;
+        }
+        if let (Some(script), Some((id, scan))) = (script, self.events.as_mut()) {
+            scan.file(id, &name, &script);
         }
         self.bytes += bytes;
         self.inventory.insert(
@@ -162,6 +180,14 @@ impl Scan<'_> {
 
 /// 读取完整内容，可同时复制到已创建的空暂存目录；失败时调用方销毁暂存。
 pub(super) fn inventory(source: &Path, target: Option<&Path>) -> Result<Inventory, String> {
+    scan_inventory(source, target, None)
+}
+
+pub(super) fn scan_inventory(
+    source: &Path,
+    target: Option<&Path>,
+    events: Option<(&str, &mut super::events::Scan)>,
+) -> Result<Inventory, String> {
     let metadata = fs::symlink_metadata(source).map_err(error)?;
     if super::import::is_link(&metadata) {
         return Err(error("内容根为符号链接"));
@@ -171,6 +197,7 @@ pub(super) fn inventory(source: &Path, target: Option<&Path>) -> Result<Inventor
         entries: 0,
         bytes: 0,
         target,
+        events,
     };
     if metadata.is_dir() {
         scan.folder(source, "")?;

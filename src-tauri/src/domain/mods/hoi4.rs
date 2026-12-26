@@ -695,7 +695,7 @@ mod tests {
             name: "Test".into(),
             mod_ids: vec![base.clone(), addon.clone()],
         };
-        let report = super::super::analysis::analyze(&entries, &pack.mod_ids);
+        let report = super::super::analysis::analyze(&entries, &pack.mod_ids, None);
         assert!(report
             .conflicts
             .iter()

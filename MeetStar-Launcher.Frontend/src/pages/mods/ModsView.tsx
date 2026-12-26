@@ -21,6 +21,7 @@ import {
   openModPage,
   saveModpack,
   analyzeMods,
+  cancelEventAnalysis,
   checkModpack,
   previewModpack,
   updateModpack,
@@ -39,6 +40,7 @@ import Icon from '../../components/ui/Icon'
 import Switch from '../../components/ui/Switch'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { packDiff } from './packDiff'
+import EventReport from './EventReport'
 import './ModsView.css'
 
 /** 页面导航在卸载编辑器前询问是否丢弃未保存的整合包。 */
@@ -152,6 +154,19 @@ export default function ModsView({
   const checks = checked?.scan === data ? checked.items : null
   const checkBusy = checking && !checks
   const request = useRef(0)
+  const eventRequest = useRef<number | null>(null)
+  const [analyzing, setAnalyzing] = useState(false)
+  useEffect(
+    () => () => {
+      const id = eventRequest.current
+      if (id !== null) {
+        eventRequest.current = null
+        request.current++
+        void cancelEventAnalysis(id).catch(console.error)
+      }
+    },
+    [],
+  )
   const [history, setHistory] = useState<ModpackRevision[] | null>(null)
 
   useEffect(() => {
@@ -268,9 +283,39 @@ export default function ModsView({
     (id) =>
       !searchQuery || `${modById.get(id)?.name ?? ''} ${id}`.toLowerCase().includes(searchQuery),
   )
-  const locked = busy || launching
+  const locked = busy || launching || analyzing
   const onlineId = sourceInput.trim()
   const validOnlineId = /^[1-9][0-9]{0,19}$/.test(onlineId)
+
+  async function runAnalysis(deep: boolean) {
+    const seq = ++request.current
+    const id = deep ? Date.now() : undefined
+    eventRequest.current = id ?? null
+    setAnalyzing(true)
+    setStatus('')
+    setReport(null)
+    setError(null)
+    try {
+      const value = await analyzeMods(game, { ...draft, name: draft.name.trim() }, id)
+      if (seq === request.current) setReport({ key: draftKey, scan: data, value })
+    } catch (reason) {
+      if (seq === request.current) setError(reason)
+    } finally {
+      if (seq === request.current) {
+        eventRequest.current = null
+        setAnalyzing(false)
+      }
+    }
+  }
+
+  function cancelScan() {
+    const id = eventRequest.current
+    if (id === null) return
+    request.current++
+    eventRequest.current = null
+    setAnalyzing(false)
+    void cancelEventAnalysis(id).catch(setError)
+  }
 
   async function perform(action: () => Promise<void>) {
     setBusy(true)
@@ -605,7 +650,7 @@ export default function ModsView({
               <Menu.Trigger
                 className="btn btn-ghost"
                 aria-label={t('mods.moreActions')}
-                disabled={locked || !originalName}
+                disabled={locked || (!originalName && !draft.modIds.length)}
               >
                 •••
               </Menu.Trigger>
@@ -616,116 +661,129 @@ export default function ModsView({
                   align="end"
                   collisionPadding={12}
                 >
-                  <Menu.Item className="menu-item" onSelect={() => openNaming('rename')}>
-                    {t('mods.edit')}
-                  </Menu.Item>
-                  <Menu.Item className="menu-item" onSelect={() => openNaming('copy')}>
-                    {t('mods.copy')}
-                  </Menu.Item>
-                  <Menu.Item
-                    className="menu-item"
-                    disabled={locked || !originalName}
-                    onSelect={() => {
-                      if (isDirty) {
-                        setStatus(t('mods.saveFirst'))
-                        return
-                      }
-                      void perform(async () => setPreview(await previewModpack(game, draft)))
-                    }}
-                  >
-                    {t('mods.compare')}
-                  </Menu.Item>
-                  <Menu.Item
-                    className="menu-item"
-                    disabled={locked || isDirty || !originalName}
-                    onSelect={() =>
-                      originalName &&
-                      void perform(async () => {
-                        if (await exportModpack(game, originalName))
-                          setStatus(t('mods.packExported'))
-                      })
-                    }
-                  >
-                    {t('mods.exportPack')}
-                  </Menu.Item>
-                  {isSnapshot && (
-                    <Menu.Item
-                      className="menu-item"
-                      disabled={locked}
-                      onSelect={() =>
-                        originalName &&
-                        window.confirm(t('mods.exportReferencesConfirm')) &&
-                        void perform(async () => {
-                          if (await exportModpack(game, originalName, true))
-                            setStatus(t('mods.packExported'))
-                        })
-                      }
-                    >
-                      {t('mods.exportReferences')}
-                    </Menu.Item>
+                  {originalName && (
+                    <>
+                      {' '}
+                      <Menu.Item className="menu-item" onSelect={() => openNaming('rename')}>
+                        {t('mods.edit')}
+                      </Menu.Item>
+                      <Menu.Item className="menu-item" onSelect={() => openNaming('copy')}>
+                        {t('mods.copy')}
+                      </Menu.Item>
+                      <Menu.Item
+                        className="menu-item"
+                        disabled={locked || !originalName}
+                        onSelect={() => {
+                          if (isDirty) {
+                            setStatus(t('mods.saveFirst'))
+                            return
+                          }
+                          void perform(async () => setPreview(await previewModpack(game, draft)))
+                        }}
+                      >
+                        {t('mods.compare')}
+                      </Menu.Item>
+                      <Menu.Item
+                        className="menu-item"
+                        disabled={locked || isDirty || !originalName}
+                        onSelect={() =>
+                          originalName &&
+                          void perform(async () => {
+                            if (await exportModpack(game, originalName))
+                              setStatus(t('mods.packExported'))
+                          })
+                        }
+                      >
+                        {t('mods.exportPack')}
+                      </Menu.Item>
+                      {isSnapshot && (
+                        <Menu.Item
+                          className="menu-item"
+                          disabled={locked}
+                          onSelect={() =>
+                            originalName &&
+                            window.confirm(t('mods.exportReferencesConfirm')) &&
+                            void perform(async () => {
+                              if (await exportModpack(game, originalName, true))
+                                setStatus(t('mods.packExported'))
+                            })
+                          }
+                        >
+                          {t('mods.exportReferences')}
+                        </Menu.Item>
+                      )}
+                    </>
                   )}
                   <Menu.Item
                     className="menu-item"
-                    disabled={locked || !draft.name.trim()}
-                    onSelect={() =>
-                      void perform(async () => {
-                        const seq = ++request.current
-                        const value = await analyzeMods(game, { ...draft, name: draft.name.trim() })
-                        if (seq === request.current) setReport({ key: draftKey, scan: data, value })
-                      })
-                    }
+                    disabled={locked || (!draft.name.trim() && !draft.modIds.length)}
+                    onSelect={() => void runAnalysis(false)}
                   >
                     {t('mods.analyze')}
                   </Menu.Item>
                   <Menu.Item
                     className="menu-item"
-                    disabled={locked || isDirty || !originalName}
-                    onSelect={() => void refresh(true)}
+                    disabled={locked || !draft.modIds.length}
+                    onSelect={() => void runAnalysis(true)}
                   >
-                    {t('mods.checkPack')}
+                    {t('mods.deepAnalyze')}
                   </Menu.Item>
-                  <Menu.Item
-                    className="menu-item"
-                    disabled={locked || isDirty || !originalName}
-                    onSelect={() =>
-                      originalName &&
-                      void perform(async () => {
-                        setHistory(await modpackHistory(game, originalName))
-                      })
-                    }
-                  >
-                    {t('mods.history')}
-                  </Menu.Item>
-                  <Menu.Item
-                    className="menu-item"
-                    disabled={
-                      locked ||
-                      isDirty ||
-                      !originalName ||
-                      (missing > 0 &&
-                        !(
-                          isSnapshot &&
-                          issues.length > 0 &&
-                          issues.every((item) => item.status === 'recoverable')
-                        ))
-                    }
-                    onSelect={() =>
-                      originalName &&
-                      window.confirm(t('mods.lockConfirm')) &&
-                      void perform(async () => {
-                        await lockModpack(game, originalName)
-                        setData(await loadMods(game))
-                        setHistory(await modpackHistory(game, originalName))
-                        setStatus(t('mods.locked'))
-                      })
-                    }
-                  >
-                    {t('mods.lockVersion')}
-                  </Menu.Item>
-                  <Menu.Separator />
-                  <Menu.Item className="menu-item danger" onSelect={() => setConfirmDelete(true)}>
-                    {t('common.delete')}
-                  </Menu.Item>
+                  {originalName && (
+                    <>
+                      <Menu.Item
+                        className="menu-item"
+                        disabled={locked || isDirty || !originalName}
+                        onSelect={() => void refresh(true)}
+                      >
+                        {t('mods.checkPack')}
+                      </Menu.Item>
+                      <Menu.Item
+                        className="menu-item"
+                        disabled={locked || isDirty || !originalName}
+                        onSelect={() =>
+                          originalName &&
+                          void perform(async () => {
+                            setHistory(await modpackHistory(game, originalName))
+                          })
+                        }
+                      >
+                        {t('mods.history')}
+                      </Menu.Item>
+                      <Menu.Item
+                        className="menu-item"
+                        disabled={
+                          locked ||
+                          isDirty ||
+                          !originalName ||
+                          (missing > 0 &&
+                            !(
+                              isSnapshot &&
+                              issues.length > 0 &&
+                              issues.every((item) => item.status === 'recoverable')
+                            ))
+                        }
+                        onSelect={() =>
+                          originalName &&
+                          window.confirm(t('mods.lockConfirm')) &&
+                          void perform(async () => {
+                            await lockModpack(game, originalName)
+                            setData(await loadMods(game))
+                            setHistory(await modpackHistory(game, originalName))
+                            setStatus(t('mods.locked'))
+                          })
+                        }
+                      >
+                        {t('mods.lockVersion')}
+                      </Menu.Item>
+                      <Menu.Separator />
+                      <Menu.Item
+                        className="menu-item danger"
+                        onSelect={() => setConfirmDelete(true)}
+                      >
+                        {t('common.delete')}
+                      </Menu.Item>
+                    </>
+                  )}
                 </Menu.Content>
               </Menu.Portal>
             </Menu.Root>
@@ -896,6 +954,17 @@ export default function ModsView({
       {!naming && error !== null && (
         <div className="mods-notice mods-error" role="alert">
           {errorMessage(error)}
+        </div>
+      )}
+      {analyzing && (
+        <div className="mods-panel-heading" role="status">
+          <progress />
+          {t(eventRequest.current ? 'mods.deepAnalyze' : 'mods.analyze')}
+          {eventRequest.current && (
+            <Btn size="sm" onClick={cancelScan}>
+              {t('common.cancel')}
+            </Btn>
+          )}
         </div>
       )}
       {status && (
@@ -1194,6 +1263,9 @@ export default function ModsView({
                     conflicts: currentReport.conflicts.length,
                   })}
                 </p>
+                {currentReport.events && (
+                  <EventReport report={currentReport.events} mods={modById} />
+                )}
                 {currentReport.suggestedOrder &&
                   JSON.stringify(currentReport.suggestedOrder) !== JSON.stringify(draft.modIds) && (
                     <Btn

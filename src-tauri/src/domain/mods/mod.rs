@@ -6,6 +6,8 @@ mod cgsf;
 mod content;
 mod cs;
 mod descriptor;
+mod events;
+pub(crate) use events::{begin, cancel};
 mod dotnet;
 mod hoi4;
 mod import;
@@ -129,11 +131,15 @@ pub fn analyze(
     game: &str,
     documents_dir: &Path,
     pack: &Modpack,
+    event_request: Option<u64>,
 ) -> Result<analysis::Report, String> {
-    if !valid_pack(pack) {
+    if !valid_draft(pack) {
         return Err("MOD_INVALID: 整合包名称或模组列表无效".into());
     }
     let kind = kind_by_game(game)?;
+    if event_request.is_some() && kind != Kind::Hoi4 {
+        return Err("MOD_UNSUPPORTED: 仅支持 HOI4 事件分析".into());
+    }
     let records = load_records(&packs_path(kind))?;
     if let Some(locks) = records
         .iter()
@@ -141,14 +147,14 @@ pub fn analyze(
         .and_then(|record| record.current().locks.as_ref())
     {
         let entries = revisions::entries(&revisions::object_dir(), locks)?;
-        return Ok(analysis::analyze(&entries, &pack.mod_ids));
+        return Ok(analysis::analyze(&entries, &pack.mod_ids, event_request));
     }
     let (entries, warnings) = match kind {
         Kind::Hoi4 => hoi4::scan(&hoi4::data_dir(documents_dir))?,
         // 内置根不可从库外定位且 builtin 条目不可被引用，分析时省略。
         Kind::Cities => cs::scan_user_only()?,
     };
-    let mut report = analysis::analyze(&entries, &pack.mod_ids);
+    let mut report = analysis::analyze(&entries, &pack.mod_ids, event_request);
     report.warnings.extend(warnings);
     Ok(report)
 }
@@ -193,9 +199,12 @@ fn load_packs(path: &Path) -> Result<Vec<Modpack>, String> {
 }
 
 fn valid_pack(pack: &Modpack) -> bool {
+    !pack.name.is_empty() && valid_draft(pack)
+}
+
+fn valid_draft(pack: &Modpack) -> bool {
     let mut unique = HashSet::new();
-    !pack.name.is_empty()
-        && pack.name.chars().count() <= 100
+    pack.name.chars().count() <= 100
         && !pack.name.chars().any(char::is_control)
         && pack.mod_ids.len() <= 2000
         && pack

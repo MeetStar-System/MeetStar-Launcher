@@ -31,7 +31,36 @@ export interface ModState {
   lockedPacks?: string[]
 }
 
+/** HOI4 事件分析报告。解析不完整时保留可定位的警告。 */
+export interface EventAnalysis {
+  files: number
+  definitions: number
+  truncated: boolean
+  warnings: {
+    modId: string
+    path: string
+    line: number
+    reason: 'size' | 'tokens' | 'encoding' | 'syntax' | 'namespace'
+  }[]
+  groups: {
+    id: string
+    acrossMods: boolean
+    mixedTypes: boolean
+    identical: boolean
+    locations: {
+      modId: string
+      path: string
+      line: number
+      kind: string
+      snippet: string
+      samePath: boolean
+      replaced: boolean
+    }[]
+  }[]
+}
+
 export interface ModAnalysis {
+  events?: EventAnalysis
   issues: { kind: string; modId: string; dependency: string; candidates: string[] }[]
   suggestedOrder: string[] | null
   conflicts: { kind: string; path: string; modIds: string[] }[]

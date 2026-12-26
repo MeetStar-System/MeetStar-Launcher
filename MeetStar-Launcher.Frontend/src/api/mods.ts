@@ -75,9 +75,18 @@ export function checkModpack(game: string, pack: Modpack): Promise<ModCheck[]> {
   return invokeCommand('modpack_check', { game, pack })
 }
 
-/** 分析草稿依赖与文件覆盖风险。 */
-export function analyzeMods(game: string, pack: Modpack): Promise<ModAnalysis> {
-  return invokeCommand('mods_analyze', { game, pack })
+/** 停止对应的事件扫描；旧请求不会取消新的扫描。 */
+export function cancelEventAnalysis(eventRequest: number): Promise<void> {
+  return invokeCommand('mods_cancel_analysis', { eventRequest })
+}
+
+/** 指定请求标识时附带 HOI4 事件重复报告，失败由页面显示。 */
+export function analyzeMods(
+  game: string,
+  pack: Modpack,
+  eventRequest?: number,
+): Promise<ModAnalysis> {
+  return invokeCommand('mods_analyze', { game, pack, eventRequest })
 }
 
 /** 获取整合包不可变修订记录。 */

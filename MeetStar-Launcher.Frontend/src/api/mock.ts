@@ -197,7 +197,33 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
       detail: null,
       taskId: null,
     })),
+  mods_cancel_analysis: () => undefined,
   mods_analyze: (params) => ({
+    events: params?.eventRequest
+      ? {
+          files: 2,
+          definitions: 2,
+          truncated: false,
+          warnings: [],
+          groups: [
+            {
+              id: 'demo.1',
+              acrossMods: (params.pack as Modpack).modIds.length > 1,
+              mixedTypes: false,
+              identical: false,
+              locations: [0, 1].map((i) => ({
+                modId: (params.pack as Modpack).modIds[i] ?? (params.pack as Modpack).modIds[0],
+                path: 'events/demo_' + i + '.txt',
+                line: i + 4,
+                kind: 'country_event',
+                snippet: 'id = demo.1\ntitle = demo.title_' + i,
+                samePath: false,
+                replaced: false,
+              })),
+            },
+          ],
+        }
+      : undefined,
     issues: [],
     conflicts: [],
     warnings: [],

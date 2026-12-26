@@ -102,6 +102,7 @@ MeetStar-Launcher/
       │  ├─ steam.rs                 Steam 库读取
       │  ├─ mods/                    Mod 管理与整合包服务
       │  │  ├─ update.rs             清单更新预览和修订校验
+      │  │  ├─ events.rs             HOI4 事件定义索引与重复定位
       │  │  ├─ preflight.rs          已保存整合包的只读内容预检
       │  │  ├─ mod.rs                整合包持久化、扫描和启动编排
       │  │  ├─ descriptor.rs         模组描述文件解析
@@ -181,7 +182,8 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - Mod：`mods_state(game)` 返回 `{ mods, packs, dataDirectory, warnings, lockedPacks }`；`modpack_save(game, pack, originalName?)` 与 `modpack_delete(game, name)` 返回整合包列表。`launch_app(name, modpack?)` 指定整合包时检查已声明依赖，重新扫描或校验锁定快照，按顺序写入 HOI4 的 `dlc_load.json`，备份至同目录 `dlc_load.json.msl.bak`，保留 DLC 与其他字段。未指定整合包时使用游戏现有配置。
 - 整合包更新：编辑器「与清单比较」通过 `modpack_preview(game, pack)` 打开原生选择器，取消返回 null。宿主在库锁外预检，返回 token、当前修订、候选清单、锁及逐项状态。宿主只保留最近一次预览的路径、文件摘要和目标修订标识。前端按共同项的最长递增子序列标出移动项。`modpack_update(game, token, unlock)` 在库锁内复核游戏、记录、修订与文件摘要，过期或解除锁定未确认时报 MOD_INVALID，写入失败报 MOD_IO。保留本地包名，内容有变化时追加修订，游戏当前配置由显式切包或启动时应用。
 - 整合包预检：`modpack_check(game, pack)` 仅接受匹配已保存内容的整合包，返回按顺序排列的 `{ id, status, expected, actual, taskId, detail }` 数组。状态为 installed（引用可用）、verified（快照有效）、recoverable（可重新锁定）、mismatch（本机内容不同）、damaged（快照校验失败）、unknown（读取异常）、missing（缺失）。修订变化返回 MOD_INVALID。平台任务可带 scanError，表示扫描异常或未适配，未找到项需重新核实。
-- Mod 分析：`mods_analyze(game, pack)` 返回 `{ issues, suggestedOrder, conflicts, warnings }`；未知依赖信息、缺失、歧义、循环、未启用及顺序异常分别报告。冲突为同路径重复/覆盖、大小写及目录替换风险，扫描不足写入 `warnings`。
+- HOI4 深入分析：普通分析与深入分析均可检查未命名草稿，持久化仍要求名称。传入非零 eventRequest 时，在现有目录或 ZIP 文件扫描中解析 events 下的 UTF-8 文本。events 报告含文件数、定义数、重复组和解析警告。只识别顶层 country_event、news_event 的直接 id，要求文件内声明 add_namespace，ID 后缀支持字母、数字和下划线。重复 ID 按同模组和跨模组展示，摘要一致、跨类型、路径覆盖和目录替换另作标记。单文件上限 4 MiB 和 30 万词元，每次最多 5 万定义，报告最多 2000 个位置，超限或解析失败时保留文件分析结果。结果只供排查，不调整顺序或阻止启动。`mods_cancel_analysis(eventRequest)` 取消对应深入分析，新深入分析替代上一请求。
+- Mod 分析：`mods_analyze(game, pack, eventRequest?)` 返回 `{ issues, suggestedOrder, conflicts, warnings, events? }`；未知依赖信息、缺失、歧义、循环、未启用及顺序异常分别报告。冲突为同路径重复/覆盖、大小写及目录替换风险，扫描不足写入 `warnings`。
 - 修订：`modpack_history(game, name)` 返回修订列表；`modpack_lock(game, name)` 创建内容快照并追加修订；`modpack_rollback(game, name, number)` 恢复历史修订并追加新记录，后二者返回整合包列表。锁定期间修订变化则拒绝提交。
 - Mod 导入与在线来源：`mods_import(game, sourceType, localName?, paradoxId?)` 通过原生对话框选择目录（`folder`）或 ZIP（`zip`），安装成功返回模组 ID，取消返回 `null`；`mods_workshop_lookup(id)` 返回 HOI4 公开 Steam 条目的 `{ id, title }`；`mods_open_page(source, id?)` 打开指定平台的官方页面。Steam 订阅及下载由 Steam 执行，Paradox 下载由官方页面执行。
 - 整合包交换：`modpack_import(game)` 返回已保存的新整合包（取消为 `null`）；`modpack_export(game, name, referencesOnly?)` 导出已保存的整合包（取消为 `false`），显式 `referencesOnly: true` 导出 v1 引用清单。文件格式见 [社区整合包规范](modpack-format.md)。

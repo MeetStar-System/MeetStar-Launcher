@@ -180,6 +180,7 @@ pub fn mods_task_forget(state: LibState<'_>, id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn mods_analyze(
     app: AppHandle,
+    event_request: Option<u64>,
     game: String,
     pack: Modpack,
 ) -> Result<impl serde::Serialize, String> {
@@ -191,9 +192,20 @@ pub async fn mods_analyze(
         let state: LibState<'_> = app.state();
         with_library(&state, |lib| mods::require_game(lib, &game).map(|_| ()))?;
     }
-    tauri::async_runtime::spawn_blocking(move || mods::analyze(&game, &documents, &pack))
-        .await
-        .map_err(|e| format!("MOD_IO: {e}"))?
+    if let Some(id) = event_request {
+        mods::begin(id)?;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        mods::analyze(&game, &documents, &pack, event_request)
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 取消指定深入分析，已结束或被替换的请求不影响当前扫描。
+#[tauri::command]
+pub fn mods_cancel_analysis(event_request: u64) {
+    mods::cancel(event_request);
 }
 
 /// 检查已保存整合包的内容，修订变化时要求刷新后重试。

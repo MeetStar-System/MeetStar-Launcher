@@ -160,7 +160,11 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(host.textContent).toContain('mods.checkSummary')
     await act(async () => button('mods.recheck').click())
     expect(host.textContent).toContain('mods.checkLocal')
+    await menuAction('mods.deepAnalyze')
+    expect(host.querySelector('.mods-events')?.textContent).toContain('events/demo_0.txt:4')
+    expect(host.querySelector('.mods-events')?.textContent).toContain('mods.eventWithin')
     await menuAction('mods.analyze')
+    expect(host.querySelector('.mods-events')).toBeNull()
     expect(host.textContent).toContain('mods.analysisCounts')
     const enable = host.querySelector<HTMLButtonElement>(
       '.mods-installed [role="switch"][aria-checked="false"]',

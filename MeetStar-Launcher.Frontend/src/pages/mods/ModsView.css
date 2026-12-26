@@ -631,3 +631,31 @@
 .mods-comparison details > div {
   padding: var(--sp-1) var(--sp-3);
 }
+
+.mods-events {
+  max-height: 42vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-block: var(--sp-2);
+}
+.mods-events select {
+  max-width: 48%;
+  margin-left: auto;
+  color: var(--ink);
+  background: var(--pane-solid);
+  border: 1px solid var(--line);
+  padding: var(--sp-1);
+}
+.mods-events summary {
+  cursor: pointer;
+  padding-block: var(--sp-2);
+}
+.mods-events article {
+  padding-inline: var(--sp-3);
+  border-left: 2px solid var(--accent);
+}
+.mods-events pre {
+  white-space: pre-wrap;
+  user-select: text;
+  margin-block: var(--sp-2);
+}
