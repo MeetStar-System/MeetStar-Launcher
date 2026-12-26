@@ -87,8 +87,8 @@ it('网格档只在游戏页显示游戏背景，导航返回与整合包离开�
     await click('.home-mods-actions button:first-child')
     expect(container.querySelector('.mods-editor')).not.toBeNull()
     expect(container.querySelector('.backdrop-image')).toBeNull()
-    expect(container.querySelector('.window.is-home')).toBeNull()
-    expect(container.querySelector('.backdrop')).toBeNull()
+    expect(container.querySelector('.window.has-page-surfaces')).not.toBeNull()
+    expect(container.querySelector('.backdrop')).not.toBeNull()
 
     const main = container.querySelector<HTMLElement>('.main')!
     main.scrollTop = 240

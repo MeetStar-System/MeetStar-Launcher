@@ -519,8 +519,7 @@ function LauncherApp() {
   const displayedView = displayedEntry.view
   const isHome = displayedView === 'library' && modsGame === null
   const isTransparentHome = isHome && background.kind === 'none'
-  const hasPageSurfaces =
-    displayedView === 'settings' || displayedView === 'collection' || displayedView === 'downloads'
+  const hasPageSurfaces = !isHome
   const gameArtwork = heroImage ?? gameCover
   const showTransparentArtwork =
     background.kind === 'none' &&
@@ -530,8 +529,7 @@ function LauncherApp() {
     gameArtwork !== null
   const clipGridArtwork =
     background.kind === 'grid' && background.showGameArtworkInGrid && isHome && selected !== null
-  const showBackground =
-    startupReady && modsGame === null && (background.kind !== 'none' || showTransparentArtwork)
+  const showBackground = startupReady && (background.kind !== 'none' || showTransparentArtwork)
   const hideGridArtwork = background.kind === 'grid' && hasPageSurfaces
   // 网格档只有在开关开启时才把游戏图叠进主内容区；关闭时只有网格底层。
   const backdropImage =
@@ -644,10 +642,7 @@ function LauncherApp() {
   } as React.CSSProperties
 
   /** 透明档叠回窗口的画布浓度：0 完全透出桌面，100 只剩窗口底色。 */
-  const surfaceVeil =
-    background.kind === 'none' && modsGame === null && !hasPageSurfaces && !showTransparentArtwork
-      ? background.opacity / 100
-      : 0
+  const surfaceVeil = isTransparentHome && !showTransparentArtwork ? background.opacity / 100 : 0
 
   const selectedBusy = selected !== null && launching === selected.name
 
