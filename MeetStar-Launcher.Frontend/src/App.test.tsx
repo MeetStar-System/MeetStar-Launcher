@@ -18,6 +18,37 @@ vi.mock('./wallpaper', async (importOriginal) => ({
   loadWallpaper: async () => null,
 }))
 
+it('首页一言同日重开保持一致，本地午夜自动更换', async () => {
+  installMockHost()
+  writeSelectedGame(null)
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(new Date(2026, 11, 26, 23, 59, 59))
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  let root = createRoot(container)
+  const quote = () => container.querySelector('.home-quote')?.textContent
+
+  try {
+    await act(async () => root.render(<App />))
+    const todayQuote = quote()
+    expect(todayQuote).toBeTruthy()
+
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    await act(async () => root.render(<App />))
+    expect(quote()).toBe(todayQuote)
+
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(quote()).toBeTruthy()
+    expect(quote()).not.toBe(todayQuote)
+  } finally {
+    await act(async () => root.unmount())
+    vi.useRealTimers()
+    container.remove()
+    localStorage.clear()
+  }
+})
+
 it('「无」档默认不显示游戏背景，开启开关后游戏页恢复显示', async () => {
   installMockHost()
   writeSelectedGame('Hearts of Iron IV')

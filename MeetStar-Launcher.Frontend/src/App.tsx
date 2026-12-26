@@ -261,7 +261,6 @@ function syncAppearance(
 function LauncherApp() {
   const { t, locale } = useLocale()
 
-  const [lastHomeQuote, setLastHomeQuote] = useState<string>()
   const [apps, setApps] = useState<LauncherApp[]>([])
   const [startupReady, setStartupReady] = useState(false)
   const desktop = isDesktop()
@@ -1355,7 +1354,7 @@ function LauncherApp() {
                   locale={locale}
                   version={selected ? gameVersionLabel : null}
                 />
-                {!selected && <HomeQuote previousQuote={lastHomeQuote} onShow={setLastHomeQuote} />}
+                {!selected && <HomeQuote />}
                 {showHomeTip && (
                   <div ref={tipRef} className="home-tip" key={homeTip}>
                     <div className="home-tip-head">
@@ -1501,18 +1500,35 @@ function LauncherApp() {
   )
 }
 
-function HomeQuote({
-  previousQuote,
-  onShow,
-}: {
-  previousQuote: string | undefined
-  onShow: (quote: string) => void
-}) {
-  const [quote] = useState(() => {
-    const choices = homeQuotes.filter((line) => line !== previousQuote)
-    return choices.length ? choices[Math.floor(Math.random() * choices.length)] : homeQuotes[0]
-  })
-  useEffect(() => onShow(quote), [onShow, quote])
+function homeQuoteForDate(now: Date): string {
+  // 用本地年月日计算日序，夏令时不会影响轮换顺序。
+  const day = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000
+  const index = ((day % homeQuotes.length) + homeQuotes.length) % homeQuotes.length
+  return homeQuotes[index] ?? ''
+}
+
+function HomeQuote() {
+  const [quote, setQuote] = useState(() => homeQuoteForDate(new Date()))
+
+  useEffect(() => {
+    let timer: number
+
+    function updateQuote() {
+      window.clearTimeout(timer)
+      const now = new Date()
+      setQuote(homeQuoteForDate(now))
+      const midnight = new Date(now)
+      midnight.setHours(24, 0, 0, 0)
+      timer = window.setTimeout(updateQuote, midnight.getTime() - now.getTime())
+    }
+
+    updateQuote()
+    window.addEventListener('focus', updateQuote)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', updateQuote)
+    }
+  }, [])
 
   return <HomeTypedText text={quote} className="home-quote" lang="zh-CN" title={quote} isSlow />
 }
