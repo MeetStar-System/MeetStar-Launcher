@@ -119,3 +119,15 @@ mod tests {
         }
     }
 }
+
+/// 当前 Steam 用户的 HOI4 订阅。宿主无对应能力时保留本地模组管理。
+pub(crate) fn workshop_subscriptions() -> Result<Vec<String>, String> {
+    #[cfg(all(feature = "accounts", target_os = "windows"))]
+    {
+        steam::workshop_subscriptions()
+    }
+    #[cfg(not(all(feature = "accounts", target_os = "windows")))]
+    {
+        Err("MOD_UNSUPPORTED: 当前构建不支持 Steam 订阅查询".into())
+    }
+}

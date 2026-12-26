@@ -1,4 +1,4 @@
-//! HOI4 本地描述文件与 Steam 创意工坊适配。仅在显式整合包启动时写入游戏用户目录。
+//! HOI4 本地描述文件与 Steam 创意工坊适配。用户显式应用或启动整合包时写入游戏用户目录。
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -35,10 +35,10 @@ pub(super) fn snapshot_entry(
     }
     let source = id.split_once(':').map_or("local", |(source, _)| source);
     let info = info(id.into(), &details.fields, id, source, true);
-    let unique = format!("{:x}", md5::Md5::digest(id.as_bytes()));
+
     Ok(Entry {
         info,
-        reference: format!("mod/msl_locked_{unique}_{hash}.mod"),
+        reference: locked_reference(id, hash),
         generated: Some(format!(
             "{GENERATED_MARKER}{}\npath=\"{absolute}\"\n",
             details.portable_text
@@ -46,6 +46,11 @@ pub(super) fn snapshot_entry(
         content: Some(path),
         details,
     })
+}
+
+fn locked_reference(id: &str, hash: &str) -> String {
+    let unique = format!("{:x}", md5::Md5::digest(id.as_bytes()));
+    format!("mod/msl_locked_{unique}_{hash}.mod")
 }
 
 pub(super) struct Entry {
@@ -101,6 +106,24 @@ fn workshop_id(value: &str) -> bool {
     !value.is_empty() && value.len() <= 20 && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+fn local_identity(file_name: &str, fields: &HashMap<String, String>) -> (String, &'static str) {
+    let remote_id = fields.get("remote_file_id").filter(|id| workshop_id(id));
+    let paradox_id = file_name
+        .strip_prefix("msl_paradox_")
+        .and_then(|name| name.strip_suffix(".mod"))
+        .filter(|id| super::manifest::numeric_id(id));
+    if let Some(id) = paradox_id {
+        (format!("paradox:{id}"), "paradox")
+    } else if file_name.starts_with("msl_local_") {
+        (format!("local:{file_name}"), "local")
+    } else {
+        match remote_id {
+            Some(id) => (format!("steam:{id}"), "steam"),
+            None => (format!("local:{file_name}"), "local"),
+        }
+    }
+}
+
 fn local_entry(path: &Path, game_dir: &Path) -> Result<Option<Entry>, String> {
     let file_name = path
         .file_name()
@@ -111,27 +134,13 @@ fn local_entry(path: &Path, game_dir: &Path) -> Result<Option<Entry>, String> {
         return Ok(None);
     }
     let fields = &details.fields;
-    let remote_id = fields.get("remote_file_id").filter(|id| workshop_id(id));
     let available = fields
         .get("path")
         .is_some_and(|value| game_dir.join(value).is_dir())
         || fields
             .get("archive")
             .is_some_and(|value| game_dir.join(value).is_file());
-    let paradox_id = file_name
-        .strip_prefix("msl_paradox_")
-        .and_then(|name| name.strip_suffix(".mod"))
-        .filter(|id| super::manifest::numeric_id(id));
-    let (id, source) = if let Some(id) = paradox_id {
-        (format!("paradox:{id}"), "paradox")
-    } else if file_name.starts_with("msl_local_") {
-        (format!("local:{file_name}"), "local")
-    } else {
-        match remote_id {
-            Some(id) => (format!("steam:{id}"), "steam"),
-            None => (format!("local:{file_name}"), "local"),
-        }
-    };
+    let (id, source) = local_identity(file_name, fields);
     let content = fields
         .get("path")
         .map(|value| game_dir.join(value))
@@ -257,6 +266,176 @@ pub(super) fn scan(game_dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String>
     collect_entries(game_dir, &workshop_dirs)
 }
 
+#[derive(serde::Serialize)]
+pub(super) struct Active {
+    revision: String,
+    configured: bool,
+    entries: Vec<ActiveEntry>,
+    packs: Vec<PackChoice>,
+    mods: Vec<InstalledMod>,
+    warnings: Vec<String>,
+    subscriptions: Option<Vec<String>>,
+}
+
+#[derive(serde::Serialize)]
+struct ActiveEntry {
+    reference: String,
+    name: Option<String>,
+    available: bool,
+    id: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct PackChoice {
+    name: String,
+    count: usize,
+    locked: bool,
+    matches: bool,
+}
+
+fn active_entry(game_dir: &Path, reference: String) -> ActiveEntry {
+    let mut row = ActiveEntry {
+        reference,
+        name: None,
+        available: false,
+        id: None,
+    };
+    let normalized = row.reference.replace('\\', "/");
+    let Some(file) = normalized.strip_prefix("mod/") else {
+        return row;
+    };
+    if !file.ends_with(".mod") || !super::import::portable_component(file) {
+        return row;
+    }
+    let dir = game_dir.join("mod");
+    let path = dir.join(file);
+    if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir())
+        || !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file())
+    {
+        return row;
+    }
+    let Ok((_, fields)) = descriptor::read(&path) else {
+        return row;
+    };
+    row.name = fields.get("name").cloned();
+    row.available = fields
+        .get("path")
+        .is_some_and(|p| game_dir.join(p).is_dir())
+        || fields
+            .get("archive")
+            .is_some_and(|p| game_dir.join(p).is_file());
+    row.id = Some(
+        if let Some(id) = file
+            .strip_prefix("msl_workshop_")
+            .and_then(|s| s.strip_suffix(".mod"))
+            .filter(|s| workshop_id(s))
+        {
+            format!("steam:{id}")
+        } else {
+            local_identity(file, &fields).0
+        },
+    );
+    row
+}
+
+// 轮询只读配置和当前用户订阅缓存，内容变化时才重扫目录。
+pub(super) fn active(
+    game_dir: &Path,
+    known: Option<&str>,
+    records: impl FnOnce() -> Result<Vec<super::revisions::Record>, String>,
+) -> Result<Option<Active>, String> {
+    #[derive(serde::Deserialize)]
+    struct Config {
+        enabled_mods: Vec<String>,
+    }
+    let bytes = read_optional(&game_dir.join("dlc_load.json"))?;
+    let configured = bytes.is_some();
+    let refs = match bytes {
+        None => vec![],
+        Some(bytes) => {
+            serde_json::from_slice::<Config>(
+                bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes),
+            )
+            .map_err(|e| format!("MOD_IO: dlc_load.json: {e}"))?
+            .enabled_mods
+        }
+    };
+    if refs.len() > 2000 {
+        return Err("MOD_IO: 启用模组超过 2000 项".into());
+    }
+    let cache = super::online::cached_subscriptions();
+    let fingerprint =
+        serde_json::to_vec(&(configured, &refs, &cache)).map_err(|e| format!("MOD_IO: {e}"))?;
+    let revision = format!("{:x}", sha2::Sha256::digest(fingerprint));
+    if known == Some(revision.as_str()) {
+        return Ok(None);
+    }
+    let mut entries: Vec<_> = refs
+        .into_iter()
+        .map(|r| active_entry(game_dir, r))
+        .collect();
+    let (installed, mut warnings) = scan(game_dir).unwrap_or_else(|reason| (vec![], vec![reason]));
+    // 快照描述文件的名称以原始 ID 摘要标识同一模组，防止与已安装版本重复展示。
+    if entries
+        .iter()
+        .any(|row| row.reference.contains("msl_locked_"))
+    {
+        let ids: HashMap<_, _> = installed
+            .iter()
+            .map(|e| {
+                (
+                    format!("{:x}", md5::Md5::digest(e.info.id.as_bytes())),
+                    &e.info.id,
+                )
+            })
+            .collect();
+        for row in &mut entries {
+            let normalized = row.reference.replace('\\', "/");
+            if let Some((key, _)) = normalized
+                .strip_prefix("mod/msl_locked_")
+                .and_then(|suffix| suffix.split_once('_'))
+            {
+                row.id = ids.get(key).map(|id| (*id).clone());
+            }
+        }
+    }
+    let subscriptions = cache.unwrap_or_else(|reason| {
+        warnings.push(reason);
+        None
+    });
+    let packs = records()?
+        .into_iter()
+        .map(|r| {
+            let locks = r.current().locks.as_ref();
+            let count = r.pack.mod_ids.len();
+            let matches = configured
+                && count == entries.len()
+                && r.pack.mod_ids.iter().zip(&entries).all(|(id, row)| {
+                    if let Some(hash) = locks.and_then(|l| l.get(id)) {
+                        row.reference.replace('\\', "/") == locked_reference(id, hash)
+                    } else {
+                        !row.reference.contains("msl_locked_") && row.id.as_ref() == Some(id)
+                    }
+                });
+            PackChoice {
+                name: r.pack.name.clone(),
+                count,
+                locked: locks.is_some(),
+                matches,
+            }
+        })
+        .collect();
+    Ok(Some(Active {
+        revision,
+        configured,
+        mods: installed.into_iter().map(|e| e.info).collect(),
+        warnings,
+        subscriptions,
+        entries,
+        packs,
+    }))
+}
+
 pub(super) struct AppliedConfig {
     pub(super) path: PathBuf,
     pub(super) previous: Option<Vec<u8>>,
@@ -277,6 +456,9 @@ fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.file_type().is_file() => {
             return Err(format!("MOD_IO: 配置路径不是普通文件：{}", path.display()))
+        }
+        Ok(metadata) if metadata.len() > 2 * 1024 * 1024 => {
+            return Err(format!("MOD_IO: 配置文件过大：{}", path.display()))
         }
         Ok(_) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -305,11 +487,54 @@ pub(super) fn apply_entries(
                 .ok_or_else(|| format!("MOD_MISSING: {id}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let refs = selected
+        .iter()
+        .map(|e| e.reference.clone())
+        .collect::<Vec<_>>();
+    write_selection(game_dir, &refs, &selected, None)
+}
+
+pub(super) fn toggle(
+    game_dir: &Path,
+    known: &[String],
+    enable_id: Option<&str>,
+    disable_index: Option<usize>,
+) -> Result<(), String> {
+    let mut refs = known.to_vec();
+    match (enable_id, disable_index) {
+        (None, Some(index)) if index < refs.len() => {
+            refs.remove(index);
+            write_selection(game_dir, &refs, &[], Some(known))?;
+        }
+        (Some(id), None) if refs.len() < 2000 => {
+            let (entries, _) = scan(game_dir)?;
+            let entry = entries
+                .iter()
+                .find(|e| e.info.id == id && e.info.is_available)
+                .ok_or_else(|| format!("MOD_MISSING: {id}"))?;
+            if refs.contains(&entry.reference) {
+                return Err("MOD_INVALID: 模组已启用".into());
+            }
+            refs.push(entry.reference.clone());
+            write_selection(game_dir, &refs, &[entry], Some(known))?;
+        }
+        _ => return Err("MOD_INVALID: 无效的模组开关操作".into()),
+    }
+    Ok(())
+}
+
+fn write_selection(
+    game_dir: &Path,
+    refs: &[String],
+    selected: &[&Entry],
+    expected: Option<&[String]>,
+) -> Result<AppliedConfig, String> {
     let path = game_dir.join("dlc_load.json");
     let previous = read_optional(&path)?;
     let mut config: Value = match &previous {
         Some(bytes) => {
-            serde_json::from_slice(bytes).map_err(|e| format!("MOD_IO: dlc_load.json: {e}"))?
+            serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes))
+                .map_err(|e| format!("MOD_IO: dlc_load.json: {e}"))?
         }
         None => json!({"disabled_dlcs": [], "enabled_mods": []}),
     };
@@ -318,7 +543,12 @@ pub(super) fn apply_entries(
         .ok_or("MOD_IO: dlc_load.json 必须为对象")?;
     // 所有引用验证完成后才生成描述文件，且只覆盖带宿主标记的文件。
     let mut descriptors = Vec::new();
-    for entry in &selected {
+    if let Some(expected) = expected {
+        if object.get("enabled_mods") != Some(&json!(expected)) {
+            return Err("MOD_INVALID: 游戏配置已变化，请刷新后重试".into());
+        }
+    }
+    for entry in selected {
         if let Some(content) = &entry.generated {
             let target = game_dir.join(&entry.reference);
             if let Some(existing) = read_optional(&target)? {
@@ -332,18 +562,16 @@ pub(super) fn apply_entries(
     for (target, content) in descriptors {
         atomic_write(&target, content.as_bytes()).map_err(|e| format!("MOD_IO: {e}"))?;
     }
-    object.insert(
-        "enabled_mods".into(),
-        json!(selected
-            .iter()
-            .map(|entry| &entry.reference)
-            .collect::<Vec<_>>()),
-    );
+    object.insert("enabled_mods".into(), json!(refs));
     if let Some(bytes) = &previous {
         atomic_write(&game_dir.join("dlc_load.json.msl.bak"), bytes)
             .map_err(|e| format!("MOD_IO: {e}"))?;
     }
     let bytes = serde_json::to_vec_pretty(&config).map_err(|e| format!("MOD_IO: {e}"))?;
+    // 官启不持有本进程的游戏库锁，避免覆盖准备描述文件期间的外部修改。
+    if read_optional(&path)? != previous {
+        return Err("MOD_IO: 游戏配置已变化，请刷新后再试".into());
+    }
     atomic_write(&path, &bytes).map_err(|e| format!("MOD_IO: {e}"))?;
     Ok(AppliedConfig { path, previous })
 }
@@ -357,6 +585,81 @@ pub(super) fn apply(game_dir: &Path, pack: &Modpack) -> Result<AppliedConfig, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_tracks_external_edits_and_preserves_unrecognized_references() {
+        let temp = tempfile::tempdir().unwrap();
+        let game = temp.path();
+        let config = game.join("dlc_load.json");
+        let read = || active(game, None, || Ok(vec![])).unwrap().unwrap();
+        assert!(!read().configured);
+        fs::create_dir_all(game.join("mod/local")).unwrap();
+        fs::write(
+            game.join("mod/test.mod"),
+            r#"name="Example" path="mod/local" extra={ any="thing" }"#,
+        )
+        .unwrap();
+        let pack = Modpack {
+            name: "demo".into(),
+            mod_ids: vec!["local:test.mod".into()],
+        };
+        let records = || Ok(vec![super::super::revisions::Record::new(pack.clone())]);
+        fs::write(
+            &config,
+            r#"{"enabled_mods":["mod/test.mod"],"disabled_dlcs":["keep"],"other":7}"#,
+        )
+        .unwrap();
+        let current = active(game, None, records).unwrap().unwrap();
+        assert!(current.packs[0].matches);
+        assert_eq!(current.entries[0].name.as_deref(), Some("Example"));
+        assert!(current.entries[0].available);
+        let known = vec!["mod/test.mod".to_owned()];
+        assert!(active(game, Some(&current.revision), || panic!())
+            .unwrap()
+            .is_none());
+        fs::write(&config,r#"{"enabled_mods":["mod/../test.mod","mod/missing.mod"],"disabled_dlcs":["keep"],"other":7}"#).unwrap();
+        let changed = active(game, Some(&current.revision), records)
+            .unwrap()
+            .unwrap();
+        assert_eq!(changed.entries.len(), 2);
+        assert!(changed.entries.iter().all(|r| !r.available));
+        assert!(!changed.packs[0].matches);
+        assert!(toggle(game, &known, None, Some(0)).is_err());
+        let before = changed
+            .entries
+            .iter()
+            .map(|e| e.reference.clone())
+            .collect::<Vec<_>>();
+        toggle(game, &before, Some("local:test.mod"), None).unwrap();
+        let after = read()
+            .entries
+            .into_iter()
+            .map(|e| e.reference)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            after,
+            ["mod/../test.mod", "mod/missing.mod", "mod/test.mod"]
+        );
+        toggle(game, &after, None, Some(1)).unwrap();
+        assert_eq!(read().entries[1].reference, "mod/test.mod");
+        apply_entries(
+            game,
+            &Modpack {
+                name: String::new(),
+                mod_ids: vec![],
+            },
+            &[],
+        )
+        .unwrap();
+        assert!(read().entries.is_empty());
+        let value: Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+        assert_eq!(value["disabled_dlcs"], json!(["keep"]));
+        assert_eq!(value["other"], 7);
+        fs::write(&config, "{").unwrap();
+        assert!(active(game, None, records).is_err());
+        assert!(apply_entries(game, &pack, &[]).is_err());
+        assert_eq!(fs::read(&config).unwrap(), b"{");
+    }
 
     #[test]
     fn analyzes_dependencies_conflicts_and_preserves_snapshot() {

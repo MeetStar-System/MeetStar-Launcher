@@ -109,14 +109,19 @@ pub(super) fn object_dir() -> PathBuf {
     crate::domain::config::default_directory().join("modpacks/objects")
 }
 
-fn verified(root: &Path, hash: &str) -> Result<descriptor::Details, String> {
+pub(super) fn inspect(root: &Path, hash: &str) -> Result<(descriptor::Details, String), String> {
     if !content::is_hash(hash) {
         return Err("MOD_INVALID: 快照标识无效".into());
     }
     let dir = root.join(hash);
     let (text, details) = descriptor::read_details(&dir.join("effective.mod")).map_err(error)?;
     let files = content::inventory(&dir.join("content"), None)?;
-    if content::digest(&files, &text)? != hash {
+    Ok((details, content::digest(&files, &text)?))
+}
+
+fn verified(root: &Path, hash: &str) -> Result<descriptor::Details, String> {
+    let (details, actual) = inspect(root, hash)?;
+    if actual != hash {
         return Err(error("模组快照内容校验失败"));
     }
     Ok(details)
@@ -164,6 +169,36 @@ pub(super) fn lock(root: &Path, entries: &[hoi4::Entry], pack: &Modpack) -> Resu
         locks.insert(id.clone(), snapshot(root, entry)?);
     }
     Ok(locks)
+}
+
+pub(super) fn restore_missing(
+    root: &Path,
+    entries: &[hoi4::Entry],
+    expected: &Locks,
+) -> Result<Locks, String> {
+    for (id, hash) in expected {
+        if root.join(hash).try_exists().map_err(error)? {
+            verified(root, hash)?;
+            continue;
+        }
+        let entry = entries
+            .iter()
+            .find(|e| e.info.id == *id && e.info.is_available)
+            .ok_or_else(|| format!("MOD_MISSING: {id}"))?;
+        let source = entry
+            .content
+            .as_ref()
+            .ok_or_else(|| format!("MOD_MISSING: {id}"))?;
+        if content::digest(
+            &content::inventory(source, None)?,
+            &entry.details.portable_text,
+        )? != *hash
+            || snapshot(root, entry)? != *hash
+        {
+            return Err("MOD_INVALID: 本机模组内容与导入的锁定版本不匹配".into());
+        }
+    }
+    Ok(expected.clone())
 }
 
 pub(super) fn entries(root: &Path, locks: &Locks) -> Result<Vec<hoi4::Entry>, String> {

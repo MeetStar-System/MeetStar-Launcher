@@ -1,9 +1,51 @@
 import { invokeCommand } from './ipc'
-import type { LauncherApp, ModAnalysis, Modpack, ModpackRevision, ModState } from '../types'
+import type {
+  InstalledMod,
+  LauncherApp,
+  ModAnalysis,
+  Modpack,
+  ModpackRevision,
+  ModState,
+} from '../types'
 
 /** 当前有 Mod 管理适配的游戏。 */
 export function supportsMods(app: LauncherApp): boolean {
   return /(?:^|[\\/])hoi4(?:\.exe)?$/i.test(app.executablePath)
+}
+
+/** 游戏当前配置，文件缺失与明确停用分别由 configured 和 entries 表示。 */
+export interface ActiveMods {
+  revision: string
+  configured: boolean
+  mods: InstalledMod[]
+  warnings: string[]
+  subscriptions: string[] | null
+  entries: { id: string | null; reference: string; name: string | null; available: boolean }[]
+  packs: { name: string; count: number; locked: boolean; matches: boolean }[]
+}
+
+/** 配置引用未变化时返回 null，读取失败由页面显示并继续重试。 */
+export function readActiveMods(game: string, known?: string): Promise<ActiveMods | null> {
+  return invokeCommand('mods_active', { game, known })
+}
+
+/** 只读查询当前 Steam 账号的工坊订阅；失败时保留本机列表。 */
+export function steamSubscriptions(game: string): Promise<string[]> {
+  return invokeCommand('mods_subscriptions', { game })
+}
+
+/** 增删当前引用，官启并发修改时由页面刷新后重试。 */
+export function toggleActiveMod(
+  game: string,
+  known: string[],
+  change: { enableId: string } | { disableIndex: number },
+): Promise<void> {
+  return invokeCommand('mods_toggle', { game, known, ...change })
+}
+
+/** 立即应用已保存整合包，空名称用于经确认的停用全部操作。 */
+export function applyMods(game: string, name: string): Promise<void> {
+  return invokeCommand('mods_apply', { game, name })
 }
 
 /** 重新扫描宿主模组并加载整合包；扫描失败由调用者展示。 */
@@ -16,6 +58,21 @@ export async function loadModIcon(path: string): Promise<string | null> {
   const bytes = await invokeCommand<number[] | null>('image_read', { path })
   if (!bytes?.length) return null
   return URL.createObjectURL(new Blob([Uint8Array.from(bytes)]))
+}
+
+/** 已保存整合包逐项预检结果，读取失败时保留原因。 */
+export interface ModCheck {
+  id: string
+  status: 'installed' | 'verified' | 'recoverable' | 'mismatch' | 'damaged' | 'unknown' | 'missing'
+  expected: string | null
+  actual: string | null
+  detail: string | null
+  taskId: string | null
+}
+
+/** 核对本机引用和快照，修订变化时由调用方提示刷新。 */
+export function checkModpack(game: string, pack: Modpack): Promise<ModCheck[]> {
+  return invokeCommand('modpack_check', { game, pack })
 }
 
 /** 分析草稿依赖与文件覆盖风险。 */
@@ -87,6 +144,7 @@ export function openModPage(game: string, source: 'steam' | 'paradox', id?: stri
 }
 
 export interface ModTask {
+  scanError?: string
   id: string
   game: string
   source: 'direct' | 'steam' | 'paradox'

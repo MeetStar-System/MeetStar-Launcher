@@ -200,3 +200,82 @@ mod tests {
         );
     }
 }
+
+/// 当前 Steam 登录用户的工坊缓存；未登录或没有缓存时由界面提示手动同步。
+pub(super) fn cached_subscriptions() -> Result<Option<Vec<String>>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let Some(root) = crate::domain::steam::read_steam_path() else {
+            return Ok(None);
+        };
+        let user = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Valve\Steam\ActiveProcess")
+            .and_then(|key| key.get_value::<u32, _>("ActiveUser"));
+        let user = match user {
+            Ok(0) => return Ok(None),
+            Ok(id) => id,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("MOD_IO: {e}")),
+        };
+        let path = root
+            .join("userdata")
+            .join(user.to_string())
+            .join("ugc/394360_subscriptions.vdf");
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(format!("MOD_IO: {e}")),
+        };
+        let mut text = String::new();
+        file.take(4 * 1024 * 1024 + 1)
+            .read_to_string(&mut text)
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        parse_subscriptions(&text).map(Some)
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(None)
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn parse_subscriptions(text: &str) -> Result<Vec<String>, String> {
+    let invalid = "MOD_IO: Steam 订阅缓存无效";
+    let mut ids = Vec::new();
+    let mut valid_game = false;
+    let mut depth = 0usize;
+    if text.len() > 4 * 1024 * 1024 || !text.trim_start().starts_with("\"subscribedfiles\"") {
+        return Err(invalid.into());
+    }
+    for line in text.lines().map(str::trim) {
+        match line {
+            "{" => depth += 1,
+            "}" => depth = depth.checked_sub(1).ok_or(invalid)?,
+            _ => {
+                let mut fields = line.split('"').skip(1).step_by(2);
+                match (depth, fields.next(), fields.next()) {
+                    (1, Some("appid"), Some("394360")) => valid_game = true,
+                    (2, Some("publishedfileid"), Some(id)) if numeric_id(id) => {
+                        ids.push(id.to_owned())
+                    }
+                    (2, Some("publishedfileid"), _) => return Err(invalid.into()),
+                    _ => {}
+                }
+            }
+        }
+    }
+    if !valid_game || depth != 0 {
+        return Err(invalid.into());
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    Ok(ids)
+}
+
+#[test]
+fn subscription_cache_requires_game_and_complete_blocks() {
+    let text =
+        "\"subscribedfiles\"\n{\n\"appid\" \"394360\"\n\"0\"\n{\n\"publishedfileid\" \"123\"\n}\n}";
+    assert_eq!(parse_subscriptions(text).unwrap(), ["123"]);
+    assert!(parse_subscriptions(&text.replace("394360", "123")).is_err());
+    assert!(parse_subscriptions(&text[..text.len() - 1]).is_err());
+}

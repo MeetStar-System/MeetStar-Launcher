@@ -196,6 +196,26 @@ pub async fn mods_analyze(
         .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
+/// 检查已保存整合包的内容，修订变化时要求刷新后重试。
+#[tauri::command]
+pub async fn modpack_check(
+    app: AppHandle,
+    game: String,
+    pack: Modpack,
+) -> Result<impl serde::Serialize, String> {
+    let documents = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| mods::require_game(lib, &game).map(|_| ()))?;
+    }
+    tauri::async_runtime::spawn_blocking(move || mods::check(&game, &documents, &pack))
+        .await
+        .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
 /// 获取整合包历史；未找到整合包时返回 MOD_INVALID。
 #[tauri::command]
 pub fn modpack_history(
@@ -256,6 +276,89 @@ pub fn mods_state(app: AppHandle, state: LibState<'_>, game: String) -> Result<M
         .document_dir()
         .map_err(|e| format!("MOD_IO: {e}"))?;
     with_library(&state, |lib| mods::state(lib, &game, &documents_dir))
+}
+
+/// 读取官启与本启动器共用的启用列表，配置损坏时由前端展示错误。
+#[tauri::command]
+pub async fn mods_active(
+    app: AppHandle,
+    game: String,
+    known: Option<String>,
+) -> Result<impl serde::Serialize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            mods::active(lib, &game, &documents, known.as_deref())
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 更新单个开关；引用变化时由页面重读。
+#[tauri::command]
+pub async fn mods_toggle(
+    app: AppHandle,
+    game: String,
+    known: Vec<String>,
+    enable_id: Option<String>,
+    disable_index: Option<usize>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            mods::toggle(
+                lib,
+                &game,
+                &documents,
+                &known,
+                enable_id.as_deref(),
+                disable_index,
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 只查询当前登录的 Steam 用户，失败时保留本机扫描结果。
+#[tauri::command]
+pub async fn mods_subscriptions(app: AppHandle, game: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        let kind = with_library(&state, |lib| {
+            mods::require_game(lib, &game).map(|(_, kind)| kind)
+        })?;
+        if kind != mods::Kind::Hoi4 {
+            return Err("MOD_UNSUPPORTED: 游戏未适配".into());
+        }
+        crate::domain::account::workshop_subscriptions()
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 切换游戏配置，校验或写入失败时保留旧列表并向调用方报错。
+#[tauri::command]
+pub async fn mods_apply(app: AppHandle, game: String, name: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| mods::apply(lib, &game, &documents, &name))
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
 /// 创建、改名或修改整合包；返回持久化后的列表。

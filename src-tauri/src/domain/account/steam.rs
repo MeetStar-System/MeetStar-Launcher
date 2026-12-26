@@ -10,7 +10,7 @@
 //!   本机这版 steam_api64 无该导出）
 //!
 //! FFI 设计：不用 steamworks-rs（避免引入整包绑定与版本对齐负担），只声明
-//! 5 个 flat API 导出 + 2 个接口访问器，经 libloading 从绝对路径加载 steam_api64.dll 取址；
+//! 经 libloading 从绝对路径加载 steam_api64.dll，取票和工坊订阅共用初始化锁；
 //! 选平坦导出而非虚表槽位调用的理由见下方「Steamworks FFI」小节。
 
 use std::ffi::c_void;
@@ -443,8 +443,119 @@ struct SteamworksApi {
     utils_get_app_id: UtilsGetAppIdFn,
 }
 
-/// 单次取票全程持锁：Init/Shutdown 是进程级单例状态，并发取票会互相踩。
+/// 取票与订阅查询全程持锁：Init/Shutdown 是进程级单例状态，并发取票会互相踩。
 static STEAM_LOCK: Mutex<()> = Mutex::new(());
+
+/// 只读查询随包 SteamUGC v016 的 HOI4 订阅；离线及接口不匹配时保留本地扫描。
+#[cfg(target_os = "windows")]
+pub(super) fn workshop_subscriptions() -> Result<Vec<String>, String> {
+    use libloading::Library;
+    use std::sync::OnceLock;
+    type Interface = unsafe extern "C" fn() -> *mut c_void;
+    type Count = unsafe extern "C" fn(*mut c_void) -> u32;
+    type Items = unsafe extern "C" fn(*mut c_void, *mut u64, u32) -> u32;
+    type LoggedOn = unsafe extern "C" fn(*mut c_void) -> bool;
+    const FAILURE: &str = "MOD_IO: 请启动 Steam 并登录拥有该游戏的账号";
+    const MISSING: &str = "MOD_UNSUPPORTED: 缺少兼容的 Steamworks 工坊接口";
+    static LIBRARY: OnceLock<Library> = OnceLock::new();
+    let _guard = STEAM_LOCK.lock().map_err(|_| "MOD_IO: Steam 接口不可用")?;
+    if !is_steam_running() {
+        return Err(FAILURE.into());
+    }
+    if LIBRARY.get().is_none() {
+        let path = resolve_library_path()
+            .filter(|p| p.is_absolute())
+            .ok_or(MISSING)?;
+        // Steam 注册了线程局部状态，保留 DLL 句柄直至进程退出。
+        let library = unsafe { Library::new(path) }.map_err(|_| MISSING)?;
+        LIBRARY.set(library).map_err(|_| MISSING)?;
+    }
+    let library = LIBRARY.get().ok_or(MISSING)?;
+    // 下列平坦导出签名对应随包的 v016，缺少任一符号时不初始化。
+    unsafe {
+        let init = library
+            .get::<unsafe extern "C" fn() -> bool>(b"SteamAPI_Init")
+            .map_err(|_| MISSING)?;
+        let shutdown = library
+            .get::<ShutdownFn>(b"SteamAPI_Shutdown")
+            .map_err(|_| MISSING)?;
+        let utils = library
+            .get::<Interface>(b"SteamAPI_SteamUtils_v010")
+            .map_err(|_| MISSING)?;
+        let app_id = library
+            .get::<UtilsGetAppIdFn>(b"SteamAPI_ISteamUtils_GetAppID")
+            .map_err(|_| MISSING)?;
+        let user = library
+            .get::<Interface>(b"SteamAPI_SteamUser_v021")
+            .map_err(|_| MISSING)?;
+        let logged_on = library
+            .get::<LoggedOn>(b"SteamAPI_ISteamUser_BLoggedOn")
+            .map_err(|_| MISSING)?;
+        let ugc = library
+            .get::<Interface>(b"SteamAPI_SteamUGC_v016")
+            .map_err(|_| MISSING)?;
+        let count = library
+            .get::<Count>(b"SteamAPI_ISteamUGC_GetNumSubscribedItems")
+            .map_err(|_| MISSING)?;
+        let items = library
+            .get::<Items>(b"SteamAPI_ISteamUGC_GetSubscribedItems")
+            .map_err(|_| MISSING)?;
+        let previous = ["SteamAppId", "SteamGameId"].map(|key| (key, std::env::var_os(key)));
+        for (key, _) in &previous {
+            std::env::set_var(key, "394360");
+        }
+        let initialized = init();
+        for (key, value) in previous {
+            match value {
+                Some(v) => std::env::set_var(key, v),
+                None => std::env::remove_var(key),
+            }
+        }
+        if !initialized {
+            return Err(FAILURE.into());
+        }
+        let result = (|| {
+            let utils = utils();
+            let user = user();
+            let ugc = ugc();
+            if utils.is_null()
+                || app_id(utils) != 394360
+                || user.is_null()
+                || !logged_on(user)
+                || ugc.is_null()
+            {
+                return Err(FAILURE.into());
+            }
+            let size = count(ugc);
+            if size > 100_000 {
+                return Err("MOD_IO: Steam 订阅数量超限".into());
+            }
+            if size == 0 {
+                return Ok(Vec::new());
+            }
+            let mut ids = vec![0u64; size as usize];
+            let written = items(ugc, ids.as_mut_ptr(), size);
+            if written != size || count(ugc) != size || ids.contains(&0) {
+                return Err("MOD_IO: Steam 订阅变化，请重新同步".into());
+            }
+            Ok(ids.into_iter().map(|id| id.to_string()).collect())
+        })();
+        shutdown();
+        result
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+#[test]
+#[ignore = "需要 Steam 登录并拥有 HOI4"]
+fn live_workshop_subscriptions() {
+    let ids = workshop_subscriptions().unwrap();
+    assert!(ids.iter().all(|id| id.parse::<u64>().is_ok()));
+    assert_eq!(
+        ids.iter().collect::<std::collections::HashSet<_>>().len(),
+        ids.len()
+    );
+}
 
 /// 取票。失败一律报 `ACCOUNT_UNSUPPORTED`，消息写明缺什么。
 pub fn acquire_ticket(app_id_override: u32) -> Result<SteamTicket, AccountError> {

@@ -11,7 +11,9 @@ mod hoi4;
 mod import;
 mod manifest;
 pub mod online;
+mod preflight;
 mod revisions;
+pub use preflight::check;
 pub(crate) mod tasks;
 
 use std::collections::HashSet;
@@ -355,7 +357,18 @@ pub fn lock_content(
                 .collect()
         }
     };
-    revisions::lock(&revisions::object_dir(), &entries, pack)
+    let root = revisions::object_dir();
+    let record = read_record(require_game(lib, game)?.1, &pack.name)?;
+    // 写入快照后缺失项可能已补齐，须在写入前判定是否处于恢复流程。
+    if let Some(expected) = &record.current().locks {
+        if expected
+            .values()
+            .any(|hash| !root.join(hash).join("effective.mod").is_file())
+        {
+            return revisions::restore_missing(&root, &entries, expected);
+        }
+    }
+    revisions::lock(&root, &entries, pack)
 }
 
 /// 仅当锁定期间当前修订未变化时提交新锁定修订。
@@ -484,6 +497,73 @@ pub fn export_pack(
     )
 }
 
+/// 读取游戏当前启用顺序；配置损坏时保留原文件并返回错误。
+pub fn active(
+    lib: &Library,
+    game: &str,
+    documents: &Path,
+    known: Option<&str>,
+) -> Result<impl Serialize, String> {
+    let (_, kind) = require_game(lib, game)?;
+    if kind != Kind::Hoi4 {
+        return Err("MOD_UNSUPPORTED: 当前游戏不支持读取启用列表".into());
+    }
+    hoi4::active(&hoi4::data_dir(documents), known, || {
+        load_records(&packs_path(kind))
+    })
+}
+
+fn apply_hoi4(
+    documents_dir: &Path,
+    record: &revisions::Record,
+) -> Result<hoi4::AppliedConfig, String> {
+    let pack = &record.pack;
+    let game_dir = hoi4::data_dir(documents_dir);
+    if let Some(locks) = &record.current().locks {
+        let entries = revisions::entries(&revisions::object_dir(), locks)?;
+        analysis::dependencies(&entries, &pack.mod_ids).launch_check()?;
+        hoi4::apply_entries(&game_dir, pack, &entries)
+    } else {
+        hoi4::apply(&game_dir, pack)
+    }
+}
+
+/// 单项启停按现有顺序增删，官启已修改时拒绝覆盖。
+pub fn toggle(
+    lib: &Library,
+    game: &str,
+    documents: &Path,
+    known: &[String],
+    enable_id: Option<&str>,
+    disable_index: Option<usize>,
+) -> Result<(), String> {
+    if require_game(lib, game)?.1 != Kind::Hoi4 {
+        return Err("MOD_UNSUPPORTED: 游戏未适配".into());
+    }
+    hoi4::toggle(&hoi4::data_dir(documents), known, enable_id, disable_index)
+}
+
+/// 明确选择整合包后应用；空名称清空启用列表，校验失败时不替换配置。
+pub fn apply(lib: &Library, game: &str, documents: &Path, name: &str) -> Result<(), String> {
+    let (_, kind) = require_game(lib, game)?;
+    if kind != Kind::Hoi4 {
+        return Err("MOD_UNSUPPORTED: 当前游戏不支持切换整合包".into());
+    }
+    if name.is_empty() {
+        hoi4::apply_entries(
+            &hoi4::data_dir(documents),
+            &Modpack {
+                name: String::new(),
+                mod_ids: vec![],
+            },
+            &[],
+        )?;
+    } else {
+        apply_hoi4(documents, &read_record(kind, name)?)?;
+    }
+    Ok(())
+}
+
 /// 按已保存的整合包启动；缺失模组阻止加载配置写入，进程创建失败时回滚。
 pub fn launch(
     lib: &mut Library,
@@ -502,16 +582,7 @@ pub fn launch(
     let record = read_record(kind, name)?;
     let pack = &record.pack;
     let applied = match kind {
-        Kind::Hoi4 => {
-            let game_dir = hoi4::data_dir(documents_dir);
-            if let Some(locks) = &record.current().locks {
-                let entries = revisions::entries(&revisions::object_dir(), locks)?;
-                analysis::dependencies(&entries, &pack.mod_ids).launch_check()?;
-                hoi4::apply_entries(&game_dir, pack, &entries)?
-            } else {
-                hoi4::apply(&game_dir, pack)?
-            }
-        }
+        Kind::Hoi4 => apply_hoi4(documents_dir, &record)?,
         Kind::Cities => {
             // 启用键只认本机真实目录；锁定快照仅保留修订历史，
             // 应用前以扫描校验引用齐全，进程守卫在 cs::apply_ids 内。

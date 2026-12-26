@@ -53,6 +53,7 @@ The Services are licensed, not sold.
 
 interface MockState {
   apps: LauncherApp[]
+  activeIds: string[]
   packs: Modpack[]
   signedIn: boolean
   email: string
@@ -63,6 +64,7 @@ interface MockState {
 
 const state: MockState = {
   apps: DEMO_APPS.map((app) => ({ ...app })),
+  activeIds: ['local:demo.mod'],
   packs: [{ name: 'Demo', modIds: ['steam:1001'] }],
   signedIn: true,
   email: 'tester@example.com',
@@ -116,6 +118,45 @@ function profile() {
 /** mock 支持的方法名（供测试断言），与 handlers 键一致 */
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
   list_apps: () => [...state.apps],
+  mods_active: (params) =>
+    params?.known === JSON.stringify(state.activeIds)
+      ? null
+      : {
+          revision: JSON.stringify(state.activeIds),
+          configured: true,
+          mods: DEMO_MODS,
+          warnings: [],
+          subscriptions: ['1001'],
+          entries: state.activeIds.map((reference) => ({
+            reference,
+            id: reference,
+            name: DEMO_MODS.find((mod) => mod.id === reference)?.name ?? null,
+            available: DEMO_MODS.some((mod) => mod.id === reference),
+          })),
+          packs: state.packs.map((pack) => ({
+            name: pack.name,
+            count: pack.modIds.length,
+            locked: false,
+            matches: JSON.stringify(pack.modIds) === JSON.stringify(state.activeIds),
+          })),
+        },
+  mods_subscriptions: () => ['1001', '1002'],
+  mods_toggle: (params) => {
+    if (JSON.stringify(params?.known) !== JSON.stringify(state.activeIds))
+      throw new Error('MOD_INVALID')
+    if (typeof params?.disableIndex === 'number') state.activeIds.splice(params.disableIndex, 1)
+    else if (typeof params?.enableId === 'string') state.activeIds.push(params.enableId)
+  },
+  mods_apply: (params) => {
+    if (params?.name === '') {
+      state.activeIds = []
+      return
+    }
+    const pack = state.packs.find((item) => item.name === params?.name)
+    if (!pack || pack.modIds.some((id) => !DEMO_MODS.some((mod) => mod.id === id)))
+      throw new Error('MOD_MISSING')
+    state.activeIds = [...pack.modIds]
+  },
   mods_state: () => ({
     mods: DEMO_MODS,
     packs: state.packs,
@@ -144,6 +185,15 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     return state.packs
   },
   mods_import: () => null,
+  modpack_check: (params) =>
+    (params?.pack as Modpack).modIds.map((id) => ({
+      id,
+      status: DEMO_MODS.some((mod) => mod.id === id && mod.isAvailable) ? 'installed' : 'missing',
+      expected: null,
+      actual: null,
+      detail: null,
+      taskId: null,
+    })),
   mods_analyze: (params) => ({
     issues: [],
     conflicts: [],

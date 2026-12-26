@@ -37,13 +37,15 @@
 
 「无」档的 `showGameArtworkInGrid` 默认关闭。开启后，选中游戏时游戏页在主内容区显示游戏背景图，标题栏和侧栏区域保留主题底色，用 `backgroundOpacity` 控制背景图与遮罩所在图层的不透明度。设置、游戏库和任务中心三页只显示主题底色。
 
-侧栏常驻首页入口，点击后清除当前游戏选择并回到启动器欢迎页。最近游戏从宿主的成功启动记录派生。游戏背景图只在对应游戏主页显示。模组管理保留当前游戏选择和自定义壁纸，顶部栏与侧栏沿用普通页面的透明度，内容区使用半透明主题底色和轻度模糊。Esc 返回上一个页面并恢复该历史条目的滚动位置；新页面从顶部开始，进入首页重置导航历史。整合包只管理模组选择和加载顺序。下拉菜单用于切换、新建和导入，更多菜单管理当前整合包。没有整合包时可先勾选模组，首次保存时命名。离开未保存的整合包编辑器前需确认。
+侧栏常驻首页入口，点击后清除当前游戏选择并回到启动器欢迎页。最近游戏从宿主的成功启动记录派生。游戏背景图只在对应游戏主页显示。模组管理保留当前游戏选择和自定义壁纸，顶部栏与侧栏沿用普通页面的透明度，内容区使用半透明主题底色和轻度模糊。Esc 返回上一个页面并恢复该历史条目的滚动位置；新页面从顶部开始，进入首页重置导航历史。整合包只管理模组选择和加载顺序。模组首页合并游戏启用引用、本机可用模组与当前 Steam 账号的工坊订阅。切换整合包立即更新启用列表，单独调整开关保留已保存的整合包。进入「管理整合包」后，下拉菜单用于选择编辑对象、新建和导入，更多菜单管理当前整合包。没有整合包时可先勾选模组，首次保存时命名。离开未保存的整合包编辑器前需确认。
 
 设置页承载外观、启动器、游戏、插件、运行日志和关于分区。右侧内容独立滚动，页标题和左侧导航不随内容移动；窗口高度不足时，左侧导航可独立滚动以访问全部分区。窄窗口下设置控件换行，插件和运行日志可使用内容区的完整宽度。切换分区时，左侧选中底色滑到新选项，右侧在新内容入场前滚回顶部。选择下方分区时，旧内容向上滑出，新内容从下方滑入。选择上方分区时，滑动方向相反。系统启用减少动效时直接显示。设置页恢复上次手动选择的分区。外部插件包打开事件由应用导航层引导至插件分区，插件组件负责安装队列与确认流程。
 
 设置页按功能分组，组内使用分隔线。外观分区通过预览图选择主题和窗口材质，下方依次是强调色、背景和首页文字。缩略预览直接使用当前外观参数、首页文案和本地壁纸 URL，不写入独立配置，也不改变其他页面的背景。验证时切换六个分区，检查深浅主题、窄窗口换行、图片与「无」切换、文字预览和滚动复位。
 
 Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，HOI4 的文件格式由该目录中的适配实现维护。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，平台页面负责账号订阅和下载。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
+
+整合包预检由 domain/mods 在库锁外读取已保存修订、任务及本机内容，返回前核对记录 ID 与修订号。预检只读，启动仍由游戏适配器复核。锁定包缺少快照时，锁定操作保留已校验的目标快照，只从本机补齐摘要匹配的缺失内容，整包目标哈希保持不变。模组首页按 HOI4 的 dlc_load.json 中 enabled_mods 展示当前顺序，窗口聚焦与页面可见时定时复查官启修改。选择整合包立即应用，停用全部须确认。二级整合包编辑器的切换和保存只影响草稿与修订，显式按包启动时仍应用所选顺序；HOI4 普通包共享本机内容，锁定包使用独立校验的快照，游戏设置与存档仍共享。
 
 任务中心按任务 ID 合并模组任务与引擎快照，并按进行中、待处理和已完成展示。直链传输显示已下载字节、已知总量、百分比和传输速度。等待安装的模组列在待处理区，Steam 和 Paradox Mods 平台任务显示等待状态。
 
@@ -99,6 +101,7 @@ MeetStar-Launcher/
       │  ├─ detection.rs             Paradox 探测
       │  ├─ steam.rs                 Steam 库读取
       │  ├─ mods/                    Mod 管理与整合包服务
+      │  │  ├─ preflight.rs          已保存整合包的只读内容预检
       │  │  ├─ mod.rs                整合包持久化、扫描和启动编排
       │  │  ├─ descriptor.rs         模组描述文件解析
       │  │  ├─ import.rs             本地目录与 ZIP 模组安装
@@ -170,7 +173,12 @@ MeetStar-Launcher/
 Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`。
 
 - 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`app_version`
+- 单项开关：`mods_toggle(game, known, enableId?, disableIndex?)` 互斥传入要追加的本机模组 ID 或要移除的零基序号。宿主比对已读引用 known，配置变化返回 MOD_INVALID 并刷新。保留其他引用、DLC 与未知字段，不更新整合包。整包应用后重新按配置派生开关。
+- 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的 HOI4 工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。仅用户主动切换开关或应用整合包才更改启用顺序。
+- 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions }`，entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
+- 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入 HOI4 配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
 - Mod：`mods_state(game)` 返回 `{ mods, packs, dataDirectory, warnings, lockedPacks }`；`modpack_save(game, pack, originalName?)` 与 `modpack_delete(game, name)` 返回整合包列表。`launch_app(name, modpack?)` 指定整合包时检查已声明依赖，重新扫描或校验锁定快照，按顺序写入 HOI4 的 `dlc_load.json`，备份至同目录 `dlc_load.json.msl.bak`，保留 DLC 与其他字段。未指定整合包时使用游戏现有配置。
+- 整合包预检：`modpack_check(game, pack)` 仅接受匹配已保存内容的整合包，返回按顺序排列的 `{ id, status, expected, actual, taskId, detail }` 数组。状态为 installed（引用可用）、verified（快照有效）、recoverable（可重新锁定）、mismatch（本机内容不同）、damaged（快照校验失败）、unknown（读取异常）、missing（缺失）。修订变化返回 MOD_INVALID。平台任务可带 scanError，表示扫描异常或未适配，未找到项需重新核实。
 - Mod 分析：`mods_analyze(game, pack)` 返回 `{ issues, suggestedOrder, conflicts, warnings }`；未知依赖信息、缺失、歧义、循环、未启用及顺序异常分别报告。冲突为同路径重复/覆盖、大小写及目录替换风险，扫描不足写入 `warnings`。
 - 修订：`modpack_history(game, name)` 返回修订列表；`modpack_lock(game, name)` 创建内容快照并追加修订；`modpack_rollback(game, name, number)` 恢复历史修订并追加新记录，后二者返回整合包列表。锁定期间修订变化则拒绝提交。
 - Mod 导入与在线来源：`mods_import(game, sourceType, localName?, paradoxId?)` 通过原生对话框选择目录（`folder`）或 ZIP（`zip`），安装成功返回模组 ID，取消返回 `null`；`mods_workshop_lookup(id)` 返回 HOI4 公开 Steam 条目的 `{ id, title }`；`mods_open_page(source, id?)` 打开指定平台的官方页面。Steam 订阅及下载由 Steam 执行，Paradox 下载由官方页面执行。

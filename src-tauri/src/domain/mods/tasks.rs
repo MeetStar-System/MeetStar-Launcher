@@ -3,15 +3,13 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
 };
 
 static STORE: Mutex<()> = Mutex::new(());
-
-use std::collections::hash_map;
-use std::collections::HashMap;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +22,8 @@ pub struct Task {
     pub installed_id: Option<String>,
     pub error: Option<String>,
     pub has_archive: bool,
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub scan_error: Option<String>,
     #[serde(default)]
     pub download_url: Option<String>,
 }
@@ -101,6 +101,7 @@ pub fn register(
         installed_id: None,
         error: None,
         has_archive: false,
+        scan_error: None,
         download_url,
     };
     tasks.push(task.clone());
@@ -118,40 +119,50 @@ pub fn list(documents: &Path) -> Result<Vec<Task>, String> {
     if tasks.is_empty() {
         return Ok(tasks);
     }
-    let mut scans: HashMap<String, Vec<super::InstalledMod>> = HashMap::new();
+    let mut scans = HashMap::new();
     for task in &mut tasks {
         task.has_archive = task.source == "direct" && archive(&task.id)?.is_file();
         if task.source == "direct" {
             continue;
         }
-        let entries = match scans.entry(task.game.clone()) {
-            hash_map::Entry::Occupied(entries) => entries.get().clone(),
-            hash_map::Entry::Vacant(slot) => {
-                let entries = scan_game(slot.key(), documents);
-                slot.insert(entries.clone());
-                entries
-            }
-        };
+        let scan = scans
+            .entry(task.game.clone())
+            .or_insert_with(|| scan_game(&task.game, documents));
         let id = format!("{}:{}", task.source, task.item_id);
-        task.installed_id = entries
-            .iter()
-            .find(|entry| entry.id == id && entry.is_available)
-            .map(|entry| entry.id.clone());
+        match scan {
+            Ok((entries, _))
+                if entries
+                    .iter()
+                    .any(|e| e.info.id == id && e.info.is_available) =>
+            {
+                task.installed_id = Some(id)
+            }
+            Ok((_, warnings)) if warnings.is_empty() => task.installed_id = None,
+            Ok((_, warnings)) => task.scan_error = warnings.first().cloned(),
+            Err(reason) => task.scan_error = Some(reason.clone()),
+        }
     }
     Ok(tasks)
 }
 
-/// 按游戏名扫描平台条目；游戏未适配或扫描失败按空处理，保留任务原状态。
-fn scan_game(game: &str, documents: &Path) -> Vec<super::InstalledMod> {
-    let scanned = match super::mod_kind_for(game) {
-        Ok(Some(super::Kind::Hoi4)) => super::hoi4::scan(&super::hoi4::data_dir(documents)),
-        Ok(Some(super::Kind::Cities)) => super::cs::scan_user_only(),
-        _ => return Vec::new(),
-    };
-    match scanned {
-        Ok((entries, _)) => entries.into_iter().map(|entry| entry.info).collect(),
-        Err(_) => Vec::new(),
+pub(super) fn scan_game(
+    game: &str,
+    documents: &Path,
+) -> Result<(Vec<super::hoi4::Entry>, Vec<String>), String> {
+    match super::mod_kind_for(game)? {
+        Some(super::Kind::Hoi4) => super::hoi4::scan(&super::hoi4::data_dir(documents)),
+        Some(super::Kind::Cities) => super::cs::scan_user_only(),
+        None => Err("MOD_UNSUPPORTED: 游戏未适配模组扫描".into()),
     }
+}
+
+pub(super) fn tracked(game: &str) -> Result<HashMap<String, String>, String> {
+    let _guard = STORE.lock().map_err(error)?;
+    Ok(read()?
+        .into_iter()
+        .filter(|t| t.game == game && t.source != "direct")
+        .map(|t| (format!("{}:{}", t.source, t.item_id), t.id))
+        .collect())
 }
 
 pub fn get(id: &str) -> Result<Task, String> {

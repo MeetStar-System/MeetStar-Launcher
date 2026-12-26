@@ -123,6 +123,9 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     expect(container.querySelector('.backdrop-image')).not.toBeNull()
     expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('false')
     await click('.home-mods-actions button:first-child')
+    expect(container.querySelector('.mods-current')).not.toBeNull()
+    expect(container.querySelector('.mods-editor')).toBeNull()
+    await click('.mods-manage')
     expect(container.querySelector('.mods-editor')).not.toBeNull()
     expect(container.querySelector('.backdrop-image')).toBeNull()
     expect(container.querySelector('.window.has-page-surfaces')).not.toBeNull()
@@ -159,7 +162,7 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     expect(main.scrollTop).toBe(240)
 
     await click('.home-mods-actions button:first-child')
-    expect(container.querySelector('.mods-editor')).not.toBeNull()
+    expect(container.querySelector('.mods-current')).not.toBeNull()
     // 弹窗时代打开弹窗不切换视图，主区滚动原位保留
     expect(main.scrollTop).toBe(240)
     await click('.sb-toggle-row')
@@ -251,6 +254,7 @@ it('模组管理中点击首页，确认放弃修改后关闭面板并显示欢�
   try {
     await act(async () => root.render(<App />))
     await act(async () => container.querySelector<HTMLButtonElement>('.home-mods-btn')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('.mods-manage')!.click())
     await act(async () =>
       container.querySelector<HTMLButtonElement>('.mods-installed [role="switch"]')!.click(),
     )

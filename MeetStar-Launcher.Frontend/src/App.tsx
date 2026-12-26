@@ -22,7 +22,8 @@ import { requiresStartupNotice } from './releaseChannel'
 import Sidebar from './components/Sidebar'
 import type { SidebarHandle } from './components/Sidebar'
 import LibraryView from './pages/library/LibraryView'
-import ModsView, { type ModsViewHandle } from './pages/mods/ModsView'
+import ActiveModsView from './pages/mods/ActiveModsView'
+import type { ModsViewHandle } from './pages/mods/ModsView'
 import DownloadsView from './pages/downloads/DownloadsView'
 import { supportsMods } from './api/mods'
 import SettingsView, {
@@ -1520,8 +1521,13 @@ function LauncherApp() {
 
           {modsGameName !== null && modsGame && (
             <div className="mods-overlay">
-              <ModsView
+              <ActiveModsView
                 ref={modsRef}
+                onLaunchCurrent={() => void onLaunch(modsGame)}
+                onTasks={() => {
+                  setModsGameName(null)
+                  requestView('downloads')
+                }}
                 key={modsGame.name}
                 game={modsGame.name}
                 launching={launching !== null}

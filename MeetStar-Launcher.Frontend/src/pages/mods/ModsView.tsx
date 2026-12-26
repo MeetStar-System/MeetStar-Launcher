@@ -21,6 +21,8 @@ import {
   openModPage,
   saveModpack,
   analyzeMods,
+  checkModpack,
+  type ModCheck,
   modpackHistory,
   lockModpack,
   rollbackModpack,
@@ -40,10 +42,12 @@ export interface ModsViewHandle {
   confirmLeave: () => boolean
 }
 
-interface ModsViewProps {
+/** 整合包编辑器与当前配置页共用的导航和启动入口。 */
+export interface ModsViewProps {
   ref?: Ref<ModsViewHandle>
   game: string
   launching: boolean
+  onTasks?: () => void
   onBack: () => void
   onLaunch: (pack: string) => void
   errorMessage: (error: unknown) => string
@@ -108,6 +112,7 @@ export default function ModsView({
   game,
   launching,
   onBack,
+  onTasks,
   onLaunch,
   errorMessage,
 }: ModsViewProps) {
@@ -132,7 +137,16 @@ export default function ModsView({
   const [sourceInput, setSourceInput] = useState('')
   const [workshop, setWorkshop] = useState<{ id: string; title: string } | null>(null)
   const [status, setStatus] = useState('')
-  const [report, setReport] = useState<{ key: string; value: ModAnalysis } | null>(null)
+  const [report, setReport] = useState<{
+    key: string
+    scan: ModState | null
+    value: ModAnalysis
+  } | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checked, setChecked] = useState<{ scan: ModState; items: ModCheck[] } | null>(null)
+  const checks = checked?.scan === data ? checked.items : null
+  const checkBusy = checking && !checks
+  const request = useRef(0)
   const [history, setHistory] = useState<ModpackRevision[] | null>(null)
 
   useEffect(() => {
@@ -213,8 +227,28 @@ export default function ModsView({
   const enabled = new Set(draft.modIds)
   const missing = draft.modIds.filter((id) => !modById.get(id)?.isAvailable).length
   const isSnapshot = !isDirty && !!originalName && !!data?.lockedPacks?.includes(originalName)
-  const draftKey = JSON.stringify(draft)
-  const currentReport = report?.key === draftKey ? report.value : null
+  const draftKey = JSON.stringify([game, draft])
+  const currentReport = report?.key === draftKey && report.scan === data ? report.value : null
+  useEffect(() => {
+    let disposed = false
+    if (!checking || !data || !savedPack || isDirty) return
+    void checkModpack(game, savedPack)
+      .then((items) => {
+        if (!disposed) setChecked({ scan: data, items })
+      })
+      .catch((failure) => {
+        if (!disposed) {
+          setError(failure)
+          setChecking(false)
+        }
+      })
+    return () => {
+      disposed = true
+    }
+  }, [checking, game, savedPack, isDirty, data])
+  const issues =
+    checks?.filter((item) => item.status !== 'installed' && item.status !== 'verified') ?? []
+  const unknown = issues.filter((item) => item.status === 'unknown').length
   const searchQuery = query.trim().toLowerCase()
   useLayoutEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0
@@ -275,12 +309,13 @@ export default function ModsView({
       if (pack) {
         setData(await loadMods(game))
         edit(pack)
+        setChecking(true)
         setStatus(t('mods.packImported'))
       }
     })
   }
 
-  function sourceButton(id: string) {
+  function sourceButton(id: string, tracked = false) {
     const [provider, itemId] = id.split(':')
     if (
       (provider !== 'steam' && provider !== 'paradox') ||
@@ -297,24 +332,42 @@ export default function ModsView({
         >
           {t('mods.openPage')}
         </Btn>
-        <Btn
-          size="sm"
-          variant="ghost"
-          disabled={locked}
-          onClick={() =>
-            void perform(async () => {
-              await addModTask(game, provider, itemId)
-              setStatus(t('downloads.tracked'))
-            })
-          }
-        >
-          {t('downloads.track')}
-        </Btn>
+        {tracked ? (
+          <Btn size="sm" variant="ghost" onClick={onTasks}>
+            {t('mods.tracking')}
+          </Btn>
+        ) : (
+          <Btn
+            size="sm"
+            variant="ghost"
+            disabled={locked}
+            onClick={() =>
+              void perform(async () => {
+                const task = await addModTask(game, provider, itemId)
+                setChecked(
+                  (current) =>
+                    current && {
+                      ...current,
+                      items: current.items.map((item) =>
+                        item.id === id ? { ...item, taskId: task.id } : item,
+                      ),
+                    },
+                )
+                setStatus(t('downloads.tracked'))
+              })
+            }
+          >
+            {t('downloads.track')}
+          </Btn>
+        )}
       </>
     )
   }
 
   function edit(pack?: Modpack) {
+    request.current++
+    setChecked(null)
+    setChecking(false)
     setHistory(null)
     setReport(null)
     setOriginalName(pack?.name)
@@ -335,12 +388,16 @@ export default function ModsView({
     setNaming(mode)
   }
 
-  async function refresh() {
+  async function refresh(check = false) {
+    request.current++
+    setChecked(null)
+    setChecking(false)
     setReport(null)
     setBusy(true)
     setError(null)
     try {
       setData(await loadMods(game))
+      setChecking(check)
     } catch (failure) {
       setError(failure)
     } finally {
@@ -364,7 +421,7 @@ export default function ModsView({
       )
       setNaming(null)
       if (naming === 'new') setSorting(false)
-      setData((current) => current && { ...current, packs })
+      setData(await loadMods(game))
       edit(packs.find((item) => item.name === pack.name))
     } catch (failure) {
       setError(failure)
@@ -465,7 +522,7 @@ export default function ModsView({
           <Icon name="chevron-right" className="mods-back-icon" size={17} />
         </Btn>
         <div className="mods-heading-copy">
-          <h1 className="page-title">{t('mods.title')}</h1>
+          <h1 className="page-title">{t('mods.editPacks')}</h1>
           <span className="mods-subtitle">{game}</span>
         </div>
         {data && (
@@ -572,15 +629,21 @@ export default function ModsView({
                     className="menu-item"
                     disabled={locked || !draft.name.trim()}
                     onSelect={() =>
-                      void perform(async () =>
-                        setReport({
-                          key: draftKey,
-                          value: await analyzeMods(game, { ...draft, name: draft.name.trim() }),
-                        }),
-                      )
+                      void perform(async () => {
+                        const seq = ++request.current
+                        const value = await analyzeMods(game, { ...draft, name: draft.name.trim() })
+                        if (seq === request.current) setReport({ key: draftKey, scan: data, value })
+                      })
                     }
                   >
                     {t('mods.analyze')}
+                  </Menu.Item>
+                  <Menu.Item
+                    className="menu-item"
+                    disabled={locked || isDirty || !originalName}
+                    onSelect={() => void refresh(true)}
+                  >
+                    {t('mods.checkPack')}
                   </Menu.Item>
                   <Menu.Item
                     className="menu-item"
@@ -596,7 +659,17 @@ export default function ModsView({
                   </Menu.Item>
                   <Menu.Item
                     className="menu-item"
-                    disabled={locked || isDirty || !originalName || missing > 0}
+                    disabled={
+                      locked ||
+                      isDirty ||
+                      !originalName ||
+                      (missing > 0 &&
+                        !(
+                          isSnapshot &&
+                          issues.length > 0 &&
+                          issues.every((item) => item.status === 'recoverable')
+                        ))
+                    }
                     onSelect={() =>
                       originalName &&
                       window.confirm(t('mods.lockConfirm')) &&
@@ -894,6 +967,94 @@ export default function ModsView({
             </details>
           )}
           <section className="mods-editor">
+            {checking && !isDirty && (checkBusy || checks) && (
+              <div className="mods-notice mods-check" aria-live="polite">
+                <div className="mods-check-row">
+                  <strong>{t(isSnapshot ? 'mods.checkLocked' : 'mods.checkLocal')}</strong>
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    disabled={locked || checkBusy}
+                    onClick={() => void refresh(true)}
+                  >
+                    {t('mods.recheck')}
+                  </Btn>
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setChecking(false)
+                      setChecked(null)
+                    }}
+                  >
+                    {t('common.close')}
+                  </Btn>
+                </div>
+                {checkBusy ? (
+                  <progress />
+                ) : (
+                  checks && (
+                    <>
+                      <p>
+                        {t('mods.checkSummary', {
+                          ready: checks.length - issues.length,
+                          total: checks.length,
+                          pending: issues.length - unknown,
+                          unknown,
+                        })}
+                      </p>
+                      {issues.map((item) => (
+                        <div key={item.id} className="mods-check-row">
+                          <div>
+                            <strong>{modLabel(modById.get(item.id), item.id)}</strong>
+                            <div>
+                              {t(
+                                item.status === 'missing'
+                                  ? 'mods.missingItem'
+                                  : `mods.${item.status}`,
+                              )}
+                            </div>
+                            {item.detail && <small>{item.detail}</small>}
+                            {item.expected && (
+                              <div>
+                                <small>
+                                  {t('mods.expectedHash')} {item.expected}
+                                </small>
+                              </div>
+                            )}
+                            {item.actual && (
+                              <div>
+                                <small>
+                                  {t('mods.actualHash')} {item.actual}
+                                </small>
+                              </div>
+                            )}
+                          </div>
+                          {item.status === 'missing' &&
+                            (item.id.startsWith('local:') ? (
+                              <Btn
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  setSource('local')
+                                  setSourceInput(
+                                    item.id.slice(6).replace(/^msl_local_|\.mod$/g, ''),
+                                  )
+                                  setShowSources(true)
+                                }}
+                              >
+                                {t('mods.importLocal')}
+                              </Btn>
+                            ) : (
+                              sourceButton(item.id, !!item.taskId)
+                            ))}
+                        </div>
+                      ))}
+                    </>
+                  )
+                )}
+              </div>
+            )}
             {report && !currentReport && <p className="mods-subtitle">{t('mods.analysisStale')}</p>}
             {currentReport && (
               <div className="mods-notice">
@@ -1050,7 +1211,7 @@ export default function ModsView({
                 </Btn>
               </div>
             )}
-            {missing > 0 && !isSnapshot && (
+            {missing > 0 && !isSnapshot && (!checking || isDirty) && (
               <div className="mods-notice">{t('mods.missingCount', { count: missing })}</div>
             )}
           </section>

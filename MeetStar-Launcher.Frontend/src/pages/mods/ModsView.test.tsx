@@ -4,6 +4,8 @@ import { expect, it, vi } from 'vitest'
 import { installMockHost } from '../../api/mock'
 import { loadMods, saveModpack } from '../../api/mods'
 import ModsView from './ModsView'
+import ActiveModsView from './ActiveModsView'
+import * as api from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
@@ -143,15 +145,22 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     })
     expect(host.querySelector('.mods-pack')?.textContent).toBe(pack.name)
     expect(host.querySelector('.mods-heading input')).toBeNull()
-    await act(async () => {
-      host
-        .querySelector('[aria-label="mods.moreActions"]')!
-        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    })
-    const analyze = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-      (item) => item.textContent === 'mods.analyze',
-    )!
-    await act(async () => analyze.click())
+    const menuAction = async (label: string) => {
+      await act(async () => {
+        host
+          .querySelector('[aria-label="mods.moreActions"]')!
+          .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      const action = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (item) => item.textContent === label,
+      )!
+      await act(async () => action.click())
+    }
+    await menuAction('mods.checkPack')
+    expect(host.textContent).toContain('mods.checkSummary')
+    await act(async () => button('mods.recheck').click())
+    expect(host.textContent).toContain('mods.checkLocal')
+    await menuAction('mods.analyze')
     expect(host.textContent).toContain('mods.analysisCounts')
     const enable = host.querySelector<HTMLButtonElement>(
       '.mods-installed [role="switch"][aria-checked="false"]',
@@ -167,6 +176,7 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     })
     expect(host.querySelectorAll('.mods-installed li')).toHaveLength(1)
     await act(async () => enable.click())
+    expect(host.textContent).not.toContain('mods.checkSummary')
     expect(host.querySelector('.mods-installed [role="switch"]')).toBe(enable)
     await act(async () => host.querySelector<HTMLButtonElement>('.mods-search-clear')!.click())
     expect(
@@ -193,5 +203,70 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     await act(async () => root.unmount())
     host.remove()
     await saveModpack(game, pack, pack.name)
+  }
+})
+
+it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
+  installMockHost()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const game = 'Hearts of Iron IV'
+  const spy = vi.spyOn(api, 'readActiveMods')
+  try {
+    await act(async () =>
+      root.render(
+        <ActiveModsView
+          game={game}
+          launching={false}
+          onBack={() => {}}
+          onLaunch={() => {}}
+          onLaunchCurrent={() => {}}
+          errorMessage={String}
+        />,
+      ),
+    )
+    expect(host.querySelector('.mods-editor')).toBeNull()
+    expect(host.textContent).toContain('Demo interface')
+    const switches = () => host.querySelectorAll<HTMLButtonElement>('.mods-current [role="switch"]')
+    expect(switches()).toHaveLength(2)
+    expect(switches()[0].getAttribute('aria-checked')).toBe('true')
+    await act(async () => switches()[1].click())
+    expect(switches()[1].getAttribute('aria-checked')).toBe('true')
+    await act(async () => switches()[1].click())
+    expect(switches()[1].getAttribute('aria-checked')).toBe('false')
+    const sync = [...host.querySelectorAll('button')].find((button) =>
+      button.textContent?.includes('mods.syncSteam'),
+    )!
+    await act(async () => sync.click())
+    expect(host.textContent).toContain('mods.waitingInstall')
+    expect(switches()).toHaveLength(3)
+    expect(switches()[2].disabled).toBe(true)
+    spy.mockResolvedValueOnce({
+      revision: 'external',
+      configured: true,
+      mods: [],
+      warnings: [],
+      subscriptions: null,
+      entries: [{ id: null, reference: 'mod/external.mod', name: 'External', available: true }],
+      packs: [],
+    })
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(host.textContent).toContain('External')
+    expect(host.textContent).not.toContain('mods.waitingInstall')
+    await act(async () => host.querySelector<HTMLButtonElement>('.mods-manage')!.click())
+    expect(host.querySelector('.mods-current')).toBeNull()
+    expect(host.querySelector('.mods-editor')).not.toBeNull()
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(host.querySelector('.mods-current')).not.toBeNull()
+    expect(host.textContent).toContain('Demo interface')
+  } finally {
+    spy.mockRestore()
+    await act(async () => root.unmount())
+    host.remove()
   }
 })

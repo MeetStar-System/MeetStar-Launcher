@@ -34,6 +34,7 @@ function modTaskState(
   transfer: TaskSnapshot | undefined,
   unavailable: boolean,
 ): TaskState {
+  if (job.scanError) return 'unavailable'
   if (job.installedId) return 'installed'
   if (job.hasArchive) return 'ready'
   if (job.source !== 'direct') return 'external'
@@ -280,6 +281,7 @@ export default function DownloadsView({ errorMessage }: Props) {
                         </span>
                       </header>
                       {transfer && progress(transfer, title)}
+                      {job?.scanError && <p className="task-center-error">{job.scanError}</p>}
                       {job?.error && <p className="task-center-error">{job.error}</p>}
                       {transfer?.message && transfer.message !== job?.error && (
                         <p className="task-center-error">{transfer.message}</p>
