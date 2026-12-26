@@ -355,7 +355,12 @@ export default function ModsView({
   )
 
   return (
-    <section className="mods-view mods-manager">
+    <section
+      className="mods-view mods-manager"
+      onScroll={({ currentTarget }) =>
+        currentTarget.toggleAttribute('data-scrolled', currentTarget.scrollTop > 0)
+      }
+    >
       <header className="mods-heading">
         <Btn
           variant="ghost"

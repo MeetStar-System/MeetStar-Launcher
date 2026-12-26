@@ -1,11 +1,20 @@
-/* 全屏弹窗层：盖住主舞台（含侧栏之上的内容区），不遮挡全局导航条 */
+/* 游戏页主区的 clip-path 限制子元素的背景采样，磨砂需要放在主区自身。 */
+.main:has(> .mods-overlay) {
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+}
+/* 保留游戏壁纸，避免标题、提示和启动按钮透进模组列表。 */
+.main:has(> .mods-overlay) > .view-stage {
+  visibility: hidden;
+}
+
 .mods-overlay {
   position: absolute;
   inset: 0;
   z-index: var(--z-stage, 30);
   display: flex;
   flex-direction: column;
-  background: var(--pane-solid);
+  background: var(--pane-fill-strong);
   overflow: hidden;
 }
 .mods-view {
@@ -187,14 +196,14 @@
 .mods-manager {
   --ink-3: var(--ink-2);
   container-type: inline-size;
-  padding: var(--sp-5) clamp(18px, 3vw, 40px);
+  padding: 0 clamp(18px, 3vw, 40px) var(--sp-5);
   scrollbar-gutter: stable;
 }
 
 .mods-manager .mods-heading {
   flex-wrap: wrap;
   gap: var(--sp-2);
-  margin: 0 0 var(--sp-4);
+  margin: var(--sp-5) 0 var(--sp-4);
 }
 
 .mods-heading-copy {
@@ -316,10 +325,16 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--pane-solid);
   flex-wrap: wrap;
   gap: var(--sp-5);
   border-bottom: 1px solid var(--line-strong);
+}
+.mods-manager[data-scrolled] .mods-toolbar {
+  margin-inline: calc(-1 * var(--sp-2));
+  padding-inline: var(--sp-2);
+  background: var(--pane-fill-strong);
+  -webkit-backdrop-filter: blur(var(--pane-blur));
+  backdrop-filter: blur(var(--pane-blur));
 }
 .mods-tab {
   color: var(--ink-2);
