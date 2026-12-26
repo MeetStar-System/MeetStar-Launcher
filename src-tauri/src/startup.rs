@@ -100,7 +100,7 @@ pub fn prepare(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     });
     let splash = tauri::window::WindowBuilder::new(app, SPLASH_LABEL)
         .title(BRAND_NAME)
-        .inner_size(368.0, 132.0)
+        .inner_size(416.0, 248.0)
         .theme(Some(theme))
         .center()
         .resizable(false)
@@ -338,11 +338,11 @@ use windows_splash::{install_progress, set_status};
 mod windows_splash {
     use std::{io, mem, ptr, time::Instant};
 
-    use tauri::{utils::platform::WINDOWS_APP_ICON_RESOURCE_ID, Window};
+    use tauri::{Manager, Window};
     use windows_sys::{
         core::w,
         Win32::{
-            Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
+            Foundation::{HWND, LPARAM, LRESULT, RECT, SIZE, WPARAM},
             Graphics::{
                 Dwm::{
                     DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_TRANSIENTWINDOW,
@@ -351,13 +351,14 @@ mod windows_splash {
                 },
                 Gdi::{
                     BeginPaint, CreateFontW, DeleteObject, DrawFocusRect, DrawTextW, EndPaint,
-                    FillRect, GdiFlush, GetStockObject, InvalidateRect, RoundRect, SelectObject,
-                    SetBkMode, SetDCBrushColor, SetTextColor, ANTIALIASED_QUALITY, DC_BRUSH,
-                    DEFAULT_CHARSET, DT_CENTER, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE,
-                    DT_VCENTER, HDC, NULL_PEN, PAINTSTRUCT, TRANSPARENT,
+                    FillRect, GdiFlush, GetStockObject, GetTextExtentExPointW, InvalidateRect,
+                    RoundRect, SelectObject, SetBkMode, SetDCBrushColor, SetStretchBltMode,
+                    SetTextColor, StretchDIBits, ANTIALIASED_QUALITY, BITMAPINFO, BITMAPINFOHEADER,
+                    DC_BRUSH, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER, DT_END_ELLIPSIS,
+                    DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HALFTONE, HDC, NULL_PEN, PAINTSTRUCT,
+                    SRCCOPY, TRANSPARENT,
                 },
             },
-            System::LibraryLoader::GetModuleHandleW,
             UI::{
                 Controls::{
                     BeginBufferedPaint, EndBufferedPaint, GetBufferedPaintBits, BPBF_TOPDOWNDIB,
@@ -368,11 +369,10 @@ mod windows_splash {
                     DefSubclassProc, GetWindowSubclass, RemoveWindowSubclass, SetWindowSubclass,
                 },
                 WindowsAndMessaging::{
-                    CreateWindowExW, DrawIconEx, GetClientRect, GetDlgItem, KillTimer, LoadIconW,
-                    MoveWindow, PostMessageW, SetTimer, SystemParametersInfoW, BS_OWNERDRAW,
-                    DI_NORMAL, HICON, SPI_GETCLIENTAREAANIMATION, WM_CLOSE, WM_COMMAND,
-                    WM_DRAWITEM, WM_NCDESTROY, WM_PAINT, WM_SIZE, WM_TIMER, WS_CHILD, WS_TABSTOP,
-                    WS_VISIBLE,
+                    CreateWindowExW, GetClientRect, GetDlgItem, KillTimer, MoveWindow,
+                    PostMessageW, SetTimer, SystemParametersInfoW, BS_OWNERDRAW,
+                    SPI_GETCLIENTAREAANIMATION, WM_CLOSE, WM_COMMAND, WM_DRAWITEM, WM_NCDESTROY,
+                    WM_PAINT, WM_SIZE, WM_TIMER, WS_CHILD, WS_TABSTOP, WS_VISIBLE,
                 },
             },
         },
@@ -384,9 +384,10 @@ mod windows_splash {
 
     struct SplashPaint {
         message: Vec<u16>,
-        icon: HICON,
+        mark: BrandMark,
+        is_complete: bool,
         started: Instant,
-        title: &'static str,
+        title_settled: bool,
         animate: bool,
         colors: Palette,
     }
@@ -396,7 +397,7 @@ mod windows_splash {
         has_backdrop: bool,
         title: u32,
         status: u32,
-        icon_tile: u32,
+        pressed: u32,
         track: u32,
         accent: u32,
     }
@@ -405,23 +406,23 @@ mod windows_splash {
         fn new(dark: bool, has_backdrop: bool) -> Self {
             if dark {
                 Self {
-                    background: rgb(20, 23, 32),
+                    background: rgb(22, 25, 34),
                     has_backdrop,
                     title: rgb(246, 246, 251),
                     status: rgb(179, 183, 200),
-                    icon_tile: rgb(41, 41, 63),
+                    pressed: rgb(41, 41, 63),
                     track: rgb(52, 55, 73),
                     accent: rgb(165, 163, 232),
                 }
             } else {
                 Self {
-                    background: rgb(249, 250, 253),
+                    background: rgb(247, 248, 252),
                     has_backdrop,
                     title: rgb(26, 30, 44),
                     status: rgb(79, 86, 108),
-                    icon_tile: rgb(236, 234, 252),
+                    pressed: rgb(236, 234, 252),
                     track: rgb(224, 226, 237),
-                    accent: rgb(92, 83, 184),
+                    accent: rgb(97, 90, 192),
                 }
             }
         }
@@ -482,22 +483,15 @@ mod windows_splash {
                 (&mut animate as *mut i32).cast(),
                 0,
             );
-            // 无边框窗口可能没有 WM_GETICON，直接读取 Tauri 链接进 EXE 的共享图标。
-            let icon = LoadIconW(
-                GetModuleHandleW(ptr::null()),
-                WINDOWS_APP_ICON_RESOURCE_ID as usize as _,
-            );
-            if icon.is_null() {
-                let error = io::Error::last_os_error();
-                crate::logging::warn("startup", &format!("读取应用图标失败：{error}"));
-            }
+            let colors = Palette::new(dark, apply_backdrop(hwnd, dark));
             let state = Box::new(SplashPaint {
-                icon,
+                mark: BrandMark::new(&tauri::include_image!("icons/icon.png"), &colors),
+                is_complete: false,
                 message: message.encode_utf16().chain([0]).collect(),
                 started: Instant::now(),
-                title: super::BRAND_NAME,
+                title_settled: false,
                 animate: animate != 0,
-                colors: Palette::new(dark, apply_backdrop(hwnd, dark)),
+                colors,
             });
             let state = Box::into_raw(state);
             if SetWindowSubclass(hwnd, Some(splash_proc), SUBCLASS_ID, state as usize) == 0 {
@@ -526,14 +520,13 @@ mod windows_splash {
             if (*state).animate {
                 (*state).animate = SetTimer(hwnd, PROGRESS_TIMER, 24, None) != 0;
             }
-            (*state).title = super::visible_title((*state).started.elapsed(), (*state).animate);
+            (*state).title_settled = !(*state).animate;
         }
         Ok(())
     }
 
     // 只在主线程读取子类状态，窗口销毁后不保留状态指针。
     pub(super) fn set_status(app: &tauri::AppHandle, message: &str) {
-        use tauri::Manager;
         let Some(window) = app.get_window(super::SPLASH_LABEL) else {
             return;
         };
@@ -547,10 +540,12 @@ mod windows_splash {
             }
             (*(reference as *mut SplashPaint)).message =
                 message.encode_utf16().chain([0]).collect();
+            let state = reference as *mut SplashPaint;
+            (*state).is_complete = super::has_phase(app, super::Phase::Waiting);
             let mut rect = track_rect(hwnd.0);
-            rect.left = control_pixels(hwnd.0, 94);
-            rect.top = control_pixels(hwnd.0, 52);
-            rect.bottom = control_pixels(hwnd.0, 75);
+            rect.left = control_pixels(hwnd.0, 16);
+            rect.right = control_pixels(hwnd.0, 400);
+            rect.top = control_pixels(hwnd.0, 153);
             InvalidateRect(hwnd.0, &rect, 0);
         }
     }
@@ -571,12 +566,16 @@ mod windows_splash {
             }
             WM_TIMER if wparam == PROGRESS_TIMER => {
                 let mut rect = track_rect(hwnd);
-                if (*state).title != super::BRAND_NAME {
-                    let next = super::visible_title((*state).started.elapsed(), true);
-                    if next != (*state).title {
-                        (*state).title = next;
-                        rect.top = control_pixels(hwnd, 22);
-                    }
+                if !(*state).title_settled {
+                    rect.left = control_pixels(hwnd, 16);
+                    rect.right = control_pixels(hwnd, 400);
+                    rect.top = control_pixels(hwnd, 108);
+                    (*state).title_settled = (*state).started.elapsed()
+                        >= super::TITLE_STEP * (super::BRAND_NAME.chars().count() as u32 - 1)
+                            + LETTER_FADE;
+                }
+                if (*state).title_settled && (*state).is_complete {
+                    KillTimer(hwnd, PROGRESS_TIMER);
                 }
                 InvalidateRect(hwnd, &rect, 0);
                 0
@@ -646,7 +645,7 @@ mod windows_splash {
             let red = colors.background as u8;
             let green = (colors.background >> 8) as u8;
             let blue = (colors.background >> 16) as u8;
-            let alpha = if red < 128 { 180u16 } else { 130u16 };
+            let alpha = if red < 128 { 232u16 } else { 222u16 };
             for y in 0..(bounds.bottom - bounds.top) {
                 let row = pixels.add((y * stride) as usize);
                 for x in 0..(bounds.right - bounds.left) {
@@ -676,7 +675,7 @@ mod windows_splash {
         SetDCBrushColor(dc, colors.background);
         FillRect(dc, &rect, GetStockObject(DC_BRUSH));
         if item.itemState & ODS_SELECTED != 0 {
-            SetDCBrushColor(dc, colors.icon_tile);
+            SetDCBrushColor(dc, colors.pressed);
             FillRect(dc, &rect, GetStockObject(DC_BRUSH));
         }
         SetBkMode(dc, TRANSPARENT as i32);
@@ -708,10 +707,10 @@ mod windows_splash {
         };
         unsafe { GetClientRect(hwnd, &mut bounds) };
         RECT {
-            left: control_pixels(hwnd, 26),
-            right: bounds.right - control_pixels(hwnd, 26),
-            top: bounds.bottom - control_pixels(hwnd, 29),
-            bottom: bounds.bottom - control_pixels(hwnd, 24),
+            left: control_pixels(hwnd, 88),
+            right: bounds.right - control_pixels(hwnd, 88),
+            top: bounds.bottom - control_pixels(hwnd, 43),
+            bottom: bounds.bottom - control_pixels(hwnd, 39),
         }
     }
 
@@ -738,46 +737,21 @@ mod windows_splash {
 
         let px = |value| control_pixels(hwnd, value);
         let track = track_rect(hwnd);
+        let center = (track.right + track.left) / 2;
+        SetBkMode(dc, TRANSPARENT as i32);
+        if bounds.top < px(108) {
+            state.mark.draw(dc, center - px(44), px(19), px(88));
+        }
+        if bounds.top < px(153) {
+            draw_title(dc, center, px(112), px(26), state);
+        }
         if bounds.top < track.top {
-            SetDCBrushColor(dc, colors.icon_tile);
-            RoundRect(dc, px(26), px(23), px(78), px(75), px(16), px(16));
-            if !state.icon.is_null() {
-                DrawIconEx(
-                    dc,
-                    px(33),
-                    px(30),
-                    state.icon,
-                    px(38),
-                    px(38),
-                    0,
-                    ptr::null_mut(),
-                    DI_NORMAL,
-                );
-            }
-
-            SetBkMode(dc, TRANSPARENT as i32);
-            let mut title = RECT {
-                left: px(94),
-                top: px(22),
-                right: track.right,
-                bottom: px(52),
-            };
             let mut status = RECT {
-                left: px(94),
-                top: px(52),
-                right: track.right,
-                bottom: px(75),
+                left: px(16),
+                right: 2 * center - px(16),
+                top: px(153),
+                bottom: px(177),
             };
-            let title_text: Vec<u16> = state.title.encode_utf16().chain([0]).collect();
-            paint_text(
-                dc,
-                title_text.as_ptr(),
-                &mut title,
-                px(22),
-                600,
-                colors.title,
-                0,
-            );
             paint_text(
                 dc,
                 state.message.as_ptr(),
@@ -785,7 +759,7 @@ mod windows_splash {
                 px(14),
                 400,
                 colors.status,
-                0,
+                DT_CENTER,
             );
         }
 
@@ -802,13 +776,16 @@ mod windows_splash {
                 radius,
             );
             let width = track.right - track.left;
-            let bar = px(75).min(width);
-            let offset = if state.animate {
-                let cycle = (state.started.elapsed().as_secs_f64() % 1.8) / 1.8;
-                let sweep = 0.5 - 0.5 * (cycle * std::f64::consts::TAU).cos();
-                ((width - bar) as f64 * sweep) as i32
+            let (offset, bar) = if state.is_complete {
+                (0, width)
+            } else if state.animate {
+                // 中间展开、两端收拢，往返时保持端点在轨道内。
+                let phase = state.started.elapsed().as_secs_f64() * std::f64::consts::TAU / 2.1;
+                let bar = (width as f64 * (0.18 + 0.22 * phase.sin().powi(2))).round() as i32;
+                let offset = ((width - bar) as f64 * (1.0 - phase.cos()) * 0.5).round() as i32;
+                (offset, bar)
             } else {
-                (width - bar) / 2
+                (width / 3, width / 3)
             };
             SetDCBrushColor(dc, colors.accent);
             RoundRect(
@@ -823,16 +800,144 @@ mod windows_splash {
         }
     }
 
-    unsafe fn paint_text(
-        dc: HDC,
-        text: *const u16,
-        bounds: &mut RECT,
-        size: i32,
-        weight: i32,
-        color: u32,
-        align: u32,
-    ) {
-        let font = CreateFontW(
+    // 应用图标是单色透明星标。预先按主题合成 BGRA，避免深色下黑色图标消失。
+    struct BrandMark {
+        pixels: Vec<u32>,
+        width: i32,
+        height: i32,
+    }
+
+    fn blend(from: u32, to: u32, t: f64) -> u32 {
+        let channel = |shift: u32| {
+            let a = ((from >> shift) & 255) as f64;
+            let b = ((to >> shift) & 255) as f64;
+            (a + (b - a) * t).round() as u32
+        };
+        rgb(channel(0), channel(8), channel(16))
+    }
+
+    impl BrandMark {
+        fn new(image: &tauri::image::Image<'_>, colors: &Palette) -> Self {
+            let pixels = image
+                .rgba()
+                .chunks_exact(4)
+                .map(|pixel| {
+                    let color = blend(colors.background, colors.accent, pixel[3] as f64 / 255.0);
+                    color.swap_bytes() >> 8
+                })
+                .collect();
+            Self {
+                pixels,
+                width: image.width() as i32,
+                height: image.height() as i32,
+            }
+        }
+
+        unsafe fn draw(&self, dc: HDC, x: i32, y: i32, size: i32) {
+            let mut info = mem::zeroed::<BITMAPINFO>();
+            info.bmiHeader.biSize = mem::size_of::<BITMAPINFOHEADER>() as u32;
+            info.bmiHeader.biWidth = self.width;
+            info.bmiHeader.biHeight = -self.height;
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            let previous = SetStretchBltMode(dc, HALFTONE);
+            StretchDIBits(
+                dc,
+                x,
+                y,
+                size,
+                size,
+                0,
+                0,
+                self.width,
+                self.height,
+                self.pixels.as_ptr().cast(),
+                &info,
+                DIB_RGB_COLORS,
+                SRCCOPY,
+            );
+            SetStretchBltMode(dc, previous);
+        }
+    }
+
+    const LETTER_FADE: std::time::Duration = std::time::Duration::from_millis(144);
+
+    unsafe fn draw_title(dc: HDC, center: i32, top: i32, size: i32, state: &SplashPaint) {
+        let font = create_font(size, 600);
+        let previous = SelectObject(dc, font);
+        let text: Vec<_> = super::BRAND_NAME.encode_utf16().collect();
+        let mut offsets = vec![0; text.len()];
+        let mut extent = mem::zeroed::<SIZE>();
+        // 按完整标题预留字宽，拼写时固定首字位置，避免逐帧重新居中。
+        if state.title_settled
+            || GetTextExtentExPointW(
+                dc,
+                text.as_ptr(),
+                offsets.len() as i32,
+                i32::MAX,
+                ptr::null_mut(),
+                offsets.as_mut_ptr(),
+                &mut extent,
+            ) == 0
+        {
+            let mut rect = RECT {
+                left: 0,
+                top,
+                right: 2 * center,
+                bottom: top + size * 2,
+            };
+            SetTextColor(dc, state.colors.title);
+            DrawTextW(
+                dc,
+                text.as_ptr(),
+                text.len() as i32,
+                &mut rect,
+                DT_SINGLELINE | DT_CENTER | DT_NOPREFIX,
+            );
+        } else {
+            let left = center - extent.cx / 2;
+            let elapsed = state.started.elapsed();
+            let mut index = 0;
+            for (step, ch) in super::visible_title(elapsed, state.animate)
+                .chars()
+                .enumerate()
+            {
+                let age = elapsed.saturating_sub(super::TITLE_STEP * step as u32);
+                let t = (age.as_secs_f64() / LETTER_FADE.as_secs_f64()).min(1.0);
+                let remaining = (1.0 - t).powi(3);
+                let x = if index == 0 {
+                    left
+                } else {
+                    left + offsets[index - 1]
+                };
+                let mut rect = RECT {
+                    left: x,
+                    top: top + (remaining * size as f64 * 0.22).round() as i32,
+                    right: x + size * 2,
+                    bottom: top + size * 2,
+                };
+                SetTextColor(
+                    dc,
+                    blend(state.colors.title, state.colors.background, remaining),
+                );
+                DrawTextW(
+                    dc,
+                    text.as_ptr().add(index),
+                    ch.len_utf16() as i32,
+                    &mut rect,
+                    DT_SINGLELINE | DT_NOPREFIX,
+                );
+                index += ch.len_utf16();
+            }
+        }
+        if !font.is_null() {
+            SelectObject(dc, previous);
+            DeleteObject(font);
+        }
+    }
+
+    unsafe fn create_font(size: i32, weight: i32) -> windows_sys::Win32::Graphics::Gdi::HFONT {
+        CreateFontW(
             -size,
             0,
             0,
@@ -847,7 +952,19 @@ mod windows_splash {
             ANTIALIASED_QUALITY as u32,
             0,
             w!("Segoe UI"),
-        );
+        )
+    }
+
+    unsafe fn paint_text(
+        dc: HDC,
+        text: *const u16,
+        bounds: &mut RECT,
+        size: i32,
+        weight: i32,
+        color: u32,
+        align: u32,
+    ) {
+        let font = create_font(size, weight);
         let previous = SelectObject(dc, font);
         SetTextColor(dc, color);
         DrawTextW(
@@ -882,10 +999,21 @@ fn set_splash_label(app: &AppHandle, tag: isize, message: &str) {
     let Ok(ptr) = window.ns_window() else { return };
     // 仅在主线程访问仍由 Tauri 持有的窗口。
     let native = unsafe { &*ptr.cast::<NSWindow>() };
-    let Some(view) = native
-        .contentView()
-        .and_then(|content| content.viewWithTag(tag))
-    else {
+    let Some(content) = native.contentView() else {
+        return;
+    };
+    if tag == STATUS_TAG && has_phase(app, Phase::Waiting) {
+        let children = content.subviews();
+        for index in 0..children.count() {
+            let child = children.objectAtIndex(index);
+            if let Some(progress) = child.downcast_ref::<objc2_app_kit::NSProgressIndicator>() {
+                unsafe { progress.stopAnimation(None) };
+                progress.setIndeterminate(false);
+                progress.setDoubleValue(progress.maxValue());
+            }
+        }
+    }
+    let Some(view) = content.viewWithTag(tag) else {
         return;
     };
     if let Some(field) = view.downcast_ref::<NSTextField>() {
@@ -898,13 +1026,14 @@ fn install_progress(
     window: &Window,
     message: &str,
     _: &str,
-    _: bool,
+    dark: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{
         NSAutoresizingMaskOptions, NSColor, NSFont, NSImage, NSImageView, NSProgressIndicator,
-        NSTextField, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-        NSVisualEffectView, NSWindow, NSWindowButton, NSWindowTitleVisibility, NSWorkspace,
+        NSTextAlignment, NSTextField, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
+        NSVisualEffectState, NSVisualEffectView, NSWindow, NSWindowButton, NSWindowTitleVisibility,
+        NSWorkspace,
     };
     use objc2_foundation::{NSData, NSPoint, NSRect, NSSize, NSString};
 
@@ -935,46 +1064,58 @@ fn install_progress(
 
     let icon_data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
     if let Some(icon) = NSImage::initWithData(main_thread.alloc(), &icon_data) {
+        icon.setTemplate(true);
         let image = NSImageView::imageViewWithImage(&icon, main_thread);
+        let tint = if dark {
+            (0.65, 0.64, 0.91)
+        } else {
+            (0.38, 0.35, 0.75)
+        };
+        image.setContentTintColor(Some(&NSColor::colorWithSRGBRed_green_blue_alpha(
+            tint.0, tint.1, tint.2, 1.0,
+        )));
         image.setFrame(NSRect::new(
-            NSPoint::new(26.0, 57.0),
-            NSSize::new(52.0, 52.0),
+            NSPoint::new((width - 88.0) / 2.0, 141.0),
+            NSSize::new(88.0, 88.0),
         ));
         content.addSubview(&image);
     }
 
     const TITLE_TAG: isize = 0x4d53;
     let animate = !NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion();
-    let title = NSTextField::labelWithString(
-        &NSString::from_str(visible_title(Duration::ZERO, animate)),
-        main_thread,
-    );
+    let title = NSTextField::labelWithString(&NSString::from_str(BRAND_NAME), main_thread);
     title.setTag(TITLE_TAG);
-    title.setFont(Some(&NSFont::systemFontOfSize_weight(22.0, 0.3)));
-    title.setFrame(NSRect::new(
-        NSPoint::new(94.0, 80.0),
-        NSSize::new(width - 120.0, 27.0),
+    title.setFont(Some(&NSFont::systemFontOfSize_weight(26.0, 0.3)));
+    title.sizeToFit();
+    title.setFrameOrigin(NSPoint::new(
+        (width - title.frame().size.width) / 2.0,
+        102.0,
     ));
+    title.setStringValue(&NSString::from_str(visible_title(Duration::ZERO, animate)));
     content.addSubview(&title);
 
     let label = NSTextField::labelWithString(&NSString::from_str(message), main_thread);
     label.setTag(STATUS_TAG);
+    label.setAlignment(NSTextAlignment::Center);
     label.setFont(Some(&NSFont::systemFontOfSize(14.0)));
     label.setTextColor(Some(&NSColor::secondaryLabelColor()));
     label.setFrame(NSRect::new(
-        NSPoint::new(94.0, 56.0),
-        NSSize::new(width - 120.0, 20.0),
+        NSPoint::new(16.0, 71.0),
+        NSSize::new(width - 32.0, 24.0),
     ));
     content.addSubview(&label);
 
     let progress = NSProgressIndicator::initWithFrame(
         main_thread.alloc(),
-        NSRect::new(NSPoint::new(26.0, 22.0), NSSize::new(width - 52.0, 12.0)),
+        NSRect::new(NSPoint::new(88.0, 35.0), NSSize::new(width - 176.0, 12.0)),
     );
-    progress.setIndeterminate(true);
+    progress.setIndeterminate(animate);
+    if !animate {
+        progress.setDoubleValue(50.0);
+    }
     content.addSubview(&progress);
-    unsafe { progress.startAnimation(None) };
     if animate {
+        unsafe { progress.startAnimation(None) };
         // 只向主线程投递时间点，不跨线程持有 AppKit 控件。交接后窗口可能已经销毁。
         let app = window.app_handle().clone();
         let started = std::time::Instant::now();
