@@ -378,7 +378,7 @@ export default {
     },
     about: {
       name: 'MeetStar Launcher',
-      description: '在一个窗口整理并启动你的 Paradox 游戏。',
+      description: '下一代paradox启动器，一站，即一切',
       version: '版本',
       commit: 'Git 提交',
       commitUnavailable: '未记录',

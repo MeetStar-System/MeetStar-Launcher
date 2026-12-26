@@ -381,7 +381,7 @@ export default {
     },
     about: {
       name: 'MeetStar Launcher',
-      description: 'Organize and launch your Paradox games in one place.',
+      description: 'The next-generation Paradox launcher. One place for it all.',
       version: 'Version',
       commit: 'Git commit',
       commitUnavailable: 'Unavailable',
