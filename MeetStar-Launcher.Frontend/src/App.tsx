@@ -7,6 +7,7 @@ import {
   playFadeIn,
   useChangeTween,
   useEnter,
+  useLayoutMotion,
   useTaglineChars,
   useTitleChars,
   useTypeChars,
@@ -599,13 +600,14 @@ function LauncherApp() {
     ? tipFor(selectedTipsName, tipNth, toContentLocale(locale))
     : null
   const showHomeTip = isHome && homeTip !== null && !accountOpen
+  const homeLayoutRef = useLayoutMotion(startupReady && isHome && selected !== null)
   const tipRef = useChangeTween<HTMLDivElement>(
     startupReady && showHomeTip ? homeTip : null,
-    (el) => playEnter(el, 'page'),
+    (el) => playFadeIn(el),
   )
   const gameActionsRef = useChangeTween<HTMLDivElement>(
     startupReady && isHome ? selectedTipsName : null,
-    (el) => playEnter(el, 'page'),
+    (el) => playFadeIn(el),
   )
   useEffect(() => {
     if (!showHomeTip) return
@@ -1342,6 +1344,7 @@ function LauncherApp() {
 
             {startupReady && displayedView === 'library' && (
               <div
+                ref={homeLayoutRef}
                 className={`home${selected ? ' home-game' : ''}${hasBackdrop ? ' on-backdrop' : ''}`}
                 onContextMenu={onHomeContextMenu}
               >
@@ -1356,7 +1359,7 @@ function LauncherApp() {
                 />
                 {!selected && <HomeQuote />}
                 {showHomeTip && (
-                  <div ref={tipRef} className="home-tip" key={homeTip}>
+                  <div ref={tipRef} className="home-tip" key={homeTip} data-layout-motion>
                     <div className="home-tip-head">
                       <span className="home-tip-label">{t('home.tipsLabel')}</span>
                       <button
@@ -1374,7 +1377,11 @@ function LauncherApp() {
                   </div>
                 )}
                 {selected && (
-                  <div ref={gameActionsRef} className="home-launch home-mods-actions">
+                  <div
+                    ref={gameActionsRef}
+                    className="home-launch home-mods-actions"
+                    data-layout-motion
+                  >
                     {supportsMods(selected) && (
                       <Btn
                         className="home-mods-btn"
@@ -1580,7 +1587,7 @@ function HomeMark({
   const titleRef = useTitleChars(title)
   const taglineRef = useTaglineChars(tagline)
   return (
-    <div className="home-mark">
+    <div className="home-mark" data-layout-motion={isGame ? '' : undefined}>
       {!isGame && <span className="home-star" aria-hidden="true" />}
       {executablePath ? (
         <HomeGameHeading

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
  * 动效原语层：读取 tokens.css 的时长/缓动令牌，给 GSAP 提供统一的入场与出场。
  *
  * 约束：
- * - CSS 里保留 hover/press 等 micro-transition，GSAP 只管随挂载/卸载发生的生命周期动画；
+ * - CSS 里保留 hover/press 等 micro-transition，GSAP 管理生命周期与布局补间；
  * - prefers-reduced-motion 下 main.css 的全局降级会把 CSS 动画压到 1ms，
  *   GSAP 不吃 CSS 降级，这里显式判断并把时长压到 0；
  * - 所有时长单位 ms（与令牌一致），GSAP 侧统一 /1000 转 s。
@@ -346,6 +346,88 @@ export function useInnerDialog(visible: boolean): {
   })
 
   return { keeping, scrimRef, dialogRef }
+}
+
+// ---------- 布局补间 ----------
+
+/** 让容器内标记了 data-layout-motion 的直属元素滑到新位置，首次布局直接落位。 */
+export function useLayoutMotion(enabled: boolean): React.RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const container = ref.current
+    if (!container || !enabled || prefersReducedMotion() || typeof ResizeObserver === 'undefined') {
+      return
+    }
+
+    const positions = new Map<HTMLElement, { x: number; y: number; tween?: gsap.core.Tween }>()
+    const resize = new ResizeObserver(updatePositions)
+
+    function updatePositions() {
+      // offset 坐标不受当前补间或主区缩放影响，始终指向实际布局位置。
+      const changes = Array.from(positions, ([element, previous]) => ({
+        element,
+        previous,
+        x: element.offsetLeft,
+        y: element.offsetTop,
+      }))
+
+      for (const { element, previous, x, y } of changes) {
+        if (x === previous.x && y === previous.y) continue
+
+        // 连续缩放时从当前画面位置接续，避免回跳到上一段补间的起点。
+        const offsetX = previous.x - x + Number(gsap.getProperty(element, 'x'))
+        const offsetY = previous.y - y + Number(gsap.getProperty(element, 'y'))
+        previous.tween?.kill()
+        const tween = gsap.fromTo(
+          element,
+          { x: offsetX, y: offsetY },
+          {
+            x: 0,
+            y: 0,
+            duration: seconds(durations().enter),
+            ease: easeOf('--ease-out'),
+            clearProps: 'transform',
+          },
+        )
+        positions.set(element, { x, y, tween })
+      }
+    }
+
+    function syncChildren() {
+      for (const [element, { tween }] of positions) {
+        if (element.parentElement === container) continue
+        tween?.kill()
+        resize.unobserve(element)
+        positions.delete(element)
+      }
+      container
+        ?.querySelectorAll<HTMLElement>(':scope > [data-layout-motion]')
+        .forEach((element) => {
+          if (positions.has(element)) return
+          positions.set(element, { x: element.offsetLeft, y: element.offsetTop })
+          resize.observe(element)
+        })
+      updatePositions()
+    }
+
+    const children = new MutationObserver(syncChildren)
+    children.observe(container, { childList: true })
+    resize.observe(container)
+    syncChildren()
+
+    return () => {
+      children.disconnect()
+      resize.disconnect()
+      for (const [element, { tween }] of positions) {
+        if (!tween) continue
+        tween.kill()
+        gsap.set(element, { clearProps: 'transform' })
+      }
+    }
+  }, [enabled])
+
+  return ref
 }
 
 // ---------- 内容替换型补间 ----------
