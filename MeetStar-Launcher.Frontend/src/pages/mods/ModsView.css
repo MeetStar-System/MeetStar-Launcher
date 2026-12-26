@@ -1,10 +1,11 @@
-/* 游戏页主区的 clip-path 限制子元素的背景采样，磨砂需要放在主区自身。 */
+/* 轻度柔化壁纸细节，避免列表文字与图案重叠。 */
 .window.has-page-surfaces .main:has(> .mods-overlay) {
-  background-color: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 50%), transparent);
-  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  background-color: color-mix(in srgb, var(--pane-solid) 46%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
-/* 保留游戏壁纸，避免标题、提示和启动按钮透进模组列表。 */
+
+/* 隐藏底层游戏控件，保留自定义壁纸。 */
 .main:has(> .mods-overlay) > .view-stage {
   visibility: hidden;
 }
