@@ -92,11 +92,7 @@ it('网格档只在游戏页显示游戏背景，导航返回与整合包离开�
 
     const main = container.querySelector<HTMLElement>('.main')!
     main.scrollTop = 240
-    const name = container.querySelector<HTMLInputElement>('.mods-heading .mods-field input')!
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Draft')
-      name.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    await click('.mods-installed [role="switch"]')
     await click('.sb-home')
     expect(confirmLeave).toHaveBeenCalledTimes(1)
     expect(container.querySelector('.mods-editor')).not.toBeNull()

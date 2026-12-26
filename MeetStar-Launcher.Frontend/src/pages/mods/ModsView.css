@@ -276,12 +276,6 @@
   overflow-wrap: anywhere;
 }
 
-.mods-manager .mods-editor-actions {
-  margin-top: var(--sp-3);
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--line);
-}
-
 .mods-editor > .mods-notice,
 .mods-editor > .mods-subtitle {
   margin: var(--sp-3) 0 0;
@@ -291,28 +285,39 @@
   font-size: var(--fs-sm);
   color: var(--ink-2);
 }
-.mods-manager .mods-field {
-  min-width: 0;
-  width: 180px;
-  flex: 0 1 auto;
-}
-.mods-manager .mods-field input,
-.mods-pack,
 .mods-search {
   height: var(--h-control);
 }
 .mods-pack {
   max-width: min(210px, 100%);
-  font: inherit;
-  font-weight: 600;
-  color: var(--ink);
-  background: var(--face);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  padding-inline: var(--sp-2);
 }
-.mods-pack option {
-  background: var(--pane-solid);
+.mods-pack svg {
+  transform: rotate(90deg);
+  flex-shrink: 0;
+}
+.mods-pack span,
+.mods-menu [role='menuitemradio'] > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu.mods-menu {
+  position: relative;
+  max-width: min(320px, 85vw);
+  max-height: min(360px, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+}
+.mods-menu [role='menuitemradio'] {
+  justify-content: space-between;
+}
+.mods-menu [role='separator'] {
+  height: 1px;
+  margin: 4px;
+  background: var(--line);
+}
+.mods-menu [data-disabled] {
+  opacity: 0.45;
+  pointer-events: none;
 }
 .mods-toolbar,
 .mods-utilities,
@@ -460,9 +465,6 @@
   .mods-pack-actions {
     width: 100%;
     margin-top: var(--sp-2);
-  }
-  .mods-manager .mods-field {
-    flex: 1 1 140px;
   }
 }
 

@@ -1,3 +1,5 @@
+import * as Menu from '@radix-ui/react-dropdown-menu'
+import ModalDialog from '../../components/ui/ModalDialog'
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { onBusEvent, BUS_TOPICS } from '../../api/bus'
 import {
@@ -53,7 +55,8 @@ export default function ModsView({
   const [draft, setDraft] = useState<Modpack>(newDraft)
   const [originalName, setOriginalName] = useState<string | undefined>()
   const [showSources, setShowSources] = useState(false)
-  const [showTools, setShowTools] = useState(false)
+  const [naming, setNaming] = useState<'new' | 'rename' | 'copy' | 'save' | null>(null)
+  const [nameInput, setNameInput] = useState('')
   const [sorting, setSorting] = useState(false)
   const listRef = useChangeTween<HTMLDivElement>(sorting ? 'order' : 'catalog', (el) =>
     playEnter(el, 'page'),
@@ -77,7 +80,10 @@ export default function ModsView({
     setBusy(true)
     void loadMods(game)
       .then((result) => {
-        if (!disposed) setData(result)
+        if (!disposed) {
+          setData(result)
+          edit(result.packs[0])
+        }
       })
       .catch((failure) => {
         if (!disposed) setError(failure)
@@ -128,7 +134,12 @@ export default function ModsView({
   }, [onBack])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        document.querySelector('.mods-menu[data-state="open"], .dialog:not([hidden])')
+      )
+        return
       // 吃掉本次按键：弹窗开着时 App 全局 Esc 不再处理视图返回
       event.preventDefault()
       if (confirmLeave()) closeRef.current()
@@ -238,27 +249,25 @@ export default function ModsView({
     )
   }
 
-  function edit(pack?: Modpack, copy = false) {
+  function edit(pack?: Modpack) {
     setHistory(null)
     setReport(null)
-    setOriginalName(copy ? undefined : pack?.name)
-    setDraft(
-      pack
-        ? {
-            name: copy ? t('mods.copyName', { name: pack.name }) : pack.name,
-            modIds: [...pack.modIds],
-          }
-        : newDraft(),
-    )
+    setOriginalName(pack?.name)
+    setDraft(pack ? { ...pack, modIds: [...pack.modIds] } : newDraft())
     setConfirmDelete(false)
     setError(null)
   }
 
-  function selectPack(pack?: Modpack) {
-    if (isDirty && (draft.name || draft.modIds.length) && !window.confirm(t('mods.discardChanges')))
-      return
-    setSorting(false)
-    edit(pack)
+  function openNaming(mode: NonNullable<typeof naming>) {
+    setError(null)
+    setNameInput(
+      mode === 'copy'
+        ? t('mods.copyName', { name: draft.name })
+        : mode === 'rename'
+          ? draft.name
+          : '',
+    )
+    setNaming(mode)
   }
 
   async function refresh() {
@@ -275,11 +284,21 @@ export default function ModsView({
   }
 
   async function save() {
+    if (naming === 'new' && !confirmLeave()) return
     setBusy(true)
     setError(null)
     try {
-      const pack = { ...draft, name: draft.name.trim() }
-      const packs = await saveModpack(game, pack, originalName)
+      const pack = {
+        modIds: naming === 'new' ? [] : draft.modIds,
+        name: naming ? nameInput.trim() : draft.name,
+      }
+      const packs = await saveModpack(
+        game,
+        pack,
+        naming === 'new' || naming === 'copy' ? undefined : originalName,
+      )
+      setNaming(null)
+      if (naming === 'new') setSorting(false)
       setData((current) => current && { ...current, packs })
       edit(packs.find((item) => item.name === pack.name))
     } catch (failure) {
@@ -295,7 +314,7 @@ export default function ModsView({
     try {
       const packs = await deleteModpack(game, originalName)
       setData((current) => current && { ...current, packs })
-      edit()
+      edit(packs[0])
     } catch (failure) {
       setError(failure)
     } finally {
@@ -341,18 +360,23 @@ export default function ModsView({
     )
   }
 
-  const packNameField = (
-    <label className="mods-field">
-      <input
-        aria-label={t('mods.name')}
-        value={draft.name}
-        maxLength={100}
-        disabled={locked}
-        onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
-        placeholder={t('mods.namePlaceholder')}
-      />
-    </label>
-  )
+  const nameRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!naming) return
+    // 等菜单归还焦点后再选中名称，便于直接输入。
+    const frame = requestAnimationFrame(() => {
+      nameRef.current?.focus()
+      nameRef.current?.select()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [naming])
+
+  const closeNaming = () => {
+    if (!busy) {
+      setNaming(null)
+      setError(null)
+    }
+  }
 
   return (
     <section
@@ -378,41 +402,157 @@ export default function ModsView({
         </div>
         {data && (
           <div className="mods-pack-actions">
-            <select
-              className="mods-pack"
-              aria-label={t('mods.packs')}
-              disabled={locked}
-              value={originalName ?? ''}
-              onChange={(event) =>
-                selectPack(data.packs.find((pack) => pack.name === event.target.value))
-              }
-            >
-              <option value="">{t('mods.newPack')}</option>
-              {data.packs.map((pack) => (
-                <option key={pack.name} value={pack.name}>
-                  {pack.name}
-                </option>
-              ))}
-            </select>
-            {!originalName && packNameField}
+            <Menu.Root>
+              <Menu.Trigger
+                className="btn mods-pack"
+                disabled={locked}
+                aria-label={t('mods.packs') + ' ' + (originalName ?? '')}
+              >
+                <span>{originalName ?? t('mods.packs')}</span>
+                <Icon name="chevron-right" size={14} />
+              </Menu.Trigger>
+              <Menu.Portal>
+                <Menu.Content
+                  className="menu mods-menu"
+                  sideOffset={5}
+                  align="start"
+                  collisionPadding={12}
+                >
+                  <Menu.RadioGroup
+                    value={originalName ?? ''}
+                    onValueChange={(name) => {
+                      if (name !== originalName && confirmLeave()) {
+                        setSorting(false)
+                        edit(data.packs.find((pack) => pack.name === name))
+                      }
+                    }}
+                  >
+                    {data.packs.map((pack) => (
+                      <Menu.RadioItem className="menu-item" key={pack.name} value={pack.name}>
+                        <span title={pack.name}>{pack.name}</span>
+                        <Menu.ItemIndicator>
+                          <Icon name="check" size={15} />
+                        </Menu.ItemIndicator>
+                      </Menu.RadioItem>
+                    ))}
+                  </Menu.RadioGroup>
+                  {data.packs.length > 0 && <Menu.Separator />}
+                  <Menu.Item className="menu-item" onSelect={() => openNaming('new')}>
+                    {t('mods.newPack')}
+                  </Menu.Item>
+                  <Menu.Item className="menu-item" onSelect={() => void importPack()}>
+                    {t('mods.importPack')}
+                  </Menu.Item>
+                </Menu.Content>
+              </Menu.Portal>
+            </Menu.Root>
             {isDirty && (draft.name || draft.modIds.length > 0) && (
               <span className="mods-pack-state">{t('mods.unsaved')}</span>
             )}
             {isSnapshot && <span className="mods-pack-state">{t('mods.locked')}</span>}
+            <Menu.Root>
+              <Menu.Trigger
+                className="btn btn-ghost"
+                aria-label={t('mods.moreActions')}
+                disabled={locked || !originalName}
+              >
+                •••
+              </Menu.Trigger>
+              <Menu.Portal>
+                <Menu.Content
+                  className="menu mods-menu"
+                  sideOffset={5}
+                  align="end"
+                  collisionPadding={12}
+                >
+                  <Menu.Item className="menu-item" onSelect={() => openNaming('rename')}>
+                    {t('mods.edit')}
+                  </Menu.Item>
+                  <Menu.Item className="menu-item" onSelect={() => openNaming('copy')}>
+                    {t('mods.copy')}
+                  </Menu.Item>
+                  <Menu.Item
+                    className="menu-item"
+                    disabled={locked || isDirty || !originalName}
+                    onSelect={() =>
+                      originalName &&
+                      void perform(async () => {
+                        if (await exportModpack(game, originalName))
+                          setStatus(t('mods.packExported'))
+                      })
+                    }
+                  >
+                    {t('mods.exportPack')}
+                  </Menu.Item>
+                  {isSnapshot && (
+                    <Menu.Item
+                      className="menu-item"
+                      disabled={locked}
+                      onSelect={() =>
+                        originalName &&
+                        window.confirm(t('mods.exportReferencesConfirm')) &&
+                        void perform(async () => {
+                          if (await exportModpack(game, originalName, true))
+                            setStatus(t('mods.packExported'))
+                        })
+                      }
+                    >
+                      {t('mods.exportReferences')}
+                    </Menu.Item>
+                  )}
+                  <Menu.Item
+                    className="menu-item"
+                    disabled={locked || !draft.name.trim()}
+                    onSelect={() =>
+                      void perform(async () =>
+                        setReport({
+                          key: draftKey,
+                          value: await analyzeMods(game, { ...draft, name: draft.name.trim() }),
+                        }),
+                      )
+                    }
+                  >
+                    {t('mods.analyze')}
+                  </Menu.Item>
+                  <Menu.Item
+                    className="menu-item"
+                    disabled={locked || isDirty || !originalName}
+                    onSelect={() =>
+                      originalName &&
+                      void perform(async () => {
+                        setHistory(await modpackHistory(game, originalName))
+                      })
+                    }
+                  >
+                    {t('mods.history')}
+                  </Menu.Item>
+                  <Menu.Item
+                    className="menu-item"
+                    disabled={locked || isDirty || !originalName || missing > 0}
+                    onSelect={() =>
+                      originalName &&
+                      window.confirm(t('mods.lockConfirm')) &&
+                      void perform(async () => {
+                        await lockModpack(game, originalName)
+                        setData(await loadMods(game))
+                        setHistory(await modpackHistory(game, originalName))
+                        setStatus(t('mods.locked'))
+                      })
+                    }
+                  >
+                    {t('mods.lockVersion')}
+                  </Menu.Item>
+                  <Menu.Separator />
+                  <Menu.Item className="menu-item danger" onSelect={() => setConfirmDelete(true)}>
+                    {t('common.delete')}
+                  </Menu.Item>
+                </Menu.Content>
+              </Menu.Portal>
+            </Menu.Root>
             <Btn
-              variant="ghost"
-              aria-label={t('mods.moreActions')}
-              title={t('mods.moreActions')}
-              aria-controls="mods-tools"
-              aria-expanded={showTools}
-              onClick={() => {
-                setShowTools(!showTools)
-                setShowSources(false)
-              }}
+              onClick={() => (originalName ? void save() : openNaming('save'))}
+              disabled={locked || !isDirty || (!originalName && !draft.modIds.length)}
             >
-              •••
-            </Btn>
-            <Btn onClick={() => void save()} disabled={locked || !draft.name.trim() || !isDirty}>
               {t('common.save')}
             </Btn>
             <Btn
@@ -431,7 +571,59 @@ export default function ModsView({
           </div>
         )}
       </header>
-      {error !== null && (
+      <ModalDialog
+        open={!!naming}
+        title={
+          naming === 'rename'
+            ? t('mods.edit')
+            : naming === 'copy'
+              ? t('mods.copy')
+              : t('mods.newPack')
+        }
+        width={360}
+        onClose={closeNaming}
+        footer={
+          <>
+            <Btn onClick={closeNaming} disabled={busy}>
+              {t('common.cancel')}
+            </Btn>
+            <Btn
+              variant="primary"
+              type="submit"
+              form="mods-name"
+              disabled={locked || !nameInput.trim()}
+            >
+              {t('common.save')}
+            </Btn>
+          </>
+        }
+      >
+        <form
+          id="mods-name"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!locked && nameInput.trim()) void save()
+          }}
+        >
+          <label className="mods-field">
+            {t('mods.name')}
+            <input
+              ref={nameRef}
+              value={nameInput}
+              disabled={locked}
+              maxLength={100}
+              placeholder={t('mods.namePlaceholder')}
+              onChange={(event) => setNameInput(event.target.value)}
+            />
+          </label>
+          {error !== null && (
+            <p role="alert" className="mods-error">
+              {errorMessage(error)}
+            </p>
+          )}
+        </form>
+      </ModalDialog>
+      {!naming && error !== null && (
         <div className="mods-notice mods-error" role="alert">
           {errorMessage(error)}
         </div>
@@ -520,7 +712,6 @@ export default function ModsView({
                   aria-controls="mods-sources"
                   onClick={() => {
                     setShowSources(!showSources)
-                    setShowTools(false)
                   }}
                 >
                   ＋ {t('mods.addMods')}
@@ -632,92 +823,6 @@ export default function ModsView({
             </details>
           )}
           <section className="mods-editor">
-            <div id="mods-tools" hidden={!showTools}>
-              <div className="mods-actions mods-editor-actions">
-                {originalName && packNameField}
-                <Btn size="sm" disabled={locked} onClick={() => selectPack()}>
-                  {t('mods.new')}
-                </Btn>
-                <Btn size="sm" disabled={locked} onClick={importPack}>
-                  {t('mods.importPack')}
-                </Btn>
-
-                <Btn onClick={() => edit(draft, true)} disabled={locked || !draft.name.trim()}>
-                  {t('mods.copy')}
-                </Btn>
-                {originalName && (
-                  <Btn variant="danger" disabled={locked} onClick={() => setConfirmDelete(true)}>
-                    {t('common.delete')}
-                  </Btn>
-                )}
-                <Btn
-                  disabled={locked || isDirty || !originalName}
-                  onClick={() =>
-                    originalName &&
-                    void perform(async () => {
-                      if (await exportModpack(game, originalName)) setStatus(t('mods.packExported'))
-                    })
-                  }
-                >
-                  {t('mods.exportPack')}
-                </Btn>
-                {isSnapshot && (
-                  <Btn
-                    disabled={locked}
-                    onClick={() =>
-                      originalName &&
-                      window.confirm(t('mods.exportReferencesConfirm')) &&
-                      void perform(async () => {
-                        if (await exportModpack(game, originalName, true))
-                          setStatus(t('mods.packExported'))
-                      })
-                    }
-                  >
-                    {t('mods.exportReferences')}
-                  </Btn>
-                )}
-                <Btn
-                  disabled={locked || !draft.name.trim()}
-                  onClick={() =>
-                    void perform(async () =>
-                      setReport({
-                        key: draftKey,
-                        value: await analyzeMods(game, { ...draft, name: draft.name.trim() }),
-                      }),
-                    )
-                  }
-                >
-                  {t('mods.analyze')}
-                </Btn>
-                <Btn
-                  disabled={locked || isDirty || !originalName}
-                  onClick={() =>
-                    originalName &&
-                    void perform(async () => {
-                      setHistory(await modpackHistory(game, originalName))
-                    })
-                  }
-                >
-                  {t('mods.history')}
-                </Btn>
-                <Btn
-                  disabled={locked || isDirty || !originalName || missing > 0}
-                  onClick={() =>
-                    originalName &&
-                    window.confirm(t('mods.lockConfirm')) &&
-                    void perform(async () => {
-                      await lockModpack(game, originalName)
-                      setData(await loadMods(game))
-                      setHistory(await modpackHistory(game, originalName))
-                      setStatus(t('mods.locked'))
-                    })
-                  }
-                >
-                  {t('mods.lockVersion')}
-                </Btn>
-              </div>
-              <p className="mods-subtitle mods-pack-hint">{t('mods.packHint')}</p>
-            </div>
             {report && !currentReport && <p className="mods-subtitle">{t('mods.analysisStale')}</p>}
             {currentReport && (
               <div className="mods-notice">
