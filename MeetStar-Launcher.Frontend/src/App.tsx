@@ -517,12 +517,13 @@ function LauncherApp() {
   const displayedView = displayedEntry.view
   const isHome = displayedView === 'library' && modsGame === null
   const animatesGameLayout = startupReady && isHome && selected !== null
-  // 游戏首页的组件正在滑动时，主区回弹会再拉动一次整组内容。
+  const animatesViewLayout = animatesGameLayout || displayedView === 'settings'
+  // 卡片正在滑动时，主区回弹会再拉动一次整组内容。
   useEffect(() => {
     const element = mainRef.current
-    if (animatesGameLayout || !element) return
+    if (animatesViewLayout || !element) return
     return attachResizeJelly(element)
-  }, [animatesGameLayout])
+  }, [animatesViewLayout])
 
   const isTransparentHome = isHome && background.kind === 'none'
   const hasPageSurfaces = !isHome

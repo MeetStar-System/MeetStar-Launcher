@@ -1,6 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
-import { playEnter, playFadeIn, useChangeTween, useCountUp } from '../../motion'
+import {
+  playEnter,
+  playFadeIn,
+  playStaggerEnter,
+  useChangeTween,
+  useCountUp,
+  useLayoutMotion,
+} from '../../motion'
 import { persistLocale, SUPPORTED_LOCALES, isAppLocale, translate } from '../../i18n'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import Btn from '../../components/ui/Btn'
@@ -302,13 +309,23 @@ export default function SettingsView(props: SettingsViewProps) {
     return () => observer.disconnect()
   }, [section])
 
-  const panelRef = useChangeTween<HTMLDivElement>(section, (el) => playEnter(el, 'page'))
+  const widePanel = section === 'plugins' || section === 'logs'
+  const panelRef = useLayoutMotion(!widePanel)
   const previousSection = useRef(section)
   useLayoutEffect(() => {
-    if (previousSection.current === section) return
+    const panel = panelRef.current
+    if (!panel) return
+    const sectionChanged = previousSection.current !== section
     previousSection.current = section
-    if (scrollRef.current) scrollRef.current.scrollTop = 0
-  }, [section, scrollRef])
+    if (sectionChanged && scrollRef.current) scrollRef.current.scrollTop = 0
+
+    const tweens = sectionChanged ? [playEnter(panel, 'page')] : []
+    if (!widePanel) {
+      // 卡片的位移由布局补间独占，依次淡入时只改透明度。
+      tweens.push(...playStaggerEnter(panel, '.set-group, .about-card', 'scrim'))
+    }
+    return () => tweens.forEach((tween) => tween.progress(1).kill())
+  }, [panelRef, section, scrollRef, widePanel])
 
   /** 壁纸图换源后淡入；空 → 图、图 → 替换图都算一次变化 */
   const wallpaperRef = useChangeTween<HTMLImageElement>(props.wallpaperUrl, (el) =>
@@ -316,7 +333,6 @@ export default function SettingsView(props: SettingsViewProps) {
   )
 
   const sectionLabel = sections.find(({ id }) => id === section)?.label ?? 'settings.title'
-  const widePanel = section === 'plugins' || section === 'logs'
 
   return (
     <section className="settings" lang={locale}>
@@ -349,7 +365,7 @@ export default function SettingsView(props: SettingsViewProps) {
             {!widePanel && <h2 className="settings-section-title">{t(sectionLabel)}</h2>}
             {section === 'theme' && (
               <>
-                <div className="set-group">
+                <div className="set-group" data-layout-motion>
                   <div className="appearance-previews">
                     <div>
                       <h3>{t('settings.theme.title')}</h3>
@@ -441,7 +457,7 @@ export default function SettingsView(props: SettingsViewProps) {
                     </div>
                   </div>
                 </div>
-                <div className="set-group">
+                <div className="set-group" data-layout-motion>
                   <div className="set-block background-settings">
                     <div className="set-block-head">
                       <div className="set-copy">
@@ -635,7 +651,7 @@ export default function SettingsView(props: SettingsViewProps) {
             )}
 
             {section === 'launcher' && (
-              <div className="set-group launcher-settings">
+              <div className="set-group launcher-settings" data-layout-motion>
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.language.title')}</h3>
@@ -668,7 +684,7 @@ export default function SettingsView(props: SettingsViewProps) {
               </div>
             )}
             {section === 'games' && (
-              <div className="set-group">
+              <div className="set-group" data-layout-motion>
                 <div className="set-row">
                   <div className="set-copy game-library-label">
                     <h3>{t('settings.library.title')}</h3>
@@ -740,7 +756,7 @@ function AboutSection() {
   })()
 
   return (
-    <div className="settings-card about-page">
+    <div className="settings-card about-page" data-layout-motion>
       <section className="about-card" aria-labelledby="about-product-name">
         <div className="about-product">
           <div className="about-emblem" aria-hidden="true">

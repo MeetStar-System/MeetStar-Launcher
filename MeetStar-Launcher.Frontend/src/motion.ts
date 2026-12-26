@@ -614,7 +614,7 @@ export function useCountUp(
 export function playStaggerEnter(
   container: HTMLElement,
   selector: string,
-  variant: 'rise' | 'deal' = 'deal',
+  variant: 'rise' | 'deal' | 'scrim' = 'deal',
   maxDelaySteps = 9,
 ): gsap.core.Tween[] {
   const duration = durations()
@@ -628,7 +628,7 @@ export function playStaggerEnter(
       duration: seconds(preset.duration),
       delay: step * Math.min(index, maxDelaySteps),
       ease: preset.ease,
-      clearProps: 'opacity,transform',
+      clearProps: variant === 'scrim' ? 'opacity' : 'opacity,transform',
     })
   })
 }
