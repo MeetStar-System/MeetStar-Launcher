@@ -17,7 +17,7 @@
 
 依赖方向单向向下：`commands/` → `domain/` → `bus/` `logging/`；`bus/` 通过 `bridge.rs` 把事件推给前端，`plugins/` 经 `bus/` 订阅与发布事件并经 `logging/` 写日志。领域服务改状态后调用 `bus::publish`，总线先在锁内取订阅者快照、锁外分发到 Rust 订阅者（含插件订阅者），再推给前端。前端只做布局与渲染，经 command 拉取初始数据、经事件订阅刷新。
 
-启动窗口由 `startup.rs` 装配，在 Windows 上用 Win32 绘制，在 macOS 上用 AppKit 布局。窗口沿用已保存的明暗主题。宿主先显示原生窗口，再创建隐藏的主 WebView。首屏数据加载并提交渲染后，前端调用 `startup_ready`。原生窗口按初始化进度显示游戏库、插件和主界面的加载阶段。冷启动参数 `--splash-duration-ms 3000` 指定从启动窗显示起算的最短展示毫秒数，支持空格或等号赋值，缺省或无效时为 0。首屏就绪后，宿主仅等待剩余展示时间，再显示主窗口并销毁加载窗口。30 秒首屏超时不计入就绪后的展示时间。启动失败或等待超时时，宿主通过原生对话框提示退出。启动期间通过文件关联收到的路径继续入队，主窗口就绪后再接管。
+启动窗口由 `startup.rs` 装配，在 Windows 上用 Win32 绘制，在 macOS 上用 AppKit 布局。窗口沿用已保存的明暗主题。宿主先显示原生窗口，再创建隐藏的主 WebView。首屏数据加载并提交渲染后，前端调用 `startup_ready`。原生窗口按初始化进度显示游戏库、插件和主界面的加载阶段。冷启动参数 `--splash-duration-ms 3000` 指定从启动窗显示起算的最短展示毫秒数，支持空格或等号赋值，缺省或无效时为 0。首屏就绪后，宿主仅等待剩余展示时间，再显示主窗口并销毁加载窗口。30 秒首屏超时不计入就绪后的展示时间。启动失败或等待超时时，宿主通过原生对话框提示退出。主窗口交接后显示当前渠道提示，进入首页时播放首页入场动画。启动期间通过文件关联收到的路径继续入队，主窗口显示后由插件分区接管。
 
 验证顺序为 Windows 宿主构建与测试、前端构建与测试、冷启动窗口交接、关闭加载窗口、WebView 未就绪时的超时退出。macOS 的原生窗口显示与交接需在 macOS 实机验证。
 
@@ -214,6 +214,8 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 
 下载器事件由 `downloader-bridge` 经 `AppHandle::emit` 转发子模块事件，载荷是 camelCase 业务对象。
 
+启动交接由 `startup.rs` 在原生加载窗口退出后发送 `startup.mainShown`，传输名为 `startup-mainShown`，载荷为 `null`。前端在调用 `startup_ready` 前订阅，事件缺失时查询主窗口可见性。
+
 ### 错误码前缀
 
 command 返回带稳定码前缀的错误串，前端按码分支，不依赖文案。
@@ -314,6 +316,10 @@ MSL_ACCOUNT_CLIENT_PARAMS_JSON='{"EPIC_CLIENT_ID":"example-id","EPIC_CLIENT_SECR
 部分变量已设置时也执行完整校验。构建失败的诊断只显示变量名和仓库定义的业务键。生成的常量在 Cargo 构建目录，发行程序随包携带这些值，安装后直接使用。带私有输入的构建目录应留在受控构建环境，GitHub CI 的手动账户验证任务从同名 Secrets 读取，构建目录仅在当前 runner 使用。
 
 发布构建走 `cargo tauri build`（或等价的 `cargo build --release --features tauri/custom-protocol`）。`tauri` 的 `custom-protocol` feature 决定资源是否嵌入二进制：不带它时 `cargo build --release` 仍按 dev 模式启动，WebView 指向 `devUrl`（`localhost:5173`），没有前端资源、也不受 `frontendDist` 影响。`src-tauri/Cargo.toml` 的依赖声明不带这个 feature，由构建命令补上。
+
+前端打包时可以通过环境变量 `MSL_RELEASE_CHANNEL` 指定构建渠道。有效值为 `development`（开发版）、`beta`（测试版）、`preview`（预发布版）和 `stable`（正式版）。例如在 PowerShell 执行 `$env:MSL_RELEASE_CHANNEL = 'stable'` 后运行 `cargo tauri build`。未配置渠道的构建和 Vite 开发服务使用开发版标签。显式无效值会使前端构建报错。非正式渠道在冷启动入场后展示一次当前版本提示。
+
+「设置 → 启动器」中的开发者模式默认关闭，通过本地前端偏好 `meetstar.developer-mode` 记录。启用后可复制构建信息、查看运行日志和预览首页入场。
 
 ### Steamworks DLL 供给
 

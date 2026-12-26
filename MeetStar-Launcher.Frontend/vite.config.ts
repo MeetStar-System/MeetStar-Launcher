@@ -2,10 +2,11 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { resolveReleaseChannel } from './src/releaseChannel.ts'
 
-// 版本信息由仓库根的构建脚本从 GitVersion 生成到 ../build/version.json。
-// 前端单独检出时没有这个文件：此时退回开发占位，界面靠「开发构建」标记区分。
+// 有版本戳时采用其中的构建版本。缺少版本戳时，打包使用 Tauri 版本，开发服务使用占位值。
 interface VersionStamp {
   version?: string
   commit?: string
@@ -19,18 +20,45 @@ const stamp: VersionStamp = existsSync(stampPath)
   ? (JSON.parse(readFileSync(stampPath, 'utf8').replace(/^\uFEFF/, '')) as VersionStamp)
   : {}
 
-const appVersion = stamp.version ?? '0.0.0-dev'
-const appCommit = stamp.commit ?? 'unknown'
-const appCommitDate = stamp.commitDate ?? ''
-const appDirty = stamp.dirty ?? true
+const tauriConfigPath = fileURLToPath(new URL('../src-tauri/tauri.conf.json', import.meta.url))
+const packageVersion = (JSON.parse(readFileSync(tauriConfigPath, 'utf8')) as { version: string })
+  .version
 
-export default defineConfig({
+function checkoutStamp(): VersionStamp {
+  if (!existsSync(new URL('../.git', import.meta.url))) return {}
+  const cwd = fileURLToPath(new URL('..', import.meta.url))
+  const git = (args: string[]) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  try {
+    const [commit, commitDate] = git(['log', '-1', '--format=%H%n%cI']).split(/\r?\n/)
+    return { commit, commitDate, dirty: git(['status', '--porcelain']).length > 0 }
+  } catch {
+    // 源码包可以不带 Git，沿用发布时附带的版本戳。
+    return {}
+  }
+}
+
+const checkout = checkoutStamp()
+const versionStamp =
+  checkout.commit && stamp.commit && !checkout.commit.startsWith(stamp.commit)
+    ? undefined
+    : stamp.version
+const appCommit = checkout.commit?.slice(0, 7) ?? stamp.commit ?? 'unknown'
+const appCommitDate = checkout.commitDate ?? stamp.commitDate ?? ''
+const appDirty = checkout.dirty ?? stamp.dirty ?? true
+
+export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss()],
   define: {
-    __APP_VERSION__: JSON.stringify(appVersion),
+    __APP_VERSION__: JSON.stringify(
+      versionStamp ?? (command === 'build' ? packageVersion : '0.0.0-dev'),
+    ),
     __APP_COMMIT__: JSON.stringify(appCommit),
     __APP_COMMIT_DATE__: JSON.stringify(appCommitDate),
     __APP_DIRTY__: JSON.stringify(appDirty),
+    __APP_RELEASE_CHANNEL__: JSON.stringify(
+      resolveReleaseChannel(process.env.MSL_RELEASE_CHANNEL, command === 'serve'),
+    ),
     // 打包时刻，用来看「这个 exe 是什么时候构建的」，与 commit 日期区分
     __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
@@ -47,4 +75,4 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
-})
+}))

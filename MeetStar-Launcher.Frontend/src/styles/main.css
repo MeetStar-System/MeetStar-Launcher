@@ -349,6 +349,20 @@ svg {
   align-items: center;
 }
 
+.release-channel {
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-emblem);
+  background: var(--pane-solid);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.title-release-channel {
+  margin-inline-start: var(--sp-3);
+}
+
 .win-controls {
   display: flex;
   margin-left: 6px;
@@ -884,6 +898,12 @@ svg {
   gap: 20px;
   margin-left: 0;
   padding-block: 0 116px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-awaiting-entrance {
+    visibility: hidden;
+  }
 }
 
 @media (min-width: 761px) {

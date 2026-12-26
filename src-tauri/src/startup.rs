@@ -6,7 +6,7 @@
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, Runtime, WebviewWindow, WebviewWindowBuilder, Window};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow, WebviewWindowBuilder, Window};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 const SPLASH_LABEL: &str = "startup";
@@ -279,6 +279,9 @@ fn show_main(window: WebviewWindow) {
         }
     }
     let _ = window.set_focus();
+    if let Err(error) = window.emit("startup-mainShown", ()) {
+        crate::logging::warn("startup", &format!("发送主窗口交接事件失败：{error}"));
+    }
 }
 
 /// 用户关闭加载窗口时退出整个应用，避免后台留下隐藏的主窗口。

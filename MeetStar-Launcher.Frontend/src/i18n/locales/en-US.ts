@@ -141,6 +141,18 @@ export default {
       unavailable: 'Transfer status unavailable',
     },
   },
+  release: {
+    channels: { development: 'Development', beta: 'Beta', preview: 'Preview', stable: 'Stable' },
+    startupNotice: 'Current build: {channel} ({version})',
+    developer: {
+      title: 'Developer mode',
+      description: 'Show build information and home animation tools.',
+      copy: 'Copy build info',
+      copySuccess: 'Build information copied',
+      copyFailed: 'Could not copy build information',
+      replay: 'Preview home entrance',
+    },
+  },
   titlebar: {
     account: 'Account',
     accountUnavailable: 'Account service unavailable',

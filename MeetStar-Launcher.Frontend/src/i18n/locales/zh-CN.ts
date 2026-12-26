@@ -139,6 +139,18 @@ export default {
       unavailable: '传输状态暂不可用',
     },
   },
+  release: {
+    channels: { development: '开发版', beta: '测试版', preview: '预发布版', stable: '正式版' },
+    startupNotice: '当前为{channel}（{version}）',
+    developer: {
+      title: '开发者模式',
+      description: '显示构建信息和首页动画调试工具。',
+      copy: '复制构建信息',
+      copySuccess: '已复制构建信息',
+      copyFailed: '复制构建信息失败',
+      replay: '预览首页入场',
+    },
+  },
   titlebar: {
     account: '账户',
     accountUnavailable: '账户服务不可用',

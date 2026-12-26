@@ -688,6 +688,67 @@ export function playStaggerEnter(
   })
 }
 
+// ---------- 首页入场 ----------
+
+/** 首页可见后依次揭示品牌、文字和交互区，布局补间仍由外层容器管理。 */
+export function useHomeEntrance(
+  ref: React.RefObject<HTMLDivElement | null>,
+  visible: boolean,
+): void {
+  useLayoutEffect(() => {
+    const home = ref.current
+    if (!visible || !home || prefersReducedMotion()) return
+
+    const timing = durations()
+    const step = seconds(timing.stagger)
+    const context = gsap.context(() => {
+      const timeline = gsap.timeline({
+        defaults: {
+          duration: seconds(timing.layout),
+          ease: easeOf('--ease-swift'),
+        },
+      })
+      // 首页布局补间写容器位置，这里只动画容器里的内容。
+      const reveal = (selector: string, from: gsap.TweenVars, to: gsap.TweenVars, at: number) => {
+        const items = home.querySelectorAll(selector)
+        if (items.length) timeline.fromTo(items, { opacity: 0, ...from }, { opacity: 1, ...to }, at)
+      }
+
+      reveal(
+        '.home-star',
+        { scale: 0.78, y: 12 },
+        { scale: 1, y: 0, clearProps: 'opacity,transform' },
+        0,
+      )
+      reveal(
+        '.home-mark > h1',
+        { y: 18, clipPath: 'inset(0 0 65% 0)' },
+        { y: 0, clipPath: 'inset(0 0 0% 0)', clearProps: 'opacity,transform,clipPath' },
+        step,
+      )
+      reveal(
+        '.home-mark > :is(.home-tagline, .home-version), .home > .home-quote',
+        { y: 12 },
+        { y: 0, stagger: step, clearProps: 'opacity,transform' },
+        step * 4,
+      )
+      reveal(
+        '.home-tip > :is(.home-tip-head, .home-tip-text)',
+        { x: 14 },
+        { x: 0, stagger: step, clearProps: 'opacity,transform' },
+        step * 5,
+      )
+      reveal(
+        '.home-launch > .btn',
+        { y: 14, scale: 0.96 },
+        { y: 0, scale: 1, stagger: step, clearProps: 'opacity,transform' },
+        step * 6,
+      )
+    }, home)
+    return () => context.revert()
+  }, [ref, visible])
+}
+
 // ---------- 主题切换 ----------
 
 let themeRevealSequence = 0
@@ -746,6 +807,7 @@ export function revealTheme(origin: HTMLElement, update: () => void): void {
 export function useViewPresence<T extends string | object>(
   target: T,
   directionFor?: (from: T, to: T) => 1 | -1,
+  hasCustomEntrance?: (view: T) => boolean,
 ): [displayed: T, leaving: boolean, stageRef: React.RefObject<HTMLDivElement | null>] {
   const [displayed, setDisplayed] = useState<T>(target)
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -770,6 +832,10 @@ export function useViewPresence<T extends string | object>(
       isTransitioning.current = false
       const hasSwapped = previousDisplayed.current !== displayed
       previousDisplayed.current = displayed
+      if (hasSwapped && hasCustomEntrance?.(displayed)) {
+        gsap.set(el, { clearProps: 'opacity,transform' })
+        return
+      }
       const tween = hasSwapped
         ? playEnter(el, 'view', { offsetY: direction.current && direction.current * 26 }).pause(0)
         : gsap.to(el, {
@@ -797,7 +863,7 @@ export function useViewPresence<T extends string | object>(
     return () => {
       tween.kill()
     }
-  }, [target, displayed, directionFor])
+  }, [target, displayed, directionFor, hasCustomEntrance])
 
   return [displayed, displayed !== target, stageRef]
 }

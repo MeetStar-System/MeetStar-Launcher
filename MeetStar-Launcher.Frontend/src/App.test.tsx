@@ -12,6 +12,13 @@ import { currentLocale } from './i18n'
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.stubGlobal('matchMedia', () => ({ matches: true }))
 vi.mock('./useHomeChrome', () => ({ useHomeChrome: () => {} }))
+vi.mock('./useStartupExperience', () => ({
+  useStartupExperience: (ready: boolean) => ready,
+}))
+vi.mock('./releaseChannel', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./releaseChannel')>()),
+  requiresStartupNotice: () => false,
+}))
 vi.mock('./components/ui/Icon', () => ({ default: () => null }))
 vi.mock('./wallpaper', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./wallpaper')>()),

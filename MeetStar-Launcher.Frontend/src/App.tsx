@@ -9,6 +9,7 @@ import {
   revealTheme,
   useChangeTween,
   useEnter,
+  useHomeEntrance,
   useLayoutMotion,
   useTaglineChars,
   useTitleChars,
@@ -16,6 +17,8 @@ import {
   useViewPresence,
 } from './motion'
 import TitleBar from './components/TitleBar'
+import { useStartupExperience } from './useStartupExperience'
+import { requiresStartupNotice } from './releaseChannel'
 import Sidebar from './components/Sidebar'
 import type { SidebarHandle } from './components/Sidebar'
 import LibraryView from './pages/library/LibraryView'
@@ -39,7 +42,6 @@ import type { MenuItem } from './components/ui/menu-types'
 import {
   loadApps,
   loadGameLogo,
-  notifyStartupReady,
   saveApp,
   removeApp,
   launchApp,
@@ -97,6 +99,10 @@ type LaunchEvent = { name: string; at: number }
 // library 是首页（选中游戏后同一页切背景与启动按钮）；collection 是独立的游戏库网格，两者互斥
 type View = 'library' | 'collection' | 'settings' | 'downloads'
 type NavigationEntry = { view: View }
+
+function isHomeEntry(entry: NavigationEntry): boolean {
+  return entry.view === 'library'
+}
 
 /** 重启后回到上次停留的页面；mods 有守卫兜底，损坏值回落首页。 */
 const VIEW_KEY = 'meetstar.view'
@@ -267,13 +273,33 @@ function LauncherApp() {
   const [apps, setApps] = useState<LauncherApp[]>([])
   const [startupReady, setStartupReady] = useState(false)
   const desktop = isDesktop()
+  const startupBlocking = !useStartupExperience(startupReady, desktop)
+  const startupNoticeShown = useRef(false)
   useEffect(() => {
-    if (desktop && startupReady) {
-      void notifyStartupReady().catch((error: unknown) =>
-        console.warn('通知宿主首屏就绪失败', error),
-      )
+    if (
+      startupBlocking ||
+      startupNoticeShown.current ||
+      !requiresStartupNotice(__APP_RELEASE_CHANNEL__)
+    )
+      return
+    startupNoticeShown.current = true
+    notify(
+      t('release.startupNotice', {
+        channel: t(`release.channels.${__APP_RELEASE_CHANNEL__}`),
+        version: __APP_VERSION__,
+      }),
+      { dismissible: true },
+    )
+  }, [startupBlocking, t])
+  const [pluginOpenRequests, setPluginOpenRequests] = useState(0)
+  const handledPluginOpen = useRef(0)
+  const [developerMode, setDeveloperModeState] = useState(() => {
+    try {
+      return localStorage.getItem('meetstar.developer-mode') === 'true'
+    } catch {
+      return false
     }
-  }, [desktop, startupReady])
+  })
   const canScanGames = hasCommandTransport()
   const [viewHistory, setViewHistory] = useState<NavigationEntry[]>(() => {
     const restored = readPersistedView()
@@ -515,7 +541,11 @@ function LauncherApp() {
     heroArtwork?.executablePath === executablePath && heroArtwork.locale === locale
       ? heroArtwork.url
       : null
-  const [displayedEntry, viewLeaving, stageRef] = useViewPresence(navigationEntry)
+  const [displayedEntry, viewLeaving, stageRef] = useViewPresence(
+    navigationEntry,
+    undefined,
+    isHomeEntry,
+  )
   const displayedView = displayedEntry.view
   const isHome = displayedView === 'library' && modsGame === null
   const animatesGameLayout = startupReady && isHome && selected !== null
@@ -605,6 +635,7 @@ function LauncherApp() {
     : null
   const showHomeTip = isHome && homeTip !== null && !accountOpen
   const homeLayoutRef = useLayoutMotion(animatesGameLayout)
+  useHomeEntrance(homeLayoutRef, !startupBlocking && displayedView === 'library')
   const tipRef = useChangeTween<HTMLDivElement>(
     startupReady && showHomeTip ? homeTip : null,
     (el) => playFadeIn(el),
@@ -808,8 +839,7 @@ function LauncherApp() {
       if (disposed) return
       setConfigPath(path)
       if (pendingPlugins.length > 0) {
-        setSettingsSection('plugins')
-        requestView('settings')
+        setPluginOpenRequests((count) => count + 1)
       }
       setStartupReady(true)
 
@@ -829,9 +859,7 @@ function LauncherApp() {
         if (!disposed) applyAppearance(appearance)
       }),
       onPluginOpenRequested(() => {
-        if (disposed) return
-        setSettingsSection('plugins')
-        requestView('settings')
+        if (!disposed) setPluginOpenRequests((count) => count + 1)
       }),
     ]) {
       void subscription
@@ -848,6 +876,17 @@ function LauncherApp() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const openPluginSettings = useCallback(() => {
+    setSettingsSection('plugins')
+    requestView('settings')
+  }, [requestView])
+
+  useEffect(() => {
+    if (startupBlocking || pluginOpenRequests === handledPluginOpen.current) return
+    handledPluginOpen.current = pluginOpenRequests
+    openPluginSettings()
+  }, [startupBlocking, pluginOpenRequests, openPluginSettings])
 
   /**
    * 首帧使用本地缓存，静默续期时按宿主错误码更新账户入口。
@@ -901,7 +940,7 @@ function LauncherApp() {
    * 避免和对话框的 Esc、列表的上下键抢同一批按键。
    */
   function onGlobalKey(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.repeat || !startupReady) return
+    if (event.defaultPrevented || event.repeat || !startupReady || startupBlocking) return
     if (menu || dialogVisible || pendingDelete || accountOpen) return
     if (document.querySelector('.dialog:not([hidden])')) return
 
@@ -969,6 +1008,7 @@ function LauncherApp() {
     selected,
     launching,
     startupReady,
+    startupBlocking,
     goBack,
   ])
 
@@ -1223,6 +1263,32 @@ function LauncherApp() {
     cacheLaunches(next)
   }
 
+  function setDeveloperMode(enabled: boolean) {
+    setDeveloperModeState(enabled)
+    try {
+      localStorage.setItem('meetstar.developer-mode', String(enabled))
+    } catch (error) {
+      console.warn('保存开发者模式失败', error)
+    }
+  }
+
+  async function copyBuildInfo() {
+    const channel = t(`release.channels.${__APP_RELEASE_CHANNEL__}`)
+    const commit =
+      __APP_COMMIT__ === 'unknown' ? t('settings.about.commitUnavailable') : __APP_COMMIT__
+    try {
+      const lines = [
+        `MeetStar Launcher ${__APP_VERSION__} (${channel})`,
+        `${t('settings.about.commit')} ${commit}`,
+      ]
+      if (__APP_DIRTY__) lines.push(t('settings.about.dirty'))
+      await navigator.clipboard.writeText(lines.join('\n'))
+      notify(t('release.developer.copySuccess'))
+    } catch {
+      notify(t('release.developer.copyFailed'), { dismissible: true })
+    }
+  }
+
   return (
     <div
       ref={frameRef}
@@ -1261,13 +1327,15 @@ function LauncherApp() {
         accountInitial={accountInitial}
         accountActive={accountOpen}
         theme={theme}
-        onAccount={() => setAccountOpen((open) => !open)}
+        onAccount={() => {
+          if (!startupBlocking) setAccountOpen((open) => !open)
+        }}
         onToggleTheme={(origin) =>
           setThemeFromControl(theme === 'light' ? 'dark' : 'light', origin)
         }
       />
 
-      <div className="body">
+      <div className="body" inert={startupBlocking}>
         <Sidebar
           ref={sidebarRef}
           homeActive={view === 'library'}
@@ -1328,6 +1396,10 @@ function LauncherApp() {
                 onResetHomeCopy={resetHomeCopy}
                 onUpdateScanOnStart={setScanOnStart}
                 onUpdateLogLevel={setLogLevel}
+                developerMode={developerMode}
+                onUpdateDeveloperMode={setDeveloperMode}
+                onCopyBuildInfo={() => void copyBuildInfo()}
+                onReplayEntrance={() => requestView('library')}
                 onOpenFolder={() => void openConfigFolder()}
                 onScan={() => void scanGames()}
                 onBackgroundFile={(file) => void onBackgroundFile(file)}
@@ -1353,7 +1425,7 @@ function LauncherApp() {
             {startupReady && displayedView === 'library' && (
               <div
                 ref={homeLayoutRef}
-                className={`home${selected ? ' home-game' : ''}${hasBackdrop ? ' on-backdrop' : ''}`}
+                className={`home${selected ? ' home-game' : ''}${hasBackdrop ? ' on-backdrop' : ''}${startupBlocking ? ' home-awaiting-entrance' : ''}`}
                 onContextMenu={onHomeContextMenu}
               >
                 <HomeMark

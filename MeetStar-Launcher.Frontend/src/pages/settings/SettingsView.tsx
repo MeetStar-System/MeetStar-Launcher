@@ -62,6 +62,10 @@ interface SettingsViewProps {
   onResetHomeCopy: () => void
   onUpdateScanOnStart: (value: boolean) => void
   onUpdateLogLevel: (value: string) => void
+  developerMode: boolean
+  onUpdateDeveloperMode: (value: boolean) => void
+  onCopyBuildInfo: () => void
+  onReplayEntrance: () => void
   onOpenFolder: () => void
   onScan: () => void
   onBackgroundFile: (file: File) => void
@@ -711,6 +715,28 @@ export default function SettingsView(props: SettingsViewProps) {
                     </Btn>
                   </div>
                 </div>
+                <div className="set-row">
+                  <div className="set-copy">
+                    <h3>{t('release.developer.title')}</h3>
+                    <p>{t('release.developer.description')}</p>
+                  </div>
+                  <div className="set-control">
+                    <Switch
+                      label={t('release.developer.title')}
+                      checked={props.developerMode}
+                      onCheckedChange={props.onUpdateDeveloperMode}
+                    />
+                  </div>
+                </div>
+                {props.developerMode && (
+                  <div className="set-row">
+                    <div className="set-control set-actions">
+                      <Btn onClick={props.onCopyBuildInfo}>{t('release.developer.copy')}</Btn>
+                      <Btn onClick={() => selectSection('logs')}>{t('logView.title')}</Btn>
+                      <Btn onClick={props.onReplayEntrance}>{t('release.developer.replay')}</Btn>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
             {section === 'games' && (
@@ -798,6 +824,9 @@ function AboutSection() {
               <span className="about-version">
                 <span>{t('settings.about.version')} </span>
                 <code className="selectable">{appVersion}</code>
+              </span>
+              <span className="release-channel">
+                {t(`release.channels.${__APP_RELEASE_CHANNEL__}`)}
               </span>
             </div>
             <p>{t('settings.about.description')}</p>

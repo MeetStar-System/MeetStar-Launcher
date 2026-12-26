@@ -12,6 +12,17 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 
 const currentWindow = () => getCurrentWebviewWindow()
 
+/** 订阅原生加载窗向主窗口的交接，调用方应在通知首屏就绪前建立监听。 */
+export async function onStartupMainShown(handler: () => void): Promise<() => void> {
+  if (!hasHost()) return () => {}
+  return currentWindow().listen('startup-mainShown', handler)
+}
+
+/** 主窗口已经显示时返回真，供交接事件丢失时恢复入场。 */
+export async function isMainWindowVisible(): Promise<boolean> {
+  return hasHost() && (await currentWindow().isVisible())
+}
+
 export async function minimizeWindow(): Promise<void> {
   if (!hasHost()) return
   await currentWindow().minimize()
