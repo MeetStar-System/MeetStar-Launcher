@@ -3,6 +3,8 @@ import { LocaleProvider, useLocale } from './i18n/react'
 import homeQuotesText from './i18n/locales/homeQuotes.zh-CN.txt?raw'
 import {
   playEnter,
+  playStaggerEnter,
+  useForceMountPresence,
   playExit,
   playFadeIn,
   revealAppearance,
@@ -484,9 +486,15 @@ function LauncherApp() {
   const [launches, setLaunches] = useState<LaunchEvent[]>(readLaunches)
   const recentGames = useMemo(() => {
     const appByName = new Map(apps.map((app) => [app.name, app]))
-    const names = new Set(launches.map((event) => event.name))
-    return [...names].flatMap((name) => appByName.get(name) ?? []).slice(0, MAX_RECENT_GAMES)
+    return launches.flatMap(({ name, at }) => {
+      const app = appByName.get(name)
+      return app ? [{ app, at }] : []
+    })
   }, [apps, launches])
+  const sidebarGames = useMemo(
+    () => recentGames.slice(0, MAX_RECENT_GAMES).map((entry) => entry.app),
+    [recentGames],
+  )
 
   const [theme, setThemeState] = useState<Theme>(
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
@@ -770,10 +778,6 @@ function LauncherApp() {
   /** 透明档叠回窗口的画布浓度：0 完全透出桌面，100 只剩窗口底色。 */
   const surfaceVeil = isTransparentHome && !showTransparentArtwork ? background.opacity / 100 : 0
 
-  const recent = recentGames[0]
-  const recentCover = recent && coverFor(recent.name)
-  const recentAt = launches.find((event) => event.name === recent?.name)?.at
-  const recentRunning = recent && running.includes(recent.name)
   const selectedBusy = selected !== null && launching === selected.name
 
   const selectedRunning = !!selected && running.includes(selected.name)
@@ -1464,7 +1468,7 @@ function LauncherApp() {
           settingsActive={view === 'settings'}
           downloadsActive={view === 'downloads'}
           onDownloads={() => requestView('downloads')}
-          recentGames={startupReady ? recentGames : []}
+          recentGames={startupReady ? sidebarGames : []}
           loading={!startupReady}
           selectedName={selected?.name ?? null}
           onSelectGame={onSelect}
@@ -1568,34 +1572,13 @@ function LauncherApp() {
                           : ''
                       }
                     />
-                    {recent && recentAt && (
-                      <button
-                        type="button"
-                        className="home-recent"
-                        disabled={launching !== null || recentRunning}
-                        title={t('home.launchNamed').replace('{name}', recent.name)}
-                        onClick={() => void onLaunch(recent)}
-                      >
-                        {recentCover ? (
-                          <img src={recentCover} alt="" />
-                        ) : (
-                          <Icon name="device-gamepad-2" size={32} />
-                        )}
-                        <span>
-                          <small>
-                            {t('home.recent')} ·{' '}
-                            {launching === recent.name ? (
-                              t('home.launching')
-                            ) : recentRunning ? (
-                              t('home.running')
-                            ) : (
-                              <RecentTime at={recentAt} />
-                            )}
-                          </small>
-                          <strong>{recent.name}</strong>
-                        </span>
-                        <Icon name="player-play-filled" size={17} />
-                      </button>
+                    {recentGames.length > 0 && (
+                      <RecentCard
+                        entries={recentGames}
+                        launching={launching}
+                        running={running}
+                        launch={onLaunch}
+                      />
                     )}
                   </>
                 )}
@@ -1781,14 +1764,105 @@ function homeQuoteForDate(now: Date): string {
   return homeQuotes[index] ?? ''
 }
 
-function RecentTime({ at }: { at: number }) {
+function RecentCard({
+  entries,
+  launching,
+  running,
+  launch,
+}: {
+  entries: { app: LauncherApp; at: number }[]
+  launching: string | null
+  running: string[]
+  launch: (app: LauncherApp) => Promise<void>
+}) {
+  const { t } = useLocale()
+  const [open, setOpen] = useState(false)
+  const [hidden, attach] = useForceMountPresence(open, 'pop')
+  const root = useRef<HTMLDivElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    const refresh = () => setNow(Date.now())
-    const timer = window.setInterval(refresh, 60000)
+    const timer = window.setInterval(() => setNow(Date.now()), 60000)
     return () => window.clearInterval(timer)
   }, [])
-  return relativeTime(at, now)
+  useLayoutEffect(() => {
+    if (!open || !root.current) return
+    const tweens = playStaggerEnter(root.current, '.recent-list button', 'rise', 5)
+    function outside(e: Event) {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setOpen(false)
+        toggle.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside, true)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      tweens.forEach((tween) => tween.kill())
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside, true)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [open])
+  function row({ app, at }: (typeof entries)[number], primary = false) {
+    const cover = coverFor(app.name)
+    const active = running.includes(app.name)
+    const label = t('home.launchNamed').replace('{name}', app.name)
+    return (
+      <button
+        key={app.name}
+        type="button"
+        className="recent-row"
+        disabled={launching !== null || active}
+        title={label}
+        onClick={() => {
+          if (open) toggle.current?.focus()
+          setOpen(false)
+          void launch(app)
+        }}
+      >
+        {cover ? <img src={cover} alt="" /> : <Icon name="device-gamepad-2" size={32} />}
+        <span>
+          <small>
+            {primary && t('home.recent') + ' · '}
+            {launching === app.name
+              ? t('home.launching')
+              : active
+                ? t('home.running')
+                : relativeTime(at, now)}
+          </small>
+          <strong>{app.name}</strong>
+        </span>
+        <Icon name="player-play-filled" size={15} />
+      </button>
+    )
+  }
+  return (
+    <div className="home-recent" ref={root}>
+      {row(entries[0], true)}
+      <button
+        type="button"
+        className="recent-toggle"
+        ref={toggle}
+        aria-expanded={open}
+        aria-controls="recent-history"
+        title={t('detail.history')}
+        aria-label={t('detail.history')}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="chevron-right" size={18} />
+      </button>
+      <div id="recent-history" ref={attach} hidden={hidden} inert={!open} className="recent-popup">
+        <header>{t('detail.history')}</header>
+        {!hidden && <div className="recent-list">{entries.map((entry) => row(entry))}</div>}
+      </div>
+    </div>
+  )
 }
 
 function HomeWelcome({ name, hasHistory }: { name: string; hasHistory: boolean }) {
