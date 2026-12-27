@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="./src-tauri/icons/icon.png" width="96" height="96" alt="MeetStar Launcher" />
+
 # MeetStar-Launcher
 
 **MSL启动器 —— 把你的 Paradox 游戏收拢到一个地方**
