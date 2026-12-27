@@ -328,7 +328,7 @@ zip 容器，扩展名 `.mslplugin`，根目录固定 `manifest.json` + 入口 W
 
 ## 构建与验证
 
-在根目录运行 `pnpm --dir MeetStar-Launcher.Frontend install --frozen-lockfile` 安装前端依赖，随后运行 `pnpm run dev` 启动桌面版或 `pnpm run dev:web` 启动浏览器前端。根目录脚本转发参数并沿用前端的独立锁文件。
+在根目录运行 `pnpm --dir MeetStar-Launcher.Frontend install --frozen-lockfile` 安装前端依赖，随后运行 `pnpm run dev` 启动桌面版或 `pnpm run dev:web` 启动浏览器前端。根目录的桌面命令直接执行前端的 `scripts/dev-desktop.mjs`，参数转交给 Tauri。脚本输出平台、Vite 地址、退出状态和运行时长。前端沿用独立锁文件。
 
 在 `MeetStar-Launcher.Frontend/` 运行 `pnpm dev:desktop` 启动桌面开发版，`pnpm dev` 只启动浏览器前端。桌面命令从 5173 起逐个检查 IPv4 和 IPv6 回环地址，并把 Vite 的实际监听地址传给 Tauri。直接执行 `cargo tauri dev` 使用 `tauri.conf.json` 中固定的 5173 端口。
 
