@@ -21,6 +21,7 @@ export default {
     fullScan: '忽略缓存重新扫描',
     scanProgress: '{mod} · 已处理 {files} 个文件 · 复用 {reused} 个',
     scanTotals: '已处理 {files} 个文件 · 复用 {reused} 个',
+    deepAnalyzeStellaris: '深入分析事件与本地化',
     deepAnalyze: '深入分析事件、国策与本地化',
     localisationTitle: '本地化翻译键',
     severity: { info: '提示', review: '待核对', high: '高风险' },

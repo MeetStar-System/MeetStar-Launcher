@@ -83,10 +83,20 @@ describe('mock 宿主', () => {
   it('整合包经 IPC 保存顺序、改名、删除', async () => {
     const apps = await loadApps()
     const adapters = await loadModAdapters()
-    expect(modAdapter(apps[0], adapters)).toBeUndefined()
+    expect(modAdapter(apps[0], adapters)).toMatchObject({
+      gameId: 'stellaris',
+      steamAppId: 281990,
+      deepAnalysis: true,
+    })
+    expect(
+      modAdapter(
+        apps.find((a) => a.name === 'Crusader Kings III'),
+        adapters,
+      ),
+    ).toBeUndefined()
     const eu4 = apps.find((app) => modAdapter(app, adapters)?.gameId === 'eu4')!
     expect(modAdapter(eu4, adapters)?.deepAnalysis).toBe(true)
-    const game = apps.find((app) => modAdapter(app, adapters)?.deepAnalysis)!.name
+    const game = apps.find((app) => modAdapter(app, adapters)?.gameId === 'hoi4')!.name
     const initial = await loadMods(game)
     const ids = initial.mods.map((mod) => mod.id).reverse()
     const pack = { name: 'Test modpack', modIds: ids }

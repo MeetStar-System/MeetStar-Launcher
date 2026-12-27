@@ -20,6 +20,7 @@ export default {
     fullScan: 'Rescan without cache',
     scanProgress: '{mod} · {files} files processed · {reused} reused',
     scanTotals: '{files} files processed · {reused} reused',
+    deepAnalyzeStellaris: 'Analyze events and localisation',
     deepAnalyze: 'Analyze events, national focuses and localisation',
     localisationTitle: 'Localisation keys',
     severity: { info: 'Info', review: 'Review', high: 'High risk' },

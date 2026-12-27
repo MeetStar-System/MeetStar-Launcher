@@ -11,6 +11,7 @@ import {
 } from '../../api/mods'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
+import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
 import ModsView, { type ModsViewProps } from './ModsView'
 
@@ -45,7 +46,7 @@ function CurrentMods({
   onEdit: () => void
   onLaunch: () => void
 }) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const [query, setQuery] = useState('')
   const [synced, setSynced] = useState<{ cache: string; ids: string[] } | null>(null)
   const [active, setActive] = useState<ActiveMods | null>(null)
@@ -167,7 +168,7 @@ function CurrentMods({
           .filter((id) => !installed.has(id) && !enabled.has(id))
           .map((id) => ({ id, reference: id, name: id, available: false, index: -1 })),
       ].filter((row) =>
-        [row.name, row.id, row.reference].some((text) =>
+        [modSearchText(row.id, row.name), row.reference].some((text) =>
           text?.toLowerCase().includes(query.trim().toLowerCase()),
         ),
       )
@@ -182,7 +183,6 @@ function CurrentMods({
         </Btn>
         <div className="mods-heading-copy">
           <h1 className="page-title">{t('mods.title')}</h1>
-          <span className="mods-subtitle">{game}</span>
         </div>
         <div className="mods-pack-actions">
           <Btn className="mods-manage" disabled={locked} onClick={onEdit}>
@@ -207,7 +207,7 @@ function CurrentMods({
                     onSelect={() => void apply(pack.name)}
                   >
                     <span>{pack.name}</span>
-                    <span className="mods-subtitle">
+                    <span className="mods-pack-state">
                       {t('mods.packSize', { count: pack.count })} {pack.locked && t('mods.locked')}
                     </span>
                     {pack.matches && <Icon name="check" size={15} />}
@@ -232,9 +232,19 @@ function CurrentMods({
         <>
           <div className="mods-toolbar">
             <div className="mods-heading-copy">
-              <strong>{t('mods.enabledNow', { count: active.entries.length })}</strong>
+              <strong
+                title={
+                  active.configured
+                    ? t('mods.installedCount', {
+                        count: active.mods.filter((mod) => mod.isAvailable).length,
+                      })
+                    : t('mods.noConfig')
+                }
+              >
+                {t('mods.enabledNow', { count: active.entries.length })}
+              </strong>
               {!!active.entries.length && (
-                <span className="mods-subtitle">
+                <span className="mods-pack-state">
                   {match ? t('mods.matchedPack', { name: match.name }) : t('mods.customActive')}
                 </span>
               )}
@@ -251,6 +261,11 @@ function CurrentMods({
               size="sm"
               variant="ghost"
               disabled={locked}
+              title={
+                subscriptions
+                  ? t(synced ? 'mods.synced' : 'mods.cachedCount', { count: subscriptions.length })
+                  : t('mods.noSubscriptions')
+              }
               onClick={() =>
                 void perform(async () =>
                   setSynced({
@@ -266,6 +281,7 @@ function CurrentMods({
             <Btn
               size="sm"
               variant="ghost"
+              title={cities ? t('mods.citiesHint') : undefined}
               disabled={locked || !active.entries.length}
               onClick={() => void apply('')}
             >
@@ -284,21 +300,6 @@ function CurrentMods({
               <Icon name="refresh" size={15} />
             </Btn>
           </div>
-          <div className="mods-current-summary mods-subtitle">
-            <span>
-              {t('mods.installedCount', {
-                count: active.mods.filter((mod) => mod.isAvailable).length,
-              })}
-            </span>
-            <span>
-              {subscriptions
-                ? t(synced ? 'mods.synced' : 'mods.cachedCount', { count: subscriptions.length })
-                : t('mods.noSubscriptions')}
-            </span>
-            {!active.entries.length && (
-              <span>{t(active.configured ? 'mods.noneActive' : 'mods.noConfig')}</span>
-            )}
-          </div>
           {active.warnings.length > 0 && (
             <details className="mods-notice">
               <summary>{t('mods.scanWarnings', { count: active.warnings.length })}</summary>
@@ -313,7 +314,8 @@ function CurrentMods({
             )}
             <ol className="mods-list">
               {rows.map((row) => {
-                const { id, index, available, name, reference } = row
+                const { id, index, available, reference } = row
+                const name = modDisplayName(id, row.name, locale)
                 const checked = index >= 0
                 const mod = id ? installed.get(id) : undefined
                 const isSubscribed = id && subscribed.has(id)
@@ -329,7 +331,7 @@ function CurrentMods({
                       {Array.from(name.trim())[0] || <Icon name="puzzle" size={18} />}
                     </span>
                     <div className="mods-row-label">
-                      <strong>{name}</strong>
+                      <strong title={row.name}>{name}</strong>
                       <span className="mods-row-meta">
                         {name !== reference && <span>{reference}</span>}
                         {mod?.version && <span>{mod.version}</span>}
@@ -352,7 +354,7 @@ function CurrentMods({
                           {t('mods.viewWorkshop')}
                         </Btn>
                       ) : (
-                        <span className="mods-subtitle mods-provider">
+                        <span className="mods-provider">
                           {isSubscribed
                             ? t('mods.subscribed')
                             : mod
@@ -380,7 +382,6 @@ function CurrentMods({
               })}
             </ol>
           </div>
-          <p className="mods-subtitle">{t(cities ? 'mods.citiesHint' : 'mods.switchHint')}</p>
         </>
       )}
     </section>

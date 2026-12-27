@@ -44,7 +44,8 @@
 .mods-refresh {
   margin-left: auto;
 }
-.mods-subtitle,
+.mods-provider,
+.mods-directory,
 .mods-row-meta {
   color: var(--ink-3);
   font-size: var(--fs-sm);
@@ -103,7 +104,7 @@
 .mods-sources .mods-actions {
   margin-bottom: var(--sp-2);
 }
-.mods-sources .mods-subtitle {
+.mods-sources .mods-directory {
   margin: 0;
 }
 .mods-actions {
@@ -245,7 +246,6 @@
 }
 
 .mods-manager > .mods-notice,
-.mods-manager > .mods-subtitle,
 .mods-manager .mods-skeleton {
   margin: var(--sp-4) 0 0;
 }
@@ -268,7 +268,7 @@
   border-bottom: 1px solid var(--line-strong);
 }
 
-.mods-manager .mods-sources .mods-subtitle {
+.mods-manager .mods-sources .mods-directory {
   margin-top: var(--sp-2);
   line-height: 1.55;
 }
@@ -280,8 +280,7 @@
   overflow-wrap: anywhere;
 }
 
-.mods-editor > .mods-notice,
-.mods-editor > .mods-subtitle {
+.mods-editor > .mods-notice {
   margin: var(--sp-3) 0 0;
 }
 
@@ -603,12 +602,6 @@
   margin-top: 10px;
 }
 
-.mods-current-summary {
-  display: flex;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-  margin: 0 var(--sp-2) var(--sp-1);
-}
 .mods-current .mods-search {
   max-width: 220px;
   min-width: 120px;

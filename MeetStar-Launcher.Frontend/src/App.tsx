@@ -1537,6 +1537,7 @@ function LauncherApp() {
               <ActiveModsView
                 deepAnalysis={activeAdapter?.deepAnalysis === true}
                 missions={activeAdapter?.gameId === 'eu4'}
+                stellaris={activeAdapter?.gameId === 'stellaris'}
                 cities={activeAdapter?.gameId === 'cities_skylines'}
                 ref={modsRef}
                 onLaunchCurrent={() => void onLaunch(modsGame)}

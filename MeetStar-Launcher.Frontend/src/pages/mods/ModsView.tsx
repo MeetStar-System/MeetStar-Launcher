@@ -34,6 +34,7 @@ import {
   previewRollback,
   addModTask,
 } from '../../api/mods'
+import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
 import { playEnter, useChangeTween } from '../../motion'
 import type {
@@ -61,6 +62,7 @@ export interface ModsViewHandle {
 export interface ModsViewProps {
   deepAnalysis?: boolean
   missions?: boolean
+  stellaris?: boolean
   cities?: boolean
   ref?: Ref<ModsViewHandle>
   game: string
@@ -128,6 +130,7 @@ function ModIcon({ mod, name }: { mod?: InstalledMod; name: string }) {
 export default function ModsView({
   deepAnalysis = false,
   missions = false,
+  stellaris = false,
   cities = false,
   ref,
   game,
@@ -137,7 +140,7 @@ export default function ModsView({
   onLaunch,
   errorMessage,
 }: ModsViewProps) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const [data, setData] = useState<ModState | null>(null)
   const [catalogError, setCatalogError] = useState<unknown>(null)
   const [draft, setDraft] = useState<Modpack>(newDraft)
@@ -267,7 +270,12 @@ export default function ModsView({
     return () => document.body.removeEventListener('keydown', onKey)
   }, [confirmLeave])
 
-  const modById = new Map(data?.mods.map((mod) => [mod.id, mod]))
+  const modById = new Map(
+    data?.mods.map((mod) => [
+      mod.id,
+      { ...mod, originalName: mod.name, name: modDisplayName(mod.id, mod.name, locale) },
+    ]),
+  )
   const enabled = new Set(draft.modIds)
   const missing = draft.modIds.filter((id) => !modById.get(id)?.isAvailable).length
   const isSnapshot = !isDirty && !!originalName && !!data?.lockedPacks?.includes(originalName)
@@ -309,7 +317,7 @@ export default function ModsView({
   ]
   const visibleIds = catalog.filter(
     (id) =>
-      !searchQuery || `${modById.get(id)?.name ?? ''} ${id}`.toLowerCase().includes(searchQuery),
+      !searchQuery || modSearchText(id, modById.get(id)?.originalName ?? '').includes(searchQuery),
   )
   const locked = busy || launching || analyzing
   useEffect(() => {
@@ -647,12 +655,12 @@ export default function ModsView({
   }
 
   function modLabel(mod: InstalledMod | undefined, id: string) {
-    const name = mod?.name ?? id
+    const name = mod?.name ?? modDisplayName(id, id, locale)
     return (
       <>
         <ModIcon mod={mod} name={name} />
         <span className="mods-row-label">
-          <strong title={name}>{name}</strong>
+          <strong title={modById.get(id)?.originalName ?? name}>{name}</strong>
           <span className="mods-row-meta">
             {mod?.version && <span>{mod.version}</span>}
             {mod && <span className="mods-inline-provider">{t(`mods.source.${mod.source}`)}</span>}
@@ -704,7 +712,6 @@ export default function ModsView({
         </Btn>
         <div className="mods-heading-copy">
           <h1 className="page-title">{t('mods.editPacks')}</h1>
-          <span className="mods-subtitle">{game}</span>
         </div>
         {data && (
           <div className="mods-pack-actions">
@@ -827,7 +834,13 @@ export default function ModsView({
                       disabled={locked || !draft.modIds.length}
                       onSelect={() => void runAnalysis(true)}
                     >
-                      {t(missions ? 'mods.deepAnalyzeMissions' : 'mods.deepAnalyze')}
+                      {t(
+                        stellaris
+                          ? 'mods.deepAnalyzeStellaris'
+                          : missions
+                            ? 'mods.deepAnalyzeMissions'
+                            : 'mods.deepAnalyze',
+                      )}
                     </Menu.Item>
                   )}
                   {originalName && (
@@ -1044,7 +1057,7 @@ export default function ModsView({
               {t(preview.locks ? 'mods.locked' : 'mods.referencesOnly')}
             </div>
             {(!preview.current.locks || !preview.locks) && (
-              <p className="mods-subtitle">{t('mods.unknownVersion')}</p>
+              <p className="mods-notice">{t('mods.unknownVersion')}</p>
             )}
             <div>
               {t('mods.previewReady', {
@@ -1110,7 +1123,7 @@ export default function ModsView({
                 ))}
               </ol>
             </details>
-            <p className="mods-subtitle">{t('mods.keepSelection')}</p>
+            <p className="mods-notice">{t('mods.keepSelection')}</p>
           </div>
         )}
       </ModalDialog>
@@ -1206,7 +1219,7 @@ export default function ModsView({
           </div>
         ) : (
           <div className="mods-actions">
-            <p className="mods-subtitle">{t('mods.unavailable')}</p>
+            <p className="mods-notice">{t('mods.unavailable')}</p>
             <Btn onClick={() => void refresh()}>{t('mods.refresh')}</Btn>
           </div>
         )
@@ -1364,15 +1377,17 @@ export default function ModsView({
                 </Btn>
               )}
             </div>
-            <p className="mods-subtitle">
+            <p className="mods-notice">
               {t(cities && source === 'local' ? 'mods.citiesLocal' : `mods.sourceHint.${source}`)}
             </p>
-            <p className="mods-subtitle mods-directory" title={data.dataDirectory}>
+            <p className="mods-directory" title={data.dataDirectory}>
               {data.dataDirectory}
             </p>
             {source === 'steam' && workshop && (
               <div className="mods-actions mods-source-result">
-                <strong>{workshop.title}</strong>
+                <strong title={workshop.title}>
+                  {modDisplayName('steam:' + workshop.id, workshop.title, locale)}
+                </strong>
                 {sourceButton(`steam:${workshop.id}`)}
                 <Btn
                   disabled={locked || enabled.has(`steam:${workshop.id}`)}
@@ -1516,7 +1531,7 @@ export default function ModsView({
                 )}
               </div>
             )}
-            {report && !currentReport && <p className="mods-subtitle">{t('mods.analysisStale')}</p>}
+            {report && !currentReport && <p className="mods-notice">{t('mods.analysisStale')}</p>}
             {currentReport && (
               <div className="mods-notice">
                 <div className="mods-panel-heading">
@@ -1644,7 +1659,7 @@ export default function ModsView({
                         <strong>
                           #{revision.number} · {revision.pack.name}
                         </strong>
-                        <span className="mods-subtitle">
+                        <span className="mods-pack-state">
                           {revision.timestamp
                             ? new Date(revision.timestamp).toLocaleString()
                             : t('mods.initialRevision')}{' '}
@@ -1670,7 +1685,7 @@ export default function ModsView({
                                 previous.locks[id] !== revision.locks[id],
                             ).length
                             return (
-                              <span className="mods-subtitle">
+                              <span className="mods-pack-state">
                                 {t('mods.revisionDiff', { added, removed, changed })}
                                 {!added &&
                                   !removed &&
@@ -1787,7 +1802,7 @@ export default function ModsView({
                 <ul className="mods-list">
                   {visibleIds.map((id) => {
                     const mod = modById.get(id)
-                    const name = mod?.name ?? id
+                    const name = mod?.name ?? modDisplayName(id, id, locale)
                     return (
                       <li
                         className="mods-row mods-item"
@@ -1798,7 +1813,7 @@ export default function ModsView({
                         <div className="mods-item-actions">
                           <div className="mods-links">{sourceButton(id)}</div>
                           {mod && (
-                            <span className="mods-subtitle mods-provider">
+                            <span className="mods-provider">
                               <Icon name={sourceIcons[mod.source]} size={15} />
                               {t(`mods.source.${mod.source}`)}
                             </span>

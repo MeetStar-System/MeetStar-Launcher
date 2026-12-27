@@ -271,9 +271,10 @@ function createModHandlers(directory: string) {
             ],
           }
         : undefined,
-      focuses: params?.eventRequest
-        ? { files: 1, definitions: 3, groups: [], warnings: [], truncated: false }
-        : undefined,
+      focuses:
+        directory !== 'Stellaris' && params?.eventRequest
+          ? { files: 1, definitions: 3, groups: [], warnings: [], truncated: false }
+          : undefined,
       events: params?.eventRequest
         ? {
             files: 2,
@@ -392,11 +393,19 @@ function createModHandlers(directory: string) {
   return handlers
 }
 const hoi4Handlers = createModHandlers('Hearts of Iron IV')
+const stellarisHandlers = createModHandlers('Stellaris')
 const citiesHandlers = createModHandlers('Cities_Skylines')
 const eu4Handlers = createModHandlers('Europa Universalis IV')
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
   list_apps: () => [...state.apps],
   mods_adapters: () => [
+    {
+      executable: 'stellaris',
+      gameId: 'stellaris',
+      steamAppId: 281990,
+      directory: 'Stellaris',
+      deepAnalysis: true,
+    },
     {
       executable: 'cities',
       gameId: 'cities_skylines',
@@ -423,11 +432,13 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     Object.keys(hoi4Handlers).map((key) => [
       key,
       (params: Record<string, unknown> | null) =>
-        (params?.game === 'Cities: Skylines'
-          ? citiesHandlers
-          : params?.game === 'Europa Universalis IV'
-            ? eu4Handlers
-            : hoi4Handlers)[key](params),
+        (params?.game === 'Stellaris'
+          ? stellarisHandlers
+          : params?.game === 'Cities: Skylines'
+            ? citiesHandlers
+            : params?.game === 'Europa Universalis IV'
+              ? eu4Handlers
+              : hoi4Handlers)[key](params),
     ]),
   ),
   save_app: (params) => {
