@@ -13,6 +13,7 @@
 | [AGENTS.md](../AGENTS.md) | 项目规范：变更流程、代码风格、注释、文档纪律、分层边界 |
 | [development.md](development.md) | 开发说明：技术栈、仓库结构、构建、配置存储、工程约定 |
 | [mod-improvement-plan.md](mod-improvement-plan.md) | 模组管理改进提案，含上游源码对照、安装预检、清单更新和冲突分析 |
+| [mods-layout-plan.md](mods-layout-plan.md) | 模组分组、详情抽屉、整合包编辑和当前加载顺序的实施方案 |
 | [transparent-game-background-plan.md](transparent-game-background-plan.md) | 透明档游戏背景开关与图层浓度实施方案 |
 | [startup-release-channels-plan.md](startup-release-channels-plan.md) | 发布渠道、开发者模式与首页入场实施方案 |
 | [MeetStar-Launcher.Downloader/README.md](../MeetStar-Launcher.Downloader/README.md) | 下载器子模块说明：职责边界、目录、落盘布局与构建验证 |
