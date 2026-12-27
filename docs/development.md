@@ -56,6 +56,8 @@ Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久
 ```
 MeetStar-Launcher/
 ├─ README.md                        用户侧入口：安装、构建、发布、配置存储
+├─ package.json                     根目录桌面与浏览器开发入口
+├─ CONTRIBUTING.md                  贡献流程和本地检查
 ├─ CHANGELOG.md                     版本变更记录
 ├─ AGENTS.md                        项目规范与协作约束
 ├─ LICENSE                          主仓许可证（GPL-3.0-only）
@@ -325,6 +327,8 @@ zip 容器，扩展名 `.mslplugin`，根目录固定 `manifest.json` + 入口 W
 运行时在 `runtime.rs` 用 `wasmtime_wasi::preview1::add_to_linker_sync` 注册 `wasi_snapshot_preview1`，同时注册 6 个 `host_*` 函数。宿主函数把结果 JSON 写回插件线性内存的参数区，并作为 `plugin_invoke` 的 `hostResult` 返回前端。联网走 reqwest 同步客户端（10 秒超时、1 MiB 响应上限），读取粘贴板走 arboard；两者都先过授权表，单测用可替换的 `HostBackend` 桩隔离系统能力。
 
 ## 构建与验证
+
+在根目录运行 `pnpm --dir MeetStar-Launcher.Frontend install --frozen-lockfile` 安装前端依赖，随后运行 `pnpm run dev` 启动桌面版或 `pnpm run dev:web` 启动浏览器前端。根目录脚本转发参数并沿用前端的独立锁文件。
 
 在 `MeetStar-Launcher.Frontend/` 运行 `pnpm dev:desktop` 启动桌面开发版，`pnpm dev` 只启动浏览器前端。桌面命令从 5173 起逐个检查 IPv4 和 IPv6 回环地址，并把 Vite 的实际监听地址传给 Tauri。直接执行 `cargo tauri dev` 使用 `tauri.conf.json` 中固定的 5173 端口。
 

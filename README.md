@@ -65,12 +65,12 @@
 
 ```bash
 git clone --recurse-submodules https://github.com/MeetStar-System/MeetStar-Launcher.git
-cd MeetStar-Launcher/MeetStar-Launcher.Frontend
-pnpm install
-pnpm dev:desktop
+cd MeetStar-Launcher
+pnpm --dir MeetStar-Launcher.Frontend install --frozen-lockfile
+pnpm run dev
 ```
 
-开发服务从 5173 起使用第一个可用端口，桌面窗口会连接到该端口。
+仅调试浏览器前端时，在根目录运行 `pnpm run dev:web`。桌面开发服务从 5173 起使用第一个可用端口，桌面窗口会连接到该端口。
 
 官方安装包包含账户登录。从公开源码构建时，开发版本可在缺少账户配置的环境运行。账户构建说明见[开发文档](./docs/development.md#构建与验证)。
 

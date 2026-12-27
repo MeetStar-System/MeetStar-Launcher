@@ -1,0 +1,9 @@
+{
+  "name": "meetstar-launcher",
+  "private": true,
+  "packageManager": "pnpm@12.8.1",
+  "scripts": {
+    "dev": "pnpm --dir MeetStar-Launcher.Frontend run dev:desktop",
+    "dev:web": "pnpm --dir MeetStar-Launcher.Frontend run dev"
+  }
+}
