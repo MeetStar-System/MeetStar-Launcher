@@ -54,7 +54,7 @@ interface SettingsViewProps {
   logLevel: string
   /** 首次拉取未结束：数量与配置路径显示骨架 */
   onUpdateTheme: (value: 'light' | 'dark', origin: HTMLButtonElement) => void
-  onUpdateMaterial: (value: 'acrylic' | 'frosted' | 'solid') => void
+  onUpdateMaterial: (value: 'acrylic' | 'frosted' | 'solid', origin: HTMLElement) => void
   onUpdateAccent: (value: string) => void
   onUpdateBackground: (value: BackgroundSettings) => void
   onUpdateHomeTitle: (value: string) => void
@@ -439,9 +439,18 @@ export default function SettingsView(props: SettingsViewProps) {
                             role="radio"
                             value={value}
                             aria-checked={props.material === value}
-                            onClick={() => props.onUpdateMaterial(value)}
+                            onClick={(event) => {
+                              const button = event.currentTarget
+                              props.onUpdateMaterial(
+                                value,
+                                button.querySelector<HTMLElement>('.sample-material-pane') ??
+                                  button,
+                              )
+                            }}
                           >
-                            <span className="sample-material" aria-hidden="true" />
+                            <span className="sample-material" aria-hidden="true">
+                              <span className="sample-material-pane" />
+                            </span>
                             {label}
                           </button>
                         ))}

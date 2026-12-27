@@ -14,7 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
  */
 
 let cachedDuration: Record<string, number> | null = null
-let cachedReduceMotion: boolean | null = null
+let reducedMotionQuery: MediaQueryList | undefined
 
 /** tokens.css 的 --dur-*，按 ms 取整；CSS 未就绪时回退到与令牌表一致的字面值 */
 export function durations(): Record<string, number> {
@@ -63,13 +63,8 @@ function readStagger(fallback: number): number {
 
 /** 系统要求减少动效时所有 GSAP 补间时长归零（对齐 main.css 的全局降级语义） */
 export function prefersReducedMotion(): boolean {
-  if (cachedReduceMotion !== null) return cachedReduceMotion
-  try {
-    cachedReduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  } catch {
-    cachedReduceMotion = false
-  }
-  return cachedReduceMotion
+  reducedMotionQuery ??= window.matchMedia?.('(prefers-reduced-motion: reduce)')
+  return reducedMotionQuery?.matches ?? false
 }
 
 function seconds(ms: number): number {
@@ -813,17 +808,21 @@ export function useHomeEntrance(
   }, [ref, visible])
 }
 
-// ---------- 主题切换 ----------
+// ---------- 外观切换 ----------
 
-let themeRevealSequence = 0
+const appearanceRevealSequence = { theme: 0, material: 0 }
 
-/** 从触发控件位置展开新主题，系统减少动效或 WebView 缺少视图过渡时立即更新。 */
-export function revealTheme(origin: HTMLElement, update: () => void): void {
-  const sequence = ++themeRevealSequence
+/** 从触发控件位置展开新主题或材质，系统减少动效或 WebView 缺少视图过渡时立即更新。 */
+export function revealAppearance(
+  kind: 'theme' | 'material',
+  origin: HTMLElement,
+  update: () => void,
+): void {
+  const sequence = ++appearanceRevealSequence[kind]
   if (
     prefersReducedMotion() ||
     !document.startViewTransition ||
-    !CSS.supports('selector(:active-view-transition-type(theme))')
+    !CSS.supports('selector(:active-view-transition-type(appearance))')
   ) {
     update()
     return
@@ -833,21 +832,31 @@ export function revealTheme(origin: HTMLElement, update: () => void): void {
   const x = bounds.left + bounds.width / 2
   const y = bounds.top + bounds.height / 2
   const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+  // 只展开新快照的可见范围，避免连同卡片里的文字和控件一起拉伸。
+  const clipPath =
+    kind === 'material'
+      ? [
+          `inset(${bounds.top}px ${innerWidth - bounds.right}px ${innerHeight - bounds.bottom}px ${bounds.left}px round ${getComputedStyle(origin).borderRadius})`,
+          'inset(0px round 0px)',
+        ]
+      : [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`]
   const transition = document.startViewTransition({
-    types: ['theme'],
+    types: ['appearance'],
     update: () => {
-      if (sequence === themeRevealSequence) update()
+      if (sequence === appearanceRevealSequence[kind]) flushSync(update)
     },
   })
   void transition.ready.then(
     () => {
-      if (sequence !== themeRevealSequence) return
+      if (sequence !== appearanceRevealSequence[kind]) return
       // 视图快照是浏览器伪元素，补间需要通过 Web Animations 指定目标。
       document.documentElement.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { clipPath },
         {
-          duration: durations().layout,
-          easing: EASE_FALLBACK['--ease-swift'],
+          duration: kind === 'material' ? durations().drawer : durations().layout,
+          easing:
+            getComputedStyle(document.documentElement).getPropertyValue('--ease-swift').trim() ||
+            EASE_FALLBACK['--ease-swift'],
           pseudoElement: '::view-transition-new(root)',
         },
       )

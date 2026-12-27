@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { LocaleProvider, useLocale } from './i18n/react'
 import homeQuotesText from './i18n/locales/homeQuotes.zh-CN.txt?raw'
 import {
   playEnter,
   playExit,
   playFadeIn,
-  revealTheme,
+  revealAppearance,
   useChangeTween,
   useEnter,
   useHomeEntrance,
@@ -498,7 +497,7 @@ function LauncherApp() {
     applyAccent(theme, accent)
   }, [theme, accent])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.material = material
     try {
       localStorage.setItem('meetstar.material', material)
@@ -1244,7 +1243,7 @@ function LauncherApp() {
 
   function setThemeFromControl(value: Theme, origin: HTMLElement) {
     if (value === theme) return
-    revealTheme(origin, () => flushSync(() => setTheme(value)))
+    revealAppearance('theme', origin, () => setTheme(value))
   }
 
   function setAccent(value: string) {
@@ -1253,9 +1252,12 @@ function LauncherApp() {
     persistAppearance({ accent: normalized })
   }
 
-  function setMaterial(value: Material) {
-    setMaterialState(value)
-    persistAppearance({ material: value })
+  function setMaterialFromControl(value: Material, origin: HTMLElement) {
+    if (value === material) return
+    revealAppearance('material', origin, () => {
+      setMaterialState(value)
+      persistAppearance({ material: value })
+    })
   }
 
   function setBackground(value: BackgroundSettings) {
@@ -1478,7 +1480,7 @@ function LauncherApp() {
                 scanOnStart={scanOnStart}
                 logLevel={logLevel}
                 onUpdateTheme={setThemeFromControl}
-                onUpdateMaterial={setMaterial}
+                onUpdateMaterial={setMaterialFromControl}
                 onUpdateAccent={setAccent}
                 onUpdateBackground={setBackground}
                 onUpdateHomeTitle={(value) => setHomeCopy({ title: value })}

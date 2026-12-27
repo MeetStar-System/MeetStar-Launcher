@@ -291,8 +291,7 @@ html[data-material='frosted'] .settings {
   border-radius: 50%;
 }
 
-.sample-material::after {
-  content: '';
+.sample-material-pane {
   position: absolute;
   inset: 6px 0 0 30%;
   border: 1px solid var(--line);
@@ -300,12 +299,12 @@ html[data-material='frosted'] .settings {
   background: var(--pane-solid);
 }
 
-[value='acrylic'] .sample-material::after {
+[value='acrylic'] .sample-material-pane {
   background: color-mix(in srgb, var(--pane-solid) 45%, transparent);
   backdrop-filter: blur(2px);
 }
 
-[value='frosted'] .sample-material::after {
+[value='frosted'] .sample-material-pane {
   background: color-mix(in srgb, var(--pane-solid) 65%, transparent);
   backdrop-filter: blur(9px);
 }
