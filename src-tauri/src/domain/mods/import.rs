@@ -139,7 +139,8 @@ fn extract(source: &Path, target: &Path) -> Result<(), String> {
     let mut budget = Budget::default();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(invalid_zip)?;
-        let name = entry.name().trim_end_matches('/');
+        let name = entry.name().map_err(invalid_zip)?;
+        let name = name.trim_end_matches('/');
         let components: Vec<_> = name.split('/').collect();
         budget.entry(components.len())?;
         if !components.iter().all(|name| portable_component(name))

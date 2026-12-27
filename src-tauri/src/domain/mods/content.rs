@@ -420,7 +420,7 @@ impl Scan<'_> {
         }
         for index in 0..archive.len() {
             let file = archive.by_index(index).map_err(error)?;
-            let name = file.name().trim_end_matches('/').to_owned();
+            let name = file.name().map_err(error)?.trim_end_matches('/').to_owned();
             self.check(&name)?;
             if file.enclosed_name().is_none()
                 || file

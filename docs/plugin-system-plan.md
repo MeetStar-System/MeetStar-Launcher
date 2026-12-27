@@ -148,7 +148,7 @@ src-tauri/
 
 ### 5.1 实施顺序与改动点
 
-1. `Cargo.toml` 增依赖：`wasmtime = "52.0.1"`、`wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p1"] }`、`zip = "2"`（仅 deflate）、`semver = "1"`、`reqwest = "0.12"`（blocking + native-tls）、`arboard = "3.6"`、`tauri-plugin-single-instance = "2.3"`；第一期已加 `log = "0.4"`、`chrono = { version = "0.4", default-features = false, features = ["clock"] }`。插件代码不设 feature 门，始终参与编译，让 `--no-default-features` 的必跑命令覆盖到插件单测。
+1. `Cargo.toml` 增依赖：`wasmtime = "52.0.1"`、`wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p1"] }`、`zip = "9.10.1"`（仅 deflate）、`semver = "1"`、`reqwest = "0.12"`（blocking + native-tls）、`arboard = "3.6"`、`tauri-plugin-single-instance = "2.3"`；第一期已加 `log = "0.4"`、`chrono = { version = "0.4", default-features = false, features = ["clock"] }`。插件代码不设 feature 门，始终参与编译，让 `--no-default-features` 的必跑命令覆盖到插件单测。
 2. `plugins/manifest.rs`：serde 结构 + 校验纯函数。
 3. `plugins/package.rs`：`.mslplugin` 解包与路径穿越防护。
 4. `plugins/dependency.rs`：依赖解析纯函数。

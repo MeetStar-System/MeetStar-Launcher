@@ -60,7 +60,10 @@ pub fn extract(package_path: &Path, dest: &Path) -> Result<Extracted, PackageErr
         let mut entry = archive
             .by_index(index)
             .map_err(|e| PackageError::InvalidZip(e.to_string()))?;
-        let name = entry.name().to_string();
+        let name = entry
+            .name()
+            .map_err(|e| PackageError::InvalidZip(e.to_string()))?
+            .into_owned();
         let relative = Path::new(&name);
         let target = permission::normalize_within(dest, relative)?;
         if entry.is_dir() {
