@@ -249,6 +249,7 @@ fn mod_entry(path: PathBuf, source: &str) -> Result<Option<Entry>, String> {
     let info = InstalledMod {
         id,
         name: display,
+        icon_path: super::local_icon(&path, None),
         version: None,
         supported_version: None,
         source: source.to_string(),
@@ -601,6 +602,7 @@ mod tests {
             info: InstalledMod {
                 id: id.clone(),
                 name: "Money".into(),
+                icon_path: None,
                 source: "builtin".into(),
                 version: None,
                 supported_version: None,

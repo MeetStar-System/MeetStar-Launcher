@@ -13,6 +13,7 @@ import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
+import ModIcon from './ModIcon'
 import ModsView, { type ModsViewProps } from './ModsView'
 
 type Props = ModsViewProps & { onLaunchCurrent: () => void }
@@ -327,9 +328,7 @@ function CurrentMods({
                     key={checked ? 'active:' + index + reference : id}
                   >
                     <span className="mods-order">{checked ? index + 1 : ''}</span>
-                    <span className="mods-icon">
-                      {Array.from(name.trim())[0] || <Icon name="puzzle" size={18} />}
-                    </span>
+                    <ModIcon mod={mod} name={name} />
                     <div className="mods-row-label">
                       <strong title={row.name}>{name}</strong>
                       <span className="mods-row-meta">

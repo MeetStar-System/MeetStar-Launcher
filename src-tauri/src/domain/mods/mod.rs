@@ -43,6 +43,67 @@ pub struct InstalledMod {
     pub supported_version: Option<String>,
     pub source: String,
     pub is_available: bool,
+    /// 模组目录内的本机图片，缺失或路径无效时界面回退首字。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_path: Option<String>,
+}
+
+// 描述文件来自第三方。只允许目录内的图片，解析链接后再次核对归属。
+fn local_icon(root: &Path, picture: Option<&str>) -> Option<String> {
+    if !root.is_absolute() || !root.is_dir() {
+        return None;
+    }
+    let declared = picture.map(|value| value.replace('\\', "/"));
+    let icon = declared
+        .as_deref()
+        .into_iter()
+        .chain([
+            "thumbnail.png",
+            "thumbnail.jpg",
+            "thumbnail.jpeg",
+            "thumbnail.webp",
+            "icon.png",
+            "icon.jpg",
+            "icon.jpeg",
+            "icon.webp",
+        ])
+        .find_map(|name| {
+            if !content::safe_relative(name) {
+                return None;
+            }
+            let path = root.join(name);
+            let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+            if !matches!(ext.as_str(), "jpg" | "jpeg" | "png" | "webp") {
+                return None;
+            }
+            let metadata = path.metadata().ok()?;
+            if !metadata.is_file() || !(1..=4 * 1024 * 1024).contains(&metadata.len()) {
+                return None;
+            }
+            let resolved = path.canonicalize().ok()?;
+            if !resolved.starts_with(root.canonicalize().ok()?) {
+                return None;
+            }
+            resolved.to_str().map(str::to_owned)
+        });
+    icon
+}
+
+#[test]
+fn icon_prefers_declared_picture_and_rejects_external_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("mod");
+    fs::create_dir_all(root.join("art")).unwrap();
+    fs::write(temp.path().join("other.png"), b"x").unwrap();
+    assert!(local_icon(&root, Some("../other.png")).is_none());
+    fs::write(root.join("thumbnail.png"), b"x").unwrap();
+    fs::write(root.join("art/cover.jpg"), b"x").unwrap();
+    assert!(local_icon(&root, Some("art/cover.jpg"))
+        .unwrap()
+        .ends_with("cover.jpg"));
+    assert!(local_icon(&root, Some("../other.png"))
+        .unwrap()
+        .ends_with("thumbnail.png"));
 }
 
 /// 整合包按启用模组的数组顺序记录加载次序。

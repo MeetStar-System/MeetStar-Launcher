@@ -110,6 +110,7 @@ fn parse_details(text: &str) -> Result<Details, String> {
                             "name"
                                 | "version"
                                 | "supported_version"
+                                | "picture"
                                 | "path"
                                 | "archive"
                                 | "remote_file_id"

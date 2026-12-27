@@ -34,7 +34,7 @@ pub(super) fn snapshot_entry(
         return Err("MOD_IO: 快照路径含无效字符".into());
     }
     let source = id.split_once(':').map_or("local", |(source, _)| source);
-    let info = info(id.into(), &details.fields, id, source, true);
+    let info = info(id.into(), &details.fields, id, source, true, Some(&path));
 
     Ok(Entry {
         info,
@@ -73,6 +73,7 @@ fn info(
     fallback: &str,
     source: &str,
     is_available: bool,
+    root: Option<&Path>,
 ) -> InstalledMod {
     InstalledMod {
         id,
@@ -85,6 +86,8 @@ fn info(
         supported_version: fields.get("supported_version").cloned(),
         source: source.into(),
         is_available,
+        icon_path: root
+            .and_then(|root| super::local_icon(root, fields.get("picture").map(String::as_str))),
     }
 }
 
@@ -137,9 +140,14 @@ fn local_entry(path: &Path, game_dir: &Path) -> Result<Option<Entry>, String> {
                 .map(|value| game_dir.join(value))
                 .filter(|path| path.is_file())
         });
-    let info = info(id, fields, file_name, source, available);
+    let mut info = info(id, fields, file_name, source, available, content.as_deref());
     if let Some(root) = content.as_ref().filter(|path| path.is_dir()) {
         if let Ok((_, inner)) = descriptor::read_details(&root.join("descriptor.mod")) {
+            if fields.get("picture").is_none() {
+                if let Some(picture) = inner.fields.get("picture") {
+                    info.icon_path = super::local_icon(root, Some(picture));
+                }
+            }
             if details.dependencies.is_none() {
                 details.dependencies = inner.dependencies;
             }
@@ -179,7 +187,7 @@ fn workshop_entry(path: &Path) -> Result<Entry, String> {
     // 工坊内的描述可能仍指向作者的开发目录。只注册当前扫描目录和工坊 ID。
     let text = &details.portable_text;
     Ok(Entry {
-        info: info(format!("steam:{id}"), fields, id, "steam", true),
+        info: info(format!("steam:{id}"), fields, id, "steam", true, Some(path)),
         reference: format!("mod/msl_workshop_{id}.mod"),
         generated: Some(format!(
             "{GENERATED_MARKER}{text}\nremote_file_id=\"{id}\"\npath=\"{absolute}\"\n"
@@ -543,6 +551,10 @@ mod tests {
     fn installed_workshop_registration() {
         let path = PathBuf::from(std::env::var_os("MSL_TEST_WORKSHOP").unwrap());
         let entry = workshop_entry(&path).unwrap();
+        if path.join("thumbnail.png").is_file() {
+            let icon = entry.info.icon_path.as_deref().unwrap();
+            assert!(crate::domain::avatar::try_load_image(Some(icon)).is_some());
+        }
         let registration = entry.generated.unwrap();
         let fields = descriptor::parse_details_fields(&registration);
         assert_eq!(
