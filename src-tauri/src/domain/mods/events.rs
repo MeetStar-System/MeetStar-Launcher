@@ -1,4 +1,4 @@
-//! HOI4 事件定义的只读检查。仅匹配顶层事件与直属 ID，保留加载顺序和源位置。
+//! HOI4 事件与国策定义的只读检查。仅匹配支持的定义与直属 ID，保留加载顺序和源位置。
 //! 文件覆盖与定义重复是两类证据，均不推断游戏最终采用的定义。
 
 use super::analysis::FileIndex;
@@ -13,7 +13,11 @@ static ACTIVE: AtomicU64 = AtomicU64::new(0);
 const MAX_DEFINITIONS: usize = 50_000;
 const MAX_ROWS: usize = 2000;
 
-/// 注册深入分析请求，零值留给取消状态。
+pub(super) fn cancelled(request: u64) -> bool {
+    ACTIVE.load(Ordering::Relaxed) != request
+}
+
+/// 注册分析请求，零值留给取消状态。
 pub(crate) fn begin(id: u64) -> Result<(), String> {
     if id == 0 {
         return Err("MOD_INVALID: 分析标识无效".into());
@@ -71,6 +75,7 @@ pub(super) struct Report {
 
 pub(super) struct Scan {
     request: u64,
+    focus: bool,
     report: Report,
     by_id: BTreeMap<String, Vec<Location>>,
 }
@@ -79,8 +84,15 @@ impl Scan {
     pub(super) fn new(request: u64) -> Self {
         Self {
             request,
+            focus: false,
             report: Report::default(),
             by_id: BTreeMap::new(),
+        }
+    }
+    pub(super) fn focuses(request: u64) -> Self {
+        Self {
+            focus: true,
+            ..Self::new(request)
         }
     }
     pub(super) fn cancelled(&self) -> bool {
@@ -102,7 +114,12 @@ impl Scan {
 
     pub(super) fn buffer(&mut self, id: &str, path: &str, size: u64) -> Option<Vec<u8>> {
         let lower = path.to_ascii_lowercase();
-        if !lower.starts_with("events/") || !lower.ends_with(".txt") {
+        if !lower.starts_with(if self.focus {
+            "common/national_focus/"
+        } else {
+            "events/"
+        }) || !lower.ends_with(".txt")
+        {
             return None;
         }
         self.report.files += 1;
@@ -136,10 +153,20 @@ impl Scan {
                 namespaces.insert(w[2].text);
             }
         }
+        let mut in_tree = false;
         let mut i = 0;
         while i < tokens.len() {
             let start = &tokens[i];
-            if !(start.key("country_event", 0) || start.key("news_event", 0)) {
+            let matches = if self.focus {
+                if start.depth == 0 && start.symbol("{") {
+                    in_tree =
+                        i >= 2 && tokens[i - 2].key("focus_tree", 0) && tokens[i - 1].symbol("=");
+                }
+                start.key("shared_focus", 0) || (in_tree && start.key("focus", 1))
+            } else {
+                start.key("country_event", 0) || start.key("news_event", 0)
+            };
+            if !matches {
                 i += 1;
                 continue;
             }
@@ -154,17 +181,17 @@ impl Scan {
                 continue;
             }
             i += 3;
-            let mut event_id = None;
+            let mut definition_id = None;
             let mut invalid = false;
-            while i < tokens.len() && tokens[i].depth > 0 {
-                if tokens[i].key("id", 1) {
-                    if event_id.is_some()
+            while i < tokens.len() && tokens[i].depth > start.depth {
+                if tokens[i].key("id", start.depth + 1) {
+                    if definition_id.is_some()
                         || !tokens.get(i + 1).is_some_and(|t| t.symbol("="))
                         || !tokens.get(i + 2).is_some_and(Token::scalar)
                     {
                         invalid = true;
                     } else {
-                        event_id = Some(&tokens[i + 2]);
+                        definition_id = Some(&tokens[i + 2]);
                     }
                 }
                 i += 1;
@@ -174,26 +201,33 @@ impl Scan {
                 return;
             };
             i += 1;
-            let Some(key) = event_id.filter(|_| !invalid) else {
+            let Some(key) = definition_id.filter(|_| !invalid) else {
                 self.warn(id, path, start.line, "syntax");
                 continue;
             };
-            let Some((namespace, suffix)) = key.text.rsplit_once('.') else {
-                self.warn(id, path, key.line, "namespace");
-                continue;
-            };
-            if namespace.is_empty() || !namespaces.contains(namespace) {
-                self.warn(id, path, key.line, "namespace");
-                continue;
-            }
-            if key.text.len() > 256
-                || suffix.is_empty()
-                || !suffix
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            {
-                self.warn(id, path, key.line, "syntax");
-                continue;
+            if self.focus {
+                if key.text.is_empty() || key.text.len() > 256 {
+                    self.warn(id, path, key.line, "syntax");
+                    continue;
+                }
+            } else {
+                let Some((namespace, suffix)) = key.text.rsplit_once('.') else {
+                    self.warn(id, path, key.line, "namespace");
+                    continue;
+                };
+                if namespace.is_empty() || !namespaces.contains(namespace) {
+                    self.warn(id, path, key.line, "namespace");
+                    continue;
+                }
+                if key.text.len() > 256
+                    || suffix.is_empty()
+                    || !suffix
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                {
+                    self.warn(id, path, key.line, "syntax");
+                    continue;
+                }
             }
             if self.report.definitions >= MAX_DEFINITIONS {
                 self.report.truncated = true;
@@ -439,7 +473,7 @@ mod tests {
             .unwrap();
         zip.write_all(bytes).unwrap();
         zip.finish().unwrap();
-        let mut scan = Scan::new(0);
+        let mut scan = content::Run::new(0, true, true, |_| {});
         let plain = content::inventory(&root, None).unwrap();
         let mut index = FileIndex::new();
         for (id, source) in [("folder", &root), ("zip", &archive)] {
@@ -451,10 +485,10 @@ mod tests {
                 files[path].sha256.clone(),
             ));
         }
-        let report = scan.finish(&index, &[]);
+        let report = scan.events.unwrap().finish(&index, &[]);
         assert_eq!(report.files, 2);
         assert!(report.groups[0].locations.iter().all(|l| l.same_path));
-        let mut cancelled = Scan::new(u64::MAX);
+        let mut cancelled = content::Run::new(u64::MAX, true, true, |_| {});
         assert!(content::scan_inventory(&root, None, Some(("a", &mut cancelled))).is_err());
     }
 
@@ -462,20 +496,46 @@ mod tests {
     #[ignore = "需要通过 MSL_TEST_MOD 指定超过 4 GiB 的本地 HOI4 事件模组目录"]
     fn large_mod_inventory_and_events() {
         let root = std::path::PathBuf::from(std::env::var_os("MSL_TEST_MOD").unwrap());
-        let mut scan = Scan::new(0);
-        let files = content::scan_inventory(&root, None, Some(("large", &mut scan))).unwrap();
-        let bytes = files.values().map(|file| file.bytes).sum::<u64>();
+        let mut baseline = None;
+        for (force, deep) in [(true, true), (false, false), (false, true), (true, true)] {
+            let start = std::time::Instant::now();
+            let mut scan = content::Run::new(0, deep, force, |_| {});
+            let files = content::scan_inventory(&root, None, Some(("large", &mut scan))).unwrap();
+            let bytes = files.values().map(|f| f.bytes).sum::<u64>();
+            scan.complete();
+            if !deep {
+                println!(
+                    "warm inventory {:?} reused={}",
+                    start.elapsed(),
+                    scan.progress.reused
+                );
+                assert!(baseline.as_ref().is_some_and(|(first, _)| first == &files));
+                continue;
+            }
+            let report = scan.events.unwrap().finish(&FileIndex::new(), &[]);
+            let focuses = scan.focuses.unwrap().finish(&FileIndex::new(), &[]);
+            println!("force={force} time={:?} files={} bytes={bytes} events={} focuses={} focus_files={} warnings={} reused={}",start.elapsed(),files.len(),report.definitions,focuses.definitions,focuses.files,focuses.warnings.len(),scan.progress.reused);
+            assert!(bytes > 4 * 1024 * 1024 * 1024);
+            assert!(report.definitions > 0 || focuses.definitions > 0);
+            let result = (files, serde_json::to_value((report, focuses)).unwrap());
+            if let Some(first) = &baseline {
+                assert!(first == &result);
+            } else {
+                baseline = Some(result);
+            }
+        }
+    }
+
+    #[test]
+    fn focus_definitions_exclude_references() {
+        let mut scan = Scan::focuses(0);
+        scan.file("a","a",b"focus_tree={ id=tree shared_focus=X focus={id=X prerequisite={focus=X} effect={id=Y}} } other={focus={id=X}} # focus={id=X}");
+        scan.file("b", "b", b"shared_focus={id=X} shared_focus={id=Y}");
         let report = scan.finish(&FileIndex::new(), &[]);
-        println!(
-            "files={} bytes={} scripts={} definitions={} warnings={}",
-            files.len(),
-            bytes,
-            report.files,
-            report.definitions,
-            report.warnings.len()
-        );
-        assert!(bytes > 4 * 1024 * 1024 * 1024);
-        assert!(report.files > 0 && report.definitions > 0);
+        assert_eq!(report.definitions, 3);
+        assert_eq!(report.groups.len(), 1);
+        assert_eq!(report.groups[0].id, "X");
+        assert!(report.groups[0].across_mods && report.warnings.is_empty());
     }
 
     #[test]

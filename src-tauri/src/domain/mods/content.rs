@@ -1,9 +1,12 @@
 //! 有界模组内容读取：目录与 ZIP 使用统一的可移植相对路径和内容哈希。
 
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Instant, SystemTime};
 
 use sha2::{Digest, Sha256};
 
@@ -12,7 +15,7 @@ const MAX_COPY_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 pub(super) const MAX_ZIP_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const MAX_ENTRIES: usize = 100_000;
 
-#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(super) struct FileRecord {
     pub bytes: u64,
     pub sha256: String,
@@ -43,12 +46,129 @@ fn byte_budget(is_zip: bool, is_copy: bool) -> u64 {
     }
 }
 
+type Cache = HashMap<PathBuf, (SystemTime, FileRecord)>;
+static LAST: LazyLock<Mutex<Arc<Cache>>> = LazyLock::new(Default::default);
+
+/// 请求专属累计进度，无需预先遍历整个目录。
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Progress {
+    mod_id: String,
+    files: usize,
+    pub(super) reused: usize,
+}
+
+/// 仅供只读分析使用，未完成的索引在请求结束时丢弃。
+pub(crate) struct Run {
+    pub(super) events: Option<super::events::Scan>,
+    pub(super) focuses: Option<super::events::Scan>,
+    request: u64,
+    previous: Arc<Cache>,
+    next: Cache,
+    publish: bool,
+    pub(super) progress: Progress,
+    send: Box<dyn Fn(Progress) + Send>,
+    last: Instant,
+}
+
+impl Run {
+    /// 强制重扫跳过旧摘要，成功后仍可供下次复用。
+    pub(crate) fn new(
+        request: u64,
+        deep: bool,
+        force: bool,
+        send: impl Fn(Progress) + Send + 'static,
+    ) -> Self {
+        Self {
+            request,
+            events: deep.then(|| super::events::Scan::new(request)),
+            focuses: deep.then(|| super::events::Scan::focuses(request)),
+            previous: if force {
+                Arc::default()
+            } else {
+                LAST.lock().unwrap().clone()
+            },
+            next: Cache::new(),
+            publish: true,
+            progress: Progress {
+                mod_id: String::new(),
+                files: 0,
+                reused: 0,
+            },
+            send: Box::new(send),
+            last: Instant::now(),
+        }
+    }
+    pub(super) fn disable_cache(&mut self) {
+        self.previous = Arc::default();
+        self.publish = false;
+    }
+    pub(super) fn cancelled(&self) -> bool {
+        super::events::cancelled(self.request)
+    }
+    pub(super) fn complete(&mut self) {
+        if self.cancelled() {
+            return;
+        }
+        (self.send)(self.progress.clone());
+        if self.publish {
+            let mut last = LAST.lock().unwrap();
+            if !self.cancelled() {
+                *last = Arc::new(std::mem::take(&mut self.next));
+            }
+        }
+    }
+    fn tick(&mut self, id: &str, done: bool, reused: bool) {
+        self.progress.files += usize::from(done);
+        self.progress.reused += usize::from(reused);
+        if self.progress.mod_id != id || self.last.elapsed().as_millis() >= 120 {
+            self.progress.mod_id = id.into();
+            (self.send)(self.progress.clone());
+            self.last = Instant::now();
+        }
+    }
+    fn parser(&mut self, path: &str) -> Option<&mut super::events::Scan> {
+        if path
+            .to_ascii_lowercase()
+            .starts_with("common/national_focus/")
+        {
+            self.focuses.as_mut()
+        } else {
+            self.events.as_mut()
+        }
+    }
+}
+
+// 只缓存资源文件。未知扩展名也可能是脚本。
+fn resource(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|s| s.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some(
+            "dds"
+                | "png"
+                | "tga"
+                | "jpg"
+                | "bmp"
+                | "ogg"
+                | "wav"
+                | "mp3"
+                | "mesh"
+                | "anim"
+                | "ttf"
+                | "otf"
+        )
+    )
+}
+
 struct Scan<'a> {
     inventory: Inventory,
     entries: usize,
     remaining: u64,
     target: Option<&'a Path>,
-    events: Option<(&'a str, &'a mut super::events::Scan)>,
+    run: Option<(&'a str, &'a mut Run)>,
 }
 
 impl Scan<'_> {
@@ -85,18 +205,14 @@ impl Scan<'_> {
             None
         };
         let mut script = self
-            .events
+            .run
             .as_mut()
-            .and_then(|(id, scan)| scan.buffer(id, &name, expected));
+            .and_then(|(id, scan)| scan.parser(&name)?.buffer(id, &name, expected));
         let mut hash = Sha256::new();
         let mut bytes = 0;
         let mut buffer = [0u8; 64 * 1024];
         loop {
-            if self
-                .events
-                .as_ref()
-                .is_some_and(|(_, scan)| scan.cancelled())
-            {
+            if self.run.as_ref().is_some_and(|(_, scan)| scan.cancelled()) {
                 return Err(error("分析已取消"));
             }
             let count = input.read(&mut buffer).map_err(error)?;
@@ -121,8 +237,11 @@ impl Scan<'_> {
         if let Some(output) = output {
             output.sync_all().map_err(error)?;
         }
-        if let (Some(script), Some((id, scan))) = (script, self.events.as_mut()) {
-            scan.file(id, &name, &script);
+        if let (Some(script), Some((id, scan))) = (script, self.run.as_mut()) {
+            scan.parser(&name).unwrap().file(id, &name, &script);
+        }
+        if let Some((id, run)) = &mut self.run {
+            run.tick(id, true, false);
         }
         self.remaining = remaining;
         self.inventory.insert(
@@ -135,35 +254,68 @@ impl Scan<'_> {
         Ok(())
     }
 
-    fn folder(&mut self, root: &Path, relative: &str) -> Result<(), String> {
+    fn folder(&mut self, root: &Path, relative: &str, depth: usize) -> Result<(), String> {
         for entry in fs::read_dir(root).map_err(error)? {
             let entry = entry.map_err(error)?;
             let file_name = entry.file_name();
-            let name = file_name
+            let component = file_name
                 .to_str()
                 .ok_or_else(|| error("模组文件名编码无效"))?;
             let name = if relative.is_empty() {
-                name.to_owned()
+                component.to_owned()
             } else {
-                format!("{relative}/{name}")
+                format!("{relative}/{component}")
             };
-            self.check(&name)?;
-            let metadata = fs::symlink_metadata(entry.path()).map_err(error)?;
+            // 目录枚举已校验父路径。Windows 的目录项自带不跟随链接的元数据。
+            self.entries += 1;
+            if self.entries > MAX_ENTRIES
+                || depth >= 64
+                || !super::import::portable_component(component)
+            {
+                return Err(error("模组内容路径或条目上限无效"));
+            }
+            let metadata = entry.metadata().map_err(error)?;
             if super::import::is_link(&metadata) {
                 return Err(error("模组含符号链接"));
             }
             if metadata.is_dir() {
-                self.folder(&entry.path(), &name)?;
+                self.folder(&entry.path(), &name, depth + 1)?;
             } else if metadata.is_file() {
                 let modified = metadata.modified().map_err(error)?;
+                let path = entry.path();
+                let cacheable = self.run.is_some() && resource(&path);
+                if let Some((id, run)) = &mut self.run {
+                    if run.cancelled() {
+                        return Err(error("分析已取消"));
+                    }
+                    if let Some((_, record)) = run.previous.get(&path).filter(|(time, record)| {
+                        cacheable && *time == modified && record.bytes == metadata.len()
+                    }) {
+                        self.inventory.insert(name, record.clone());
+                        if run.publish && run.next.len() < MAX_ENTRIES {
+                            run.next.insert(path, (modified, record.clone()));
+                        }
+                        run.tick(id, true, true);
+                        continue;
+                    }
+                }
                 self.file(
-                    name,
-                    fs::File::open(entry.path()).map_err(error)?,
+                    name.clone(),
+                    fs::File::open(&path).map_err(error)?,
                     metadata.len(),
                 )?;
-                let after = fs::metadata(entry.path()).map_err(error)?;
-                if after.modified().map_err(error)? != modified || after.len() != metadata.len() {
+                let after = fs::symlink_metadata(&path).map_err(error)?;
+                if super::import::is_link(&after)
+                    || after.modified().map_err(error)? != modified
+                    || after.len() != metadata.len()
+                {
                     return Err(error("模组文件在扫描期间变化"));
+                }
+                if let Some((_, run)) = &mut self.run {
+                    if cacheable && run.publish && run.next.len() < MAX_ENTRIES {
+                        run.next
+                            .insert(path, (modified, self.inventory[&name].clone()));
+                    }
                 }
             } else {
                 return Err(error("模组包含特殊文件"));
@@ -206,8 +358,11 @@ pub(super) fn inventory(source: &Path, target: Option<&Path>) -> Result<Inventor
 pub(super) fn scan_inventory(
     source: &Path,
     target: Option<&Path>,
-    events: Option<(&str, &mut super::events::Scan)>,
+    run: Option<(&str, &mut Run)>,
 ) -> Result<Inventory, String> {
+    if target.is_some() && run.is_some() {
+        return Err(error("只读分析不可写入快照"));
+    }
     let metadata = fs::symlink_metadata(source).map_err(error)?;
     if super::import::is_link(&metadata) {
         return Err(error("内容根为符号链接"));
@@ -217,10 +372,13 @@ pub(super) fn scan_inventory(
         entries: 0,
         remaining: byte_budget(metadata.is_file(), target.is_some()),
         target,
-        events,
+        run,
     };
+    if let Some((id, run)) = &mut scan.run {
+        run.tick(id, false, false);
+    }
     if metadata.is_dir() {
-        scan.folder(source, "")?;
+        scan.folder(source, "", 0)?;
     } else if metadata.is_file() {
         scan.zip(source)?;
     } else {
@@ -246,6 +404,68 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_unchanged_resources_are_reused() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let image = root.join("image.dds");
+        let script = root.join("script.txt");
+        let removed = root.join("removed.png");
+        fs::write(&image, b"one").unwrap();
+        fs::write(&script, b"one").unwrap();
+        fs::write(&removed, b"old").unwrap();
+        let mut first = Run::new(0, false, true, |_| {});
+        let before = scan_inventory(root, None, Some(("a", &mut first))).unwrap();
+        let cache = Arc::new(first.next);
+        let mut cancelled = Run::new(u64::MAX, false, false, |_| {});
+        cancelled.previous = cache.clone();
+        assert!(scan_inventory(root, None, Some(("a", &mut cancelled))).is_err());
+        assert!(cancelled.next.is_empty());
+        let modified = fs::metadata(&image).unwrap().modified().unwrap();
+        fs::remove_file(&removed).unwrap();
+        fs::write(root.join("new.png"), b"new").unwrap();
+        for file in [&image, &script] {
+            fs::write(file, b"two").unwrap();
+            fs::File::options()
+                .write(true)
+                .open(file)
+                .unwrap()
+                .set_modified(modified)
+                .unwrap();
+        }
+        let mut warm = Run::new(0, false, true, |_| {});
+        warm.previous = cache.clone();
+        let cached = scan_inventory(root, None, Some(("a", &mut warm))).unwrap();
+        assert_eq!(warm.progress.reused, 1);
+        assert_eq!(warm.progress.files, 3);
+        assert_eq!(cached["image.dds"], before["image.dds"]);
+        assert_ne!(cached["script.txt"], before["script.txt"]);
+        assert!(!warm.next.contains_key(&removed));
+        let full = inventory(root, None).unwrap();
+        assert_ne!(cached["image.dds"], full["image.dds"]);
+        let mut force = Run::new(0, false, true, |_| {});
+        assert_eq!(
+            scan_inventory(root, None, Some(("a", &mut force))).unwrap(),
+            full
+        );
+        let mut locked = Run::new(0, false, false, |_| {});
+        locked.previous = cache.clone();
+        locked.disable_cache();
+        assert_eq!(
+            scan_inventory(root, None, Some(("a", &mut locked))).unwrap(),
+            full
+        );
+        assert!(locked.next.is_empty());
+        fs::write(&image, b"longer").unwrap();
+        let mut changed = Run::new(0, false, false, |_| {});
+        changed.previous = cache;
+        assert_eq!(
+            scan_inventory(root, None, Some(("a", &mut changed))).unwrap(),
+            inventory(root, None).unwrap()
+        );
+        assert_eq!(changed.progress.reused, 0);
+    }
+
+    #[test]
     fn large_directory_scan_keeps_zip_and_copy_limits_separate() {
         let gib = 1024u64.pow(3);
         assert!(byte_budget(false, false) >= 20 * gib);
@@ -262,7 +482,7 @@ mod tests {
             entries: 0,
             remaining: 3,
             target: None,
-            events: None,
+            run: None,
         };
         assert!(scan.file("bad".into(), &b"abcd"[..], 3).is_err());
         assert!(scan.file("short".into(), &b"a"[..], 3).is_err());

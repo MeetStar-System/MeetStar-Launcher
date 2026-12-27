@@ -30,6 +30,8 @@ pub struct Report {
     pub suggested_order: Option<Vec<String>>,
     pub conflicts: Vec<Conflict>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) focuses: Option<super::events::Report>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) events: Option<super::events::Report>,
     pub warnings: Vec<String>,
 }
@@ -173,6 +175,7 @@ pub(super) fn dependencies(entries: &[Entry], selected: &[String]) -> Report {
         suggested_order,
         conflicts: vec![],
         events: None,
+        focuses: None,
         warnings: vec![],
     }
 }
@@ -197,9 +200,8 @@ impl Report {
 pub(super) fn analyze(
     entries: &[Entry],
     selected: &[String],
-    event_request: Option<u64>,
+    mut run: Option<content::Run>,
 ) -> Report {
-    let mut events = event_request.map(super::events::Scan::new);
     let mut result = dependencies(entries, selected);
     let by_id: HashMap<_, _> = entries
         .iter()
@@ -225,10 +227,10 @@ pub(super) fn analyze(
             result.warnings.push(id.clone());
             continue;
         };
-        if events.as_ref().is_some_and(super::events::Scan::cancelled) {
+        if run.as_ref().is_some_and(content::Run::cancelled) {
             break;
         }
-        match content::scan_inventory(root, None, events.as_mut().map(|scan| (id.as_str(), scan))) {
+        match content::scan_inventory(root, None, run.as_mut().map(|scan| (id.as_str(), scan))) {
             Ok(files) => {
                 count += files.len();
                 if root.is_file() {
@@ -257,11 +259,16 @@ pub(super) fn analyze(
             Err(error) => result.warnings.push(format!("{id}: {error}")),
         }
     }
-    if let Some(scan) = events {
+    if let Some(mut scan) = run {
         if scan.cancelled() {
             return result;
         }
-        result.events = Some(scan.finish(&index, &replacements));
+        result.events = scan.events.take().map(|s| s.finish(&index, &replacements));
+        result.focuses = scan.focuses.take().map(|s| s.finish(&index, &replacements));
+        if !result.warnings.is_empty() {
+            scan.disable_cache();
+        }
+        scan.complete();
     }
     append_conflicts(&mut result, &index, replacements, selected);
     result

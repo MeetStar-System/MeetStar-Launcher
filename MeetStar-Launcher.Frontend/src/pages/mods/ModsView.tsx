@@ -34,7 +34,14 @@ import {
 } from '../../api/mods'
 import { useLocale } from '../../i18n/react'
 import { playEnter, useChangeTween } from '../../motion'
-import type { InstalledMod, ModAnalysis, Modpack, ModpackRevision, ModState } from '../../types'
+import type {
+  InstalledMod,
+  ModAnalysis,
+  ScanProgress,
+  Modpack,
+  ModpackRevision,
+  ModState,
+} from '../../types'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import Switch from '../../components/ui/Switch'
@@ -154,7 +161,9 @@ export default function ModsView({
   const checks = checked?.scan === data ? checked.items : null
   const checkBusy = checking && !checks
   const request = useRef(0)
+  const draftKey = JSON.stringify([game, draft])
   const eventRequest = useRef<number | null>(null)
+  const [progress, setProgress] = useState<ScanProgress | null>(null)
   const [analyzing, setAnalyzing] = useState(false)
   useEffect(
     () => () => {
@@ -162,10 +171,11 @@ export default function ModsView({
       if (id !== null) {
         eventRequest.current = null
         request.current++
+        setAnalyzing(false)
         void cancelEventAnalysis(id).catch(console.error)
       }
     },
-    [],
+    [draftKey],
   )
   const [history, setHistory] = useState<ModpackRevision[] | null>(null)
 
@@ -247,7 +257,6 @@ export default function ModsView({
   const enabled = new Set(draft.modIds)
   const missing = draft.modIds.filter((id) => !modById.get(id)?.isAvailable).length
   const isSnapshot = !isDirty && !!originalName && !!data?.lockedPacks?.includes(originalName)
-  const draftKey = JSON.stringify([game, draft])
   const currentReport = report?.key === draftKey && report.scan === data ? report.value : null
   useEffect(() => {
     let disposed = false
@@ -287,16 +296,26 @@ export default function ModsView({
   const onlineId = sourceInput.trim()
   const validOnlineId = /^[1-9][0-9]{0,19}$/.test(onlineId)
 
-  async function runAnalysis(deep: boolean) {
+  async function runAnalysis(deep: boolean, force = false) {
     const seq = ++request.current
-    const id = deep ? Date.now() : undefined
-    eventRequest.current = id ?? null
+    const id = Date.now()
+    eventRequest.current = id
+    setProgress(null)
     setAnalyzing(true)
     setStatus('')
     setReport(null)
     setError(null)
     try {
-      const value = await analyzeMods(game, { ...draft, name: draft.name.trim() }, id)
+      const value = await analyzeMods(
+        game,
+        { ...draft, name: draft.name.trim() },
+        id,
+        deep,
+        force,
+        (update) => {
+          if (seq === request.current && eventRequest.current === id) setProgress(update)
+        },
+      )
       if (seq === request.current) setReport({ key: draftKey, scan: data, value })
     } catch (reason) {
       if (seq === request.current) setError(reason)
@@ -959,7 +978,13 @@ export default function ModsView({
       {analyzing && (
         <div className="mods-panel-heading" role="status">
           <progress />
-          {t(eventRequest.current ? 'mods.deepAnalyze' : 'mods.analyze')}
+          {progress
+            ? t('mods.scanProgress', {
+                mod: modById.get(progress.modId)?.name ?? progress.modId,
+                files: progress.files,
+                reused: progress.reused,
+              })
+            : t('mods.analyze')}
           {eventRequest.current && (
             <Btn size="sm" onClick={cancelScan}>
               {t('common.cancel')}
@@ -1256,7 +1281,19 @@ export default function ModsView({
             {report && !currentReport && <p className="mods-subtitle">{t('mods.analysisStale')}</p>}
             {currentReport && (
               <div className="mods-notice">
-                <h2>{t('mods.analysis')}</h2>
+                <div className="mods-panel-heading">
+                  <h2>{t('mods.analysis')}</h2>
+                  <Btn
+                    size="sm"
+                    disabled={locked}
+                    onClick={() => void runAnalysis(!!currentReport.events, true)}
+                  >
+                    {t('mods.fullScan')}
+                  </Btn>
+                </div>
+                {progress && (
+                  <p>{t('mods.scanTotals', { files: progress.files, reused: progress.reused })}</p>
+                )}
                 <p>
                   {t('mods.analysisCounts', {
                     dependencies: currentReport.issues.length,
@@ -1265,6 +1302,9 @@ export default function ModsView({
                 </p>
                 {currentReport.events && (
                   <EventReport report={currentReport.events} mods={modById} />
+                )}
+                {currentReport.focuses && (
+                  <EventReport focus report={currentReport.focuses} mods={modById} />
                 )}
                 {currentReport.suggestedOrder &&
                   JSON.stringify(currentReport.suggestedOrder) !== JSON.stringify(draft.modIds) && (

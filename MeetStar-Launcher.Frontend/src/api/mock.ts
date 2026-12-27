@@ -199,6 +199,9 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     })),
   mods_cancel_analysis: () => undefined,
   mods_analyze: (params) => ({
+    focuses: params?.eventRequest
+      ? { files: 1, definitions: 3, groups: [], warnings: [], truncated: false }
+      : undefined,
     events: params?.eventRequest
       ? {
           files: 2,

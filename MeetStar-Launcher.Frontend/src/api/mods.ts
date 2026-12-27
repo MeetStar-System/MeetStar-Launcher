@@ -1,8 +1,10 @@
-import { invokeCommand } from './ipc'
+import { Channel } from '@tauri-apps/api/core'
+import { hasHost, invokeCommand } from './ipc'
 import type {
   InstalledMod,
   LauncherApp,
   ModAnalysis,
+  ScanProgress,
   Modpack,
   ModpackRevision,
   ModState,
@@ -75,18 +77,30 @@ export function checkModpack(game: string, pack: Modpack): Promise<ModCheck[]> {
   return invokeCommand('modpack_check', { game, pack })
 }
 
-/** 停止对应的事件扫描；旧请求不会取消新的扫描。 */
+/** 停止对应的扫描；旧请求不会取消新的扫描。 */
 export function cancelEventAnalysis(eventRequest: number): Promise<void> {
   return invokeCommand('mods_cancel_analysis', { eventRequest })
 }
 
-/** 指定请求标识时附带 HOI4 事件重复报告，失败由页面显示。 */
+/** 深入分析附带 HOI4 事件和国策重复报告，失败由页面显示。 */
 export function analyzeMods(
   game: string,
   pack: Modpack,
-  eventRequest?: number,
+  id: number,
+  deep: boolean,
+  force: boolean,
+  onProgress: (value: ScanProgress) => void,
 ): Promise<ModAnalysis> {
-  return invokeCommand('mods_analyze', { game, pack, eventRequest })
+  const progress = hasHost() ? new Channel<ScanProgress>() : undefined
+  if (progress) progress.onmessage = onProgress
+  return invokeCommand('mods_analyze', {
+    game,
+    pack,
+    eventRequest: deep ? id : undefined,
+    scanRequest: deep ? undefined : id,
+    force,
+    progress,
+  })
 }
 
 /** 获取整合包不可变修订记录。 */

@@ -59,7 +59,14 @@ export interface EventAnalysis {
   }[]
 }
 
+/** 当前分析请求的累计进度，复用数包含在已处理文件数中。 */
+export interface ScanProgress {
+  modId: string
+  files: number
+  reused: number
+}
 export interface ModAnalysis {
+  focuses?: EventAnalysis
   events?: EventAnalysis
   issues: { kind: string; modId: string; dependency: string; candidates: string[] }[]
   suggestedOrder: string[] | null

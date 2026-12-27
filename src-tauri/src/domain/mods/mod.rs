@@ -4,6 +4,7 @@
 mod analysis;
 mod cgsf;
 mod content;
+pub(crate) use content::{Progress, Run};
 mod cs;
 mod descriptor;
 mod events;
@@ -131,13 +132,13 @@ pub fn analyze(
     game: &str,
     documents_dir: &Path,
     pack: &Modpack,
-    event_request: Option<u64>,
+    mut run: Option<Run>,
 ) -> Result<analysis::Report, String> {
     if !valid_draft(pack) {
         return Err("MOD_INVALID: 整合包名称或模组列表无效".into());
     }
     let kind = kind_by_game(game)?;
-    if event_request.is_some() && kind != Kind::Hoi4 {
+    if run.as_ref().is_some_and(|r| r.events.is_some()) && kind != Kind::Hoi4 {
         return Err("MOD_UNSUPPORTED: 仅支持 HOI4 事件分析".into());
     }
     let records = load_records(&packs_path(kind))?;
@@ -147,14 +148,17 @@ pub fn analyze(
         .and_then(|record| record.current().locks.as_ref())
     {
         let entries = revisions::entries(&revisions::object_dir(), locks)?;
-        return Ok(analysis::analyze(&entries, &pack.mod_ids, event_request));
+        if let Some(r) = &mut run {
+            r.disable_cache();
+        }
+        return Ok(analysis::analyze(&entries, &pack.mod_ids, run));
     }
     let (entries, warnings) = match kind {
         Kind::Hoi4 => hoi4::scan(&hoi4::data_dir(documents_dir))?,
         // 内置根不可从库外定位且 builtin 条目不可被引用，分析时省略。
         Kind::Cities => cs::scan_user_only()?,
     };
-    let mut report = analysis::analyze(&entries, &pack.mod_ids, event_request);
+    let mut report = analysis::analyze(&entries, &pack.mod_ids, run);
     report.warnings.extend(warnings);
     Ok(report)
 }

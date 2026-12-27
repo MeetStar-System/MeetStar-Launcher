@@ -160,9 +160,34 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(host.textContent).toContain('mods.checkSummary')
     await act(async () => button('mods.recheck').click())
     expect(host.textContent).toContain('mods.checkLocal')
+    let late: Parameters<typeof api.analyzeMods>[5] = () => {}
+    let finish: () => void = () => {}
+    const pending = vi
+      .spyOn(api, 'analyzeMods')
+      .mockImplementationOnce(async (_game, _pack, _id, _deep, _force, notify) => {
+        late = notify
+        notify({ modId: 'demo', files: 12, reused: 5 })
+        await new Promise<void>((resolve) => {
+          finish = resolve
+        })
+        return { issues: [], warnings: ['obsolete'], suggestedOrder: null, conflicts: [] }
+      })
+    await menuAction('mods.analyze')
+    expect(host.textContent).toContain('mods.scanProgress')
+    await act(async () => button('common.cancel').click())
+    pending.mockRestore()
     await menuAction('mods.deepAnalyze')
+    await act(async () => {
+      late({ modId: 'old', files: 50, reused: 10 })
+      finish()
+    })
+    expect(host.textContent).not.toContain('obsolete')
+    expect(host.textContent).not.toContain('mods.scanTotals')
     expect(host.querySelector('.mods-events')?.textContent).toContain('events/demo_0.txt:4')
     expect(host.querySelector('.mods-events')?.textContent).toContain('mods.eventWithin')
+    expect(host.textContent).toContain('mods.focusTitle')
+    await act(async () => button('mods.fullScan').click())
+    expect(host.textContent).toContain('mods.focusTitle')
     await menuAction('mods.analyze')
     expect(host.querySelector('.mods-events')).toBeNull()
     expect(host.textContent).toContain('mods.analysisCounts')

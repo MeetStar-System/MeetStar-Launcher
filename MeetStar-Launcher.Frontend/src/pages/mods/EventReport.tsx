@@ -4,9 +4,11 @@ import type { EventAnalysis, InstalledMod } from '../../types'
 
 /** 按模组筛选重复组时保留该组的其他来源，便于对照原文。 */
 export default function EventReport({
+  focus = false,
   report,
   mods,
 }: {
+  focus?: boolean
   report: EventAnalysis
   mods: Map<string, InstalledMod>
 }) {
@@ -20,7 +22,7 @@ export default function EventReport({
   return (
     <section className="mods-events">
       <div className="mods-panel-heading">
-        <h3>{t('mods.eventTitle')}</h3>
+        <h3>{t(focus ? 'mods.focusTitle' : 'mods.eventTitle')}</h3>
         {ids.size > 1 && (
           <select
             aria-label={t('mods.eventAll')}

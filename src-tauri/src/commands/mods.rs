@@ -181,6 +181,10 @@ pub fn mods_task_forget(state: LibState<'_>, id: String) -> Result<(), String> {
 pub async fn mods_analyze(
     app: AppHandle,
     event_request: Option<u64>,
+    scan_request: Option<u64>,
+    force: Option<bool>,
+    webview: tauri::Webview,
+    progress: Option<tauri::ipc::JavaScriptChannelId>,
     game: String,
     pack: Modpack,
 ) -> Result<impl serde::Serialize, String> {
@@ -192,17 +196,34 @@ pub async fn mods_analyze(
         let state: LibState<'_> = app.state();
         with_library(&state, |lib| mods::require_game(lib, &game).map(|_| ()))?;
     }
-    if let Some(id) = event_request {
-        mods::begin(id)?;
+    if event_request.is_some() && scan_request.is_some() {
+        return Err("MOD_INVALID: 分析标识重复".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        mods::analyze(&game, &documents, &pack, event_request)
-    })
-    .await
-    .map_err(|e| format!("MOD_IO: {e}"))?
+    let run = if let Some(id) = event_request.or(scan_request) {
+        mods::begin(id)?;
+        let progress = progress.map(|channel| channel.channel_on::<_, mods::Progress>(webview));
+        Some(mods::Run::new(
+            id,
+            event_request.is_some(),
+            force.unwrap_or(false),
+            move |value| {
+                if progress
+                    .as_ref()
+                    .is_some_and(|channel| channel.send(value).is_err())
+                {
+                    mods::cancel(id);
+                }
+            },
+        ))
+    } else {
+        None
+    };
+    tauri::async_runtime::spawn_blocking(move || mods::analyze(&game, &documents, &pack, run))
+        .await
+        .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
-/// 取消指定深入分析，已结束或被替换的请求不影响当前扫描。
+/// 取消指定分析，已结束或被替换的请求不影响当前扫描。
 #[tauri::command]
 pub fn mods_cancel_analysis(event_request: u64) {
     mods::cancel(event_request);
