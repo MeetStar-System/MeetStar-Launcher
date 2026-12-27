@@ -42,7 +42,7 @@ import {
 } from '../../api/mods'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
-import { useLayoutMotion } from '../../motion'
+import { useEnter, useLayoutMotion } from '../../motion'
 import type {
   InstalledMod,
   ModAnalysis,
@@ -74,6 +74,7 @@ export interface ModsViewProps {
   ref?: Ref<ModsViewHandle>
   game: string
   launching: boolean
+  running?: boolean
   onTasks?: () => void
   onBack: () => void
   onLaunch: (pack: string) => void
@@ -122,6 +123,7 @@ export default function ModsView({
   ref,
   game,
   launching,
+  running,
   onBack,
   onTasks,
   onLaunch,
@@ -137,6 +139,7 @@ export default function ModsView({
   const [showSources, setShowSources] = useState(!!target?.sources)
   const [naming, setNaming] = useState<'new' | 'rename' | 'copy' | 'save' | null>(null)
   const [nameInput, setNameInput] = useState('')
+  const panel = useEnter<HTMLElement>('page')
   const listRef = useLayoutMotion(
     !!data && !sourcesOnly,
     '.mods-enabled .mods-item, .mods-installed .mods-item',
@@ -776,7 +779,7 @@ export default function ModsView({
   }
 
   return (
-    <section className="mods-view mods-manager">
+    <section ref={panel} className="mods-view mods-manager">
       <header className="mods-heading">
         <Btn
           variant="ghost"
@@ -989,7 +992,9 @@ export default function ModsView({
             </Btn>
             <Btn
               variant="primary"
-              disabled={locked || isDirty || (missing > 0 && !isSnapshot) || !originalName}
+              disabled={
+                running || locked || isDirty || (missing > 0 && !isSnapshot) || !originalName
+              }
               onClick={() =>
                 originalName &&
                 (!currentReport?.conflicts.some((conflict) => conflict.kind !== 'duplicate') ||
@@ -998,7 +1003,7 @@ export default function ModsView({
               }
             >
               <Icon name="player-play-filled" size={12} />
-              {launching ? t('home.launching') : t('mods.launch')}
+              {running ? t('home.running') : launching ? t('home.launching') : t('mods.launch')}
             </Btn>
           </div>
         )}

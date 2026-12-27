@@ -719,6 +719,45 @@ export function playStaggerEnter(
   })
 }
 
+/** 按钮在首页挂载后才随游戏选择出现，独立于首页标题的首次入场。 */
+export function useGameActions(
+  game: string | null,
+  hasMods: boolean,
+): React.RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const group = ref.current
+    if (!game || !group || prefersReducedMotion()) return
+    const timing = durations()
+    const context = gsap.context(() => {
+      gsap.fromTo(
+        group.querySelectorAll('.btn'),
+        { opacity: 0, y: 14, scale: 0.96 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          stagger: seconds(timing.stagger),
+          duration: seconds(timing.layout),
+          ease: easeOf('--ease-swift'),
+          clearProps: 'opacity,transform',
+        },
+      )
+    }, group)
+    return () => context.revert()
+  }, [game, hasMods])
+  return ref
+}
+
+/** 模组层覆盖游戏页时同步淡出旧画面，缺少快照能力时保留内容自身入场。 */
+export function transitionMods(update: () => void): void {
+  if (!document.startViewTransition || prefersReducedMotion()) {
+    update()
+    return
+  }
+  document.startViewTransition(() => flushSync(update))
+}
+
 // ---------- 首页入场 ----------
 
 /** 首页可见后依次揭示品牌、文字和交互区，布局补间仍由外层容器管理。 */
@@ -768,12 +807,6 @@ export function useHomeEntrance(
         { x: 14 },
         { x: 0, stagger: step, clearProps: 'opacity,transform' },
         step * 5,
-      )
-      reveal(
-        '.home-launch > .btn',
-        { y: 14, scale: 0.96 },
-        { y: 0, scale: 1, stagger: step, clearProps: 'opacity,transform' },
-        step * 6,
       )
     }, home)
     return () => context.revert()

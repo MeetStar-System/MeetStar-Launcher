@@ -10,6 +10,8 @@ import {
   useChangeTween,
   useEnter,
   useHomeEntrance,
+  useGameActions,
+  transitionMods,
   useLayoutMotion,
   useTaglineChars,
   useTitleChars,
@@ -46,6 +48,7 @@ import {
   saveApp,
   removeApp,
   launchApp,
+  runningApps,
   detectParadoxGames,
   openConfigFolder,
   getConfigPath,
@@ -422,6 +425,36 @@ function LauncherApp() {
 
   /** 正在启动的游戏名：侧栏行与首页启动按钮据此进入忙碌态，并忽略重复点击 */
   const [launching, setLaunching] = useState<string | null>(null)
+  const launchPending = useRef(false)
+  const [running, setRunning] = useState<string[]>([])
+  const statusRequest = useRef(0)
+  const refreshRunning = useCallback(async () => {
+    const request = ++statusRequest.current
+    try {
+      const names = await runningApps()
+      if (request === statusRequest.current)
+        setRunning((previous) =>
+          previous.length === names.length && names.every((name, index) => name === previous[index])
+            ? previous
+            : names,
+        )
+    } catch (error) {
+      console.warn('游戏进程状态读取失败', error)
+    }
+  }, [])
+  useEffect(() => {
+    void refreshRunning()
+    const poll = () => {
+      if (!document.hidden) void refreshRunning()
+    }
+    const timer = running.length ? window.setInterval(poll, 1500) : undefined
+    window.addEventListener('focus', poll)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', poll)
+    }
+  }, [apps, refreshRunning, running.length])
+
   const [gameWritePending, setGameWritePending] = useState(false)
 
   const [launches, setLaunches] = useState<LaunchEvent[]>(readLaunches)
@@ -660,9 +693,10 @@ function LauncherApp() {
     startupReady && showHomeTip ? homeTip : null,
     (el) => playFadeIn(el),
   )
-  const gameActionsRef = useChangeTween<HTMLDivElement>(
-    startupReady && isHome ? selectedTipsName : null,
-    (el) => playFadeIn(el),
+  const hasMods = !!selected && !!modAdapter(selected, modAdapters)
+  const gameActionsRef = useGameActions(
+    startupReady && !startupBlocking && isHome ? selectedTipsName : null,
+    hasMods,
   )
   useEffect(() => {
     if (!showHomeTip) return
@@ -714,8 +748,20 @@ function LauncherApp() {
 
   const selectedBusy = selected !== null && launching === selected.name
 
+  const selectedRunning = !!selected && running.includes(selected.name)
+  const launchText = selectedBusy
+    ? t('home.launching')
+    : selectedRunning
+      ? t('home.running')
+      : launchLabel
+  const menuRunning = !!menu && running.includes(menu.app.name)
   const menuItems: MenuItem[] = [
-    { id: 'launch', label: t('menu.launch'), icon: 'player-play-filled' },
+    {
+      id: 'launch',
+      label: t(menuRunning ? 'home.running' : 'menu.launch'),
+      icon: 'player-play-filled',
+      disabled: menuRunning || launching !== null,
+    },
     { id: 'edit', label: t('menu.edit'), icon: 'pencil' },
     { id: 'delete', label: t('menu.remove'), icon: 'trash', danger: true, separatorBefore: true },
   ]
@@ -1042,6 +1088,7 @@ function LauncherApp() {
     displayedView,
     selected,
     launching,
+    running,
     startupReady,
     startupBlocking,
     startupNoticeOpen,
@@ -1148,13 +1195,18 @@ function LauncherApp() {
   }
 
   async function onLaunch(app: LauncherApp, modpack?: string) {
-    if (launching) return
+    if (launchPending.current || running.includes(app.name)) return
+    launchPending.current = true
 
     setLaunching(app.name)
     const startedAt = Date.now()
     try {
       await launchApp(app.name, modpack)
-      if (!desktop) recordLaunch(app.name)
+      if (desktop) {
+        // 命令成功后先锁住当前条目，即使首次状态查询失败也继续轮询。
+        statusRequest.current++
+        setRunning((previous) => (previous.includes(app.name) ? previous : [...previous, app.name]))
+      } else recordLaunch(app.name)
 
       const elapsed = Date.now() - startedAt
       if (elapsed < MIN_LAUNCH_FEEDBACK) {
@@ -1163,6 +1215,8 @@ function LauncherApp() {
     } catch (error) {
       notify(errorMessage(error, { name: app.name }), { dismissible: true })
     } finally {
+      await refreshRunning()
+      launchPending.current = false
       setLaunching(null)
     }
   }
@@ -1498,12 +1552,12 @@ function LauncherApp() {
                     className="home-launch home-mods-actions"
                     data-layout-motion
                   >
-                    {modAdapter(selected, modAdapters) && (
+                    {hasMods && (
                       <Btn
                         className="home-mods-btn"
                         disabled={launching !== null}
                         onClick={() => {
-                          setModsGameName(selected.name)
+                          transitionMods(() => setModsGameName(selected.name))
                         }}
                       >
                         <Icon name="puzzle" size={18} />
@@ -1514,21 +1568,27 @@ function LauncherApp() {
                       variant="primary"
                       size="lg"
                       className="home-launch-btn"
-                      disabled={launching !== null}
+                      disabled={launching !== null || selectedRunning}
                       aria-busy={selectedBusy}
-                      title={launchLabel}
-                      aria-label={launchLabel}
+                      title={launchText}
+                      aria-label={launchText}
                       onClick={launchSelected}
                     >
                       <Icon
-                        name={selectedBusy ? 'refresh' : 'player-play-filled'}
+                        name={
+                          selectedBusy
+                            ? 'refresh'
+                            : selectedRunning
+                              ? 'check'
+                              : 'player-play-filled'
+                        }
                         size={selectedBusy ? 15 : 14}
                         className={selectedBusy ? 'icon-spin' : undefined}
                       />
-                      <span className="home-launch-text">
-                        {selectedBusy ? t('home.launching') : launchLabel}
+                      <span className="home-launch-text" aria-live="polite">
+                        {launchText}
                       </span>
-                      {launching === null && (
+                      {launching === null && !selectedRunning && (
                         <span className="home-launch-key" aria-hidden="true">
                           Enter
                         </span>
@@ -1555,8 +1615,9 @@ function LauncherApp() {
                 }}
                 key={modsGame.name}
                 game={modsGame.name}
+                running={running.includes(modsGame.name)}
                 launching={launching !== null}
-                onBack={() => setModsGameName(null)}
+                onBack={() => transitionMods(() => setModsGameName(null))}
                 onLaunch={(pack) => void onLaunch(modsGame, pack)}
                 errorMessage={(error) => errorMessage(error, { name: modsGame.name })}
               />

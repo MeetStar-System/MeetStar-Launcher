@@ -1176,28 +1176,40 @@ svg {
   height: 44px;
   gap: 9px;
   padding: 0 14px 0 17px;
-  border-radius: var(--r-control);
+  border-radius: var(--r-modal);
   font-size: var(--fs-body);
   transition:
     background var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease),
-    opacity var(--dur-base) var(--ease),
-    transform var(--dur-press) var(--ease);
+    translate var(--dur-base) var(--ease-out),
+    scale var(--dur-press) var(--ease);
 }
 
 .home-launch .home-mods-btn {
   gap: var(--sp-2);
   padding-inline: 16px;
   font-weight: 600;
-  background: color-mix(in srgb, var(--raised) 90%, transparent);
-  border-color: var(--line-strong);
+  background: var(--pane-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  border-color: var(--line);
 }
 
-.home-launch .home-mods-btn:hover {
+.home-launch .home-mods-btn:enabled:hover {
   background: var(--raised);
   border-color: var(--accent-text);
 }
 
+.home-launch .home-launch-btn {
+  border-color: transparent;
+  box-shadow: var(--shadow-card);
+}
+.home-launch .home-launch-btn:disabled {
+  background: var(--pane-fill);
+  color: var(--ink-2);
+  border-color: var(--line);
+  opacity: 1;
+  box-shadow: none;
+}
 .home-launch-btn > svg {
   transition: transform var(--dur-base) var(--ease-out);
 }
@@ -1206,13 +1218,15 @@ svg {
   transform: translateX(2px);
 }
 
-.home-launch .btn:hover {
-  transform: translateY(-1px);
+.home-launch .btn:enabled:hover {
+  translate: 0 -1px;
 }
 
-.home-launch .btn:active {
-  border-radius: var(--r-control);
-  transform: translateY(0) scale(0.985);
+.home-launch .btn:enabled:active {
+  border-radius: var(--r-modal);
+  transform: none;
+  translate: 0;
+  scale: 0.985;
 }
 
 .home-launch .btn:focus-visible {

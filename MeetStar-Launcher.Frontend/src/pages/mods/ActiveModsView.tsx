@@ -4,7 +4,13 @@ import { useInstallQueue } from './installQueue'
 import { useEffect, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import * as Dialog from '@radix-ui/react-dialog'
-import { useLayoutMotion, useChangeTween, playEnter, transitionDetail } from '../../motion'
+import {
+  useLayoutMotion,
+  useEnter,
+  useChangeTween,
+  playEnter,
+  transitionDetail,
+} from '../../motion'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Switch from '../../components/ui/Switch'
 import {
@@ -43,6 +49,7 @@ export default function ActiveModsView({ onLaunchCurrent, ...props }: Props) {
       tab={tab}
       onTab={setTab}
       launching={props.launching}
+      running={props.running}
       onBack={props.onBack}
       onEdit={setEditing}
       onLaunch={onLaunchCurrent}
@@ -59,13 +66,14 @@ function CurrentMods({
   cities,
   game,
   launching,
+  running,
   onBack,
   onEdit,
   tab,
   onTab,
   onLaunch,
   errorMessage,
-}: Pick<ModsViewProps, 'cities' | 'game' | 'launching' | 'onBack' | 'errorMessage'> & {
+}: Pick<ModsViewProps, 'cities' | 'game' | 'launching' | 'running' | 'onBack' | 'errorMessage'> & {
   onEdit: (target: EditorTarget) => void
   tab: Tab
   onTab: (tab: Tab) => void
@@ -88,11 +96,12 @@ function CurrentMods({
   const [detail, setDetail] = useState<string | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const drag = useRef<{ index: number; known: string[] } | null>(null)
-  const page = useChangeTween<HTMLDivElement>(tab, (el) => playEnter(el, 'rise'))
+  const panel = useEnter<HTMLElement>('page')
   const queue = useInstallQueue(game)
   const [query, setQuery] = useModFilter(game, 'query')
   const [synced, setSynced] = useState<{ cache: string; ids: string[] } | null>(null)
   const [active, setActive] = useState<ActiveMods | null>(null)
+  const page = useChangeTween<HTMLDivElement>(active ? tab : null, (el) => playEnter(el, 'page'))
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const tabs = useLayoutMotion(!!active, '.mods-tab-indicator')
   const indicator = <span className="mods-tab-indicator" data-layout-key="tab" aria-hidden="true" />
@@ -545,7 +554,7 @@ function CurrentMods({
       )
     })
   return (
-    <section className="mods-view mods-manager mods-current">
+    <section ref={panel} className="mods-view mods-manager mods-current">
       <header className="mods-heading">
         <Btn
           variant="ghost"
@@ -638,9 +647,9 @@ function CurrentMods({
               <Btn disabled={locked} onClick={() => onEdit({ sources: true })}>
                 ＋ {t('mods.addMods')}
               </Btn>
-              <Btn variant="primary" disabled={locked || !active} onClick={onLaunch}>
+              <Btn variant="primary" disabled={running || locked || !active} onClick={onLaunch}>
                 <Icon name="player-play-filled" size={12} />
-                {t(launching ? 'home.launching' : 'mods.launchCurrent')}
+                {t(running ? 'home.running' : launching ? 'home.launching' : 'mods.launchCurrent')}
               </Btn>
             </>
           )}

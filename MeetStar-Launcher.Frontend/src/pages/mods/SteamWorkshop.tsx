@@ -225,13 +225,13 @@ export default function SteamWorkshop({
     }
   }, [game, visible, supported, request, direct])
   useLayoutEffect(() => {
-    if (!result || !list.current) return
+    if (!visible || !result || !list.current) return
     list.current.scrollTop = workshopScroll(game)
     const tween = playEnter(list.current, 'rise')
     return () => {
       tween.kill()
     }
-  }, [result, game])
+  }, [result, game, visible])
   function run(next: WorkshopSearch) {
     setValidation('')
     setActionError('')

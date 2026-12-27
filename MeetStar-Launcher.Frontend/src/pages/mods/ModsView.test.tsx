@@ -568,6 +568,41 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
   }
 })
 
+it('运行中保留模组浏览，退出后恢复当前组合启动', async () => {
+  installMockHost()
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const launch = vi.fn()
+  const render = (running: boolean) =>
+    act(async () =>
+      root.render(
+        <ActiveModsView
+          game="Stellaris"
+          launching={false}
+          running={running}
+          onBack={() => {}}
+          onLaunch={() => {}}
+          onLaunchCurrent={launch}
+          errorMessage={String}
+        />,
+      ),
+    )
+  const action = () => host.querySelector<HTMLButtonElement>('.mods-heading .btn-primary')!
+  try {
+    await render(true)
+    expect(action().disabled).toBe(true)
+    expect(action().textContent).toContain('home.running')
+    expect(host.querySelector<HTMLButtonElement>('.mods-enabled-tab')!.disabled).toBe(false)
+    action().click()
+    expect(launch).not.toHaveBeenCalled()
+    await render(false)
+    action().click()
+    expect(launch).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
 it('主页拖拽提交完整顺序，筛选和集合型游戏禁用拖拽', async () => {
   installMockHost()
   const game = 'Stellaris'
