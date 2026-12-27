@@ -1,0 +1,45 @@
+name: Repository checks
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conventions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check project wording
+        shell: bash
+        run: |
+          check_absent() {
+            if git grep "$@" -- . ':!AGENTS.md' ':!scripts/forbidden-words.txt'; then
+              return 1
+            else
+              test "$?" = 1
+            fi
+          }
+          check_absent -nFf scripts/forbidden-words.txt
+          check_absent -nE '(^|[^不])而''是'
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+        with:
+          tool: typos-cli@1.53.0
+      - run: typos
+
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+        with:
+          tool: cargo-deny@0.22.0
+      - run: cargo deny --manifest-path src-tauri/Cargo.toml --config deny.toml check licenses bans sources
+      - name: Report dependency advisories
+        continue-on-error: true
+        run: cargo deny --manifest-path src-tauri/Cargo.toml --config deny.toml check advisories

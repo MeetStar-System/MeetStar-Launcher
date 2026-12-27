@@ -2,6 +2,7 @@
 name = "downloader-bridge"
 version = "0.1.0"
 edition = "2021"
+license = "GPL-3.0-only"
 description = "下载器装配壳：子模块检出时编译其 Rust 实现，缺席时降级为不可用"
 
 # 本 crate 随主仓检出，Cargo 始终可解析。

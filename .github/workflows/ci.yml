@@ -7,6 +7,26 @@ on:
   workflow_dispatch:
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: MeetStar-Launcher.Frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run dev:web --help
+        working-directory: .
+      - run: pnpm lint
+      - run: pnpm format:check
+        continue-on-error: true
+      - run: pnpm test
+      - run: pnpm build
+
   build:
     name: Build Rust host (Tauri)
     runs-on: windows-latest
@@ -15,7 +35,7 @@ jobs:
         with:
           submodules: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup show active-toolchain
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -24,6 +44,9 @@ jobs:
       - name: Format check
         run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
+      - name: Clippy
+        run: cargo clippy --locked --no-default-features --all-targets --manifest-path src-tauri/Cargo.toml -- -W clippy::dbg_macro
+
       - name: Build (--no-default-features)
         run: cargo build --no-default-features --manifest-path src-tauri/Cargo.toml
 
@@ -31,7 +54,7 @@ jobs:
         run: cargo test --no-default-features --manifest-path src-tauri/Cargo.toml
 
       - name: Account tests without protocol configuration
-        run: cargo test --no-default-features --features accounts --manifest-path src-tauri/Cargo.toml --lib domain::account::
+        run: "cargo test --no-default-features --features accounts --manifest-path src-tauri/Cargo.toml --lib domain::account::"
 
   account-release-check:
     if: github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
@@ -40,7 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup show active-toolchain
 
       # 生成的 Rust 常量包含私有输入。此任务的构建目录只用于当前 runner。
       - name: Account release tests
@@ -48,4 +71,4 @@ jobs:
           MSL_ACCOUNT_ENDPOINTS_JSON: ${{ secrets.MSL_ACCOUNT_ENDPOINTS_JSON }}
           MSL_ACCOUNT_RESPONSE_FIELDS_JSON: ${{ secrets.MSL_ACCOUNT_RESPONSE_FIELDS_JSON }}
           MSL_ACCOUNT_CLIENT_PARAMS_JSON: ${{ secrets.MSL_ACCOUNT_CLIENT_PARAMS_JSON }}
-        run: cargo test --release --no-default-features --features accounts --manifest-path src-tauri/Cargo.toml --lib domain::account::
+        run: "cargo test --release --no-default-features --features accounts --manifest-path src-tauri/Cargo.toml --lib domain::account::"

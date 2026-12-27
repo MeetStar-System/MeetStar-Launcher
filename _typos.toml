@@ -1,0 +1,10 @@
+[files]
+extend-exclude = ["**/pnpm-lock.yaml", "**/Cargo.lock", "src-tauri/covers/", "MeetStar-Launcher.Frontend/src/assets/covers/"]
+
+[type.country-codes]
+extend-glob = ["countries.ts"]
+
+[type.country-codes.extend-words]
+BA = "BA"
+FO = "FO"
+PN = "PN"

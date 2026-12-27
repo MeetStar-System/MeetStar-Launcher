@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.cmd text=auto eol=crlf
+*.bat text=auto eol=crlf
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+*.ttf binary
+*.zip binary
+*.wasm binary
+*.mslplugin binary
