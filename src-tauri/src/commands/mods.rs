@@ -303,12 +303,17 @@ pub fn modpack_rollback(
 
 /// 获取游戏用户目录中的模组和已保存整合包，目录读取失败时返回 MOD_IO。
 #[tauri::command]
-pub fn mods_state(app: AppHandle, state: LibState<'_>, game: String) -> Result<ModState, String> {
-    let documents_dir = app
-        .path()
-        .document_dir()
-        .map_err(|e| format!("MOD_IO: {e}"))?;
-    with_library(&state, |lib| mods::state(lib, &game, &documents_dir))
+pub async fn mods_state(app: AppHandle, game: String) -> Result<ModState, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents_dir = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| mods::state(lib, &game, &documents_dir))
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
 /// 读取官启与本启动器共用的启用列表，配置损坏时由前端展示错误。

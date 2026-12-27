@@ -131,6 +131,7 @@ export default function ModsView({
 }: ModsViewProps) {
   const { t } = useLocale()
   const [data, setData] = useState<ModState | null>(null)
+  const [catalogError, setCatalogError] = useState<unknown>(null)
   const [draft, setDraft] = useState<Modpack>(newDraft)
   const [originalName, setOriginalName] = useState<string | undefined>()
   const [showSources, setShowSources] = useState(false)
@@ -293,6 +294,44 @@ export default function ModsView({
       !searchQuery || `${modById.get(id)?.name ?? ''} ${id}`.toLowerCase().includes(searchQuery),
   )
   const locked = busy || launching || analyzing
+  useEffect(() => {
+    if (!data || locked) return
+    let disposed = false
+    let pending = false
+    async function refreshCatalog() {
+      if (document.hidden || pending) return
+      pending = true
+      try {
+        const next = await loadMods(game)
+        if (disposed) return
+        setCatalogError(null)
+        // 仅目录变化时替换扫描结果，保留草稿和未过期的分析、预检报告。
+        setData((current) => {
+          if (!current || current !== data) return current
+          if (
+            JSON.stringify(current.mods) === JSON.stringify(next.mods) &&
+            JSON.stringify(current.warnings) === JSON.stringify(next.warnings)
+          )
+            return current
+          return { ...current, mods: next.mods, warnings: next.warnings }
+        })
+      } catch (reason) {
+        if (!disposed) setCatalogError(reason)
+      } finally {
+        pending = false
+      }
+    }
+    const reload = () => void refreshCatalog()
+    const timer = window.setInterval(reload, 4500)
+    window.addEventListener('focus', reload)
+    document.addEventListener('visibilitychange', reload)
+    return () => {
+      disposed = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', reload)
+      document.removeEventListener('visibilitychange', reload)
+    }
+  }, [game, data, locked])
   const onlineId = sourceInput.trim()
   const validOnlineId = /^[1-9][0-9]{0,19}$/.test(onlineId)
 
@@ -970,6 +1009,11 @@ export default function ModsView({
           )}
         </form>
       </ModalDialog>
+      {!naming && error === null && catalogError !== null && (
+        <div className="mods-notice mods-error" role="alert">
+          {errorMessage(catalogError)}
+        </div>
+      )}
       {!naming && error !== null && (
         <div className="mods-notice mods-error" role="alert">
           {errorMessage(error)}

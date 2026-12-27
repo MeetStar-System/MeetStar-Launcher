@@ -177,6 +177,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`app_version`
 - 单项开关：`mods_toggle(game, known, enableId?, disableIndex?)` 互斥传入要追加的本机模组 ID 或要移除的零基序号。宿主比对已读引用 known，配置变化返回 MOD_INVALID 并刷新。保留其他引用、DLC 与未知字段，不更新整合包。整包应用后重新按配置派生开关。
 - 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的 HOI4 工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。仅用户主动切换开关或应用整合包才更改启用顺序。
+- Steam 安装刷新：模组页可见时每 1.5 秒检查配置，约每 4.5 秒跳过 known 重新读取安装目录。整合包编辑器空闲可见时每 4.5 秒检查目录，窗口恢复焦点时立即复查。列表或扫描警告变化会使旧报告过期并重新执行已打开的预检，保留当前草稿和游戏启用状态。
 - 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions }`，entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
 - 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入 HOI4 配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
 - Mod：`mods_state(game)` 返回 `{ mods, packs, dataDirectory, warnings, lockedPacks }`；`modpack_save(game, pack, originalName?)` 与 `modpack_delete(game, name)` 返回整合包列表。`launch_app(name, modpack?)` 指定整合包时检查已声明依赖，重新扫描或校验锁定快照，按顺序写入 HOI4 的 `dlc_load.json`，备份至同目录 `dlc_load.json.msl.bak`，保留 DLC 与其他字段。未指定整合包时使用游戏现有配置。

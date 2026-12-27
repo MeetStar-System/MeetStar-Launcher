@@ -57,13 +57,17 @@ function CurrentMods({
     let disposed = false
     let pending = false
     let known: string | undefined
+    let polls = 0
     async function read(force = false) {
       if (pending || document.hidden || applying.current) return
       pending = true
       try {
-        const result = await readActiveMods(game, force ? undefined : known)
+        // Steam 写入安装目录时，订阅 ID 和官启配置可能保持不变。
+        const refreshCatalog = force || ++polls >= 3
+        const result = await readActiveMods(game, refreshCatalog ? undefined : known)
         if (disposed || applying.current) return
         if (result) {
+          polls = 0
           known = result.revision
           setSynced((previous) =>
             previous?.cache === JSON.stringify(result.subscriptions) ? previous : null,

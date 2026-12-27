@@ -64,7 +64,9 @@ it('首次拉取期间显示骨架占位，数据到位后切换为真实内容'
   }
 })
 
-it('Steam lookup adds a reference and keeps launch disabled until the mod is installed', async () => {
+it('Steam 下载完成后编辑器自动更新目录并保留未保存的引用', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const catalog = vi.spyOn(api, 'loadMods')
   installMockHost()
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -108,6 +110,18 @@ it('Steam lookup adds a reference and keeps launch disabled until the mod is ins
     expect(host.textContent).toContain('steam:987654321')
     expect(host.textContent).toContain('mods.missingCount')
     expect(button('mods.launch').disabled).toBe(true)
+    const state = await loadMods('Hearts of Iron IV')
+    const mod = { ...state.mods[0], id: 'steam:987654321', name: 'Installed Workshop item' }
+    catalog.mockResolvedValueOnce({ ...state, mods: [...state.mods, mod] })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4500)
+    })
+    expect(host.textContent).toContain('Installed Workshop item')
+    expect(host.textContent).not.toContain('mods.missingCount')
+    expect(host.querySelectorAll('.mods-installed [aria-checked="true"]')).toHaveLength(2)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
     const missing = host.querySelector<HTMLButtonElement>(
       '.mods-installed li:has(.mods-missing) [aria-checked="true"]',
     )!
@@ -115,6 +129,8 @@ it('Steam lookup adds a reference and keeps launch disabled until the mod is ins
     expect(host.textContent).not.toContain('mods.missingCount')
     expect(button('mods.launch').disabled).toBe(false)
   } finally {
+    catalog.mockRestore()
+    vi.useRealTimers()
     await act(async () => root.unmount())
     host.remove()
   }
@@ -160,6 +176,25 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(host.textContent).toContain('mods.checkSummary')
     await act(async () => button('mods.recheck').click())
     expect(host.textContent).toContain('mods.checkLocal')
+    const recheck = vi.spyOn(api, 'checkModpack')
+    const catalog = vi.spyOn(api, 'loadMods')
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      expect(recheck).not.toHaveBeenCalled()
+      catalog.mockResolvedValueOnce({
+        ...initial,
+        mods: [...initial.mods, { ...initial.mods[0], id: 'steam:123456' }],
+      })
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      expect(recheck).toHaveBeenCalledExactlyOnceWith(game, pack)
+    } finally {
+      catalog.mockRestore()
+      recheck.mockRestore()
+    }
     let late: Parameters<typeof api.analyzeMods>[5] = () => {}
     let finish: () => void = () => {}
     const pending = vi
@@ -250,6 +285,7 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
   document.body.appendChild(host)
   const root = createRoot(host)
   const game = 'Hearts of Iron IV'
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const spy = vi.spyOn(api, 'readActiveMods')
   try {
     await act(async () =>
@@ -280,6 +316,20 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
     expect(host.textContent).toContain('mods.waitingInstall')
     expect(switches()).toHaveLength(3)
     expect(switches()[2].disabled).toBe(true)
+    const active = await api.readActiveMods(game)
+    const installed = { ...active!.mods[0], id: 'steam:1002', name: 'New download' }
+    spy
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ ...active!, mods: [...active!.mods, installed] })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4500)
+    })
+    expect(spy).toHaveBeenLastCalledWith(game, undefined)
+    expect(host.textContent).toContain('New download')
+    expect(host.textContent).not.toContain('mods.waitingInstall')
+    expect(switches()[2].disabled).toBe(false)
+    expect(switches()[2].getAttribute('aria-checked')).toBe('false')
     spy.mockResolvedValueOnce({
       revision: 'external',
       configured: true,
@@ -305,6 +355,7 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
   } finally {
     spy.mockRestore()
     await act(async () => root.unmount())
+    vi.useRealTimers()
     host.remove()
   }
 })
