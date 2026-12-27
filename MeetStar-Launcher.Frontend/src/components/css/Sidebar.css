@@ -3,6 +3,7 @@
   /* 宽度属于布局变化，用无过冲曲线：弹簧回弹会把右缘连同遮蔽罩一起弹一下 */
   transition:
     width var(--dur-base) var(--ease-swift),
+    backdrop-filter var(--dur-layout) var(--ease-swift),
     background-color var(--dur-base) var(--ease),
     border-color var(--dur-base) var(--ease),
     opacity var(--dur-base) var(--ease);

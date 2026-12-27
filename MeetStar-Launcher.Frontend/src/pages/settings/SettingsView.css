@@ -142,6 +142,9 @@ html[data-material='frosted'] .settings {
   border-radius: var(--r-card);
   background: var(--settings-card-fill, var(--pane-fill-strong));
   backdrop-filter: blur(calc(var(--pane-blur) / 4)) saturate(var(--pane-sat));
+  transition:
+    background-color var(--dur-layout) var(--ease-swift),
+    backdrop-filter var(--dur-layout) var(--ease-swift);
 }
 .settings .settings-panel-wide {
   padding: 16px 20px;
@@ -211,8 +214,10 @@ html[data-material='frosted'] .settings {
   height: 56px;
   border: 1px solid var(--line);
   border-radius: 5px;
+  outline: 1px solid transparent;
   background: var(--canvas);
   transition:
+    outline-color var(--dur-enter) var(--ease-out),
     border-color var(--dur-fast) var(--ease),
     box-shadow var(--dur-base) var(--ease),
     transform var(--dur-base) var(--ease-out);
@@ -230,7 +235,7 @@ html[data-material='frosted'] .settings {
 
 .appearance-options button[aria-checked='true'] > span {
   border-color: var(--accent);
-  outline: 1px solid var(--accent);
+  outline-color: var(--accent);
 }
 
 .sample-window {
@@ -582,6 +587,7 @@ html[data-material='frosted'] .settings {
 .preview-scene .preview-rail {
   display: flex;
   background: var(--pane-fill-strong);
+  transition: background-color var(--dur-layout) var(--ease-swift);
   color: var(--ink-2);
 }
 .preview-scene .preview-bar {
