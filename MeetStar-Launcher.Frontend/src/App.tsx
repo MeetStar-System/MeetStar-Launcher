@@ -110,6 +110,7 @@ function isHomeEntry(entry: NavigationEntry): boolean {
 }
 
 /** 重启后回到上次停留的页面；mods 有守卫兜底，损坏值回落首页。 */
+const DEVELOPMENT_NOTICE_KEY = 'meetstar.developmentNoticeShown'
 const VIEW_KEY = 'meetstar.view'
 const PERSISTED_VIEWS: readonly View[] = ['collection', 'settings', 'downloads']
 
@@ -280,12 +281,27 @@ function LauncherApp() {
   const [startupReady, setStartupReady] = useState(false)
   const desktop = isDesktop()
   const startupBlocking = !useStartupExperience(startupReady, desktop)
-  const [startupNoticeDismissed, dismissStartupNotice] = useState(false)
+  const [startupNoticeDismissed, dismissStartupNotice] = useState(() => {
+    if (__APP_RELEASE_CHANNEL__ !== 'development') return false
+    try {
+      return sessionStorage.getItem(DEVELOPMENT_NOTICE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
   const startupNoticeOpen =
     !startupBlocking &&
     !startupNoticeDismissed &&
     (__APP_RELEASE_CHANNEL__ === 'development' || __APP_RELEASE_CHANNEL__ === 'beta') &&
     requiresStartupNotice(__APP_RELEASE_CHANNEL__)
+  useEffect(() => {
+    if (!startupNoticeOpen || __APP_RELEASE_CHANNEL__ !== 'development') return
+    try {
+      sessionStorage.setItem(DEVELOPMENT_NOTICE_KEY, '1')
+    } catch {
+      // 会话存储不可用时，刷新后仍会显示开发版提醒。
+    }
+  }, [startupNoticeOpen])
   const startupNotice = t('release.startupNotice', {
     channel: t(`release.channels.${__APP_RELEASE_CHANNEL__}`),
     version: __APP_VERSION__,
@@ -311,6 +327,13 @@ function LauncherApp() {
       return false
     }
   })
+  useLayoutEffect(() => {
+    if (developerMode) return
+    // 保留事件传播，让游戏页和游戏库继续打开自己的菜单。
+    const preventNativeMenu = (event: MouseEvent) => event.preventDefault()
+    window.addEventListener('contextmenu', preventNativeMenu, true)
+    return () => window.removeEventListener('contextmenu', preventNativeMenu, true)
+  }, [developerMode])
   const canScanGames = hasCommandTransport()
   const [viewHistory, setViewHistory] = useState<NavigationEntry[]>(() => {
     const restored = readPersistedView()

@@ -364,7 +364,7 @@ MSL_ACCOUNT_CLIENT_PARAMS_JSON='{"EPIC_CLIENT_ID":"example-id","EPIC_CLIENT_SECR
 
 发布构建走 `cargo tauri build`（或等价的 `cargo build --release --features tauri/custom-protocol`）。`tauri` 的 `custom-protocol` feature 决定资源是否嵌入二进制：不带它时 `cargo build --release` 仍按 dev 模式启动，WebView 指向 `devUrl`（`localhost:5173`），没有前端资源、也不受 `frontendDist` 影响。`src-tauri/Cargo.toml` 的依赖声明不带这个 feature，由构建命令补上。
 
-前端打包时可以通过环境变量 `MSL_RELEASE_CHANNEL` 指定构建渠道。有效值为 `development`（开发版）、`beta`（测试版）、`preview`（预发布版）和 `stable`（正式版）。例如在 PowerShell 执行 `$env:MSL_RELEASE_CHANNEL = 'stable'` 后运行 `cargo tauri build`。未配置渠道的构建和 Vite 开发服务使用开发版标签。显式无效值会使前端构建报错。非正式渠道在冷启动入场后展示一次当前版本提示。
+前端打包时可以通过环境变量 `MSL_RELEASE_CHANNEL` 指定构建渠道。有效值为 `development`（开发版）、`beta`（测试版）、`preview`（预发布版）和 `stable`（正式版）。例如在 PowerShell 执行 `$env:MSL_RELEASE_CHANNEL = 'stable'` 后运行 `cargo tauri build`。未配置渠道的构建和 Vite 开发服务使用开发版标签。显式无效值会使前端构建报错。非正式渠道在冷启动入场后展示当前版本提示。开发版弹窗在同一窗口会话内只显示一次，刷新页面时跳过，重新启动后再次显示。关闭开发者模式时，主窗口全局禁用浏览器默认右键菜单，保留启动器自定义菜单。
 
 「设置 → 启动器」中的开发者模式默认关闭，通过本地前端偏好 `meetstar.developer-mode` 记录。启用后可复制构建信息、查看运行日志和预览首页入场。
 
