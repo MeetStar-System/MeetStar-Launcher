@@ -183,15 +183,13 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(exportSpy).not.toHaveBeenCalled()
     exportSpy.mockRestore()
     const current = { number: 1, timestamp: 0, pack, locks: null }
-    const importSpy = vi
-      .spyOn(api, 'importModpack')
-      .mockResolvedValueOnce({
-        token: 'collision',
-        current,
-        candidate: pack,
-        locks: null,
-        items: [],
-      })
+    const importSpy = vi.spyOn(api, 'importModpack').mockResolvedValueOnce({
+      token: 'collision',
+      current,
+      candidate: pack,
+      locks: null,
+      items: [],
+    })
     const updateSpy = vi.spyOn(api, 'updateModpack').mockResolvedValueOnce(pack)
     await menuAction('mods.importPack', '.mods-pack')
     expect(dialogButton('mods.applyUpdate').disabled).toBe(true)
@@ -199,6 +197,31 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(updateSpy).toHaveBeenCalledWith(game, 'collision', false, 'mods.copyName')
     updateSpy.mockRestore()
     importSpy.mockRestore()
+    const historySpy = vi
+      .spyOn(api, 'modpackHistory')
+      .mockResolvedValueOnce([current, { ...current, number: 2 }])
+    const previewSpy = vi.spyOn(api, 'previewRollback').mockResolvedValue({
+      token: 'restore',
+      current: { ...current, number: 2 },
+      candidate: pack,
+      locks: null,
+      items: [],
+    })
+    const restoreSpy = vi.spyOn(api, 'rollbackModpack').mockResolvedValueOnce([pack])
+    await menuAction('mods.history')
+    const restoreButton = () =>
+      [...host.querySelectorAll('button')].find(
+        (b) => !b.disabled && b.textContent === 'mods.rollback',
+      )!
+    await act(async () => restoreButton().click())
+    await act(async () => dialogButton('common.cancel').click())
+    expect(restoreSpy).not.toHaveBeenCalled()
+    await act(async () => restoreButton().click())
+    await act(async () => dialogButton('mods.restoreConfirm').click())
+    expect(restoreSpy).toHaveBeenCalledWith(game, pack.name, 1, 'restore')
+    historySpy.mockRestore()
+    previewSpy.mockRestore()
+    restoreSpy.mockRestore()
     const missingCheck = vi.spyOn(api, 'checkModpack').mockResolvedValueOnce(
       ['steam:1001', 'local:x.mod', 'paradox:3'].map((id, i) => ({
         id,

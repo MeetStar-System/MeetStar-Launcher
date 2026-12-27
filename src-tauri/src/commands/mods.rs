@@ -315,6 +315,29 @@ pub async fn modpack_lock(
     .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
+/// 在库锁外检查目标修订，修订变化时需重新打开历史。
+#[tauri::command]
+pub async fn modpack_rollback_preview(
+    app: AppHandle,
+    game: String,
+    name: String,
+    number: u64,
+) -> Result<impl serde::Serialize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        let kind = with_library(&state, |lib| {
+            mods::require_game(lib, &game).map(|(_, kind)| kind)
+        })?;
+        mods::update::preview_rollback(&game, kind, &documents, &name, number)
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
 /// 追加一条历史修订的恢复记录，返回当前整合包列表。
 #[tauri::command]
 pub fn modpack_rollback(
@@ -322,8 +345,11 @@ pub fn modpack_rollback(
     game: String,
     name: String,
     number: u64,
+    token: String,
 ) -> Result<Vec<Modpack>, String> {
-    with_library(&state, |lib| mods::rollback(lib, &game, &name, number))
+    with_library(&state, |lib| {
+        mods::rollback(lib, &game, &name, number, &token)
+    })
 }
 
 /// 获取游戏用户目录中的模组和已保存整合包，目录读取失败时返回 MOD_IO。

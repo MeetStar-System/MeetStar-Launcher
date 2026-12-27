@@ -420,6 +420,7 @@ pub fn rollback(
     game: &str,
     name: &str,
     number: u64,
+    token: &str,
 ) -> Result<Vec<Modpack>, String> {
     let (_, kind) = require_game(lib, game)?;
     let mut records = load_records(&packs_path(kind))?;
@@ -427,12 +428,7 @@ pub fn rollback(
         .iter()
         .position(|record| record.pack.name == name)
         .ok_or("MOD_INVALID: 整合包已不存在")?;
-    let revision = records[index]
-        .history
-        .iter()
-        .find(|revision| revision.number == number)
-        .cloned()
-        .ok_or("MOD_INVALID: 修订已不存在")?;
+    let revision = update::verify_rollback(&records[index], number, token)?;
     if records.iter().enumerate().any(|(other, record)| {
         other != index && record.pack.name.eq_ignore_ascii_case(&revision.pack.name)
     }) {
@@ -490,10 +486,9 @@ fn insert_pack(
     {
         return Err("MOD_INVALID: 整合包名称已存在".into());
     }
+    // 导入即为首个修订，锁定清单没有可供回退的无锁前身。
     let mut record = revisions::Record::new(pack.clone());
-    if let Some(locks) = locks {
-        record.append(pack.clone(), Some(locks));
-    }
+    record.history[0].locks = locks;
     records.push(record);
     persist_records(kind, &records)?;
     Ok(pack)

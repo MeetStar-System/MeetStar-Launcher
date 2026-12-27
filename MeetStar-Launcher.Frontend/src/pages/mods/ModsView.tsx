@@ -31,6 +31,7 @@ import {
   modpackHistory,
   lockModpack,
   rollbackModpack,
+  previewRollback,
   addModTask,
 } from '../../api/mods'
 import { useLocale } from '../../i18n/react'
@@ -162,7 +163,7 @@ export default function ModsView({
     referencesOnly: boolean
   } | null>(null)
   const [copyName, setCopyName] = useState<string | null>(null)
-  const [preview, setPreview] = useState<PackPreview | null>(null)
+  const [preview, setPreview] = useState<(PackPreview & { rollbackNumber?: number }) | null>(null)
   const [checking, setChecking] = useState(false)
   const [checked, setChecked] = useState<{ scan: ModState; items: ModCheck[] } | null>(null)
   const checks = checked?.scan === data ? checked.items : null
@@ -434,7 +435,8 @@ export default function ModsView({
     preview?.items.filter((item) => item.status !== 'installed' && item.status !== 'verified') ?? []
   const changed =
     diff &&
-    (diff.lockChanged ||
+    (preview?.rollbackNumber !== undefined ||
+      diff.lockChanged ||
       diff.added.length + diff.removed.length + diff.moved.length + diff.changed.length > 0)
   function applyUpdate(asCopy = false) {
     if (!preview || (!changed && !asCopy) || busy) return
@@ -442,6 +444,20 @@ export default function ModsView({
     if (unlock && !window.confirm(t('mods.confirmUnlock'))) return
     setPreview(null)
     void perform(async () => {
+      if (preview.rollbackNumber !== undefined) {
+        await rollbackModpack(
+          game,
+          preview.current.pack.name,
+          preview.rollbackNumber,
+          preview.token,
+        )
+        edit(preview.candidate)
+        setData(await loadMods(game))
+        setChecking(true)
+        setStatus(t('mods.restored', { number: preview.rollbackNumber }))
+        setHistory(await modpackHistory(game, preview.candidate.name))
+        return
+      }
       const pack = await updateModpack(
         game,
         preview.token,
@@ -955,7 +971,11 @@ export default function ModsView({
       </ModalDialog>
       <ModalDialog
         open={!!preview}
-        title={t('mods.updateTitle', { name: preview?.current.pack.name ?? '' })}
+        title={
+          preview?.rollbackNumber !== undefined
+            ? t('mods.restoreTitle', { number: preview.rollbackNumber })
+            : t('mods.updateTitle', { name: preview?.current.pack.name ?? '' })
+        }
         width={590}
         onClose={() => setPreview(null)}
         footer={
@@ -976,13 +996,23 @@ export default function ModsView({
               </Btn>
             )}
             <Btn variant="primary" disabled={!changed || locked} onClick={() => applyUpdate()}>
-              {t('mods.applyUpdate')}
+              {t(
+                preview?.rollbackNumber !== undefined ? 'mods.restoreConfirm' : 'mods.applyUpdate',
+              )}
             </Btn>
           </>
         }
       >
         {preview && diff && (
           <div className="mods-comparison">
+            {preview.rollbackNumber !== undefined && (
+              <p>
+                {t('mods.restoreHint', {
+                  name: preview.candidate.name,
+                  number: preview.current.number,
+                })}
+              </p>
+            )}
             {copyName !== null && (
               <label className="mods-field">
                 {t('mods.sameName')}
@@ -993,12 +1023,14 @@ export default function ModsView({
                 />
               </label>
             )}
-            <strong>
-              {t('mods.updateFrom', {
-                source: preview.candidate.name,
-                number: preview.current.number,
-              })}
-            </strong>
+            {preview.rollbackNumber === undefined && (
+              <strong>
+                {t('mods.updateFrom', {
+                  source: preview.candidate.name,
+                  number: preview.current.number,
+                })}
+              </strong>
+            )}
             <div>
               {t(preview.current.locks ? 'mods.locked' : 'mods.referencesOnly')} →{' '}
               {t(preview.locks ? 'mods.locked' : 'mods.referencesOnly')}
@@ -1006,6 +1038,12 @@ export default function ModsView({
             {(!preview.current.locks || !preview.locks) && (
               <p className="mods-subtitle">{t('mods.unknownVersion')}</p>
             )}
+            <div>
+              {t('mods.previewReady', {
+                ready: preview.items.length - pendingItems.length,
+                total: preview.items.length,
+              })}
+            </div>
             {!changed && <strong>{t('mods.samePack')}</strong>}
             {(
               [
@@ -1631,13 +1669,14 @@ export default function ModsView({
                         disabled={locked || isDirty || revision.number === history.at(-1)?.number}
                         onClick={() =>
                           originalName &&
-                          window.confirm(t('mods.rollbackConfirm')) &&
                           void perform(async () => {
-                            await rollbackModpack(game, originalName, revision.number)
-                            setData(await loadMods(game))
-                            edit(revision.pack)
-                            setChecking(true)
-                            setHistory(await modpackHistory(game, revision.pack.name))
+                            const result = await previewRollback(
+                              game,
+                              originalName,
+                              revision.number,
+                            )
+                            setCopyName(null)
+                            setPreview({ ...result, rollbackNumber: revision.number })
                           })
                         }
                       >

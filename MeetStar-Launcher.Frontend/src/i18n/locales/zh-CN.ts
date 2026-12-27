@@ -132,7 +132,12 @@ export default {
     exportReferencesConfirm: '导出的 v1 清单将省略内容锁定要求。继续？',
     conflictLaunchConfirm: '存在文件覆盖或目录替换风险，仍要启动吗？',
     rollback: '回滚',
-    rollbackConfirm: '恢复此历史修订？当前修订将保留。',
+    previewReady: '目标清单可用 {ready}/{total}',
+    restoreTitle: '回退到修订 #{number}',
+    restoreConfirm: '确认回退',
+    restoreHint:
+      '将恢复「{name}」的清单与锁定要求，保留当前修订 #{number}。平台订阅与已安装文件保持不变。',
+    restored: '已从修订 #{number} 恢复整合包。',
     sources: '模组来源',
     localName: '本地标识（可选）',
     onlineId: '模组 ID',

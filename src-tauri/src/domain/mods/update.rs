@@ -103,6 +103,54 @@ pub(crate) fn collision(
     Ok(Some(report))
 }
 
+fn rollback_target(
+    record: &revisions::Record,
+    number: u64,
+) -> Result<(&revisions::Revision, String), String> {
+    let target = record
+        .history
+        .iter()
+        .find(|r| r.number == number && r.number != record.current().number)
+        .ok_or(STALE)?;
+    let bytes = serde_json::to_vec(&(&record.id, record.current(), target))
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    Ok((target, format!("{:x}", Sha256::digest(bytes))))
+}
+
+/// 预检历史清单；预检期间记录或任一修订变化时要求刷新。
+pub(crate) fn preview_rollback(
+    game: &str,
+    kind: Kind,
+    documents: &Path,
+    name: &str,
+    number: u64,
+) -> Result<Preview, String> {
+    let record = read_record(kind, name)?;
+    let (target, token) = rollback_target(&record, number)?;
+    let items =
+        preflight::inspect_pack(game, documents, kind, &target.pack, target.locks.as_ref())?;
+    verify_rollback(&read_record(kind, name)?, number, &token)?;
+    Ok(Preview {
+        token,
+        current: record.current().clone(),
+        candidate: target.pack.clone(),
+        locks: target.locks.clone(),
+        items,
+    })
+}
+
+pub(super) fn verify_rollback(
+    record: &revisions::Record,
+    number: u64,
+    token: &str,
+) -> Result<revisions::Revision, String> {
+    let (target, expected) = rollback_target(record, number)?;
+    if token != expected {
+        return Err(STALE.into());
+    }
+    Ok(target.clone())
+}
+
 impl Pending {
     fn candidate(&self) -> Result<(Modpack, Option<revisions::Locks>), String> {
         let bytes = manifest::read_bytes(&self.path)?;
@@ -170,6 +218,113 @@ pub(crate) fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(windows)]
+    fn isolated_pack_lifecycle() {
+        use super::super::{config, export_pack, import_pack, rollback, tasks};
+        // 子进程单独设置配置根，其他并行单测和用户配置不受影响。
+        let Ok(phase) = std::env::var("MSL_TEST_PACK_PHASE") else {
+            let dir = tempfile::tempdir().unwrap();
+            for phase in ["write", "restart"] {
+                let status = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args([
+                        "--exact",
+                        "domain::mods::update::tests::isolated_pack_lifecycle",
+                    ])
+                    .env("LOCALAPPDATA", dir.path())
+                    .env("MSL_TEST_PACK_PHASE", phase)
+                    .current_dir(dir.path())
+                    .status()
+                    .unwrap();
+                assert!(status.success());
+            }
+            assert!(dir
+                .path()
+                .join("MeetStar-Launcher/modpacks/hoi4.json")
+                .is_file());
+            return;
+        };
+        let root = std::env::current_dir().unwrap();
+        assert_eq!(config::default_directory(), root.join("MeetStar-Launcher"));
+        let game = "test";
+        let kind = Kind::Hoi4;
+        if phase == "restart" {
+            assert_eq!(tasks::tracked(game).unwrap().len(), 2);
+            let stored = read_record(kind, "copy").unwrap();
+            assert_eq!(stored.current().number, 3);
+            assert!(stored.current().locks.is_some());
+            return;
+        }
+        assert!(!config::default_directory().exists());
+        config::save_apps(&[crate::models::LauncherApp {
+            name: game.into(),
+            executable_path: "hoi4.exe".into(),
+            ..Default::default()
+        }])
+        .unwrap();
+        let lib = crate::domain::library::init_library().into_inner().unwrap();
+        let path = root.join("pack.mslmodpack");
+        let pack = Modpack {
+            name: "original".into(),
+            mod_ids: vec!["steam:42".into()],
+        };
+        let locks = revisions::Locks::from([("steam:42".into(), "a".repeat(64))]);
+        manifest::write_versioned(&path, &pack, "hoi4", Some(&locks)).unwrap();
+        import_pack(&lib, game, &path).unwrap();
+        let preview = collision(game, kind, &root, &path).unwrap().unwrap();
+        let copy = apply(&lib, game, &preview.token, false, Some("copy".into())).unwrap();
+        let first = read_record(kind, "copy").unwrap();
+        assert_eq!(first.history.len(), 1);
+        assert_eq!(first.current().locks.as_ref(), Some(&locks));
+        export_pack(&lib, game, "copy", &path, false, Some(first.current())).unwrap();
+        assert_eq!(
+            manifest::read_versioned(&path, "hoi4").unwrap(),
+            (copy.clone(), Some(locks))
+        );
+        let changed = Modpack {
+            name: "copy".into(),
+            mod_ids: vec!["steam:43".into()],
+        };
+        super::super::save(&lib, game, changed, Some("copy")).unwrap();
+        assert!(export_pack(&lib, game, "copy", &path, false, Some(first.current())).is_err());
+        let restore = preview_rollback(game, kind, &root, "copy", 1).unwrap();
+        rollback(&lib, game, "copy", 1, &restore.token).unwrap();
+        assert!(rollback(&lib, game, "copy", 1, &restore.token).is_err());
+        assert_eq!(read_record(kind, "original").unwrap().pack, pack);
+        assert_eq!(
+            tasks::track_batch(game, &["steam:42", "paradox:42"]).unwrap(),
+            2
+        );
+        assert_eq!(tasks::track_batch(game, &["steam:42"]).unwrap(), 0);
+    }
+
+    #[test]
+    fn rollback_binds_both_revisions_and_record() {
+        let pack = Modpack {
+            name: "a".into(),
+            mod_ids: vec!["steam:1".into()],
+        };
+        let mut record = revisions::Record::new(pack.clone());
+        record.append(
+            Modpack {
+                name: "b".into(),
+                mod_ids: vec![],
+            },
+            None,
+        );
+        let (_, token) = rollback_target(&record, 1).unwrap();
+        assert_eq!(verify_rollback(&record, 1, &token).unwrap().pack, pack);
+        assert!(rollback_target(&record, 2).is_err());
+        let mut other = record.clone();
+        other.id.push('x');
+        assert!(verify_rollback(&other, 1, &token).is_err());
+        other = record.clone();
+        other.history[0].pack.mod_ids.clear();
+        assert!(verify_rollback(&other, 1, &token).is_err());
+        record.append(pack, None);
+        assert!(verify_rollback(&record, 1, &token).is_err());
+    }
+
     #[test]
     fn update_rechecks_file_revision_and_unlock_before_append() {
         let dir = tempfile::tempdir().unwrap();

@@ -133,7 +133,12 @@ export default {
     exportReferencesConfirm: 'The exported v1 manifest omits content locks. Continue?',
     conflictLaunchConfirm: 'File overlap or directory replacement risks were found. Launch anyway?',
     rollback: 'Roll back',
-    rollbackConfirm: 'Restore this revision? The current revision will be retained.',
+    previewReady: 'Target ready: {ready}/{total}',
+    restoreTitle: 'Restore revision #{number}',
+    restoreConfirm: 'Confirm restore',
+    restoreHint:
+      'Restore the manifest and locks for “{name}” and retain revision #{number}. Subscriptions and installed files stay unchanged.',
+    restored: 'Restored from revision #{number}.',
     sources: 'Mod sources',
     localName: 'Local identifier (optional)',
     onlineId: 'Mod ID',

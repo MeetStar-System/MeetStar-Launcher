@@ -126,9 +126,19 @@ export function lockModpack(game: string, name: string): Promise<Modpack[]> {
   return invokeCommand('modpack_lock', { game, name })
 }
 
+/** 预检目标修订，过期时需刷新历史。 */
+export function previewRollback(game: string, name: string, number: number): Promise<PackPreview> {
+  return invokeCommand('modpack_rollback_preview', { game, name, number })
+}
+
 /** 从历史修订追加恢复记录。 */
-export function rollbackModpack(game: string, name: string, number: number): Promise<Modpack[]> {
-  return invokeCommand('modpack_rollback', { game, name, number })
+export function rollbackModpack(
+  game: string,
+  name: string,
+  number: number,
+  token: string,
+): Promise<Modpack[]> {
+  return invokeCommand('modpack_rollback', { game, name, number, token })
 }
 
 /** 创建或更新整合包；保存成功后返回宿主列表。 */

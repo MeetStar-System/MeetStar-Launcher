@@ -52,6 +52,7 @@ pub fn run() {
             commands::mods::mods_task_forget,
             commands::mods::modpack_history,
             commands::mods::modpack_lock,
+            commands::mods::modpack_rollback_preview,
             commands::mods::modpack_rollback,
             commands::mods::modpack_save,
             commands::mods::modpack_delete,

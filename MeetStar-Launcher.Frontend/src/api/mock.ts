@@ -116,6 +116,7 @@ function profile() {
 }
 
 /** mock 支持的方法名（供测试断言），与 handlers 键一致 */
+const demoTracked = new Map<string, { id: string; game: string; source: string; itemId: string }>()
 const demoHistory = new Map<string, Modpack[]>()
 let pendingUpdate: Modpack | null = null
 
@@ -188,11 +189,18 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     return state.packs
   },
   mods_import: () => null,
-  modpack_track_missing: (params) => ({
-    added: (params?.ids as string[]).length,
-    reused: 0,
-    skipped: 0,
-  }),
+  modpack_track_missing: (params) => {
+    const game = String(params?.game)
+    const ids = params?.ids as string[]
+    const before = demoTracked.size
+    for (const ref of ids) {
+      const id = game + '/' + ref
+      const [source, itemId] = ref.split(':')
+      demoTracked.set(id, { game, id, source, itemId })
+    }
+    const added = demoTracked.size - before
+    return { added, reused: ids.length - added, skipped: 0 }
+  },
   modpack_check: (params) =>
     (params?.pack as Modpack).modIds.map((id) => ({
       id,
@@ -201,7 +209,7 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
       expected: null,
       actual: null,
       detail: null,
-      taskId: null,
+      taskId: demoTracked.get(String(params?.game) + '/' + id)?.id ?? null,
     })),
   mods_cancel_analysis: () => undefined,
   mods_analyze: (params) => ({
@@ -280,10 +288,16 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
       items: mockHandlers.modpack_check({ pack: candidate }),
     }
   },
-  modpack_update: () => {
+  modpack_update: (params) => {
     if (!pendingUpdate) throw new Error('MOD_INVALID')
     const pack = pendingUpdate
     pendingUpdate = null
+    if (params?.copyName) {
+      const copy = { ...pack, name: String(params.copyName) }
+      state.packs.push(copy)
+      demoHistory.set(copy.name, [copy])
+      return copy
+    }
     demoHistory.get(pack.name)?.push(pack)
     state.packs = state.packs.map((item) => (item.name === pack.name ? pack : item))
     return pack
@@ -294,6 +308,18 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
       state.packs.filter((pack) => pack.name === params?.name)
     ).map((pack, index) => ({ number: index + 1, timestamp: 0, pack, locks: null })),
   modpack_lock: () => state.packs,
+  modpack_rollback_preview: (params) => {
+    const history = demoHistory.get(String(params?.name))
+    const candidate = history?.[Number(params?.number) - 1]
+    if (!candidate || !history) throw new Error('MOD_INVALID')
+    return {
+      token: 'history',
+      current: { number: history.length, timestamp: 0, pack: history.at(-1), locks: null },
+      candidate,
+      locks: null,
+      items: mockHandlers.modpack_check({ pack: candidate }),
+    }
+  },
   modpack_rollback: (params) => {
     const history = demoHistory.get(String(params?.name))
     const pack = history?.[Number(params?.number) - 1]
@@ -303,7 +329,14 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     }
     return state.packs
   },
-  mods_tasks: () => [],
+  mods_tasks: () =>
+    [...demoTracked.values()].map((task) => ({
+      ...task,
+      localName: null,
+      installedId: null,
+      error: null,
+      hasArchive: false,
+    })),
   mods_task_add: (params) => ({
     id: 'mock-task',
     ...params,
@@ -311,10 +344,16 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     error: null,
     hasArchive: false,
   }),
-  mods_task_forget: () => null,
+  mods_task_forget: (params) => {
+    demoTracked.delete(String(params?.id))
+    return null
+  },
   mods_task_retry: () => null,
   mods_task_install: () => 'local:mock.mod',
-  modpack_import: () => null,
+  modpack_import: (params) =>
+    params?.compareExisting && state.packs[0]
+      ? mockHandlers.modpack_preview({ pack: state.packs[0] })
+      : null,
   modpack_export: () => false,
   mods_open_page: () => undefined,
   mods_workshop_lookup: (params) => ({ id: String(params?.id), title: 'Workshop example' }),
