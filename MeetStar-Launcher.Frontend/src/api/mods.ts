@@ -170,13 +170,18 @@ export function previewModpack(game: string, pack: Modpack): Promise<PackPreview
 }
 
 /** 确认追加修订，预览失效时由调用者引导重新比较。 */
-export function updateModpack(game: string, token: string, unlock: boolean): Promise<Modpack> {
-  return invokeCommand('modpack_update', { game, token, unlock })
+export function updateModpack(
+  game: string,
+  token: string,
+  unlock: boolean,
+  copyName?: string,
+): Promise<Modpack> {
+  return invokeCommand('modpack_update', { game, token, unlock, copyName })
 }
 
 /** 导入社区整合包清单，取消时返回 null。 */
-export function importModpack(game: string): Promise<Modpack | null> {
-  return invokeCommand('modpack_import', { game })
+export function importModpack(game: string): Promise<Modpack | PackPreview | null> {
+  return invokeCommand('modpack_import', { game, compareExisting: true })
 }
 
 /** 导出已保存的整合包，取消时返回 false。 */
@@ -184,8 +189,9 @@ export function exportModpack(
   game: string,
   name: string,
   referencesOnly = false,
+  expectedRevision?: ModpackRevision,
 ): Promise<boolean> {
-  return invokeCommand('modpack_export', { game, name, referencesOnly })
+  return invokeCommand('modpack_export', { game, name, referencesOnly, expectedRevision })
 }
 
 /** 查询属于指定游戏的公开 Steam 条目，失败由调用方展示。 */

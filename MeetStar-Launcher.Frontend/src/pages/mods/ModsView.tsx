@@ -157,6 +157,11 @@ export default function ModsView({
     scan: ModState | null
     value: ModAnalysis
   } | null>(null)
+  const [sharing, setSharing] = useState<{
+    revision: ModpackRevision
+    referencesOnly: boolean
+  } | null>(null)
+  const [copyName, setCopyName] = useState<string | null>(null)
   const [preview, setPreview] = useState<PackPreview | null>(null)
   const [checking, setChecking] = useState(false)
   const [checked, setChecked] = useState<{ scan: ModState; items: ModCheck[] } | null>(null)
@@ -415,6 +420,15 @@ export default function ModsView({
     })
   }
 
+  function reviewExport(referencesOnly: boolean) {
+    if (!originalName || isDirty) return
+    void perform(async () => {
+      const revision = (await modpackHistory(game, originalName)).at(-1)
+      if (revision) setSharing({ revision, referencesOnly })
+    })
+  }
+  const sharedIds = sharing?.revision.pack.modIds ?? []
+  const localIds = sharedIds.filter((id) => id.startsWith('local:'))
   const diff = preview && packDiff(preview)
   const pendingItems =
     preview?.items.filter((item) => item.status !== 'installed' && item.status !== 'verified') ?? []
@@ -422,17 +436,22 @@ export default function ModsView({
     diff &&
     (diff.lockChanged ||
       diff.added.length + diff.removed.length + diff.moved.length + diff.changed.length > 0)
-  function applyUpdate() {
-    if (!preview || !changed || busy) return
-    const unlock = !!preview.current.locks && !preview.locks
+  function applyUpdate(asCopy = false) {
+    if (!preview || (!changed && !asCopy) || busy) return
+    const unlock = !asCopy && !!preview.current.locks && !preview.locks
     if (unlock && !window.confirm(t('mods.confirmUnlock'))) return
     setPreview(null)
     void perform(async () => {
-      const pack = await updateModpack(game, preview.token, unlock)
+      const pack = await updateModpack(
+        game,
+        preview.token,
+        unlock,
+        asCopy ? copyName?.trim() : undefined,
+      )
       edit(pack)
       setData(await loadMods(game))
       setChecking(true)
-      setStatus(t('mods.updated'))
+      setStatus(t(asCopy ? 'mods.packImported' : 'mods.updated'))
     })
   }
 
@@ -441,6 +460,11 @@ export default function ModsView({
       return
     void perform(async () => {
       const pack = await importModpack(game)
+      if (pack && 'token' in pack) {
+        setCopyName(t('mods.copyName', { name: pack.candidate.name }))
+        setPreview(pack)
+        return
+      }
       if (pack) {
         setData(await loadMods(game))
         edit(pack)
@@ -742,7 +766,10 @@ export default function ModsView({
                             setStatus(t('mods.saveFirst'))
                             return
                           }
-                          void perform(async () => setPreview(await previewModpack(game, draft)))
+                          void perform(async () => {
+                            setCopyName(null)
+                            setPreview(await previewModpack(game, draft))
+                          })
                         }}
                       >
                         {t('mods.compare')}
@@ -750,13 +777,7 @@ export default function ModsView({
                       <Menu.Item
                         className="menu-item"
                         disabled={locked || isDirty || !originalName}
-                        onSelect={() =>
-                          originalName &&
-                          void perform(async () => {
-                            if (await exportModpack(game, originalName))
-                              setStatus(t('mods.packExported'))
-                          })
-                        }
+                        onSelect={() => reviewExport(false)}
                       >
                         {t('mods.exportPack')}
                       </Menu.Item>
@@ -764,14 +785,7 @@ export default function ModsView({
                         <Menu.Item
                           className="menu-item"
                           disabled={locked}
-                          onSelect={() =>
-                            originalName &&
-                            window.confirm(t('mods.exportReferencesConfirm')) &&
-                            void perform(async () => {
-                              if (await exportModpack(game, originalName, true))
-                                setStatus(t('mods.packExported'))
-                            })
-                          }
+                          onSelect={() => reviewExport(true)}
                         >
                           {t('mods.exportReferences')}
                         </Menu.Item>
@@ -874,6 +888,72 @@ export default function ModsView({
         )}
       </header>
       <ModalDialog
+        open={!!sharing}
+        title={t('mods.shareTitle')}
+        width={480}
+        onClose={() => setSharing(null)}
+        footer={
+          <>
+            <Btn onClick={() => setSharing(null)}>{t('common.cancel')}</Btn>
+            <Btn
+              variant="primary"
+              disabled={locked}
+              onClick={() => {
+                if (!sharing) return
+                setSharing(null)
+                void perform(async () => {
+                  if (
+                    await exportModpack(
+                      game,
+                      sharing.revision.pack.name,
+                      sharing.referencesOnly,
+                      sharing.revision,
+                    )
+                  )
+                    setStatus(t('mods.packExported'))
+                })
+              }}
+            >
+              {t('mods.exportPack')}
+            </Btn>
+          </>
+        }
+      >
+        {sharing && (
+          <div className="mods-comparison">
+            <strong>
+              {game} · {sharing.revision.pack.name}
+            </strong>
+            <div>
+              {t('mods.shareCounts', {
+                count: sharedIds.length,
+                steam: sharedIds.filter((id) => id.startsWith('steam:')).length,
+                paradox: sharedIds.filter((id) => id.startsWith('paradox:')).length,
+                local: localIds.length,
+              })}
+            </div>
+            <div>
+              {t(
+                sharing.revision.locks && !sharing.referencesOnly
+                  ? 'mods.shareLocked'
+                  : 'mods.shareRefs',
+              )}
+            </div>
+            <div>{t('mods.packHint')}</div>
+            {localIds.length > 0 && (
+              <details open>
+                <summary>{t('mods.shareLocal')}</summary>
+                {localIds.map((id) => (
+                  <div key={id}>
+                    {modLabel(modById.get(id), id)} · {id}
+                  </div>
+                ))}
+              </details>
+            )}
+          </div>
+        )}
+      </ModalDialog>
+      <ModalDialog
         open={!!preview}
         title={t('mods.updateTitle', { name: preview?.current.pack.name ?? '' })}
         width={590}
@@ -881,7 +961,21 @@ export default function ModsView({
         footer={
           <>
             <Btn onClick={() => setPreview(null)}>{t('common.cancel')}</Btn>
-            <Btn variant="primary" disabled={!changed || locked} onClick={applyUpdate}>
+            {copyName !== null && (
+              <Btn
+                disabled={
+                  locked ||
+                  !copyName.trim() ||
+                  data?.packs.some(
+                    (pack) => pack.name.toLowerCase() === copyName.trim().toLowerCase(),
+                  )
+                }
+                onClick={() => applyUpdate(true)}
+              >
+                {t('mods.importCopy')}
+              </Btn>
+            )}
+            <Btn variant="primary" disabled={!changed || locked} onClick={() => applyUpdate()}>
               {t('mods.applyUpdate')}
             </Btn>
           </>
@@ -889,6 +983,16 @@ export default function ModsView({
       >
         {preview && diff && (
           <div className="mods-comparison">
+            {copyName !== null && (
+              <label className="mods-field">
+                {t('mods.sameName')}
+                <input
+                  maxLength={100}
+                  value={copyName}
+                  onChange={(event) => setCopyName(event.target.value)}
+                />
+              </label>
+            )}
             <strong>
               {t('mods.updateFrom', {
                 source: preview.candidate.name,

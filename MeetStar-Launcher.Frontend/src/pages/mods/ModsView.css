@@ -660,15 +660,15 @@
   margin-block: var(--sp-2);
 }
 
-.mods-comparison {
+.mods-events .mods-comparison {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
   gap: var(--sp-2);
 }
-.mods-comparison article {
+.mods-events .mods-comparison article {
   min-width: 0;
 }
-.mods-comparison mark {
+.mods-events .mods-comparison mark {
   color: inherit;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }

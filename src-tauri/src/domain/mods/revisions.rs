@@ -11,7 +11,7 @@ use super::{content, descriptor, hoi4, Modpack};
 
 pub(super) type Locks = BTreeMap<String, String>;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Revision {
     pub number: u64,

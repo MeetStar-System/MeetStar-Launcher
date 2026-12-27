@@ -161,10 +161,10 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     })
     expect(host.querySelector('.mods-pack')?.textContent).toBe(pack.name)
     expect(host.querySelector('.mods-heading input')).toBeNull()
-    const menuAction = async (label: string) => {
+    const menuAction = async (label: string, selector = '[aria-label="mods.moreActions"]') => {
       await act(async () => {
         host
-          .querySelector('[aria-label="mods.moreActions"]')!
+          .querySelector(selector)!
           .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       })
       const action = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
@@ -172,19 +172,44 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
       )!
       await act(async () => action.click())
     }
-    const missingCheck = vi
-      .spyOn(api, 'checkModpack')
-      .mockResolvedValueOnce(
-        ['steam:1001', 'local:x.mod', 'paradox:3'].map((id, i) => ({
-          id,
-          revision: 'demo:1',
-          status: 'missing' as const,
-          expected: null,
-          actual: null,
-          detail: null,
-          taskId: i === 2 ? 'tracked' : null,
-        })),
-      )
+    const dialogButton = (label: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('.dialog button')].find(
+        (b) => b.textContent?.trim() === label,
+      )!
+    const exportSpy = vi.spyOn(api, 'exportModpack')
+    await menuAction('mods.exportPack')
+    expect(document.querySelector('.dialog')?.textContent).toContain('mods.shareCounts')
+    await act(async () => dialogButton('common.cancel').click())
+    expect(exportSpy).not.toHaveBeenCalled()
+    exportSpy.mockRestore()
+    const current = { number: 1, timestamp: 0, pack, locks: null }
+    const importSpy = vi
+      .spyOn(api, 'importModpack')
+      .mockResolvedValueOnce({
+        token: 'collision',
+        current,
+        candidate: pack,
+        locks: null,
+        items: [],
+      })
+    const updateSpy = vi.spyOn(api, 'updateModpack').mockResolvedValueOnce(pack)
+    await menuAction('mods.importPack', '.mods-pack')
+    expect(dialogButton('mods.applyUpdate').disabled).toBe(true)
+    await act(async () => dialogButton('mods.importCopy').click())
+    expect(updateSpy).toHaveBeenCalledWith(game, 'collision', false, 'mods.copyName')
+    updateSpy.mockRestore()
+    importSpy.mockRestore()
+    const missingCheck = vi.spyOn(api, 'checkModpack').mockResolvedValueOnce(
+      ['steam:1001', 'local:x.mod', 'paradox:3'].map((id, i) => ({
+        id,
+        revision: 'demo:1',
+        status: 'missing' as const,
+        expected: null,
+        actual: null,
+        detail: null,
+        taskId: i === 2 ? 'tracked' : null,
+      })),
+    )
     const batch = vi.spyOn(api, 'trackMissing')
     await menuAction('mods.checkPack')
     await act(async () => button('mods.trackAll').click())

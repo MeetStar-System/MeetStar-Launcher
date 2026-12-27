@@ -30,7 +30,7 @@ struct Pending {
 }
 
 #[derive(Serialize)]
-struct Preview {
+pub(crate) struct Preview {
     token: String,
     current: revisions::Revision,
     candidate: Modpack,
@@ -45,7 +45,7 @@ pub(crate) fn preview(
     documents: &Path,
     pack: &Modpack,
     path: &Path,
-) -> Result<impl Serialize, String> {
+) -> Result<Preview, String> {
     let record = read_record(kind, &pack.name)?;
     if &record.pack != pack {
         return Err(STALE.into());
@@ -78,7 +78,40 @@ pub(crate) fn preview(
     })
 }
 
+/// 同名时只预览，选择文件后发生名称变化则拒绝套用到其他包。
+pub(crate) fn collision(
+    game: &str,
+    kind: Kind,
+    documents: &Path,
+    path: &Path,
+) -> Result<Option<Preview>, String> {
+    let (candidate, _) = manifest::read_versioned(path, kind.storage_id())?;
+    let existing = super::load_records(&packs_path(kind))?
+        .into_iter()
+        .find(|r| r.pack.name.eq_ignore_ascii_case(&candidate.name));
+    let Some(record) = existing else {
+        return Ok(None);
+    };
+    let report = preview(game, kind, documents, &record.pack, path)?;
+    if !report
+        .candidate
+        .name
+        .eq_ignore_ascii_case(&record.pack.name)
+    {
+        return Err(STALE.into());
+    }
+    Ok(Some(report))
+}
+
 impl Pending {
+    fn candidate(&self) -> Result<(Modpack, Option<revisions::Locks>), String> {
+        let bytes = manifest::read_bytes(&self.path)?;
+        if <[u8; 32]>::from(Sha256::digest(&bytes)) != self.digest {
+            return Err(STALE.into());
+        }
+        manifest::parse(&bytes, self.kind.storage_id())
+    }
+
     fn append(
         &self,
         records: &mut [revisions::Record],
@@ -88,11 +121,7 @@ impl Pending {
             .iter_mut()
             .find(|r| r.id == self.id && r.current().number == self.number)
             .ok_or(STALE)?;
-        let bytes = manifest::read_bytes(&self.path)?;
-        if <[u8; 32]>::from(Sha256::digest(&bytes)) != self.digest {
-            return Err(STALE.into());
-        }
-        let (mut pack, locks) = manifest::parse(&bytes, self.kind.storage_id())?;
+        let (mut pack, locks) = self.candidate()?;
         pack.name = record.pack.name.clone();
         if record.current().locks.is_some() && locks.is_none() && !unlock {
             return Err("MOD_INVALID: 需要确认解除内容锁定".into());
@@ -111,6 +140,7 @@ pub(crate) fn apply(
     game: &str,
     token: &str,
     unlock: bool,
+    copy_name: Option<String>,
 ) -> Result<Modpack, String> {
     let (_, kind) = require_game(lib, game)?;
     let pending = PENDING
@@ -119,6 +149,17 @@ pub(crate) fn apply(
         .take_if(|p| p.game == game && p.kind == kind && p.token == token)
         .ok_or(STALE)?;
     let mut records = super::load_records(&packs_path(kind))?;
+    if let Some(name) = copy_name {
+        if !records
+            .iter()
+            .any(|r| r.id == pending.id && r.current().number == pending.number)
+        {
+            return Err(STALE.into());
+        }
+        let (mut pack, locks) = pending.candidate()?;
+        pack.name = name.trim().to_owned();
+        return super::insert_pack(kind, pack, locks);
+    }
     let (pack, changed) = pending.append(&mut records, unlock)?;
     if changed {
         persist_records(kind, &records)?;

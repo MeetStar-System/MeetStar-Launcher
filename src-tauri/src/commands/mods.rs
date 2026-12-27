@@ -516,11 +516,12 @@ pub async fn modpack_update(
     game: String,
     token: String,
     unlock: bool,
+    copy_name: Option<String>,
 ) -> Result<Modpack, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state: LibState<'_> = app.state();
         with_library(&state, |lib| {
-            mods::update::apply(lib, &game, &token, unlock)
+            mods::update::apply(lib, &game, &token, unlock, copy_name)
         })
     })
     .await
@@ -531,16 +532,39 @@ pub async fn modpack_update(
 #[tauri::command]
 pub async fn modpack_import(
     app: AppHandle,
-    state: LibState<'_>,
     game: String,
-) -> Result<Option<Modpack>, String> {
+    compare_existing: Option<bool>,
+) -> Result<Option<serde_json::Value>, String> {
     let Some(path) = dialogs::pick_modpack(&app).await else {
         return Ok(None);
     };
-    with_library(&state, |lib| {
-        mods::import_pack(lib, &game, Path::new(&path))
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        if compare_existing.unwrap_or(false) {
+            let kind = with_library(&state, |lib| {
+                mods::require_game(lib, &game).map(|(_, kind)| kind)
+            })?;
+            let documents = app
+                .path()
+                .document_dir()
+                .map_err(|e| format!("MOD_IO: {e}"))?;
+            if let Some(report) =
+                mods::update::collision(&game, kind, &documents, Path::new(&path))?
+            {
+                return serde_json::to_value(report)
+                    .map(Some)
+                    .map_err(|e| format!("MOD_IO: {e}"));
+            }
+        }
+        let pack = with_library(&state, |lib| {
+            mods::import_pack(lib, &game, Path::new(&path))
+        })?;
+        serde_json::to_value(pack)
+            .map(Some)
+            .map_err(|e| format!("MOD_IO: {e}"))
     })
-    .map(Some)
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
 /// 导出整合包；取消返回 false。
@@ -551,6 +575,7 @@ pub async fn modpack_export(
     game: String,
     name: String,
     references_only: Option<bool>,
+    expected_revision: Option<mods::revisions::Revision>,
 ) -> Result<bool, String> {
     let Some(path) = dialogs::save_modpack(&app).await else {
         return Ok(false);
@@ -562,6 +587,7 @@ pub async fn modpack_export(
             &name,
             Path::new(&path),
             references_only.unwrap_or(false),
+            expected_revision.as_ref(),
         )
     })?;
     Ok(true)

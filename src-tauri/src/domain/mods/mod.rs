@@ -15,7 +15,7 @@ mod import;
 mod manifest;
 pub mod online;
 pub(crate) mod preflight;
-mod revisions;
+pub(crate) mod revisions;
 pub(crate) mod update;
 pub use preflight::check;
 pub(crate) mod tasks;
@@ -472,6 +472,17 @@ pub fn import_mod(
 pub fn import_pack(lib: &Library, game: &str, path: &Path) -> Result<Modpack, String> {
     let (_, kind) = require_game(lib, game)?;
     let (pack, locks) = manifest::read_versioned(path, kind.storage_id())?;
+    insert_pack(kind, pack, locks)
+}
+
+fn insert_pack(
+    kind: Kind,
+    pack: Modpack,
+    locks: Option<revisions::Locks>,
+) -> Result<Modpack, String> {
+    if !valid_pack(&pack) {
+        return Err("MOD_INVALID: 整合包名称或引用无效".into());
+    }
     let mut records = load_records(&packs_path(kind))?;
     if records
         .iter()
@@ -495,9 +506,13 @@ pub fn export_pack(
     name: &str,
     path: &Path,
     references_only: bool,
+    expected_revision: Option<&revisions::Revision>,
 ) -> Result<(), String> {
     let (_, kind) = require_game(lib, game)?;
     let record = read_record(kind, name)?;
+    if expected_revision.is_some_and(|revision| revision != record.current()) {
+        return Err("MOD_INVALID: 整合包已变化，请重新导出".into());
+    }
     let pack = &record.pack;
     manifest::write_versioned(
         path,
