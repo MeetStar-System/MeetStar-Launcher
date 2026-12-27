@@ -324,7 +324,7 @@ zip 容器，扩展名 `.mslplugin`，根目录固定 `manifest.json` + 入口 W
 
 安装走两段式：prepare 解包校验并返回权限、订阅主题与依赖解析结果，用户在对话框逐项同意后 confirm 落盘；缺失必选依赖写进 `missingRequired` 由对话框展示，confirm 阶段返回 `PLUGIN_DEPENDENCY_MISSING` 阻断。confirm 后按 `subscribes` 与 `bus:subscribe` 授权注册总线订阅者，事件到达时调用 `on_event`，卸载时按订阅者标识摘除。
 
-运行时在 `runtime.rs` 用 `wasmtime_wasi::preview1::add_to_linker_sync` 注册 `wasi_snapshot_preview1`，同时注册 6 个 `host_*` 函数。宿主函数把结果 JSON 写回插件线性内存的参数区，并作为 `plugin_invoke` 的 `hostResult` 返回前端。联网走 reqwest 同步客户端（10 秒超时、1 MiB 响应上限），读取粘贴板走 arboard；两者都先过授权表，单测用可替换的 `HostBackend` 桩隔离系统能力。
+运行时在 `runtime.rs` 用 `wasmtime_wasi::p1::add_to_linker_sync` 注册 `wasi_snapshot_preview1`，同时注册 6 个 `host_*` 函数。宿主函数把结果 JSON 写回插件线性内存的参数区，并作为 `plugin_invoke` 的 `hostResult` 返回前端。联网走 reqwest 同步客户端（10 秒超时、1 MiB 响应上限），读取粘贴板走 arboard；两者都先过授权表，单测用可替换的 `HostBackend` 桩隔离系统能力。
 
 ## 构建与验证
 

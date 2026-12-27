@@ -148,14 +148,14 @@ src-tauri/
 
 ### 5.1 实施顺序与改动点
 
-1. `Cargo.toml` 增依赖：`wasmtime = "26"`、`wasmtime-wasi = "26"`、`zip = "2"`（仅 deflate）、`semver = "1"`、`reqwest = "0.12"`（blocking + native-tls）、`arboard = "3.6"`、`tauri-plugin-single-instance = "2.3"`；第一期已加 `log = "0.4"`、`chrono = { version = "0.4", default-features = false, features = ["clock"] }`。插件代码不设 feature 门，始终参与编译，让 `--no-default-features` 的必跑命令覆盖到插件单测。
+1. `Cargo.toml` 增依赖：`wasmtime = "52.0.1"`、`wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p1"] }`、`zip = "2"`（仅 deflate）、`semver = "1"`、`reqwest = "0.12"`（blocking + native-tls）、`arboard = "3.6"`、`tauri-plugin-single-instance = "2.3"`；第一期已加 `log = "0.4"`、`chrono = { version = "0.4", default-features = false, features = ["clock"] }`。插件代码不设 feature 门，始终参与编译，让 `--no-default-features` 的必跑命令覆盖到插件单测。
 2. `plugins/manifest.rs`：serde 结构 + 校验纯函数。
 3. `plugins/package.rs`：`.mslplugin` 解包与路径穿越防护。
 4. `plugins/dependency.rs`：依赖解析纯函数。
 5. `plugins/permission.rs`：权限常量、授权表、判定纯函数。
 6. `plugins/registry.rs`：`plugins.json` 读写往返。
 7. `plugins/host_functions.rs`：六个受控宿主函数（日志、文件读写、总线发布、联网、粘贴板），每个先过 `permission::check`；联网与粘贴板经 `HostBackend` 接入真实系统能力，单测用桩后端。
-8. `plugins/runtime.rs` / `plugins/session.rs`：`wasmtime_wasi::preview1::add_to_linker_sync` 注册 WASI 导入，宿主函数结果写回线性内存并作为 `hostResult` 返回；epoch 中断设上限。
+8. `plugins/runtime.rs` / `plugins/session.rs`：`wasmtime_wasi::p1::add_to_linker_sync` 注册 WASI 导入，宿主函数结果写回线性内存并作为 `hostResult` 返回；epoch 中断设上限。
 9. `plugins/service.rs`：两段式安装编排、稳定错误码、`on_load` 失败发布 `plugin.failed`、缺失必选依赖预览与 confirm 阻断、跨插件依赖图从私有目录清单读回、夹具端到端单测。
 10. `plugins/fs_path.rs` / `plugins/fs_access.rs`：相对路径落私有目录、绝对路径按授权表访问数据目录内路径。
 11. `plugins/subscription.rs`：按 `subscribes` 与 `bus:subscribe` 授权注册总线订阅者，事件到达调用 `on_event`。
@@ -269,7 +269,7 @@ WASM 导出约定：三个导出都取 `(ptr: i32, len: i32) -> i32`，参数 JS
 ## 7. 依赖与构建影响
 
 - 新增依赖全部落在 `src-tauri/Cargo.toml` 的 `[dependencies]`：`wasmtime`、`wasmtime-wasi`、`zip`、`semver`、`reqwest`（blocking）、`arboard`、`tauri-plugin-single-instance`。`edition = "2021"` 与 `default = ["accounts", "downloader"]` 保持原样；`--no-default-features` 仍覆盖插件与总线代码。
-- `panic = "abort"` + `lto = "fat"` + `opt-level = "s"`（`src-tauri/Cargo.toml:27-32`）保持原样；wasmtime 26 会让 release 编译时间上升，风险见第 8 节。
+- `panic = "abort"` + `lto = "fat"` + `opt-level = "s"`（`src-tauri/Cargo.toml` 的 `[profile.release]`）保持原样。
 - `tauri.conf.json:31-34` 的 `bundle.targets` 保持 `["nsis", "dmg"]`；文件关联项追加在 `bundle` 内。
 - 前端不新增运行时依赖，`@tauri-apps/api` 已含 `event` 模块（`package.json:26`）。
 
@@ -277,7 +277,7 @@ WASM 导出约定：三个导出都取 `(ptr: i32, len: i32) -> i32`，参数 JS
 
 | 风险 | 缓解 | 回退 |
 |---|---|---|
-| wasmtime 26 与 `edition 2021` + `panic="abort"` + fat LTO 组合未验证 | dev profile 三条必跑命令已通过，release 组合未跑 | 锁定 wasmtime 版本或调整 release profile；后者属构建配置变更，单独确认后执行 |
+| Wasmtime 52 与 `edition 2021` + `panic="abort"` + fat LTO 组合未验证 | dev profile 三条必跑命令已通过，release 组合未跑 | 锁定 wasmtime 版本或调整 release profile；后者属构建配置变更，单独确认后执行 |
 | 文件读写放开到私有目录外，插件可读用户文件 | 安装对话框逐项列出 `filesystem:read` / `filesystem:write` 并由用户显式同意；运行时按授权表校验；请求路径记入日志 | 收紧为仅私有目录，权限项改为 `filesystem:private` |
 | 本期无签名与来源校验（决策 D7） | `PLUGIN_PACKAGE_INVALID` 只校验结构；文档写明来源由用户自行判断 | 后续按 Ed25519 信任链补 |
 | 总线同步 `publish` 在 UI 线程，插件 `on_event` 死循环会卡窗口 | wasmtime epoch 中断设每调用上限（默认 100 ms），超时返回 `PLUGIN_WASM_FAILED` | 插件事件改投递到独立工作线程 |
@@ -289,6 +289,6 @@ WASM 导出约定：三个导出都取 `(ptr: i32, len: i32) -> i32`，参数 JS
 
 - NSIS / DMG 安装包实际注册 `.mslplugin` 关联后的双击行为：本机只验证了配置结构与宿主侧入口，未产出安装包。
 - macOS 构建环境缺失，WASM 运行时在 macOS 的编译与签名未验证；`RunEvent::Opened` 分支按 tauri 2.13 的 macOS cfg 编写，未在 macOS 实跑。
-- release profile（`panic = "abort"` + fat LTO）与 wasmtime 26 的组合未跑真实 release 构建。
+- release profile（`panic = "abort"` + fat LTO）与 Wasmtime 52 的组合未跑真实 release 构建。
 - `scripts/example-plugin/` 的 Rust 源码需 `rustup target add wasm32-wasip1` 才能编译；本机该目标缺失，脚本用 Node 直接拼出等价二进制与夹具，Rust 源码路径未实跑。
 - 参考项目 4 个 git submodule 在本机为空检出，其内部 crate 结构未验证。

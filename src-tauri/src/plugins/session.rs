@@ -5,7 +5,7 @@
 //! WASI 用 `WasiCtxBuilder::new().build_p1()` 构造，标准输入输出默认丢弃，
 //! 不预开目录、不继承环境变量，插件只经宿主函数访问外部资源。
 
-use wasmtime_wasi::preview1::WasiP1Ctx;
+use wasmtime_wasi::p1::WasiP1Ctx;
 use wasmtime_wasi::WasiCtxBuilder;
 
 use crate::plugins::host_functions::HostContext;
@@ -44,15 +44,5 @@ impl PluginSession {
             wasi: WasiCtxBuilder::new().build_p1(),
             context,
         }
-    }
-}
-
-impl wasmtime_wasi::WasiView for PluginSession {
-    fn table(&mut self) -> &mut wasmtime_wasi::ResourceTable {
-        self.wasi.table()
-    }
-
-    fn ctx(&mut self) -> &mut wasmtime_wasi::WasiCtx {
-        self.wasi.ctx()
     }
 }

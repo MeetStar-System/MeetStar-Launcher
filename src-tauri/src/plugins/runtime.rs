@@ -74,7 +74,7 @@ pub fn call_bytes(
     });
 
     let mut linker: Linker<PluginSession> = Linker::new(&engine);
-    wasmtime_wasi::preview1::add_to_linker_sync(&mut linker, |session| &mut session.wasi)
+    wasmtime_wasi::p1::add_to_linker_sync(&mut linker, |session| &mut session.wasi)
         .map_err(|e| RuntimeError::InvalidModule(e.to_string()))?;
     register_host_functions(&mut linker)?;
 
@@ -218,28 +218,21 @@ mod tests {
         assert!(matches!(result, Err(RuntimeError::MissingMemory)));
     }
 
-    /// 声明 WASI 导入但不调用：验证 linker 已注册 `wasi_snapshot_preview1`。
-    fn wasi_importing_module() -> Vec<u8> {
-        wat_to_wasm(
+    /// 实际调用 Preview 1，防止切换运行时后意外把宿主环境变量暴露给插件。
+    #[test]
+    fn wasi_preview1_environment_is_empty() {
+        let wasm = wat_to_wasm(
             r#"(module
-                (import "wasi_snapshot_preview1" "proc_exit"
-                    (func $exit (param i32)))
+                (import "wasi_snapshot_preview1" "environ_sizes_get"
+                    (func $sizes (param i32 i32) (result i32)))
                 (memory (export "memory") 1)
                 (func (export "on_load") (param i32 i32) (result i32)
-                    i32.const 0)
+                    (i32.or (call $sizes (i32.const 0) (i32.const 4))
+                        (i32.or (i32.load (i32.const 0)) (i32.load (i32.const 4)))))
             )"#,
-        )
-    }
-
-    #[test]
-    fn wasi_snapshot_preview1_imports_resolve() {
-        let result = call_bytes(
-            "com.example.sample",
-            &wasi_importing_module(),
-            "on_load",
-            "{}",
-        )
-        .expect("WASI 导入应可实例化");
+        );
+        let result =
+            call_bytes("com.example.sample", &wasm, "on_load", "{}").expect("WASI 环境查询应成功");
         assert_eq!(result.return_code, 0);
     }
 
