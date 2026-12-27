@@ -87,6 +87,29 @@ export interface EditorTarget {
   appendId?: string
 }
 
+// 仅提取工坊编号，宿主按当前游戏重新校验条目归属，不请求粘贴的网址。
+function workshopItemId(input: string): string {
+  let id = input.trim()
+  if (/^https?:\/\//i.test(id)) {
+    try {
+      const url = new URL(id)
+      if (
+        url.hostname !== 'steamcommunity.com' ||
+        url.port ||
+        url.username ||
+        url.password ||
+        !/^\/(sharedfiles|workshop)\/filedetails\/?$/.test(url.pathname) ||
+        url.searchParams.getAll('id').length !== 1
+      )
+        return ''
+      id = url.searchParams.get('id') ?? ''
+    } catch {
+      return ''
+    }
+  }
+  return /^[1-9][0-9]{0,19}$/.test(id) && BigInt(id) <= 18446744073709551615n ? id : ''
+}
+
 function SourceAction({
   menu,
   children,
@@ -358,7 +381,14 @@ export default function ModsView({
       document.removeEventListener('visibilitychange', reload)
     }
   }, [game, data, locked])
-  const onlineId = sourceInput.trim()
+  const onlineId = source === 'steam' ? workshopItemId(sourceInput) : sourceInput.trim()
+  const sourceLabel = t(
+    source === 'local'
+      ? 'mods.localName'
+      : source === 'steam'
+        ? 'mods.workshopInput'
+        : 'mods.onlineId',
+  )
   const validOnlineId = /^[1-9][0-9]{0,19}$/.test(onlineId)
 
   async function runAnalysis(deep: boolean, force = false) {
@@ -504,13 +534,18 @@ export default function ModsView({
     })
   }
 
-  function sourceButton(id: string, tracked = false, menu = false) {
+  function sourceButton(
+    id: string,
+    tracked = false,
+    mode: 'inline' | 'menu' | 'lookup' = 'inline',
+  ) {
     const [provider, itemId] = id.split(':')
     if (
       (provider !== 'steam' && provider !== 'paradox') ||
       !/^[1-9][0-9]{0,19}$/.test(itemId ?? '')
     )
       return null
+    const menu = mode === 'menu'
     const actions = (
       <>
         <SourceAction
@@ -522,40 +557,43 @@ export default function ModsView({
         >
           {t('mods.openPage')}
         </SourceAction>
-        {provider === 'steam' && data?.canSubscribe && !modById.get(id)?.isAvailable && (
-          <SourceAction
-            menu={menu}
-            disabled={
-              locked ||
-              subscribedIds.has(itemId) ||
-              checks?.some((item) => item.id === id && item.subscribed)
-            }
-            onClick={() =>
-              void perform(async () => {
-                const ids = await subscribeMod(game, itemId)
-                setSubscribedIds(new Set(ids))
-                setChecked(
-                  (prev) =>
-                    prev && {
-                      ...prev,
-                      items: prev.items.map((item) =>
-                        item.id === id
-                          ? { ...item, subscribed: true, subscriptionError: undefined }
-                          : item,
-                      ),
-                    },
-                )
-                setStatus(t('mods.subscribedNotice'))
-              })
-            }
-          >
-            {t(
-              subscribedIds.has(itemId) || checks?.some((item) => item.id === id && item.subscribed)
-                ? 'mods.subscribed'
-                : 'mods.subscribe',
-            )}
-          </SourceAction>
-        )}
+        {provider === 'steam' &&
+          data?.canSubscribe &&
+          (mode === 'lookup' || !modById.get(id)?.isAvailable) && (
+            <SourceAction
+              menu={menu}
+              disabled={
+                locked ||
+                subscribedIds.has(itemId) ||
+                checks?.some((item) => item.id === id && item.subscribed)
+              }
+              onClick={() =>
+                void perform(async () => {
+                  const ids = await subscribeMod(game, itemId)
+                  setSubscribedIds(new Set(ids))
+                  setChecked(
+                    (prev) =>
+                      prev && {
+                        ...prev,
+                        items: prev.items.map((item) =>
+                          item.id === id
+                            ? { ...item, subscribed: true, subscriptionError: undefined }
+                            : item,
+                        ),
+                      },
+                  )
+                  setStatus(t('mods.subscribedNotice'))
+                })
+              }
+            >
+              {t(
+                subscribedIds.has(itemId) ||
+                  checks?.some((item) => item.id === id && item.subscribed)
+                  ? 'mods.subscribed'
+                  : 'mods.subscribe',
+              )}
+            </SourceAction>
+          )}
         {tracked ? (
           <SourceAction menu={menu} size="sm" variant="ghost" onClick={onTasks}>
             {t('mods.tracking')}
@@ -1349,14 +1387,15 @@ export default function ModsView({
               </select>
               <input
                 className="mods-source-input"
-                aria-label={t(source === 'local' ? 'mods.localName' : 'mods.onlineId')}
-                placeholder={t(source === 'local' ? 'mods.localName' : 'mods.onlineId')}
+                aria-label={sourceLabel}
+                placeholder={sourceLabel}
                 value={sourceInput}
-                maxLength={100}
+                maxLength={source === 'steam' ? 2048 : 100}
                 disabled={locked}
                 onChange={(event) => {
                   setSourceInput(event.target.value)
                   setWorkshop(null)
+                  setStatus('')
                 }}
               />
               {source !== 'local' && (
@@ -1404,7 +1443,13 @@ export default function ModsView({
               )}
             </div>
             <p className="mods-notice">
-              {t(cities && source === 'local' ? 'mods.citiesLocal' : `mods.sourceHint.${source}`)}
+              {t(
+                source === 'steam' && !data.canSubscribe
+                  ? 'mods.workshopExternal'
+                  : cities && source === 'local'
+                    ? 'mods.citiesLocal'
+                    : `mods.sourceHint.${source}`,
+              )}
             </p>
             <p className="mods-directory" title={data.dataDirectory}>
               {data.dataDirectory}
@@ -1414,7 +1459,7 @@ export default function ModsView({
                 <strong title={workshop.title}>
                   {modDisplayName('steam:' + workshop.id, workshop.title, locale)}
                 </strong>
-                {sourceButton(`steam:${workshop.id}`)}
+                {sourceButton(`steam:${workshop.id}`, false, 'lookup')}
                 {!sourcesOnly && (
                   <Btn
                     disabled={locked || enabled.has(`steam:${workshop.id}`)}
@@ -1789,7 +1834,7 @@ export default function ModsView({
                       <li className="mods-row mods-item" key={id}>
                         {modLabel(mod, id)}
                         <div className="mods-item-actions">
-                          {sourceButton(id, false, true)}
+                          {sourceButton(id, false, 'menu')}
                           <Btn
                             variant="ghost"
                             aria-label={t('mods.addToPack', { name })}
@@ -1842,7 +1887,7 @@ export default function ModsView({
                         {modLabel(modById.get(id), id)}
                       </div>
                       <div className="mods-item-actions">
-                        {sourceButton(id, false, true)}
+                        {sourceButton(id, false, 'menu')}
                         {!cities && (
                           <>
                             <Btn

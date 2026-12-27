@@ -181,6 +181,8 @@ export default {
     restored: '已从修订 #{number} 恢复整合包。',
     sources: '模组来源',
     localName: '本地标识（可选）',
+    workshopInput: '创意工坊链接或模组 ID',
+    workshopExternal: '当前构建支持查询工坊条目。请在 Steam 页面订阅，下载完成后回到模组列表。',
     onlineId: '模组 ID',
     browse: '浏览平台',
     lookup: '查询条目',
@@ -205,7 +207,7 @@ export default {
     packHint: '社区 .mslmodpack 清单记录模组来源及顺序，不包含模组文件。',
     sourceHint: {
       local: '选择含 descriptor.mod 的模组目录或 ZIP，填写本地标识可匹配其他整合包。',
-      steam: '在平台页面订阅或取消订阅，Steam 下载完成后重新扫描。',
+      steam: '粘贴工坊详情链接或输入编号，查询后可直接订阅。Steam 完成下载后，在模组列表中启用。',
       paradox: '在官方页面下载模组，填写条目 ID 并导入已下载的目录或 ZIP。',
     },
     title: '模组管理',

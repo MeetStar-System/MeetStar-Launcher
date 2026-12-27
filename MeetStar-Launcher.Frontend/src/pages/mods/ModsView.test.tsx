@@ -131,6 +131,68 @@ it('首次拉取期间显示骨架占位，数据到位后切换为真实内容'
   }
 })
 
+it('通过 Steam 官方链接定位本地已有的条目，点击订阅后保留游戏与整合包选择', async () => {
+  installMockHost()
+  const game = 'Hearts of Iron IV'
+  const rootElement = document.createElement('div')
+  const root = createRoot(rootElement)
+  const lookup = vi.spyOn(api, 'lookupWorkshop')
+  const subscribe = vi.spyOn(api, 'subscribeMod').mockResolvedValue(['1001'])
+  const before = await api.readActiveMods(game)
+  try {
+    await act(async () =>
+      root.render(
+        <ModsView
+          target={{ sources: true }}
+          game={game}
+          launching={false}
+          onBack={() => {}}
+          onLaunch={() => {}}
+          errorMessage={String}
+        />,
+      ),
+    )
+    const select = rootElement.querySelector('select')!
+    await act(async () => {
+      select.value = 'steam'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    const input = rootElement.querySelector<HTMLInputElement>('.mods-source-input')!
+    const enter = async (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          input,
+          value,
+        )
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    const button = (key: string) =>
+      [...rootElement.querySelectorAll('button')].find((b) => b.textContent === key)!
+    for (const invalid of [
+      '0',
+      '18446744073709551616',
+      'https://example.org/sharedfiles/filedetails/?id=1001',
+      'https://steamcommunity.com/sharedfiles/filedetails/?id=1&id=2',
+      'https://steamcommunity.com/app/394360/?id=1001',
+    ]) {
+      await enter(invalid)
+      expect(button('mods.lookup').disabled).toBe(true)
+    }
+    await enter('https://steamcommunity.com/sharedfiles/filedetails/?id=1001&l=schinese')
+    await act(async () => button('mods.lookup').click())
+    expect(lookup).toHaveBeenCalledWith(game, '1001')
+    expect(subscribe).not.toHaveBeenCalled()
+    await act(async () => button('mods.subscribe').click())
+    expect(subscribe).toHaveBeenCalledExactlyOnceWith(game, '1001')
+    expect(button('mods.subscribed').disabled).toBe(true)
+    expect(await api.readActiveMods(game)).toEqual(before)
+  } finally {
+    await act(async () => root.unmount())
+    lookup.mockRestore()
+    subscribe.mockRestore()
+  }
+})
+
 it('Steam 下载完成后编辑器自动更新目录并保留未保存的引用', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const catalog = vi.spyOn(api, 'loadMods')

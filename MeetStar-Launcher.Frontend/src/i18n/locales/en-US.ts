@@ -183,6 +183,9 @@ export default {
     restored: 'Restored from revision #{number}.',
     sources: 'Mod sources',
     localName: 'Local identifier (optional)',
+    workshopInput: 'Workshop link or mod ID',
+    workshopExternal:
+      'This build supports Workshop lookup. Subscribe on Steam, then return to Mods after the download finishes.',
     onlineId: 'Mod ID',
     browse: 'Browse platform',
     lookup: 'Look up item',
@@ -208,7 +211,8 @@ export default {
     sourceHint: {
       local:
         'Select a folder or ZIP containing descriptor.mod. Set an identifier to match references in other modpacks.',
-      steam: 'Subscribe or unsubscribe on the platform. Rescan when Steam finishes downloading.',
+      steam:
+        'Paste a Workshop item link or enter its ID. Look it up and subscribe here. Enable it in Mods after Steam finishes downloading.',
       paradox:
         'Download the mod on the official site, enter its ID and import the downloaded folder or ZIP.',
     },
