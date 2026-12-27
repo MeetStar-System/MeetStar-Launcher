@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 url = "2"
 
 [dependencies]
+encoding_rs = "0.8"
 tauri = { version = "2", features = ["unstable"] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }

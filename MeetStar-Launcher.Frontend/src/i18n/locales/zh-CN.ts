@@ -15,6 +15,8 @@ export default {
     loading: '读取中…',
   },
   mods: {
+    missionTitle: '任务定义',
+    deepAnalyzeMissions: '深入分析事件、任务树与本地化',
     focusTitle: '国策定义',
     fullScan: '忽略缓存重新扫描',
     scanProgress: '{mod} · 已处理 {files} 个文件 · 复用 {reused} 个',
@@ -40,7 +42,7 @@ export default {
     event_tokens: '词元数量超限',
     event_encoding: '编码异常，请检查 UTF-8',
     event_syntax: '括号、引号或定义 ID 异常',
-    event_namespace: '缺少匹配的 add_namespace',
+    event_namespace: '缺少匹配的命名空间声明',
     analyze: '检查依赖与冲突',
     analysis: '分析报告',
     analysisCounts: '{dependencies} 项依赖信息 · {conflicts} 项文件覆盖风险',

@@ -130,12 +130,10 @@ impl Run {
         }
     }
     fn parser(&mut self, path: &str) -> Option<&mut super::events::Scan> {
-        if path.to_ascii_lowercase().starts_with("localisation/") {
+        let lower = path.to_ascii_lowercase();
+        if lower.starts_with("localisation/") {
             self.localisation.as_mut()
-        } else if path
-            .to_ascii_lowercase()
-            .starts_with("common/national_focus/")
-        {
+        } else if lower.starts_with("common/national_focus/") || lower.starts_with("missions/") {
             self.focuses.as_mut()
         } else {
             self.events.as_mut()

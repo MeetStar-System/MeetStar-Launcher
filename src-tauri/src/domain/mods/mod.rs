@@ -133,8 +133,16 @@ pub fn analyze(
         return Err("MOD_INVALID: 整合包名称或模组列表无效".into());
     }
     let kind = kind_by_game(game)?;
-    if run.as_ref().is_some_and(|r| r.events.is_some()) && !kind.profile()?.deep_analysis {
-        return Err("MOD_UNSUPPORTED: 仅支持 HOI4 事件分析".into());
+    if let Some(scan) = run.as_mut().filter(|r| r.events.is_some()) {
+        let profile = kind.profile()?;
+        if !profile.deep_analysis {
+            return Err("MOD_UNSUPPORTED: 当前游戏未适配深入分析".into());
+        }
+        if profile == adapters::EU4 {
+            for parser in [&mut scan.events, &mut scan.focuses].into_iter().flatten() {
+                parser.use_eu4_scripts();
+            }
+        }
     }
     let records = load_records(&packs_path(kind))?;
     if let Some(locks) = records

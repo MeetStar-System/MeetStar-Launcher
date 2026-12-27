@@ -60,6 +60,7 @@ export interface ModsViewHandle {
 /** 整合包编辑器与当前配置页共用的导航和启动入口。 */
 export interface ModsViewProps {
   deepAnalysis?: boolean
+  missions?: boolean
   ref?: Ref<ModsViewHandle>
   game: string
   launching: boolean
@@ -125,6 +126,7 @@ function ModIcon({ mod, name }: { mod?: InstalledMod; name: string }) {
 
 export default function ModsView({
   deepAnalysis = false,
+  missions = false,
   ref,
   game,
   launching,
@@ -823,7 +825,7 @@ export default function ModsView({
                       disabled={locked || !draft.modIds.length}
                       onSelect={() => void runAnalysis(true)}
                     >
-                      {t('mods.deepAnalyze')}
+                      {t(missions ? 'mods.deepAnalyzeMissions' : 'mods.deepAnalyze')}
                     </Menu.Item>
                   )}
                   {originalName && (
@@ -1534,7 +1536,12 @@ export default function ModsView({
                   <EventReport report={currentReport.events} mods={modById} />
                 )}
                 {currentReport.focuses && (
-                  <EventReport focus report={currentReport.focuses} mods={modById} />
+                  <EventReport
+                    focus
+                    missions={missions}
+                    report={currentReport.focuses}
+                    mods={modById}
+                  />
                 )}
                 {currentReport.localisation && (
                   <EventReport localisation report={currentReport.localisation} mods={modById} />

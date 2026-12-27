@@ -491,6 +491,7 @@ function LauncherApp() {
   )
   // 模组页退场期间仍绑定原游戏，避免点击另一款游戏时重新载入编辑器。
   const modsGame = apps.find((item) => item.name === modsGameName) ?? null
+  const activeAdapter = modAdapter(modsGame, modAdapters)
 
   /** 首页文字留空时回落到语言包，默认文案仍随界面语言切换 */
   const homeTitle = selected?.name || homeCopy.title || t('home.title')
@@ -1534,7 +1535,8 @@ function LauncherApp() {
           {modsGameName !== null && modsGame && (
             <div className="mods-overlay">
               <ActiveModsView
-                deepAnalysis={modAdapter(modsGame, modAdapters)?.deepAnalysis === true}
+                deepAnalysis={activeAdapter?.deepAnalysis === true}
+                missions={activeAdapter?.gameId === 'eu4'}
                 ref={modsRef}
                 onLaunchCurrent={() => void onLaunch(modsGame)}
                 onTasks={() => {

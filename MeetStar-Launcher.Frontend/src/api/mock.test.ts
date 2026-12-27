@@ -74,7 +74,7 @@ describe('mock 宿主', () => {
     const adapters = await loadModAdapters()
     expect(modAdapter(apps[0], adapters)).toBeUndefined()
     const eu4 = apps.find((app) => modAdapter(app, adapters)?.gameId === 'eu4')!
-    expect(modAdapter(eu4, adapters)?.deepAnalysis).toBe(false)
+    expect(modAdapter(eu4, adapters)?.deepAnalysis).toBe(true)
     const game = apps.find((app) => modAdapter(app, adapters)?.deepAnalysis)!.name
     const initial = await loadMods(game)
     const ids = initial.mods.map((mod) => mod.id).reverse()

@@ -117,7 +117,7 @@ export function cancelEventAnalysis(eventRequest: number): Promise<void> {
   return invokeCommand('mods_cancel_analysis', { eventRequest })
 }
 
-/** 深入分析附带 HOI4 事件和国策重复报告，失败由页面显示。 */
+/** 深入分析附带 事件及国策或任务重复报告，失败由页面显示。 */
 export function analyzeMods(
   game: string,
   pack: Modpack,

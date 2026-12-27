@@ -5,11 +5,13 @@ import type { EventAnalysis, InstalledMod } from '../../types'
 /** 按模组筛选重复组时保留该组的其他来源，便于对照原文。 */
 export default function EventReport({
   focus = false,
+  missions = false,
   localisation = false,
   report,
   mods,
 }: {
   focus?: boolean
+  missions?: boolean
   localisation?: boolean
   report: EventAnalysis
   mods: Map<string, InstalledMod>
@@ -26,7 +28,13 @@ export default function EventReport({
       <div className="mods-panel-heading">
         <h3>
           {t(
-            localisation ? 'mods.localisationTitle' : focus ? 'mods.focusTitle' : 'mods.eventTitle',
+            localisation
+              ? 'mods.localisationTitle'
+              : missions
+                ? 'mods.missionTitle'
+                : focus
+                  ? 'mods.focusTitle'
+                  : 'mods.eventTitle',
           )}
         </h3>
         {ids.size > 1 && (

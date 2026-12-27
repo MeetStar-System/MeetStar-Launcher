@@ -102,7 +102,7 @@ MeetStar-Launcher/
       │  ├─ steam.rs                 Steam 库读取
       │  ├─ mods/                    Mod 管理与整合包服务
       │  │  ├─ update.rs             清单更新预览和修订校验
-      │  │  ├─ events.rs             HOI4 事件定义索引与重复定位
+      │  │  ├─ events.rs             HOI4、EU4 事件及任务定义索引与重复定位
       │  │  ├─ preflight.rs          已保存整合包的只读内容预检
       │  │  ├─ mod.rs                整合包持久化、扫描和启动编排
       │  │  ├─ descriptor.rs         模组描述文件解析
@@ -177,17 +177,18 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 
 - 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`app_version`
 - 单项开关：`mods_toggle(game, known, enableId?, disableIndex?)` 互斥传入要追加的本机模组 ID 或要移除的零基序号。宿主比对已读引用 known，配置变化返回 MOD_INVALID 并刷新。保留其他引用、DLC 与未知字段，不更新整合包。整包应用后重新按配置派生开关。
-- 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的 HOI4 工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。仅用户主动切换开关或应用整合包才更改启用顺序。
+- 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的当前游戏工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。仅用户主动切换开关或应用整合包才更改启用顺序。
 - Steam 安装刷新：模组页可见时每 1.5 秒检查配置，约每 4.5 秒跳过 known 重新读取安装目录。整合包编辑器空闲可见时每 4.5 秒检查目录，窗口恢复焦点时立即复查。列表或扫描警告变化会使旧报告过期并重新执行已打开的预检，保留当前草稿和游戏启用状态。
 - 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions }`，entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
-- 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入 HOI4 配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
-- `mods_adapters()` 返回支持启停的游戏列表，每项含 executable（不含 .exe）、gameId、steamAppId、directory（文档目录下 Paradox Interactive 的子目录）、deepAnalysis（HOI4 专属分析）。
+- 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入当前游戏配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
+- `mods_adapters()` 返回支持启停的游戏列表，每项含 executable（不含 .exe）、gameId、steamAppId、directory（文档目录下 Paradox Interactive 的子目录）、deepAnalysis（游戏专属分析）。
 - Mod：`mods_state(game)` 返回 `{ mods, packs, dataDirectory, warnings, lockedPacks }`；`modpack_save(game, pack, originalName?)` 与 `modpack_delete(game, name)` 返回整合包列表。`launch_app(name, modpack?)` 指定整合包时检查已声明依赖，重新扫描或校验锁定快照，按顺序写入 HOI4 的 `dlc_load.json`，备份至同目录 `dlc_load.json.msl.bak`，保留 DLC 与其他字段。未指定整合包时使用游戏现有配置。
 - 整合包更新：编辑器「与清单比较」通过 `modpack_preview(game, pack)` 打开原生选择器，取消返回 null。宿主在库锁外预检，返回 token、当前修订、候选清单、锁及逐项状态。宿主只保留最近一次预览的路径、文件摘要和目标修订标识。前端按共同项的最长递增子序列标出移动项。`modpack_update(game, token, unlock)` 在库锁内复核游戏、记录、修订与文件摘要，过期或解除锁定未确认时报 MOD_INVALID，写入失败报 MOD_IO。保留本地包名，内容有变化时追加修订，游戏当前配置由显式切包或启动时应用。
 - 整合包补装跟踪由宿主预检与任务存储负责。modpack_check 条目增加 revision（记录与修订标识）、subscribed（当前 Steam 缓存状态，未知为 null）及 subscriptionError。modpack_track_missing(game, pack, revision, ids) 在库锁外重查缺失项，提交前核对记录与修订，在任务锁内一次写入，返回 { added, reused, skipped }。仅登记 Steam 和 Paradox 跟踪，不改变订阅。过期或超限返回 MOD_INVALID，读写失败返回 MOD_IO。
 - 整合包预检：`modpack_check(game, pack)` 仅接受匹配已保存内容的整合包，返回按顺序排列的 `{ id, status, expected, actual, taskId, detail }` 数组。状态为 installed（引用可用）、verified（快照有效）、recoverable（可重新锁定）、mismatch（本机内容不同）、damaged（快照校验失败）、unknown（读取异常）、missing（缺失）。修订变化返回 MOD_INVALID。平台任务可带 scanError，表示扫描异常或未适配，未找到项需重新核实。
 - 目录分析分批并行读取普通资源，最多四线程，脚本和快照串行。深入分析的 localisation 报告按语言和键分组，沿用 events 结构。localisation 下的 UTF-8 .yml 每文件最多 8 MiB，最多索引 50 万个定义、展示 2000 个重复位置，超限标记截断。文件冲突与定义组的 severity 为 info、review 或 high，等级不改变启动规则。suggestedOrder 在满足声明依赖的前提下尽量保持不同内容的同路径覆盖顺序，orderChanges 列出因依赖调整的覆盖对。应用建议只改草稿。
 - 只读分析由 domain/mods 管理进程内摘要缓存，最多保留最近一次成功分析的 10 万项普通资源。脚本、ZIP、锁定快照及启动校验独立完整读取。force 跳过缓存。普通分析传 scanRequest，深入分析传 eventRequest，二者互斥，共用 mods_cancel_analysis。可选 progress 为请求专属 Tauri Channel，发送 { modId, files, reused } 累计计数。深入分析额外返回 focuses，按事件报告结构独立统计 common/national_focus 下 focus_tree 内直属 focus 和顶层 shared_focus 定义。
+- EU4 深入分析复用 events、focuses 与 localisation 报告。events 读取顶层 country_event、province_event，接受数字 ID 或文件内 namespace 声明的 ID。focuses 记录 missions 目录下任务系列内的任务键，按直属 trigger 或 effect 识别，忽略前置引用。EU4 脚本按 UTF-8 优先、Windows-1252 回退解码。
 - HOI4 深入分析：普通分析与深入分析均可检查未命名草稿，持久化仍要求名称。传入非零 eventRequest 时，在现有目录或 ZIP 文件扫描中解析 events 下的 UTF-8 文本。events 报告含文件数、定义数、重复组和解析警告。只识别顶层 country_event、news_event 的直接 id，要求文件内声明 add_namespace，ID 后缀支持字母、数字和下划线。重复 ID 按同模组和跨模组展示，摘要一致、跨类型、路径覆盖和目录替换另作标记。单文件上限 4 MiB 和 30 万词元，每次最多 5 万定义，报告最多 2000 个位置，超限或解析失败时保留文件分析结果。结果只供排查，不调整顺序或阻止启动。`mods_cancel_analysis(eventRequest)` 取消对应深入分析，新深入分析替代上一请求。
 - Mod 分析：`mods_analyze(game, pack, eventRequest?, scanRequest?, force?, progress?)` 返回 `{ issues, suggestedOrder, conflicts, warnings, orderChanges, events?, focuses?, localisation? }`；未知依赖信息、缺失、歧义、循环、未启用及顺序异常分别报告。冲突为同路径重复/覆盖、大小写及目录替换风险，扫描不足写入 `warnings`。
 - 修订：`modpack_history(game, name)` 返回修订列表；`modpack_lock(game, name)` 创建内容快照并追加修订；`modpack_rollback_preview(game, name, number)` 返回目标预检及绑定当前和目标修订的 token，`modpack_rollback(game, name, number, token)` 恢复历史修订并追加新记录，锁定和回退返回整合包列表。锁定或回退期间修订变化则以 MOD_INVALID 拒绝提交。

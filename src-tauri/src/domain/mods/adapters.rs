@@ -30,7 +30,7 @@ pub(super) const EU4: Profile = Profile {
     game_id: "eu4",
     steam_app_id: 236850,
     directory: "Europa Universalis IV",
-    deep_analysis: false,
+    deep_analysis: true,
 };
 /// 支持启停与整合包切换的游戏。
 pub(crate) const PROFILES: &[Profile] = &[HOI4, EU4];

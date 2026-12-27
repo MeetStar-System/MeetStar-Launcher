@@ -1,4 +1,4 @@
-//! HOI4 事件、国策与本地化定义的只读检查。仅匹配支持的定义与直属 ID，保留加载顺序和源位置。
+//! HOI4、EU4 事件、国策、任务与本地化定义的只读检查。仅匹配支持的定义与直属 ID，保留加载顺序和源位置。
 //! 文件覆盖与定义重复是两类证据，均不推断游戏最终采用的定义。
 
 use super::analysis::FileIndex;
@@ -118,6 +118,7 @@ pub(super) struct Scan {
     languages: Option<Languages>,
     request: u64,
     focus: bool,
+    eu4: bool,
     report: Report,
     by_id: BTreeMap<String, Vec<Location>>,
 }
@@ -127,6 +128,7 @@ impl Scan {
         Self {
             request,
             focus: false,
+            eu4: false,
             languages: None,
             report: Report::default(),
             by_id: BTreeMap::new(),
@@ -219,6 +221,9 @@ impl Scan {
         }
     }
 
+    pub(super) fn use_eu4_scripts(&mut self) {
+        self.eu4 = true;
+    }
     pub(super) fn focuses(request: u64) -> Self {
         Self {
             focus: true,
@@ -256,7 +261,11 @@ impl Scan {
             return Some(Vec::with_capacity(size as usize));
         }
         if !lower.starts_with(if self.focus {
-            "common/national_focus/"
+            if self.eu4 {
+                "missions/"
+            } else {
+                "common/national_focus/"
+            }
         } else {
             "events/"
         }) || !lower.ends_with(".txt")
@@ -276,9 +285,19 @@ impl Scan {
     }
 
     pub(super) fn file(&mut self, id: &str, path: &str, bytes: &[u8]) {
-        let Ok(text) = std::str::from_utf8(bytes) else {
-            self.warn(id, path, 1, "encoding");
-            return;
+        let decoded;
+        let text = match std::str::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(_) if self.eu4 => {
+                decoded = encoding_rs::WINDOWS_1252
+                    .decode_without_bom_handling(bytes)
+                    .0;
+                decoded.as_ref()
+            }
+            Err(_) => {
+                self.warn(id, path, 1, "encoding");
+                return;
+            }
         };
         let text = text.trim_start_matches('\u{feff}');
         if self.languages.is_some() {
@@ -293,7 +312,16 @@ impl Scan {
         };
         let mut namespaces = HashSet::new();
         for w in tokens.windows(3) {
-            if w[0].key("add_namespace", 0) && w[1].symbol("=") && w[2].scalar() {
+            if w[0].key(
+                if self.eu4 {
+                    "namespace"
+                } else {
+                    "add_namespace"
+                },
+                0,
+            ) && w[1].symbol("=")
+                && w[2].scalar()
+            {
                 namespaces.insert(w[2].text);
             }
         }
@@ -301,14 +329,28 @@ impl Scan {
         let mut i = 0;
         while i < tokens.len() {
             let start = &tokens[i];
-            let matches = if self.focus {
+            let mission = self.eu4 && self.focus;
+            let matches = if mission {
+                start.depth == 1
+                    && start.scalar()
+                    && tokens.get(i + 1).is_some_and(|t| t.symbol("="))
+                    && tokens.get(i + 2).is_some_and(|t| t.symbol("{"))
+            } else if self.focus {
                 if start.depth == 0 && start.symbol("{") {
                     in_tree =
                         i >= 2 && tokens[i - 2].key("focus_tree", 0) && tokens[i - 1].symbol("=");
                 }
                 start.key("shared_focus", 0) || (in_tree && start.key("focus", 1))
             } else {
-                start.key("country_event", 0) || start.key("news_event", 0)
+                start.key("country_event", 0)
+                    || start.key(
+                        if self.eu4 {
+                            "province_event"
+                        } else {
+                            "news_event"
+                        },
+                        0,
+                    )
             };
             if !matches {
                 i += 1;
@@ -328,7 +370,15 @@ impl Scan {
             let mut definition_id = None;
             let mut invalid = false;
             while i < tokens.len() && tokens[i].depth > start.depth {
-                if tokens[i].key("id", start.depth + 1) {
+                if mission {
+                    // 系列的 potential 等条件块与任务同级，前置引用位于更深层。
+                    if (tokens[i].key("trigger", 2) || tokens[i].key("effect", 2))
+                        && tokens.get(i + 1).is_some_and(|t| t.symbol("="))
+                        && tokens.get(i + 2).is_some_and(|t| t.symbol("{"))
+                    {
+                        definition_id = Some(start);
+                    }
+                } else if tokens[i].key("id", start.depth + 1) {
                     if definition_id.is_some()
                         || !tokens.get(i + 1).is_some_and(|t| t.symbol("="))
                         || !tokens.get(i + 2).is_some_and(Token::scalar)
@@ -345,11 +395,14 @@ impl Scan {
                 return;
             };
             i += 1;
+            if mission && definition_id.is_none() {
+                continue;
+            }
             let Some(key) = definition_id.filter(|_| !invalid) else {
                 self.warn(id, path, start.line, "syntax");
                 continue;
             };
-            if self.focus {
+            if self.focus || (self.eu4 && key.text.bytes().all(|b| b.is_ascii_digit())) {
                 if key.text.is_empty() || key.text.len() > 256 {
                     self.warn(id, path, key.line, "syntax");
                     continue;
@@ -387,7 +440,7 @@ impl Scan {
                     mod_id: id.into(),
                     path: path.into(),
                     line: key.line,
-                    kind: start.text.into(),
+                    kind: if mission { "mission" } else { start.text }.into(),
                     snippet,
                     digest: Sha256::digest(block.as_bytes()).into(),
                     same_path: false,
@@ -716,6 +769,58 @@ mod tests {
         assert_eq!(report.groups[0].severity, "review");
         assert_eq!(report.groups[0].locations.len(), 2);
         assert_eq!(report.groups[1].severity, "info");
+    }
+
+    #[test]
+    #[ignore = "通过 MSL_TEST_EU4 指定 EU4 安装目录，仅检查事件和任务脚本"]
+    fn eu4_installed_scripts() {
+        let root = std::path::PathBuf::from(std::env::var_os("MSL_TEST_EU4").unwrap());
+        for (folder, mut parser) in [("events", Scan::new(0)), ("missions", Scan::focuses(0))] {
+            parser.use_eu4_scripts();
+            for entry in std::fs::read_dir(root.join(folder)).unwrap() {
+                let entry = entry.unwrap();
+                let path = format!("{folder}/{}", entry.file_name().to_string_lossy());
+                if parser
+                    .buffer("base", &path, entry.metadata().unwrap().len())
+                    .is_some()
+                {
+                    parser.file("base", &path, &std::fs::read(entry.path()).unwrap());
+                }
+            }
+            let report = parser.report;
+            eprintln!(
+                "{folder}: {} files, {} definitions, {} warnings",
+                report.files,
+                report.definitions,
+                report.warnings.len()
+            );
+            assert!(report.definitions > 0 && !report.truncated);
+        }
+    }
+
+    #[test]
+    fn eu4_events_and_missions_ignore_references() {
+        let mut events = Scan::new(0);
+        events.use_eu4_scripts();
+        events.file("a","a",b"namespace=x country_event={id=x.1 option={province_event={id=2}}} province_event={id=2} # \xe9");
+        events.file(
+            "b",
+            "b",
+            b"namespace=x province_event={id=x.1} country_event={id=missing.1}",
+        );
+        assert_eq!(events.report.definitions, 3);
+        assert_eq!(events.by_id["x.1"].len(), 2);
+        assert_eq!(events.report.warnings.len(), 1);
+        let mut missions = Scan::focuses(0);
+        missions.use_eu4_scripts();
+        assert!(missions.buffer("a", "missions/a.txt", 10).is_some());
+        assert!(missions
+            .buffer("a", "common/national_focus/a.txt", 10)
+            .is_none());
+        missions.file("a","a",b"series={slot=1 potential={always=yes} build={required_missions={other} trigger={} effect={id=4}}}");
+        missions.file("b", "b", b"second={build={effect={}}}");
+        assert_eq!(missions.report.definitions, 2);
+        assert_eq!(missions.by_id["build"].len(), 2);
     }
 
     #[test]

@@ -14,6 +14,8 @@ export default {
     loading: 'Loading…',
   },
   mods: {
+    missionTitle: 'Mission definitions',
+    deepAnalyzeMissions: 'Analyze events, missions and localisation',
     focusTitle: 'National focus definitions',
     fullScan: 'Rescan without cache',
     scanProgress: '{mod} · {files} files processed · {reused} reused',
@@ -39,7 +41,7 @@ export default {
     event_tokens: 'Token limit exceeded',
     event_encoding: 'Invalid UTF-8',
     event_syntax: 'Check braces, quotes or definition ID',
-    event_namespace: 'Missing matching add_namespace',
+    event_namespace: 'Missing matching namespace declaration',
     analyze: 'Check dependencies and conflicts',
     analysis: 'Analysis report',
     analysisCounts: '{dependencies} dependency notices · {conflicts} file overlap risks',

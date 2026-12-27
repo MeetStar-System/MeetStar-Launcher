@@ -387,7 +387,7 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
       gameId: 'eu4',
       steamAppId: 236850,
       directory: 'Europa Universalis IV',
-      deepAnalysis: false,
+      deepAnalysis: true,
     },
   ],
   ...Object.fromEntries(
