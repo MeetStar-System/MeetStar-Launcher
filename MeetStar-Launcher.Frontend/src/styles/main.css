@@ -1271,12 +1271,28 @@ svg {
   margin-bottom: 20px;
 }
 
+.sb-pill,
+.settings-nav-indicator {
+  background: var(--accent-soft);
+}
+
+.window:not(.is-home) .sb-pill::before,
+.settings-nav-indicator::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  translate: 0 -50%;
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--accent-text);
+}
+
 .settings .settings-nav-indicator {
   position: absolute;
   inset: 0 0 auto;
   border-radius: var(--r-control);
-  background: color-mix(in srgb, var(--pane-solid) 86%, var(--accent));
-  box-shadow: inset 3px 0 var(--accent);
   pointer-events: none;
 }
 

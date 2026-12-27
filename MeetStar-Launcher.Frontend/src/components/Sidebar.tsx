@@ -322,7 +322,7 @@ export default function Sidebar({
             onClick={onCollection}
           >
             <span className="row-emblem">
-              <Icon name="layout-grid" size={20} />
+              <Icon name="device-gamepad-2" size={20} />
             </span>
             <span className="row-body">
               <span className="row-name">{t('sidebar.collection')}</span>
@@ -338,7 +338,20 @@ export default function Sidebar({
               onClick={onDownloads}
             >
               <span className="row-emblem">
-                <Icon name="download" size={20} />
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                  <path className="sb-download-arrow" d="M12 3v12m-5-5 5 5 5-5" />
+                </svg>
               </span>
               <span className="row-body">
                 <span className="row-name">{t('downloads.title')}</span>

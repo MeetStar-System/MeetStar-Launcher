@@ -80,13 +80,11 @@
   left: 8px;
   right: 8px;
   border-radius: var(--r-control);
-  background: var(--face-active);
-  box-shadow: inset 0 1px 0 var(--line-top);
   opacity: 0;
   pointer-events: none;
   transition:
-    transform var(--dur-base) var(--ease-swift),
-    height var(--dur-base) var(--ease-swift),
+    transform var(--dur-enter) var(--ease-swift),
+    height var(--dur-enter) var(--ease-swift),
     opacity var(--dur-fast) var(--ease);
 }
 
@@ -136,7 +134,7 @@
 }
 
 .game-row[aria-selected='true']:hover {
-  --row-surface: var(--face);
+  --row-surface: transparent;
 }
 
 .game-row[aria-selected='true']:active {
@@ -162,12 +160,58 @@
   transition: transform var(--dur-base) var(--ease-out);
 }
 
-.game-row:enabled:is(:hover, :focus-visible) .row-emblem > svg {
+.sb-nav > .game-row:enabled:is(:hover, :focus-visible) .row-emblem > svg {
   transform: translateY(-2px) rotate(-6deg);
 }
 
-.game-row:enabled:active .row-emblem > svg {
+.sb-nav > .game-row:enabled:active .row-emblem > svg {
   transform: scale(0.88);
+}
+
+.sb-settings-slot .row-emblem {
+  transition: scale var(--dur-press) var(--ease);
+}
+
+.sb-settings-slot button:active .row-emblem {
+  scale: 0.9;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sb-settings:is(:hover, :focus-visible) svg {
+    animation: sb-gear-turn var(--dur-drawer) var(--ease-swift);
+  }
+
+  .sb-collection:is(:hover, :focus-visible) svg {
+    animation: sb-gamepad-rock var(--dur-drawer) var(--ease);
+  }
+
+  .sb-settings-slot button:is(:hover, :focus-visible) .sb-download-arrow {
+    animation: sb-arrow-drop var(--dur-drawer) var(--ease);
+  }
+}
+
+@keyframes sb-gear-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes sb-gamepad-rock {
+  30% {
+    transform: translateY(-2px) rotate(-14deg);
+  }
+  65% {
+    transform: translateY(-1px) rotate(7deg);
+  }
+}
+
+@keyframes sb-arrow-drop {
+  20% {
+    transform: translateY(-1.5px);
+  }
+  55% {
+    transform: translateY(3px);
+  }
 }
 
 .sb-recent-emblem {
