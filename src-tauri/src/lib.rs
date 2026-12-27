@@ -114,7 +114,11 @@ pub fn run() {
             second_instance::seed_from_env(app.handle());
             Ok(())
         })
-        .on_window_event(startup::on_window_event)
+        .on_window_event(|window, event| {
+            startup::on_window_event(window, event);
+            #[cfg(windows)]
+            domain::window_effects::update_memory_target(window, event);
+        })
         .on_page_load(|window, _payload| {
             // 页面加载后推一次库整表 + 外观设置，首帧不闪；后续刷新走订阅
             bus::bridge::push_initial_state(&window);
