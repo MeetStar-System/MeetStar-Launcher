@@ -232,6 +232,7 @@ pub(super) fn install_into(
     if target.exists() {
         return Err(invalid("同名模组已存在"));
     }
+    super::cs::validate_plugin(&root)?;
     fs::rename(&root, &target).map_err(io_error)?;
     Ok(dir_name.to_string())
 }

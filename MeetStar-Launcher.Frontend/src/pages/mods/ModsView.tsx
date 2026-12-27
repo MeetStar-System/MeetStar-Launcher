@@ -61,6 +61,7 @@ export interface ModsViewHandle {
 export interface ModsViewProps {
   deepAnalysis?: boolean
   missions?: boolean
+  cities?: boolean
   ref?: Ref<ModsViewHandle>
   game: string
   launching: boolean
@@ -72,7 +73,7 @@ export interface ModsViewProps {
 
 const newDraft = (): Modpack => ({ name: '', modIds: [] })
 
-const sourceIcons = { steam: 'brand-steam', local: 'folder', paradox: 'world' }
+const sourceIcons = { builtin: 'folder', steam: 'brand-steam', local: 'folder', paradox: 'world' }
 
 function ModIcon({ mod, name }: { mod?: InstalledMod; name: string }) {
   const frameRef = useRef<HTMLSpanElement>(null)
@@ -127,6 +128,7 @@ function ModIcon({ mod, name }: { mod?: InstalledMod; name: string }) {
 export default function ModsView({
   deepAnalysis = false,
   missions = false,
+  cities = false,
   ref,
   game,
   launching,
@@ -864,7 +866,7 @@ export default function ModsView({
                         }
                         onSelect={() =>
                           originalName &&
-                          window.confirm(t('mods.lockConfirm')) &&
+                          window.confirm(t(cities ? 'mods.citiesLock' : 'mods.lockConfirm')) &&
                           void perform(async () => {
                             await lockModpack(game, originalName)
                             setData(await loadMods(game))
@@ -1099,7 +1101,8 @@ export default function ModsView({
             )}
             <details>
               <summary>
-                {t('mods.newOrder')} · {preview.candidate.modIds.length}
+                {t(cities ? 'mods.citiesSelection' : 'mods.newOrder')} ·{' '}
+                {preview.candidate.modIds.length}
               </summary>
               <ol>
                 {preview.candidate.modIds.map((id) => (
@@ -1231,7 +1234,8 @@ export default function ModsView({
               onClick={() => setSorting(true)}
             >
               <Icon name="file-text" size={16} />
-              {t('mods.enabled')} <span>{draft.modIds.length}</span>
+              {t(cities ? 'mods.citiesSelection' : 'mods.enabled')}{' '}
+              <span>{draft.modIds.length}</span>
             </button>
             <div className="mods-utilities">
               {!sorting && (
@@ -1302,7 +1306,7 @@ export default function ModsView({
               >
                 <option value="local">{t('mods.source.local')}</option>
                 <option value="steam">{t('mods.source.steam')}</option>
-                <option value="paradox">{t('mods.source.paradox')}</option>
+                {!cities && <option value="paradox">{t('mods.source.paradox')}</option>}
               </select>
               <input
                 className="mods-source-input"
@@ -1360,7 +1364,9 @@ export default function ModsView({
                 </Btn>
               )}
             </div>
-            <p className="mods-subtitle">{t(`mods.sourceHint.${source}`)}</p>
+            <p className="mods-subtitle">
+              {t(cities && source === 'local' ? 'mods.citiesLocal' : `mods.sourceHint.${source}`)}
+            </p>
             <p className="mods-subtitle mods-directory" title={data.dataDirectory}>
               {data.dataDirectory}
             </p>
@@ -1717,7 +1723,9 @@ export default function ModsView({
           <div className="mods-catalog" ref={listRef}>
             {sorting ? (
               <section className="mods-enabled">
-                {draft.modIds.length === 0 && <p className="mods-empty">{t('mods.noEnabled')}</p>}
+                {draft.modIds.length === 0 && (
+                  <p className="mods-empty">{t(cities ? 'mods.citiesEmpty' : 'mods.noEnabled')}</p>
+                )}
                 <ol className="mods-list" role="list">
                   {draft.modIds.map((id, index) => (
                     <li

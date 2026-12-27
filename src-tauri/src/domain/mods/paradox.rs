@@ -252,32 +252,7 @@ pub(super) fn scan(profile: Profile, game_dir: &Path) -> Result<(Vec<Entry>, Vec
     collect_entries(game_dir, &workshop_dirs)
 }
 
-#[derive(serde::Serialize)]
-pub(super) struct Active {
-    revision: String,
-    configured: bool,
-    entries: Vec<ActiveEntry>,
-    packs: Vec<PackChoice>,
-    mods: Vec<InstalledMod>,
-    warnings: Vec<String>,
-    subscriptions: Option<Vec<String>>,
-}
-
-#[derive(serde::Serialize)]
-struct ActiveEntry {
-    reference: String,
-    name: Option<String>,
-    available: bool,
-    id: Option<String>,
-}
-
-#[derive(serde::Serialize)]
-struct PackChoice {
-    name: String,
-    count: usize,
-    locked: bool,
-    matches: bool,
-}
+use super::{Active, ActiveEntry, PackChoice};
 
 fn active_entry(game_dir: &Path, reference: String) -> ActiveEntry {
     let mut row = ActiveEntry {

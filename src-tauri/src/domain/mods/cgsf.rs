@@ -200,10 +200,11 @@ pub fn parse(bytes: &[u8]) -> Result<Document, String> {
     Ok(document)
 }
 
-pub fn load(path: &Path) -> Result<Document, String> {
+/// 同时返回解析结果和用于备份、并发校验的原始内容，首次缺失时返回空配置。
+pub fn load(path: &Path) -> Result<(Document, Option<Vec<u8>>), String> {
     match fs::read(path) {
-        Ok(bytes) => parse(&bytes),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Document::default()),
+        Ok(bytes) => Ok((parse(&bytes)?, Some(bytes))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok((Document::default(), None)),
         Err(e) => Err(io_error(e)),
     }
 }

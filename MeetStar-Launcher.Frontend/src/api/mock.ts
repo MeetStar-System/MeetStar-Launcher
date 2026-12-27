@@ -40,6 +40,13 @@ const DEMO_APPS: LauncherApp[] = [
     workingDirectory: 'C:\\Games\\Europa Universalis IV',
     iconPath: null,
   },
+  {
+    name: 'Cities: Skylines',
+    executablePath: 'C:\\Games\\Cities_Skylines\\Cities.exe',
+    arguments: null,
+    workingDirectory: 'C:\\Games\\Cities_Skylines',
+    iconPath: null,
+  },
 ]
 
 const DEMO_EULA = `# Paradox Interactive - User Agreement
@@ -120,8 +127,22 @@ function profile() {
 
 /** mock 支持的方法名（供测试断言），与 handlers 键一致 */
 function createModHandlers(directory: string) {
+  const cities = directory === 'Cities_Skylines'
+  const mods: InstalledMod[] = cities
+    ? [
+        {
+          id: 'builtin:UnlimitedMoney',
+          name: 'Unlimited Money',
+          version: null,
+          supportedVersion: null,
+          source: 'builtin',
+          isAvailable: true,
+        },
+        DEMO_MODS[0],
+      ]
+    : DEMO_MODS
   const state: { activeIds: string[]; packs: Modpack[] } = {
-    activeIds: ['local:demo.mod'],
+    activeIds: cities ? ['builtin:UnlimitedMoney'] : ['local:demo.mod'],
     packs: [{ name: 'Demo', modIds: ['steam:1001'] }],
   }
   const demoTracked = new Map<
@@ -138,14 +159,14 @@ function createModHandlers(directory: string) {
         : {
             revision: JSON.stringify(state.activeIds),
             configured: true,
-            mods: DEMO_MODS,
+            mods: mods,
             warnings: [],
             subscriptions: ['1001'],
             entries: state.activeIds.map((reference) => ({
               reference,
               id: reference,
-              name: DEMO_MODS.find((mod) => mod.id === reference)?.name ?? null,
-              available: DEMO_MODS.some((mod) => mod.id === reference),
+              name: mods.find((mod) => mod.id === reference)?.name ?? null,
+              available: mods.some((mod) => mod.id === reference),
             })),
             packs: state.packs.map((pack) => ({
               name: pack.name,
@@ -167,12 +188,12 @@ function createModHandlers(directory: string) {
         return
       }
       const pack = state.packs.find((item) => item.name === params?.name)
-      if (!pack || pack.modIds.some((id) => !DEMO_MODS.some((mod) => mod.id === id)))
+      if (!pack || pack.modIds.some((id) => !mods.some((mod) => mod.id === id)))
         throw new Error('MOD_MISSING')
       state.activeIds = [...pack.modIds]
     },
     mods_state: () => ({
-      mods: DEMO_MODS,
+      mods: mods,
       packs: state.packs,
       warnings: [],
       dataDirectory: 'C:\\Users\\tester\\Documents\\Paradox Interactive\\' + directory,
@@ -215,7 +236,7 @@ function createModHandlers(directory: string) {
       (params?.pack as Modpack).modIds.map((id) => ({
         id,
         revision: 'demo:1',
-        status: DEMO_MODS.some((mod) => mod.id === id && mod.isAvailable) ? 'installed' : 'missing',
+        status: mods.some((mod) => mod.id === id && mod.isAvailable) ? 'installed' : 'missing',
         expected: null,
         actual: null,
         detail: null,
@@ -371,10 +392,18 @@ function createModHandlers(directory: string) {
   return handlers
 }
 const hoi4Handlers = createModHandlers('Hearts of Iron IV')
+const citiesHandlers = createModHandlers('Cities_Skylines')
 const eu4Handlers = createModHandlers('Europa Universalis IV')
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
   list_apps: () => [...state.apps],
   mods_adapters: () => [
+    {
+      executable: 'cities',
+      gameId: 'cities_skylines',
+      steamAppId: 255710,
+      directory: 'Cities_Skylines',
+      deepAnalysis: false,
+    },
     {
       executable: 'hoi4',
       gameId: 'hoi4',
@@ -394,7 +423,11 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     Object.keys(hoi4Handlers).map((key) => [
       key,
       (params: Record<string, unknown> | null) =>
-        (params?.game === 'Europa Universalis IV' ? eu4Handlers : hoi4Handlers)[key](params),
+        (params?.game === 'Cities: Skylines'
+          ? citiesHandlers
+          : params?.game === 'Europa Universalis IV'
+            ? eu4Handlers
+            : hoi4Handlers)[key](params),
     ]),
   ),
   save_app: (params) => {

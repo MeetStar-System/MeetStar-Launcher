@@ -32,7 +32,15 @@ pub(super) const EU4: Profile = Profile {
     directory: "Europa Universalis IV",
     deep_analysis: true,
 };
-/// 支持启停与整合包切换的游戏。
+/// 都市天际线独立读写 CGSF，目录相对系统用户数据根。
+pub(crate) const CITIES: Profile = Profile {
+    executable: "cities",
+    game_id: "cities_skylines",
+    steam_app_id: 255710,
+    directory: "Cities_Skylines",
+    deep_analysis: false,
+};
+/// 共享 Paradox 描述文件的游戏。
 pub(crate) const PROFILES: &[Profile] = &[HOI4, EU4];
 
 /// 游戏适配器及其配置格式。
@@ -46,20 +54,20 @@ impl Kind {
     pub(crate) fn storage_id(self) -> &'static str {
         match self {
             Self::Paradox(p) => p.game_id,
-            Self::Cities => "cities_skylines",
+            Self::Cities => CITIES.game_id,
         }
     }
-    pub(super) fn app_id(self) -> u32 {
+    pub(crate) fn app_id(self) -> u32 {
         match self {
             Self::Paradox(p) => p.steam_app_id,
-            Self::Cities => 255710,
+            Self::Cities => CITIES.steam_app_id,
         }
     }
     /// 缺少启用列表支持时拒绝配置及订阅操作。
     pub(crate) fn profile(self) -> Result<Profile, String> {
         match self {
             Self::Paradox(p) => Ok(p),
-            Self::Cities => Err("MOD_UNSUPPORTED: 游戏未适配启用列表".into()),
+            Self::Cities => Err("MOD_UNSUPPORTED: 游戏不支持 Paradox 脚本分析".into()),
         }
     }
 }

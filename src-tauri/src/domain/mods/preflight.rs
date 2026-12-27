@@ -80,10 +80,9 @@ pub fn check(game: &str, documents: &Path, pack: &Modpack) -> Result<impl Serial
         return Err(stale.into());
     }
     let revision = format!("{}:{}", record.id, record.current().number);
-    let subscriptions = if matches!(kind, Kind::Paradox(_))
-        && items
-            .iter()
-            .any(|i| i.status == "missing" && i.id.starts_with("steam:"))
+    let subscriptions = if items
+        .iter()
+        .any(|i| i.status == "missing" && i.id.starts_with("steam:"))
     {
         super::online::cached_subscriptions(kind.app_id())
     } else {

@@ -12,7 +12,7 @@ export interface InstalledMod {
   name: string
   version: string | null
   supportedVersion: string | null
-  source: 'local' | 'steam' | 'paradox'
+  source: 'local' | 'steam' | 'paradox' | 'builtin'
   isAvailable: boolean
   iconPath?: string | null
 }

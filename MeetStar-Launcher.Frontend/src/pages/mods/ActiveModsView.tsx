@@ -22,6 +22,7 @@ export default function ActiveModsView({ onLaunchCurrent, ...props }: Props) {
   if (editing) return <ModsView {...props} onBack={() => setEditing(false)} />
   return (
     <CurrentMods
+      cities={props.cities}
       game={props.game}
       launching={props.launching}
       onBack={props.onBack}
@@ -33,13 +34,14 @@ export default function ActiveModsView({ onLaunchCurrent, ...props }: Props) {
 }
 
 function CurrentMods({
+  cities,
   game,
   launching,
   onBack,
   onEdit,
   onLaunch,
   errorMessage,
-}: Pick<ModsViewProps, 'game' | 'launching' | 'onBack' | 'errorMessage'> & {
+}: Pick<ModsViewProps, 'cities' | 'game' | 'launching' | 'onBack' | 'errorMessage'> & {
   onEdit: () => void
   onLaunch: () => void
 }) {
@@ -161,7 +163,7 @@ function CurrentMods({
             available: mod.isAvailable,
             index: -1,
           })),
-        ...Array.from(subscribed)
+        ...Array.from(cities ? [] : subscribed)
           .filter((id) => !installed.has(id) && !enabled.has(id))
           .map((id) => ({ id, reference: id, name: id, available: false, index: -1 })),
       ].filter((row) =>
@@ -378,7 +380,7 @@ function CurrentMods({
               })}
             </ol>
           </div>
-          <p className="mods-subtitle">{t('mods.switchHint')}</p>
+          <p className="mods-subtitle">{t(cities ? 'mods.citiesHint' : 'mods.switchHint')}</p>
         </>
       )}
     </section>

@@ -12,7 +12,7 @@ pub(crate) use events::{begin, cancel};
 mod adapters;
 mod dotnet;
 mod paradox;
-pub(crate) use adapters::{game_kind, Kind, PROFILES};
+pub(crate) use adapters::{game_kind, Kind, CITIES, PROFILES};
 mod import;
 mod manifest;
 pub mod online;
@@ -62,6 +62,33 @@ pub struct ModState {
     pub data_directory: String,
     pub warnings: Vec<String>,
     pub locked_packs: Vec<String>,
+}
+
+#[derive(serde::Serialize)]
+struct Active {
+    revision: String,
+    configured: bool,
+    entries: Vec<ActiveEntry>,
+    packs: Vec<PackChoice>,
+    mods: Vec<InstalledMod>,
+    warnings: Vec<String>,
+    subscriptions: Option<Vec<String>>,
+}
+
+#[derive(serde::Serialize)]
+struct ActiveEntry {
+    reference: String,
+    name: Option<String>,
+    available: bool,
+    id: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct PackChoice {
+    name: String,
+    count: usize,
+    locked: bool,
+    matches: bool,
 }
 
 struct Entry {
@@ -158,8 +185,7 @@ pub fn analyze(
     }
     let (entries, warnings) = match kind {
         Kind::Paradox(p) => paradox::scan(p, &p.data_dir(documents_dir))?,
-        // 内置根不可从库外定位且 builtin 条目不可被引用，分析时省略。
-        Kind::Cities => cs::scan_user_only()?,
+        Kind::Cities => cs::scan_game(game)?,
     };
     let mut report = analysis::analyze(&entries, &pack.mod_ids, run);
     report.warnings.extend(warnings);
@@ -361,17 +387,8 @@ pub fn lock_content(
             entries
         }
         Kind::Cities => {
-            // C:S 快照从扫描条目复制；内置模组不可被整合包引用。
             let item = require_game(lib, game)?.0;
-            let game_dir = Path::new(&item.executable_path)
-                .parent()
-                .ok_or("MOD_INVALID: 游戏目录无效")?
-                .to_path_buf();
-            let (entries, _) = cs::scan(&game_dir)?;
-            entries
-                .into_iter()
-                .filter(|entry| entry.info.source != "builtin")
-                .collect()
+            cs::scan(Path::new(&item.executable_path))?.0
         }
     };
     let root = revisions::object_dir();
@@ -528,7 +545,10 @@ pub fn active(
     documents: &Path,
     known: Option<&str>,
 ) -> Result<impl Serialize, String> {
-    let (_, kind) = require_game(lib, game)?;
+    let (item, kind) = require_game(lib, game)?;
+    if kind == Kind::Cities {
+        return cs::active(Path::new(&item.executable_path), known);
+    }
     let p = kind.profile()?;
     paradox::active(p, &p.data_dir(documents), known, || {
         load_records(&packs_path(kind))
@@ -560,13 +580,31 @@ pub fn toggle(
     enable_id: Option<&str>,
     disable_index: Option<usize>,
 ) -> Result<(), String> {
-    let p = require_game(lib, game)?.1.profile()?;
+    let (item, kind) = require_game(lib, game)?;
+    if kind == Kind::Cities {
+        return cs::toggle(
+            Path::new(&item.executable_path),
+            known,
+            enable_id,
+            disable_index,
+        );
+    }
+    let p = kind.profile()?;
     paradox::toggle(p, &p.data_dir(documents), known, enable_id, disable_index)
 }
 
 /// 明确选择整合包后应用；空名称清空启用列表，校验失败时不替换配置。
 pub fn apply(lib: &Library, game: &str, documents: &Path, name: &str) -> Result<(), String> {
-    let (_, kind) = require_game(lib, game)?;
+    let (item, kind) = require_game(lib, game)?;
+    if kind == Kind::Cities {
+        let ids = if name.is_empty() {
+            vec![]
+        } else {
+            read_record(kind, name)?.pack.mod_ids
+        };
+        cs::apply_ids(&ids, Path::new(&item.executable_path))?;
+        return Ok(());
+    }
     let p = kind.profile()?;
     if name.is_empty() {
         paradox::apply_entries(

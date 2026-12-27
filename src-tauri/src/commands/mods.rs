@@ -356,6 +356,9 @@ pub fn modpack_rollback(
 #[tauri::command]
 pub fn mods_adapters() -> impl serde::Serialize {
     mods::PROFILES
+        .iter()
+        .chain([&mods::CITIES])
+        .collect::<Vec<_>>()
 }
 
 /// 获取游戏用户目录中的模组和已保存整合包，目录读取失败时返回 MOD_IO。
@@ -432,7 +435,7 @@ pub async fn mods_subscriptions(app: AppHandle, game: String) -> Result<Vec<Stri
         let kind = with_library(&state, |lib| {
             mods::require_game(lib, &game).map(|(_, kind)| kind)
         })?;
-        crate::domain::account::workshop_subscriptions(kind.profile()?.steam_app_id)
+        crate::domain::account::workshop_subscriptions(kind.app_id())
     })
     .await
     .map_err(|e| format!("MOD_IO: {e}"))?

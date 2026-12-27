@@ -39,13 +39,14 @@ pub(super) fn numeric_id(id: &str) -> bool {
 
 fn valid_reference(game_id: &str, source: &str, id: &str) -> bool {
     match source {
-        "steam" | "paradox" => numeric_id(id),
+        "steam" => numeric_id(id),
+        "paradox" if game_id != "cities_skylines" => numeric_id(id),
         // HOI4 本地引用指向注册描述文件；C:S 本地引用指向用户模组目录。
         "local" if super::PROFILES.iter().any(|p| p.game_id == game_id) => {
             super::import::portable_component(id) && id.to_ascii_lowercase().ends_with(".mod")
         }
-        "local" if game_id == "cities_skylines" => {
-            super::import::portable_component(id) && id.starts_with("msl_local_")
+        "local" | "builtin" if game_id == "cities_skylines" => {
+            super::import::portable_component(id) && !id.starts_with('_')
         }
         _ => false,
     }
@@ -180,6 +181,24 @@ pub(super) fn write_versioned(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cities_references_are_scoped_to_the_game() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cities.mslmodpack");
+        let pack = Modpack {
+            name: "City".into(),
+            mod_ids: vec![
+                "builtin:UnlimitedMoney".into(),
+                "local:Traffic".into(),
+                "steam:456".into(),
+            ],
+        };
+        write_versioned(&path, &pack, "cities_skylines", None).unwrap();
+        assert_eq!(read_versioned(&path, "cities_skylines").unwrap().0, pack);
+        assert!(write_versioned(&path, &pack, "hoi4", None).is_err());
+        assert!(!valid_reference("cities_skylines", "builtin", "../escape"));
+    }
 
     #[test]
     fn round_trip_preserves_order_and_rejects_invalid_reference() {

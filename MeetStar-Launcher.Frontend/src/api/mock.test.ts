@@ -69,6 +69,17 @@ describe('mock 宿主', () => {
     }
   })
 
+  it('都市天际线识别内置插件并禁用脚本深入分析', async () => {
+    const adapters = await loadModAdapters()
+    const cities = (await loadApps()).find(
+      (app) => modAdapter(app, adapters)?.gameId === 'cities_skylines',
+    )!
+    expect(modAdapter(cities, adapters)).toMatchObject({ steamAppId: 255710, deepAnalysis: false })
+    expect((await loadMods(cities.name)).mods).toContainEqual(
+      expect.objectContaining({ source: 'builtin', id: 'builtin:UnlimitedMoney' }),
+    )
+  })
+
   it('整合包经 IPC 保存顺序、改名、删除', async () => {
     const apps = await loadApps()
     const adapters = await loadModAdapters()

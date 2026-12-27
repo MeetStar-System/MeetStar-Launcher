@@ -202,7 +202,12 @@ export default {
     unavailable: '模组列表读取失败，请重新扫描。',
     deleteConfirm: '删除整合包“{name}”？模组文件将保留。',
     discardChanges: '放弃尚未保存的整合包修改？',
-    source: { local: '本地', steam: 'Steam 创意工坊', paradox: 'Paradox Mods' },
+    citiesSelection: '已选插件',
+    citiesEmpty: '尚未选择插件。',
+    citiesLocal: '选择包含 IUserMod 插件 DLL 的目录或 ZIP。',
+    citiesHint: '切换整合包和停用全部会影响内置插件。游戏按本机目录加载，列表顺序仅用于整理。',
+    citiesLock: '快照用于保留历史，启动仍使用本机安装的插件。要保存快照吗？',
+    source: { builtin: '内置', local: '本地', steam: 'Steam 创意工坊', paradox: 'Paradox Mods' },
   },
   downloads: {
     restart: '重新下载',
@@ -286,6 +291,7 @@ export default {
   error: {
     modIo: '读取或写入模组配置失败，请检查游戏目录与权限。',
     modInvalid: '整合包名称或配置无效，请检查是否重名。',
+    modGameRunning: '请先退出游戏，再修改模组配置。',
     modMissing: '整合包包含缺失模组，请重新扫描。',
     modUnsupported: '当前游戏尚未支持 Mod 管理。',
     actionFailed: '操作失败',

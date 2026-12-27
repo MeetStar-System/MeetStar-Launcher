@@ -53,9 +53,9 @@ pub(super) fn data_dir() -> PathBuf {
 
 /// 可执行文件是否属于 C:S 1（`Cities.exe`）。
 pub(super) fn is_cities(executable_path: &str) -> bool {
-    Path::new(executable_path)
-        .file_stem()
-        .is_some_and(|stem| stem.eq_ignore_ascii_case(EXECUTABLE_STEM))
+    Path::new(executable_path).file_name().is_some_and(|stem| {
+        stem.eq_ignore_ascii_case(EXECUTABLE_STEM) || stem.eq_ignore_ascii_case("cities.exe")
+    })
 }
 
 /// .NET `Path.GetFileNameWithoutExtension` 对最后一段目录名的语义：
@@ -105,10 +105,12 @@ fn children(path: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
-/// 扫描全部模组根。条目 ID：`local:<目录名>`、`steam:<工坊 ID>`；内置模组
-/// 以 `builtin:<目录名>` 列出仅供展示，整合包引用会在应用时拒绝。
-/// `game_dir` 为游戏可执行文件所在目录，内置根由它推导。
-pub(super) fn scan(game_dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
+/// 所有入口传入游戏可执行文件，内置插件相对程序所在目录定位。
+pub(super) fn scan(executable: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
+    let game_dir = executable
+        .parent()
+        .filter(|dir| dir.is_absolute())
+        .ok_or("MOD_INVALID: 游戏目录无效")?;
     let user_root = data_dir().join("Addons").join("Mods");
     let game_roots = builtin_roots(game_dir);
     let workshop_roots = workshop_dirs();
@@ -148,25 +150,13 @@ pub(super) fn scan(game_dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String>
     Ok((entries, warnings))
 }
 
-/// 仅扫描用户模组根（local 条目）；内置根需要游戏目录，工坊条目不参与
-/// 依赖分析，供整合包分析在库外调用。
-pub(super) fn scan_user_only() -> Result<(Vec<Entry>, Vec<String>), String> {
-    let user_root = data_dir().join("Addons").join("Mods");
-    let mut entries = Vec::new();
-    let mut warnings = Vec::new();
-    for path in children(&user_root)? {
-        if path.is_dir() && !is_underscored(&path) {
-            push_entry(&mut entries, &mut warnings, path, "local");
-        }
-    }
-    entries.sort_by(|left, right| {
-        left.info
-            .name
-            .to_lowercase()
-            .cmp(&right.info.name.to_lowercase())
-            .then(left.info.id.cmp(&right.info.id))
-    });
-    Ok((entries, warnings))
+/// 后台分析与下载对账不持有游戏库锁，从已保存的游戏定位内置插件。
+pub(super) fn scan_game(game: &str) -> Result<(Vec<Entry>, Vec<String>), String> {
+    let app = crate::domain::config::load_apps()?
+        .into_iter()
+        .find(|a| a.name == game && is_cities(&a.executable_path))
+        .ok_or("APP_NOT_FOUND: 游戏已移除")?;
+    scan(Path::new(&app.executable_path))
 }
 
 /// 内置模组根：游戏目录的 `Files/Mods`。游戏 IL 走 `<gameContentPath>/Mods`，
@@ -314,59 +304,169 @@ pub(super) fn enabled_key(mod_path: &Path) -> Result<String, String> {
     ))
 }
 
-/// 启动应用入口：先校验游戏未运行再按本机扫描写启用键。锁定修订仅存历史，
-/// 启用键只认本机真实目录路径。
-pub(super) fn apply_ids(mod_ids: &[String], game_dir: &Path) -> Result<AppliedConfig, String> {
-    if is_game_running() {
-        return Err("MOD_GAME_RUNNING: 请先退出都市天际线再切换整合包".into());
-    }
-    let (entries, _) = scan(game_dir)?;
-    apply_checked(mod_ids, &entries)
+fn config_path() -> PathBuf {
+    data_dir().join("userGameState.cgs")
 }
 
-/// 写键核心：选中写 true，其余本机可见且当前为 true 的写 false，
-/// 未出现键保持缺省 false。整文件读改写，其余字典条目字节级保留。
-fn apply_checked(mod_ids: &[String], entries: &[Entry]) -> Result<AppliedConfig, String> {
-    let path = data_dir().join("userGameState.cgs");
-    let mut document = cgsf::load(&path)?;
-    let selected: std::collections::HashSet<_> = mod_ids.iter().cloned().collect();
-    let mut referenced = 0usize;
+fn enabled_ids(document: &cgsf::Document, entries: &[Entry]) -> Result<Vec<String>, String> {
+    let mut ids = Vec::new();
     for entry in entries {
-        if entry.info.source == "builtin" {
-            continue;
+        if document.bool_value(&enabled_key(Path::new(&entry.reference))?) == Some(true) {
+            ids.push(entry.info.id.clone());
         }
-        if !selected.contains(&entry.info.id) {
-            continue;
+    }
+    Ok(ids)
+}
+
+pub(super) fn active(
+    executable: &Path,
+    known: Option<&str>,
+) -> Result<Option<super::Active>, String> {
+    use sha2::Digest;
+    let (document, previous) = cgsf::load(&config_path())?;
+    let cache = super::online::cached_subscriptions(super::Kind::Cities.app_id());
+    // 轮询只查配置与目录时间，避免每次都解析所有 DLL。
+    let mut roots = workshop_dirs();
+    roots.push(data_dir().join("Addons").join("Mods"));
+    roots.extend(builtin_roots(
+        executable.parent().ok_or("MOD_INVALID: 游戏目录无效")?,
+    ));
+    let mut times = Vec::new();
+    for root in roots {
+        let time = match fs::metadata(&root) {
+            Ok(meta) => Some(meta.modified().map_err(|e| format!("MOD_IO: {e}"))?),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("MOD_IO: {e}")),
+        };
+        times.push((root, time));
+    }
+    let mut hash = sha2::Sha256::new();
+    hash.update(previous.as_deref().unwrap_or_default());
+    hash.update(serde_json::to_vec(&(times, &cache)).map_err(|e| format!("MOD_IO: {e}"))?);
+    let revision = format!("{:x}", hash.finalize());
+    if known == Some(&revision) {
+        return Ok(None);
+    }
+    let (installed, mut warnings) = scan(executable)?;
+    let ids = enabled_ids(&document, &installed)?;
+    let selected: std::collections::HashSet<_> = ids.iter().collect();
+    let entries = installed
+        .iter()
+        .filter(|e| selected.contains(&e.info.id))
+        .map(|e| super::ActiveEntry {
+            reference: e.info.id.clone(),
+            name: Some(e.info.name.clone()),
+            available: true,
+            id: Some(e.info.id.clone()),
+        })
+        .collect();
+    let packs = super::load_records(&super::packs_path(super::Kind::Cities))?
+        .into_iter()
+        .map(|r| {
+            let count = r.pack.mod_ids.len();
+            let matches =
+                count == selected.len() && r.pack.mod_ids.iter().all(|id| selected.contains(id));
+            super::PackChoice {
+                count,
+                matches,
+                locked: r.current().locks.is_some(),
+                name: r.pack.name,
+            }
+        })
+        .collect();
+    let subscriptions = cache.unwrap_or_else(|e| {
+        warnings.push(e);
+        None
+    });
+    Ok(Some(super::Active {
+        revision,
+        configured: previous.is_some(),
+        entries,
+        packs,
+        mods: installed.into_iter().map(|e| e.info).collect(),
+        warnings,
+        subscriptions,
+    }))
+}
+
+pub(super) fn toggle(
+    executable: &Path,
+    known: &[String],
+    enable_id: Option<&str>,
+    disable_index: Option<usize>,
+) -> Result<(), String> {
+    let mut ids = known.to_vec();
+    match (enable_id, disable_index) {
+        (Some(id), None) if !ids.iter().any(|v| v == id) && ids.len() < 2000 => {
+            ids.push(id.to_owned())
         }
-        referenced += 1;
-        let key = enabled_key(Path::new(&entry.reference))?;
-        document.set_bool(&key, true);
+        (None, Some(index)) if index < ids.len() => {
+            ids.remove(index);
+        }
+        _ => return Err("MOD_INVALID: 无效的模组开关".into()),
     }
-    if referenced != selected.len() {
-        let missing: Vec<_> = selected
-            .iter()
-            .filter(|id| !entries.iter().any(|entry| &entry.info.id == *id))
-            .cloned()
-            .collect();
-        return Err(format!("MOD_MISSING: {}", missing.join(", ")));
+    write_ids(&ids, executable, Some(known)).map(|_| ())
+}
+
+pub(super) fn apply_ids(mod_ids: &[String], executable: &Path) -> Result<AppliedConfig, String> {
+    write_ids(mod_ids, executable, None)
+}
+
+fn write_ids(
+    ids: &[String],
+    executable: &Path,
+    known: Option<&[String]>,
+) -> Result<AppliedConfig, String> {
+    ensure_stopped()?;
+    let (entries, warnings) = scan(executable)?;
+    if !warnings.is_empty() {
+        return Err("MOD_IO: 插件扫描不完整，请检查扫描警告".into());
     }
+    apply_checked(ids, &entries, known, config_path(), ensure_stopped)
+}
+
+fn ensure_stopped() -> Result<(), String> {
+    if process_exists(EXECUTABLE_STEM)? {
+        return Err("MOD_GAME_RUNNING: 请先退出都市天际线再切换整合包".into());
+    }
+    Ok(())
+}
+
+fn apply_checked(
+    ids: &[String],
+    entries: &[Entry],
+    known: Option<&[String]>,
+    path: PathBuf,
+    guard: impl FnOnce() -> Result<(), String>,
+) -> Result<AppliedConfig, String> {
+    let (mut document, previous) = cgsf::load(&path)?;
+    if let Some(known) = known {
+        if known != enabled_ids(&document, entries)? {
+            return Err("MOD_INVALID: 游戏配置已变化，请刷新后重试".into());
+        }
+    }
+    let mut selected: std::collections::HashSet<_> = ids.iter().collect();
+    let mut seen = std::collections::HashSet::new();
     for entry in entries {
-        if entry.info.source == "builtin" || selected.contains(&entry.info.id) {
-            continue;
+        if !seen.insert(&entry.info.id) {
+            return Err("MOD_INVALID: 重复的插件标识".into());
         }
         let key = enabled_key(Path::new(&entry.reference))?;
-        if document.bool_value(&key) == Some(true) {
-            document.set_bool(&key, false);
+        let enabled = selected.remove(&entry.info.id);
+        if enabled || document.bool_value(&key) == Some(true) {
+            document.set_bool(&key, enabled);
         }
     }
-    let previous = match fs::read(&path) {
-        Ok(bytes) => Some(bytes),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-        Err(e) => return Err(format!("MOD_IO: {e}")),
-    };
+    if !selected.is_empty() {
+        return Err("MOD_MISSING: 插件未安装".into());
+    }
     if let Some(bytes) = &previous {
         atomic_write(&path.with_extension("cgs.msl.bak"), bytes)
             .map_err(|e| format!("MOD_IO: {e}"))?;
+    }
+    guard()?;
+    if cgsf::load(&path)?.1 != previous {
+        return Err("MOD_IO: 游戏配置已变化，请刷新后再试".into());
     }
     cgsf::save(&path, &document)?;
     Ok(AppliedConfig { path, previous })
@@ -375,12 +475,8 @@ fn apply_checked(mod_ids: &[String], entries: &[Entry]) -> Result<AppliedConfig,
 // ---------- 进程守卫 ----------
 
 /// 游戏运行中拒绝写设置：游戏退出时会整体覆写 userGameState.cgs。
-fn is_game_running() -> bool {
-    process_exists(EXECUTABLE_STEM)
-}
-
 #[cfg(target_os = "windows")]
-fn process_exists(name: &str) -> bool {
+fn process_exists(name: &str) -> Result<bool, String> {
     use windows_sys::Win32::Foundation::HANDLE;
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
@@ -390,13 +486,13 @@ fn process_exists(name: &str) -> bool {
     const INVALID_HANDLE: HANDLE = -1isize as HANDLE;
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot == INVALID_HANDLE {
-        return false;
+        return Err(format!("MOD_IO: {}", std::io::Error::last_os_error()));
     }
     let mut entry = PROCESSENTRY32W {
         dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
         ..unsafe { std::mem::zeroed() }
     };
-    let mut found = false;
+    let mut result = Err("MOD_IO: 无法枚举游戏进程".into());
     unsafe {
         if Process32FirstW(snapshot, &mut entry) != 0 {
             loop {
@@ -408,30 +504,48 @@ fn process_exists(name: &str) -> bool {
                 if String::from_utf16_lossy(&entry.szExeFile[..length])
                     .eq_ignore_ascii_case(&format!("{name}.exe"))
                 {
-                    found = true;
+                    result = Ok(true);
                     break;
                 }
                 if Process32NextW(snapshot, &mut entry) == 0 {
+                    let error = std::io::Error::last_os_error();
+                    if error.raw_os_error()
+                        == Some(windows_sys::Win32::Foundation::ERROR_NO_MORE_FILES as i32)
+                    {
+                        result = Ok(false);
+                    }
                     break;
                 }
             }
         }
         windows_sys::Win32::Foundation::CloseHandle(snapshot);
     }
-    found
+    result
 }
 
 #[cfg(target_os = "macos")]
-fn process_exists(name: &str) -> bool {
+fn process_exists(name: &str) -> Result<bool, String> {
     std::process::Command::new("pgrep")
         .arg("-x")
         .arg(name)
         .output()
-        .map(|out| out.status.success())
-        .unwrap_or(false)
+        .map_err(|e| format!("MOD_IO: {e}"))
+        .and_then(|out| match out.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err("MOD_IO: 无法枚举游戏进程".into()),
+        })
 }
 
 // ---------- 导入 ----------
+
+/// 在提交临时目录前检查插件，避免把纯资产包安装成不可见的模组。
+pub(super) fn validate_plugin(root: &Path) -> Result<(), String> {
+    if mod_entry(root.to_path_buf(), "local")?.is_none() {
+        return Err("MOD_INVALID: 缺少 IUserMod 插件".into());
+    }
+    Ok(())
+}
 
 /// 安装到用户模组目录 `Addons/Mods`，命名沿用 import 的 msl_local_ 约定，
 /// 返回条目 ID。目录导入要求目标卷同盘以支撑导入守卫的原子改名。
@@ -456,6 +570,86 @@ pub(super) fn import(source: &Path, local_name: Option<&str>) -> Result<String, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "通过 MSL_TEST_CITIES 指定 Cities.exe，仅扫描真实插件"]
+    fn installed_plugins() {
+        let path = PathBuf::from(std::env::var_os("MSL_TEST_CITIES").unwrap());
+        let (entries, warnings) = scan(&path).unwrap();
+        let builtin = entries
+            .iter()
+            .filter(|e| e.info.source == "builtin")
+            .count();
+        eprintln!(
+            "{} plugins, {builtin} builtins, {} warnings",
+            entries.len(),
+            warnings.len()
+        );
+        assert!(entries
+            .iter()
+            .any(|e| e.info.id == "builtin:UnlimitedMoney"));
+        let state = active(&path, None).unwrap().unwrap();
+        assert!(active(&path, Some(&state.revision)).unwrap().is_none());
+    }
+
+    #[test]
+    fn builtin_selection_preserves_settings_and_rejects_stale_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("userGameState.cgs");
+        let id = "builtin:UnlimitedMoney".to_string();
+        let entries = [Entry {
+            info: InstalledMod {
+                id: id.clone(),
+                name: "Money".into(),
+                source: "builtin".into(),
+                version: None,
+                supported_version: None,
+                is_available: true,
+            },
+            reference: dir
+                .path()
+                .join("UnlimitedMoney")
+                .to_string_lossy()
+                .into_owned(),
+            generated: None,
+            content: None,
+            details: descriptor::Details {
+                fields: Default::default(),
+                dependencies: None,
+                replace_paths: vec![],
+                portable_text: String::new(),
+            },
+        }];
+        let ids = vec![id];
+        let apply = |selection: &[String], known: &[String]| {
+            apply_checked(selection, &entries, Some(known), path.clone(), || Ok(()))
+        };
+        let first = apply(&ids, &[]).unwrap();
+        assert!(apply(&[], &[]).is_err());
+        assert!(apply(&["steam:42".into()], &ids).is_err());
+        first.restore().unwrap();
+        assert!(!path.exists());
+        let mut document = cgsf::Document::default();
+        document.set_bool("keep", true);
+        cgsf::save(&path, &document).unwrap();
+        apply(&ids, &[]).unwrap();
+        let enabled = fs::read(&path).unwrap();
+        let disabled = apply(&[], &ids).unwrap();
+        let (document, _) = cgsf::load(&path).unwrap();
+        assert_eq!(document.bool_value("keep"), Some(true));
+        assert!(enabled_ids(&document, &entries).unwrap().is_empty());
+        assert_eq!(
+            fs::read(path.with_extension("cgs.msl.bak")).unwrap(),
+            enabled
+        );
+        disabled.restore().unwrap();
+        assert_eq!(fs::read(&path).unwrap(), enabled);
+        assert!(apply_checked(&[], &entries, None, path.clone(), || Err(
+            "MOD_GAME_RUNNING: test".into()
+        ))
+        .is_err());
+        assert_eq!(fs::read(&path).unwrap(), enabled);
+    }
 
     #[test]
     fn directory_stem_matches_dotnet_semantics() {

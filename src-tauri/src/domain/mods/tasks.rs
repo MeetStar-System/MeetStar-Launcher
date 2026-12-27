@@ -217,7 +217,7 @@ pub(super) fn scan_game(
 ) -> Result<(Vec<super::Entry>, Vec<String>), String> {
     match super::mod_kind_for(game)? {
         Some(super::Kind::Paradox(p)) => super::paradox::scan(p, &p.data_dir(documents)),
-        Some(super::Kind::Cities) => super::cs::scan_user_only(),
+        Some(super::Kind::Cities) => super::cs::scan_game(game),
         None => Err("MOD_UNSUPPORTED: 游戏未适配模组扫描".into()),
     }
 }

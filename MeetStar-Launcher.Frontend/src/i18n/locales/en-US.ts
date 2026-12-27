@@ -205,7 +205,19 @@ export default {
     unavailable: 'Failed to load mods. Please rescan.',
     deleteConfirm: 'Delete modpack “{name}”? Mod files will be kept.',
     discardChanges: 'Discard unsaved modpack changes?',
-    source: { local: 'Local', steam: 'Steam Workshop', paradox: 'Paradox Mods' },
+    citiesSelection: 'Selected plugins',
+    citiesEmpty: 'No plugins selected.',
+    citiesLocal: 'Choose a folder or ZIP containing an IUserMod plugin DLL.',
+    citiesHint:
+      'Switching packs and disabling all also affect built-in plugins. The game loads installed plugins independently of list order.',
+    citiesLock:
+      'Snapshots preserve history. The game still loads installed plugins. Save a snapshot?',
+    source: {
+      builtin: 'Built-in',
+      local: 'Local',
+      steam: 'Steam Workshop',
+      paradox: 'Paradox Mods',
+    },
   },
   downloads: {
     restart: 'Download again',
@@ -289,6 +301,7 @@ export default {
   error: {
     modIo: 'Could not read or write mod configuration. Check the game directory and permissions.',
     modInvalid: 'Invalid modpack name or configuration. Check for duplicate names.',
+    modGameRunning: 'Exit the game before changing enabled mods.',
     modMissing: 'The modpack contains missing mods. Please rescan.',
     modUnsupported: 'Mod management is unavailable for this game.',
     actionFailed: 'The action failed',

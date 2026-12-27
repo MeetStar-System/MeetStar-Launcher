@@ -25,6 +25,7 @@ const CODE_TO_KEY: Record<string, string> = {
   [IpcErrorCode.CONFIG_IO]: 'error.configIo',
   [IpcErrorCode.MOD_IO]: 'error.modIo',
   [IpcErrorCode.MOD_INVALID]: 'error.modInvalid',
+  [IpcErrorCode.MOD_GAME_RUNNING]: 'error.modGameRunning',
   [IpcErrorCode.MOD_MISSING]: 'error.modMissing',
   [IpcErrorCode.MOD_UNSUPPORTED]: 'error.modUnsupported',
   [IpcErrorCode.METHOD_NOT_FOUND]: 'error.methodNotFound',
