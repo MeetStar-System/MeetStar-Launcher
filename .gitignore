@@ -27,3 +27,7 @@ Thumbs.db
 
 # 本地账户构建配置
 /.env
+
+/.memory/
+/.dsh-shots/
+/.playwright-cli/
