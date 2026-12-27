@@ -1791,7 +1791,7 @@ function RecentCard({
   }, [])
   useLayoutEffect(() => {
     if (!open || !root.current) return
-    const tweens = playStaggerEnter(root.current, '.recent-list button', 'rise', 5)
+    const tweens = playStaggerEnter(root.current, '.recent-list button', 'soft-reveal', 5)
     function outside(e: Event) {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
     }
@@ -1842,7 +1842,12 @@ function RecentCard({
           </small>
           <strong>{app.name}</strong>
         </span>
-        <Icon name="player-play-filled" size={15} />
+        <svg className="recent-play" viewBox="0 0 32 32" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M12 10.9a1.4 1.4 0 0 1 2.1-1.2l8.2 5.1a1.4 1.4 0 0 1 0 2.4l-8.2 5.1a1.4 1.4 0 0 1-2.1-1.2z"
+          />
+        </svg>
       </button>
     )
   }

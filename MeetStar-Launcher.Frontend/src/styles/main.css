@@ -1013,7 +1013,9 @@ svg {
   color: var(--ink);
 }
 .home-recent {
-  bottom: 12px;
+  left: auto;
+  right: 0;
+  bottom: 0;
   display: flex;
   align-items: center;
   width: 326px;
@@ -1073,9 +1075,23 @@ svg {
   border-radius: 10px;
   object-fit: cover;
 }
-.recent-row svg:last-child {
-  margin-right: 6px;
+.recent-play {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent-soft);
   color: var(--accent-text);
+}
+.recent-list .recent-play {
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  color: var(--ink-2);
+}
+.recent-row:enabled:is(:hover, :focus-visible) .recent-play {
+  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 .recent-toggle {
   width: 34px;
@@ -1200,8 +1216,8 @@ svg {
   .recent-row:enabled:hover img {
     transform: scale(1.07) rotate(-3deg);
   }
-  .recent-row:enabled:hover svg:last-child {
-    transform: translateX(2px) scale(1.14);
+  .recent-row:enabled:hover .recent-play {
+    transform: scale(1.08);
   }
   .recent-row:enabled:active img {
     transform: scale(0.94);
