@@ -2,7 +2,17 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { installMockHost, mockMethods } from './mock'
 import { invokeCommand, IpcError } from './ipc'
 import { loadApps, removeApp, saveApp } from './bridge'
-import { deleteModpack, loadMods, saveModpack, loadModAdapters, modAdapter } from './mods'
+import {
+  subscribeMod,
+  readActiveMods,
+  applyMods,
+  removeMod,
+  deleteModpack,
+  loadMods,
+  saveModpack,
+  loadModAdapters,
+  modAdapter,
+} from './mods'
 
 describe('mock 宿主', () => {
   beforeAll(() => {
@@ -113,5 +123,29 @@ describe('mock 宿主', () => {
       await deleteModpack(game, pack.name)
       await deleteModpack(game, renamed.name)
     }
+  })
+
+  it.each(['hoi4', 'eu4'])('重新订阅保留 %s 的当前选择、文件与整合包', async (gameId) => {
+    const adapters = await loadModAdapters()
+    const game = (await loadApps()).find(
+      (app) => modAdapter(app, adapters)?.gameId === gameId,
+    )!.name
+    const keep = gameId === 'hoi4'
+    await applyMods(game, 'Demo')
+    await removeMod(game, 'steam:1001', ['steam:1001'], keep)
+    const before = structuredClone(await readActiveMods(game))
+    const packs = structuredClone((await loadMods(game)).packs)
+    expect(before?.entries.map((entry) => entry.id)).toEqual(
+      keep ? ['local:msl_local_steam_1001.mod'] : [],
+    )
+    expect(before?.workshopNames?.['1001']).toBeTruthy()
+    expect(before?.subscriptions).not.toContain('1001')
+    await subscribeMod(game, '1001')
+    expect((await subscribeMod(game, '1001')).filter((id) => id === '1001')).toHaveLength(1)
+    const after = await readActiveMods(game)
+    expect(after?.subscriptions).toContain('1001')
+    expect(after?.entries).toEqual(before?.entries)
+    expect(after?.mods).toEqual(before?.mods)
+    expect((await loadMods(game)).packs).toEqual(packs)
   })
 })

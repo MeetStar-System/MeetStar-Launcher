@@ -10,6 +10,7 @@ import {
   openModPage,
   openModFolder,
   removeMod,
+  subscribeMod,
   type ActiveMods,
 } from '../../api/mods'
 import Btn from '../../components/ui/Btn'
@@ -36,6 +37,10 @@ export default function ActiveModsView({ onLaunchCurrent, ...props }: Props) {
       errorMessage={props.errorMessage}
     />
   )
+}
+
+function localWorkshopId(id: string | null | undefined): string | undefined {
+  return /^local:msl_local_steam_([1-9][0-9]{0,19})(?:_[0-9]+)?(?:\.mod)?$/.exec(id ?? '')?.[1]
 }
 
 function CurrentMods({
@@ -165,6 +170,13 @@ function CurrentMods({
   const subscribed = new Set(subscriptions?.map((id) => 'steam:' + id))
   const installed = new Map(active?.mods.map((mod) => [mod.id, mod]))
   const enabled = new Set(active?.entries.map((entry) => entry.id))
+  const names = active?.workshopNames ?? {}
+  const copies = new Set(active?.mods.map((mod) => localWorkshopId(mod.id)))
+  const workshopRows = new Set(cities ? [] : subscribed)
+  for (const key of Object.keys(names)) {
+    const id = 'steam:' + key
+    if (subscribed.has(id) || !copies.has(key)) workshopRows.add(id)
+  }
   const rows = active
     ? [
         ...active.entries.map((entry, index) => ({
@@ -180,7 +192,7 @@ function CurrentMods({
               !enabled.has(mod.id) &&
               (mod.isAvailable ||
                 mod.source !== 'steam' ||
-                subscribed.has(mod.id) ||
+                workshopRows.has(mod.id) ||
                 !subscriptions),
           )
           .map((mod) => ({
@@ -190,9 +202,15 @@ function CurrentMods({
             available: mod.isAvailable,
             index: -1,
           })),
-        ...Array.from(cities ? [] : subscribed)
+        ...Array.from(workshopRows)
           .filter((id) => !installed.has(id) && !enabled.has(id))
-          .map((id) => ({ id, reference: id, name: id, available: false, index: -1 })),
+          .map((id) => ({
+            id,
+            reference: id,
+            name: names[id.slice(6)] ?? id,
+            available: false,
+            index: -1,
+          })),
       ].filter((row) =>
         [modSearchText(row.id, row.name), row.reference].some((text) =>
           text?.toLowerCase().includes(query.trim().toLowerCase()),
@@ -347,6 +365,13 @@ function CurrentMods({
                 const isSubscribed = id && subscribed.has(id)
                 const pending = isSubscribed && !available
                 const [provider, itemId] = id?.split(':') ?? []
+                const original = localWorkshopId(id)
+                const workshopId = original ?? (provider === 'steam' ? itemId : undefined)
+                const canResubscribe =
+                  active.canUnsubscribe &&
+                  workshopId &&
+                  !subscribed.has('steam:' + workshopId) &&
+                  (original || subscriptions || names[workshopId])
                 return (
                   <li
                     className="mods-row mods-item"
@@ -360,7 +385,7 @@ function CurrentMods({
                       <span className="mods-row-meta">
                         {name !== reference && <span>{reference}</span>}
                         {mod?.version && <span>{mod.version}</span>}
-                        {!available && (
+                        {!available && !canResubscribe && (
                           <span className="mods-missing">
                             {t(pending ? 'mods.waitingInstall' : 'mods.fileMissing')}
                           </span>
@@ -389,6 +414,19 @@ function CurrentMods({
                           {t(provider === 'steam' ? 'mods.viewWorkshop' : 'mods.openPage')}
                         </Btn>
                       )}
+                      {canResubscribe && workshopId && (
+                        <Btn
+                          disabled={locked}
+                          onClick={() =>
+                            void perform(async () => {
+                              const ids = await subscribeMod(game, workshopId)
+                              setSynced({ cache: JSON.stringify(active.subscriptions), ids })
+                            })
+                          }
+                        >
+                          {t('mods.resubscribe')}
+                        </Btn>
+                      )}
                       {id && mod?.isAvailable && (
                         <Btn
                           size="sm"
@@ -404,7 +442,7 @@ function CurrentMods({
                       {id &&
                         ((provider === 'steam' &&
                           active.canUnsubscribe &&
-                          (isSubscribed || !subscriptions)) ||
+                          (isSubscribed || (!subscriptions && !canResubscribe))) ||
                           (mod?.isAvailable &&
                             (provider === 'local' || provider === 'paradox'))) && (
                           <Btn

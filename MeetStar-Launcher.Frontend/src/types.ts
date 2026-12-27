@@ -24,6 +24,7 @@ export interface Modpack {
 }
 
 export interface ModState {
+  canSubscribe?: boolean
   mods: InstalledMod[]
   packs: Modpack[]
   dataDirectory: string

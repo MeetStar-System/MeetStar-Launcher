@@ -141,6 +141,7 @@ function createModHandlers(directory: string) {
         DEMO_MODS[0],
       ]
     : [...DEMO_MODS]
+  const workshopNames: Record<string, string> = {}
   let subscriptions = ['1001', '1002']
   const state: { activeIds: string[]; packs: Modpack[] } = {
     activeIds: cities ? ['builtin:UnlimitedMoney'] : ['local:demo.mod'],
@@ -163,7 +164,8 @@ function createModHandlers(directory: string) {
             mods: mods,
             warnings: [],
             canUnsubscribe: true,
-            subscriptions: subscriptions.filter((id) => id === '1001'),
+            workshopNames: { ...workshopNames },
+            subscriptions: subscriptions.filter((id) => id === '1001' || !!workshopNames[id]),
             entries: state.activeIds.map((reference) => ({
               reference,
               id: reference,
@@ -195,6 +197,7 @@ function createModHandlers(directory: string) {
         value !== id ? [value] : copy ? [copy] : [],
       )
       if (!steam) return null
+      workshopNames[id.slice(6)] = mod?.name ?? id
       subscriptions = subscriptions.filter((item) => item !== id.slice(6))
       return [...subscriptions]
     },
@@ -214,7 +217,15 @@ function createModHandlers(directory: string) {
         throw new Error('MOD_MISSING')
       state.activeIds = [...pack.modIds]
     },
+    mods_subscribe: (params) => {
+      const id = String(params?.id)
+      if (!/^[1-9][0-9]{0,19}$/.test(id)) throw new Error('MOD_INVALID')
+      if (!subscriptions.includes(id)) subscriptions.push(id)
+      workshopNames[id] ??= 'Workshop example'
+      return [...subscriptions]
+    },
     mods_state: () => ({
+      canSubscribe: true,
       mods: mods,
       packs: state.packs,
       warnings: [],

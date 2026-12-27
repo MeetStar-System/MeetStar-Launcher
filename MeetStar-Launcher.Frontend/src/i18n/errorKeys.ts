@@ -25,6 +25,7 @@ const CODE_TO_KEY: Record<string, string> = {
   [IpcErrorCode.CONFIG_IO]: 'error.configIo',
   [IpcErrorCode.MOD_PROTECTED]: 'error.modProtected',
   [IpcErrorCode.MOD_COPY_FAILED]: 'error.modCopyFailed',
+  [IpcErrorCode.MOD_SUBSCRIBE_FAILED]: 'error.modSubscribeFailed',
   [IpcErrorCode.MOD_UNSUBSCRIBE_FAILED]: 'error.modUnsubscribeFailed',
   [IpcErrorCode.MOD_IO]: 'error.modIo',
   [IpcErrorCode.MOD_INVALID]: 'error.modInvalid',

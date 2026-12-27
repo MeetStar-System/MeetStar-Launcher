@@ -19,6 +19,7 @@ import {
   loadMods,
   lookupWorkshop,
   openModPage,
+  subscribeMod,
   saveModpack,
   analyzeMods,
   cancelEventAnalysis,
@@ -92,6 +93,7 @@ export default function ModsView({
   errorMessage,
 }: ModsViewProps) {
   const { t, locale } = useLocale()
+  const [subscribedIds, setSubscribedIds] = useState(new Set<string>())
   const [data, setData] = useState<ModState | null>(null)
   const [catalogError, setCatalogError] = useState<unknown>(null)
   const [draft, setDraft] = useState<Modpack>(newDraft)
@@ -476,6 +478,39 @@ export default function ModsView({
         >
           {t('mods.openPage')}
         </Btn>
+        {provider === 'steam' && data?.canSubscribe && !modById.get(id)?.isAvailable && (
+          <Btn
+            disabled={
+              locked ||
+              subscribedIds.has(itemId) ||
+              checks?.some((item) => item.id === id && item.subscribed)
+            }
+            onClick={() =>
+              void perform(async () => {
+                const ids = await subscribeMod(game, itemId)
+                setSubscribedIds(new Set(ids))
+                setChecked(
+                  (prev) =>
+                    prev && {
+                      ...prev,
+                      items: prev.items.map((item) =>
+                        item.id === id
+                          ? { ...item, subscribed: true, subscriptionError: undefined }
+                          : item,
+                      ),
+                    },
+                )
+                setStatus(t('mods.subscribedNotice'))
+              })
+            }
+          >
+            {t(
+              subscribedIds.has(itemId) || checks?.some((item) => item.id === id && item.subscribed)
+                ? 'mods.subscribed'
+                : 'mods.subscribe',
+            )}
+          </Btn>
+        )}
         {tracked ? (
           <Btn size="sm" variant="ghost" onClick={onTasks}>
             {t('mods.tracking')}

@@ -67,6 +67,9 @@ export default {
     noSubscriptions: 'Steam 订阅缓存不可用',
     installedCount: '已安装 · {count}',
     switchHint: '点击开关立即更新游戏配置，不修改整合包',
+    subscribe: '订阅',
+    resubscribe: '重新订阅',
+    subscribedNotice: '已订阅，下载完成后可手动切换。当前启用列表未改变。',
     unsubscribe: '取消订阅',
     unsubscribeTitle: '取消订阅模组',
     unsubscribePrompt: '请选择取消订阅后的文件处理方式。',
@@ -309,6 +312,7 @@ export default {
   error: {
     modProtected: '只能删除用户模组目录内的独立文件。内置、共享或外部文件已受保护。',
     modCopyFailed: '无法创建完整的本地副本，未发送退订请求。请检查下载状态、磁盘空间和目录权限。',
+    modSubscribeFailed: '订阅失败，请检查工坊条目和 Steam 登录状态，再同步订阅。',
     modUnsubscribeFailed: '未收到 Steam 的成功回执，请重新同步订阅。已创建的本地副本会保留。',
     modIo: '读取或写入模组配置失败，请检查游戏目录与权限。',
     modInvalid: '整合包名称或配置无效，请检查是否重名。',

@@ -380,6 +380,7 @@ pub(super) fn active(
         None
     });
     Ok(Some(super::Active {
+        workshop_names: Default::default(),
         can_unsubscribe: cfg!(all(feature = "accounts", target_os = "windows")),
         revision,
         configured: previous.is_some(),

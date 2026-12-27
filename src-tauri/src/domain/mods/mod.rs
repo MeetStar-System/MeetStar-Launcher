@@ -119,6 +119,8 @@ pub struct Modpack {
 #[serde(rename_all = "camelCase")]
 /// 游戏的扫描结果与整合包清单。
 pub struct ModState {
+    /// 当前构建提供 Steam 账号订阅接口。
+    pub can_subscribe: bool,
     pub mods: Vec<InstalledMod>,
     pub packs: Vec<Modpack>,
     pub data_directory: String,
@@ -128,6 +130,8 @@ pub struct ModState {
 
 #[derive(serde::Serialize)]
 pub(crate) struct Active {
+    #[serde(rename = "workshopNames")]
+    workshop_names: std::collections::BTreeMap<String, String>,
     #[serde(rename = "canUnsubscribe")]
     can_unsubscribe: bool,
     revision: String,
@@ -366,6 +370,7 @@ pub fn state(lib: &Library, game: &str, documents_dir: &Path) -> Result<ModState
         .map(|record| record.pack.name.clone())
         .collect();
     Ok(ModState {
+        can_subscribe: cfg!(all(feature = "accounts", target_os = "windows")),
         mods: mods.into_iter().map(|entry| entry.info).collect(),
         packs: records.into_iter().map(|record| record.pack).collect(),
         data_directory: game_dir.to_string_lossy().into_owned(),
@@ -611,13 +616,19 @@ pub fn active(
     known: Option<&str>,
 ) -> Result<Option<Active>, String> {
     let (item, kind) = require_game(lib, game)?;
-    if kind == Kind::Cities {
-        return cs::active(Path::new(&item.executable_path), known);
+    let mut result = match kind {
+        Kind::Cities => cs::active(Path::new(&item.executable_path), known)?,
+        Kind::Paradox(p) => paradox::active(p, &p.data_dir(documents), known, || {
+            load_records(&packs_path(kind))
+        })?,
+    };
+    if let Some(active) = &mut result {
+        match online::workshop_names(kind) {
+            Ok(names) => active.workshop_names = names,
+            Err(reason) => active.warnings.push(reason),
+        }
     }
-    let p = kind.profile()?;
-    paradox::active(p, &p.data_dir(documents), known, || {
-        load_records(&packs_path(kind))
-    })
+    Ok(result)
 }
 
 fn apply_paradox(

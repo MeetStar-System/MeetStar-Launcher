@@ -481,14 +481,22 @@ pub async fn mods_remove(
         let local = keep_local
             .then(|| mods::files::backup(kind, &docs, number))
             .transpose()?;
-        let change = with_library(&state, |lib| {
+        let (change, title) = with_library(&state, |lib| {
             if mods::require_game(lib, &game)?.1 != kind {
                 return Err("MOD_INVALID: 游戏已切换".into());
             }
             mods::files::prepare_unsubscribe(lib, &game, &docs, &id, &known, local.as_deref())
         })?;
-        match account(kind.app_id(), Some(item)) {
+        match account(
+            kind.app_id(),
+            Some(crate::domain::account::WorkshopChange::Unsubscribe(item)),
+        ) {
             Ok(ids) => {
+                if let Err(e) = with_library(&state, |_| {
+                    mods::online::remember(kind, number, title.as_deref())
+                }) {
+                    log::warn!("工坊退订记录写入失败：{e}");
+                }
                 if let Err(error) = mods::files::cleanup(kind, &docs, number) {
                     log::warn!("退订后保留注册文件：{error}");
                 }
@@ -501,6 +509,52 @@ pub async fn mods_remove(
                 Err(format!("MOD_UNSUBSCRIBE_FAILED: {error}"))
             }
         }
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 订阅不改启用配置或整合包，返回当前账号订阅 ID；失败时保留网页入口。
+#[tauri::command]
+pub async fn mods_subscribe(
+    app: AppHandle,
+    game: String,
+    id: String,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        let kind = with_library(&state, |lib| {
+            mods::require_game(lib, &game).map(|(_, kind)| kind)
+        })?;
+        if !mods::manifest::numeric_id(&id) {
+            return Err("MOD_INVALID: 工坊编号无效".into());
+        }
+        let item = id.parse::<u64>().map_err(|_| "MOD_INVALID: 工坊编号无效")?;
+        let details = mods::online::lookup_in_game(&id, kind.app_id(), kind.storage_id())
+            .map_err(|e| format!("MOD_SUBSCRIBE_FAILED: {e}"))?;
+        with_library(&state, |lib| {
+            if mods::require_game(lib, &game)?.1 != kind {
+                return Err("MOD_INVALID: 游戏已切换".into());
+            }
+            Ok(())
+        })?;
+        let ids = crate::domain::account::workshop_subscriptions(
+            kind.app_id(),
+            Some(crate::domain::account::WorkshopChange::Subscribe(item)),
+        )
+        .map_err(|e| {
+            if e.starts_with("MOD_UNSUPPORTED:") {
+                e
+            } else {
+                format!("MOD_SUBSCRIBE_FAILED: {e}")
+            }
+        })?;
+        if let Err(e) = with_library(&state, |_| {
+            mods::online::remember(kind, &id, Some(&details.title))
+        }) {
+            log::warn!("工坊订阅记录写入失败：{e}");
+        }
+        Ok(ids)
     })
     .await
     .map_err(|e| format!("MOD_IO: {e}"))?

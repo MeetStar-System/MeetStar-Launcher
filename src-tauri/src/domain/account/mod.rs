@@ -120,18 +120,29 @@ mod tests {
     }
 }
 
-/// 当前 Steam 用户的 指定游戏订阅。宿主无对应能力时保留本地模组管理。
+/// 请求只修改当前游戏的单个工坊条目。
+#[derive(Clone, Copy)]
+#[cfg_attr(
+    not(all(feature = "accounts", target_os = "windows")),
+    allow(dead_code)
+)]
+pub(crate) enum WorkshopChange {
+    Subscribe(u64),
+    Unsubscribe(u64),
+}
+
+/// 未指定变更时只读订阅列表。接口不可用时由调用方保留本机模组和网页入口。
 pub(crate) fn workshop_subscriptions(
     app_id: u32,
-    unsubscribe: Option<u64>,
+    change: Option<WorkshopChange>,
 ) -> Result<Vec<String>, String> {
     #[cfg(all(feature = "accounts", target_os = "windows"))]
     {
-        steam::workshop_subscriptions(app_id, unsubscribe)
+        steam::workshop_subscriptions(app_id, change)
     }
     #[cfg(not(all(feature = "accounts", target_os = "windows")))]
     {
-        let _ = (app_id, unsubscribe);
+        let _ = (app_id, change);
         Err("MOD_UNSUPPORTED: 当前构建不支持 Steam 订阅查询".into())
     }
 }

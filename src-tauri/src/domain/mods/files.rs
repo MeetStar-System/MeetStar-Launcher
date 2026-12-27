@@ -250,7 +250,7 @@ pub(crate) fn prepare_unsubscribe(
     id: &str,
     known: &[String],
     local: Option<&str>,
-) -> Result<Option<SelectionChange>, String> {
+) -> Result<(Option<SelectionChange>, Option<String>), String> {
     let (_, _, entries, _) = installed(lib, game, docs)?;
     let replacement = local
         .map(|id| {
@@ -260,7 +260,14 @@ pub(crate) fn prepare_unsubscribe(
                 .ok_or("MOD_COPY_FAILED: 本地副本无法读取")
         })
         .transpose()?;
-    replace_enabled(lib, game, docs, id, known, replacement)
+    let name = entries
+        .iter()
+        .find(|e| e.info.id == id)
+        .map(|e| e.info.name.clone());
+    Ok((
+        replace_enabled(lib, game, docs, id, known, replacement)?,
+        name,
+    ))
 }
 
 /// 只清理本启动器写入的工坊描述，官启文件与锁定快照不参与。
@@ -364,6 +371,7 @@ mod tests {
         let prepare = |copy| {
             prepare_unsubscribe(&lib, "test", docs, "steam:123", &known, copy)
                 .unwrap()
+                .0
                 .unwrap()
         };
         assert!(prepare_unsubscribe(&lib, "test", docs, "steam:123", &[], None).is_err());

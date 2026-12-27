@@ -39,6 +39,7 @@ export function modAdapter(
 
 /** 游戏当前配置，文件缺失与明确停用分别由 configured 和 entries 表示。 */
 export interface ActiveMods {
+  workshopNames?: Record<string, string>
   canUnsubscribe?: boolean
   revision: string
   configured: boolean
@@ -293,4 +294,9 @@ export function removeMod(
   keepLocal: boolean,
 ): Promise<string[] | null> {
   return invokeCommand('mods_remove', { game, id, known, keepLocal })
+}
+
+/** 返回 Steam 确认后的订阅列表，失败时由调用方提示重新同步。 */
+export function subscribeMod(game: string, id: string): Promise<string[]> {
+  return invokeCommand('mods_subscribe', { game, id })
 }

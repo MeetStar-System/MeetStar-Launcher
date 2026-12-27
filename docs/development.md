@@ -159,6 +159,7 @@ MeetStar-Launcher/
 |---|---|
 | `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`；首次运行自动创建空数组 |
 | `appearance.json` | `AppearanceSettings`：主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 50）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
+| `modpacks/<gameId>.workshop.json` | 本机按游戏保留主动订阅和退订的工坊编号、标题，供文件移除后再次订阅。当前账号订阅状态以 Steam 为准。 |
 | `modpacks/cities_skylines.json` | 都市天际线整合包，引用 builtin、local 和 steam，快照保留历史，游戏读取本机插件 |
 | `modpacks/hoi4.json`、`modpacks/eu4.json`、`modpacks/stellaris.json` | HOI4、EU4 与 Stellaris 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |
 | `modpacks/objects/<sha256>/` | 独立锁定模组的 `effective.mod` 与 `content/`；同哈希复用，启动前校验。删除整合包不删除内容快照 |
@@ -186,6 +187,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions, canUnsubscribe }`。canUnsubscribe 表示当前构建支持通过 Steam 退订。都市天际线的 entries 按显示名排列，reference 为插件 ID，revision 包含 CGSF 内容、插件根目录修改时间和订阅缓存。其余游戏的 entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、图片、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
 - 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入当前游戏配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
 - `mods_adapters()` 返回支持启停的游戏列表，每项含 executable（不含 .exe）、gameId、steamAppId、directory（游戏数据子目录名）、deepAnalysis（游戏专属分析）。
+- `mods_subscribe(game, id)` 接受数字工坊 ID 字符串，验证条目属于所选游戏后通过 Steamworks 订阅，返回当前订阅 ID 列表。已订阅项不重复发送请求。订阅不修改本地副本、当前启用列表或已保存整合包。仅 Windows accounts 构建支持。mods_state.canSubscribe 控制编辑页入口，mods_active.workshopNames 按工坊 ID 提供已操作条目的标题，下载结果由本机扫描判定。
 - `mods_remove(game, id, known, keepLocal)` 校验当前启用引用，返回剩余 Steam 订阅 ID 或本地删除的 null。仅本地及 Paradox 导入项可移入回收站，限制为用户模组根的直接子项。禁止删除链接、共享内容、内置插件和快照。Steam 退订仅支持 Windows accounts，keepLocal 为 true 时先从对应工坊目录复制独立副本，随后替换已启用引用并等待 Steam 回执。失败时保留已复制的副本，启用配置未被外部修改时恢复。整合包始终保留原引用。
 - `mods_open_folder(game, id)` 按游戏与已安装条目重新扫描，在文件管理器打开内容目录或压缩包所在目录。前端不传文件系统路径。
 - 模组头像：扫描结果中的 iconPath 为可选本机图片路径。优先读取模组目录内 picture 指向的图片，其次查找 thumbnail 和 icon，支持 PNG、JPEG 和 WebP，单图上限 4 MiB。列表通过 image_read 按需读取，缺图回退首字。
@@ -256,6 +258,7 @@ command 返回带稳定码前缀的错误串，前端按码分支，不依赖文
 | `EXECUTABLE_NOT_FOUND:` | 可执行文件缺失或启动失败 |
 | `MOD_PROTECTED:` | 文件不属于可删除的独立本地模组 |
 | `MOD_COPY_FAILED:` | 无法创建工坊独立副本，未发送退订请求 |
+| `MOD_SUBSCRIBE_FAILED:` | 工坊条目归属校验失败或 Steam 订阅未成功，保留本地状态 |
 | `MOD_UNSUBSCRIBE_FAILED:` | 未收到成功的退订回执，重新同步订阅 |
 | `MOD_GAME_RUNNING:` | 游戏运行中禁止修改模组配置 |
 | `MOD_IO:` | 模组、整合包或游戏配置读写失败 |

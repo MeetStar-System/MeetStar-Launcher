@@ -397,6 +397,7 @@ pub(super) fn active(
         })
         .collect();
     Ok(Some(Active {
+        workshop_names: Default::default(),
         can_unsubscribe: cfg!(all(feature = "accounts", target_os = "windows")),
         revision,
         configured,

@@ -67,6 +67,9 @@ export default {
     noSubscriptions: 'Steam subscription cache unavailable',
     installedCount: 'Installed · {count}',
     switchHint: 'Switches update game settings immediately and leave saved modpacks unchanged',
+    subscribe: 'Subscribe',
+    resubscribe: 'Resubscribe',
+    subscribedNotice: 'Subscribed. Switch manually after download. Enabled mods are unchanged.',
     unsubscribe: 'Unsubscribe',
     unsubscribeTitle: 'Unsubscribe from mod',
     unsubscribePrompt: 'Choose what to do with the installed files.',
@@ -322,6 +325,8 @@ export default {
       'Only independent files in the user mod folder can be deleted. Built-in, shared and external files are protected.',
     modCopyFailed:
       'Could not create a verified local copy. No unsubscribe request was sent. Check the download, disk space and permissions.',
+    modSubscribeFailed:
+      'Subscription failed. Check the item and Steam login, then sync subscriptions.',
     modUnsubscribeFailed:
       'Steam did not confirm the request. Sync subscriptions again. Any local copy created has been kept.',
     modIo: 'Could not read or write mod configuration. Check the game directory and permissions.',

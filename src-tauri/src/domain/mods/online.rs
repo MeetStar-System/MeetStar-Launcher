@@ -1,4 +1,4 @@
-//! 在线来源：Steam 公开详情接口，以及平台自身负责的订阅和下载页面。
+//! 在线来源：工坊条目归属、来源页与按游戏保留的订阅操作记录。下载由平台负责。
 
 use std::io::Read;
 use std::time::Duration;
@@ -41,7 +41,12 @@ pub fn lookup(game: &str, id: &str) -> Result<WorkshopDetails, String> {
     lookup_in_game(id, app_id, label)
 }
 
-fn lookup_in_game(id: &str, app_id: u32, label: &str) -> Result<WorkshopDetails, String> {
+/// 订阅前验证工坊条目属于目标游戏，网络或归属异常时不发送订阅请求。
+pub(crate) fn lookup_in_game(
+    id: &str,
+    app_id: u32,
+    label: &str,
+) -> Result<WorkshopDetails, String> {
     if !numeric_id(id) {
         return Err("MOD_INVALID: Steam Workshop ID 无效".into());
     }
@@ -255,4 +260,65 @@ fn subscription_cache_requires_game_and_complete_blocks() {
     );
     assert!(parse_subscriptions(&text.replace("394360", "236850"), 394360).is_err());
     assert!(parse_subscriptions(&text[..text.len() - 1], 394360).is_err());
+}
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+fn read_names(path: &Path) -> Result<BTreeMap<String, String>, String> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) => return Err(format!("MOD_IO: {e}")),
+    };
+    let names: BTreeMap<String, String> =
+        serde_json::from_slice(&bytes).map_err(|e| format!("MOD_IO: {e}"))?;
+    if names.keys().any(|id| !numeric_id(id)) {
+        return Err("MOD_IO: 工坊历史编号无效".into());
+    }
+    Ok(names)
+}
+
+pub(super) fn workshop_names(kind: super::Kind) -> Result<BTreeMap<String, String>, String> {
+    read_names(&super::packs_path(kind).with_extension("workshop.json"))
+}
+
+fn save_name(path: &Path, id: &str, title: Option<&str>) -> Result<(), String> {
+    if !numeric_id(id) {
+        return Err("MOD_INVALID: 工坊编号无效".into());
+    }
+    let mut names = read_names(path)?;
+    if let Some(title) = title.filter(|s| !s.trim().is_empty()) {
+        names.insert(id.into(), title.chars().take(256).collect());
+    } else {
+        names
+            .entry(id.into())
+            .or_insert_with(|| format!("steam:{id}"));
+    }
+    let bytes = serde_json::to_vec(&names).map_err(|e| format!("MOD_IO: {e}"))?;
+    super::atomic_write(path, &bytes).map_err(|e| format!("MOD_IO: {e}"))
+}
+
+/// 在游戏库锁内记录已成功操作的条目。记录失败不撤销 Steam 已完成的变更。
+pub(crate) fn remember(kind: super::Kind, id: &str, title: Option<&str>) -> Result<(), String> {
+    save_name(
+        &super::packs_path(kind).with_extension("workshop.json"),
+        id,
+        title,
+    )
+}
+
+#[test]
+fn workshop_history_survives_removal_and_keeps_known_names() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("hoi4.workshop.json");
+    save_name(&path, "42", Some("Example")).unwrap();
+    save_name(&path, "42", None).unwrap();
+    assert_eq!(read_names(&path).unwrap()["42"], "Example");
+    assert!(read_names(&temp.path().join("eu4.workshop.json"))
+        .unwrap()
+        .is_empty());
+    std::fs::write(&path, b"broken").unwrap();
+    assert!(save_name(&path, "99", None).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), b"broken");
 }
