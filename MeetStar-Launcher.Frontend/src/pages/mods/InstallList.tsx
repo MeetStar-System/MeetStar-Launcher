@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from 'react'
+import Btn from '../../components/ui/Btn'
+import Icon from '../../components/ui/Icon'
+import ModalDialog from '../../components/ui/ModalDialog'
+import { useLocale } from '../../i18n/react'
+import { useForceMountPresence } from '../../motion'
+import { subscribeSelection, type useInstallQueue } from './installQueue'
+
+interface Props {
+  game: string
+  queue: ReturnType<typeof useInstallQueue>
+  locked: boolean
+  installed: ReadonlyMap<string, { isAvailable: boolean }>
+  errorMessage: (error: unknown) => string
+  onSubscribed: (ids: string[]) => void
+}
+
+/** 浮栏只预览选择。确认后串行提交，关闭页面时停止发起下一项。 */
+export default function InstallList({
+  game,
+  queue,
+  locked,
+  installed,
+  errorMessage,
+  onSubscribed,
+}: Props) {
+  const { t } = useLocale()
+  const { items, open, setOpen, replace, remove } = queue
+  const [hidden, ref] = useForceMountPresence(items.length > 0, 'pop')
+  const [stopping, setStopping] = useState(false)
+  const [running, setRunning] = useState(false)
+  const [current, setCurrent] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [failure, setFailure] = useState('')
+  const [completed, setCompleted] = useState(0)
+  const stop = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      stop.current = true
+    }
+  }, [])
+  const pending = items.filter((item) => !installed.get('steam:' + item.id)?.isAvailable)
+  const failed = pending.filter((item) => errors[item.id])
+  function close() {
+    if (running) return
+    setOpen(false)
+    setFailure('')
+    setCompleted(0)
+    setErrors({})
+  }
+  async function submit(retry = false) {
+    if (running || locked) return
+    stop.current = false
+    setRunning(true)
+    setFailure('')
+    let rest = items
+    try {
+      await subscribeSelection(game, retry ? failed : pending, {
+        stopped: () => stop.current,
+        current: setCurrent,
+        complete(id, ids) {
+          if (!alive.current) return
+          rest = rest.filter((item) => item.id !== id)
+          replace(rest)
+          setCompleted((count) => count + 1)
+          onSubscribed(ids)
+        },
+        failed(id, error) {
+          if (alive.current) setErrors((prev) => ({ ...prev, [id]: errorMessage(error) }))
+        },
+      })
+    } catch (error) {
+      setFailure(errorMessage(error))
+    } finally {
+      setStopping(false)
+      setRunning(false)
+      setCurrent('')
+    }
+  }
+  return (
+    <>
+      {!hidden && (
+        <div ref={ref} className="install-float">
+          <Btn variant="ghost" onClick={() => setOpen(true)}>
+            <Icon name="download" />
+            {t('workshop.queue', { count: items.length })}
+            <Icon name="chevron-right" />
+          </Btn>
+          <Btn
+            variant="ghost"
+            aria-label={t('workshop.clear')}
+            disabled={running}
+            onClick={() => replace([])}
+          >
+            <Icon name="x" />
+          </Btn>
+        </div>
+      )}
+      <ModalDialog
+        open={open}
+        title={t('workshop.queue', { count: items.length })}
+        onClose={close}
+        footer={
+          <>
+            {running ? (
+              <Btn
+                disabled={stopping}
+                onClick={() => {
+                  setStopping(true)
+                  stop.current = true
+                }}
+              >
+                {running && !current && <Icon name="refresh" className="icon-spin" />}
+                {t(stopping ? 'workshop.stopping' : 'workshop.stop')}
+              </Btn>
+            ) : (
+              <>
+                {!!items.length && (
+                  <Btn
+                    variant="ghost"
+                    onClick={() => {
+                      replace([])
+                      close()
+                    }}
+                  >
+                    {t('workshop.clear')}
+                  </Btn>
+                )}
+                <Btn onClick={close}>{t('common.close')}</Btn>
+                {!!pending.length && (
+                  <Btn
+                    variant="primary"
+                    disabled={locked}
+                    onClick={() => void submit(!!failed.length)}
+                  >
+                    {failed.length
+                      ? t('workshop.retryCount', { count: failed.length })
+                      : t('workshop.confirm', { count: pending.length })}
+                  </Btn>
+                )}
+              </>
+            )}
+          </>
+        }
+      >
+        <p className="install-hint">{t('workshop.hint')}</p>
+        {completed > 0 && <p role="status">{t('workshop.completed', { count: completed })}</p>}
+        {failure && <p role="alert">{failure}</p>}
+        {items.map(({ id, title }) => (
+          <div key={id} className="install-row">
+            <span>
+              {title}
+              {installed.get('steam:' + id)?.isAvailable ? (
+                <small>{t('workshop.installed')}</small>
+              ) : (
+                errors[id] && <small role="alert">{errors[id]}</small>
+              )}
+            </span>
+            {current === id && <Icon name="refresh" className="icon-spin" />}
+            <Btn
+              size="sm"
+              variant="ghost"
+              disabled={running}
+              aria-label={t('workshop.remove', { name: title })}
+              onClick={() => remove(id)}
+            >
+              <Icon name="x" />
+            </Btn>
+          </div>
+        ))}
+      </ModalDialog>
+    </>
+  )
+}

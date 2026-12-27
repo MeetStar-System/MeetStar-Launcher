@@ -1,13 +1,10 @@
-import { useLayoutEffect, useEffect, useRef, useState } from 'react'
+import InstallList from './InstallList'
+import { useModFilter } from './modFilters'
+import { useInstallQueue } from './installQueue'
+import { useEffect, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import * as Dialog from '@radix-ui/react-dialog'
-import {
-  playStaggerEnter,
-  useLayoutMotion,
-  useChangeTween,
-  playEnter,
-  useForceMountPresence,
-} from '../../motion'
+import { useLayoutMotion, useChangeTween, playEnter, useForceMountPresence } from '../../motion'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Switch from '../../components/ui/Switch'
 import {
@@ -86,21 +83,17 @@ function CurrentMods({
     cache: string
   } | null>(null)
   const [keepLocal, setKeepLocal] = useState(true)
-  const [source, setSource] = useState('')
+  const [source, setSource] = useModFilter(game, 'source')
   const [detail, setDetail] = useState<string | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const drag = useRef<{ index: number; known: string[] } | null>(null)
-  const page = useChangeTween<HTMLDivElement>(tab, (el) => playEnter(el, 'page'))
-  const [query, setQuery] = useState('')
+  const page = useChangeTween<HTMLDivElement>(tab, (el) => playEnter(el, 'rise'))
+  const queue = useInstallQueue(game)
+  const [query, setQuery] = useModFilter(game, 'query')
   const [synced, setSynced] = useState<{ cache: string; ids: string[] } | null>(null)
   const [active, setActive] = useState<ActiveMods | null>(null)
-  const showCards = packsOpen && !!active
-  useLayoutEffect(() => {
-    if (!showCards || !page.current) return
-    const tweens = playStaggerEnter(page.current, '.mods-cards article', 'rise', 5)
-    return () => tweens.forEach((tween) => tween.kill())
-  }, [showCards, page])
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const layout = useLayoutMotion(!!active && tab === 'mods', '.mods-item, .mods-group')
   const [error, setError] = useState<unknown>(null)
   const [applyError, setApplyError] = useState<unknown>(null)
@@ -420,6 +413,7 @@ function CurrentMods({
                     onClick={() =>
                       void perform(async () => {
                         const ids = await subscribeMod(game, workshopId)
+                        queue.remove(workshopId)
                         setSynced({
                           cache: JSON.stringify(active.subscriptions),
                           ids,
@@ -580,6 +574,8 @@ function CurrentMods({
           {workshopOpen ? (
             <>
               <Btn
+                variant="ghost"
+                size="sm"
                 disabled={locked}
                 onClick={() => void openModPage(game, 'steam').catch(setApplyError)}
               >
@@ -667,6 +663,7 @@ function CurrentMods({
                 {t('workshop.tab')}
               </button>
             </div>
+            {workshopOpen && <div className="workshop-slot" ref={setToolbar} />}
             {tab === 'mods' && (
               <div className="mods-utilities">
                 <input
@@ -748,6 +745,8 @@ function CurrentMods({
             </details>
           )}
           <SteamWorkshop
+            toolbar={toolbar}
+            queue={queue}
             game={game}
             visible={workshopOpen}
             supported={!!active.canSubscribe}
@@ -794,10 +793,20 @@ function CurrentMods({
                         {pack.locked && t('mods.locked')}
                       </div>
                       <div className="mods-card-actions">
-                        <Btn disabled={locked} onClick={() => onEdit({ name: pack.name })}>
+                        <Btn
+                          variant="ghost"
+                          size="sm"
+                          disabled={locked}
+                          onClick={() => onEdit({ name: pack.name })}
+                        >
                           {t('mods.editPack')}
                         </Btn>
-                        <Btn disabled={locked || pack.matches} onClick={() => apply(pack.name)}>
+                        <Btn
+                          size="sm"
+                          variant="ghost"
+                          disabled={locked || pack.matches}
+                          onClick={() => apply(pack.name)}
+                        >
                           {t(pack.matches ? 'mods.currentPack' : 'mods.applyPack')}
                         </Btn>
                       </div>
@@ -887,6 +896,19 @@ function CurrentMods({
           </div>
         )}
       </ModalDialog>
+      {active?.canSubscribe && (
+        <InstallList
+          queue={queue}
+          game={game}
+          errorMessage={errorMessage}
+          locked={locked}
+          installed={installed}
+          onSubscribed={(ids) => {
+            setSynced({ cache: JSON.stringify(active.subscriptions), ids })
+            setGeneration((n) => n + 1)
+          }}
+        />
+      )}
     </section>
   )
 }

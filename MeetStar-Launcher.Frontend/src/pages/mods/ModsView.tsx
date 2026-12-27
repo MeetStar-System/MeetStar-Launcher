@@ -1,3 +1,6 @@
+import InstallList from './InstallList'
+import { useModFilter } from './modFilters'
+import { useInstallQueue, missingChoices } from './installQueue'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import ModalDialog from '../../components/ui/ModalDialog'
 import {
@@ -138,7 +141,8 @@ export default function ModsView({
     !!data && !sourcesOnly,
     '.mods-enabled .mods-item, .mods-installed .mods-item',
   )
-  const [query, setQuery] = useState('')
+  const queue = useInstallQueue(game)
+  const [query, setQuery] = useModFilter(game, 'editor')
   const searchRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -308,6 +312,14 @@ export default function ModsView({
   const trackable = issues.filter(
     (item) =>
       item.status === 'missing' && !item.taskId && /^(steam|paradox):[1-9]\d{0,19}$/.test(item.id),
+  )
+  const missingSteam = missingChoices(draft.modIds, modById)
+  const choices = missingSteam.filter(
+    (item) =>
+      !subscribedIds.has(item.id) &&
+      !checks?.some(
+        (check) => check.id === 'steam:' + item.id && (check.subscribed || check.taskId),
+      ),
   )
   const revision = checks?.[0]?.revision
   const unknown = issues.filter((item) => item.status === 'unknown').length
@@ -548,6 +560,7 @@ export default function ModsView({
               onClick={() =>
                 void perform(async () => {
                   const ids = await subscribeMod(game, itemId)
+                  queue.remove(itemId)
                   setSubscribedIds(new Set(ids))
                   setChecked(
                     (prev) =>
@@ -1831,6 +1844,22 @@ export default function ModsView({
                 <h2 className="mods-group">
                   {t(cities ? 'mods.citiesSelection' : 'mods.enabled')}
                   <span>{draft.modIds.length}</span>
+                  {data.canSubscribe && missingSteam.length > 0 && (
+                    <Btn
+                      size="sm"
+                      variant="ghost"
+                      disabled={locked || !choices.length}
+                      onClick={() => {
+                        queue.add(choices)
+                        queue.setOpen(true)
+                      }}
+                    >
+                      <Icon name="download" />
+                      {choices.length
+                        ? t('workshop.fill', { count: choices.length })
+                        : t('workshop.waiting')}
+                    </Btn>
+                  )}
                 </h2>
                 {draft.modIds.length === 0 && (
                   <p className="mods-empty">{t(cities ? 'mods.citiesEmpty' : 'mods.noEnabled')}</p>
@@ -1909,6 +1938,29 @@ export default function ModsView({
             </div>
           )}
         </>
+      )}
+      {data?.canSubscribe && (
+        <InstallList
+          queue={queue}
+          game={game}
+          errorMessage={errorMessage}
+          locked={locked}
+          installed={modById}
+          onSubscribed={(ids) => {
+            setSubscribedIds(new Set(ids))
+            setChecked(
+              (prev) =>
+                prev && {
+                  ...prev,
+                  items: prev.items.map((item) =>
+                    item.id.startsWith('steam:') && ids.includes(item.id.slice(6))
+                      ? { ...item, subscribed: true, subscriptionError: undefined }
+                      : item,
+                  ),
+                },
+            )
+          }}
+        />
       )}
     </section>
   )

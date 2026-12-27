@@ -1,3 +1,7 @@
+import { createPortal } from 'react-dom'
+import { Skeleton } from '../../components/ui/Skeleton'
+import { rememberWorkshop, workshopFilters, workshopScroll } from './modFilters'
+import type { useInstallQueue } from './installQueue'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
@@ -13,13 +17,15 @@ import { IpcError, IpcErrorCode } from '../../api/ipc'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { useLocale } from '../../i18n/react'
-import { playStaggerEnter, useForceMountPresence } from '../../motion'
+import { playEnter, useEnter, useForceMountPresence } from '../../motion'
 import type { InstalledMod } from '../../types'
 import { workshopItemId } from './workshopItemId'
 import './SteamWorkshop.css'
 
 interface Props {
   game: string
+  toolbar?: HTMLDivElement | null
+  queue?: ReturnType<typeof useInstallQueue>
   visible: boolean
   supported: boolean
   installed: Map<string, InstalledMod>
@@ -72,12 +78,23 @@ function Preview({ item }: { item: WorkshopItem }) {
   )
 }
 
+function SubscribedIcon() {
+  const ref = useEnter<HTMLSpanElement>('pop')
+  return (
+    <span ref={ref} className="workshop-check">
+      <Icon name="check" size={14} />
+    </span>
+  )
+}
+
 const initial: WorkshopSearch = { query: '', page: 1, sort: 'popular', tag: '' }
 type Page = Awaited<ReturnType<typeof searchWorkshop>> & { external?: boolean }
 
 /** 工坊浏览条件只在当前游戏内保留。查询失败仍可通过编号查看公开条目或打开 Steam。 */
 export default function SteamWorkshop({
   game,
+  toolbar,
+  queue,
   visible,
   supported,
   installed,
@@ -87,8 +104,10 @@ export default function SteamWorkshop({
   onSubscribed,
 }: Props) {
   const { t, locale } = useLocale()
-  const [input, setInput] = useState('')
-  const [request, setRequest] = useState<WorkshopSearch>(initial)
+  const [request, setRequest] = useState<WorkshopSearch>(() =>
+    supported ? workshopFilters(game) : initial,
+  )
+  const [input, setInput] = useState(request.query)
   const subscriptionKey = JSON.stringify(subscriptions)
   const [querySubscriptions, setQuerySubscriptions] = useState(subscriptionKey)
   const [result, setResult] = useState<Page | null>(null)
@@ -150,15 +169,18 @@ export default function SteamWorkshop({
   }, [game, visible, supported, request, direct, result, failure, subscriptionKey])
   useLayoutEffect(() => {
     if (!result || !list.current) return
-    list.current.scrollTop = 0
-    const tweens = playStaggerEnter(list.current, '.workshop-card:nth-child(-n+12)', 'rise', 5)
-    return () => tweens.forEach((tween) => tween.kill())
-  }, [result])
+    list.current.scrollTop = workshopScroll(game)
+    const tween = playEnter(list.current, 'rise')
+    return () => {
+      tween.kill()
+    }
+  }, [result, game])
   function run(next: WorkshopSearch) {
     setValidation('')
     setActionError('')
     setFailure('')
     setResult(null)
+    rememberWorkshop(game, next)
     setRequest(next)
   }
   function submit() {
@@ -180,6 +202,7 @@ export default function SteamWorkshop({
     setPending(item.id)
     try {
       const ids = await subscribeMod(game, item.id)
+      queue?.remove(item.id)
       onSubscribed(ids)
     } catch (error) {
       setActionError(errorMessage(error))
@@ -205,15 +228,20 @@ export default function SteamWorkshop({
     return (
       <Btn
         size="sm"
-        variant={subscribed ? 'ghost' : 'primary'}
+        variant="ghost"
+        className="workshop-subscribe"
+        aria-live="polite"
+        aria-busy={loading}
         disabled={busy || subscribed}
         onClick={() => void subscribe(item)}
       >
         {loading ? (
           <Icon name="refresh" size={14} className="icon-spin" />
         ) : subscribed ? (
-          <Icon name="check" size={14} />
-        ) : null}
+          <SubscribedIcon />
+        ) : (
+          <Icon name="download" size={15} />
+        )}
         {t(loading ? 'workshop.subscribing' : subscribed ? 'mods.subscribed' : 'mods.subscribe')}
       </Btn>
     )
@@ -227,15 +255,15 @@ export default function SteamWorkshop({
   const tags = new Set(result?.items.flatMap((item) => item.tags) ?? [])
   if (request.tag) tags.add(request.tag)
   const idle = !supported && !direct
-  return (
-    <section hidden={!visible} className="workshop">
-      <form
-        className="workshop-tools"
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
+  const tools = (
+    <form
+      className="workshop-tools"
+      onSubmit={(event) => {
+        event.preventDefault()
+        submit()
+      }}
+    >
+      <div className="workshop-search">
         <input
           type="search"
           maxLength={2048}
@@ -248,54 +276,64 @@ export default function SteamWorkshop({
             setValidation('')
           }}
         />
-        <Btn type="submit" variant="primary">
+        <Btn type="submit" size="sm" variant="ghost">
           {t('workshop.search')}
         </Btn>
-        {supported && !direct && (
-          <>
-            <select
-              className="mods-filter"
-              value={request.sort}
-              aria-label={t('workshop.sort')}
-              onChange={(event) =>
-                run({ ...request, sort: event.target.value as WorkshopSearch['sort'], page: 1 })
-              }
-            >
-              {request.query && <option value="relevant">{t('workshop.relevant')}</option>}
-              <option value="popular">{t('workshop.popular')}</option>
-              <option value="recent">{t('workshop.recent')}</option>
-            </select>
-            <select
-              className="mods-filter"
-              aria-label={t('workshop.tags')}
-              value={request.tag}
-              onChange={(event) => run({ ...request, page: 1, tag: event.target.value })}
-            >
-              <option value="">{t('workshop.tags')}</option>
-              {[...tags].sort().map((tag) => (
-                <option key={tag} value={tag}>
-                  {tag}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-        {direct && (
-          <Btn
-            onClick={() => {
-              setInput('')
-              run(initial)
-            }}
+      </div>
+      {supported && !direct && (
+        <>
+          <select
+            className="mods-filter"
+            value={request.sort}
+            aria-label={t('workshop.sort')}
+            onChange={(event) =>
+              run({ ...request, sort: event.target.value as WorkshopSearch['sort'], page: 1 })
+            }
           >
-            {t('mods.clearSearch')}
-          </Btn>
-        )}
-        {result && (
-          <Btn variant="ghost" aria-label={t('mods.refresh')} onClick={() => run({ ...request })}>
-            <Icon name="refresh" />
-          </Btn>
-        )}
-      </form>
+            {request.query && <option value="relevant">{t('workshop.relevant')}</option>}
+            <option value="popular">{t('workshop.popular')}</option>
+            <option value="recent">{t('workshop.recent')}</option>
+          </select>
+          <select
+            className="mods-filter"
+            aria-label={t('workshop.tags')}
+            value={request.tag}
+            onChange={(event) => run({ ...request, page: 1, tag: event.target.value })}
+          >
+            <option value="">{t('workshop.tags')}</option>
+            {[...tags].sort().map((tag) => (
+              <option key={tag} value={tag}>
+                {tag}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {direct && (
+        <Btn
+          onClick={() => {
+            setInput('')
+            run(initial)
+          }}
+        >
+          {t('mods.clearSearch')}
+        </Btn>
+      )}
+      {!idle && (
+        <Btn
+          disabled={!result && !failure}
+          variant="ghost"
+          aria-label={t('mods.refresh')}
+          onClick={() => run({ ...request })}
+        >
+          <Icon name="refresh" />
+        </Btn>
+      )}
+    </form>
+  )
+  return (
+    <section hidden={!visible} className="workshop">
+      {visible && (toolbar ? createPortal(tools, toolbar) : tools)}
       {validation && <p role="alert">{t(validation)}</p>}
       {actionError && !open && (
         <p className="mods-notice mods-error" role="alert">
@@ -303,23 +341,48 @@ export default function SteamWorkshop({
         </p>
       )}
       {external && <p className="mods-notice">{t('workshop.unavailable')}</p>}
-      {failure ? (
+      {failure && (
         <div className="mods-notice" role="alert">
           {t(failure)} <Btn onClick={() => run({ ...request })}>{t('workshop.retry')}</Btn>
         </div>
-      ) : (
-        !result &&
-        !idle && (
-          <p className="workshop-loading" role="status">
-            <Icon name="refresh" className="icon-spin" />
-            {t('workshop.loading')}
-          </p>
-        )
       )}
-      <div className="workshop-results" ref={list}>
+      <div
+        className="workshop-results"
+        ref={list}
+        onScroll={(event) => {
+          if (result && visible) workshopScroll(game, event.currentTarget.scrollTop)
+        }}
+      >
+        {visible && !result && !idle && !failure && (
+          <>
+            <span className="workshop-loading" role="status">
+              {t('workshop.loading')}
+            </span>
+            {Array.from({ length: 8 }, (_, index) => (
+              <div key={index} className="workshop-placeholder">
+                <Skeleton shape="block" className="workshop-preview" height="auto" />
+                <Skeleton width="70%" pulse={false} />
+              </div>
+            ))}
+          </>
+        )}
         {result?.items.length === 0 && <p className="mods-empty">{t('workshop.empty')}</p>}
         {result?.items.map((item) => (
           <article key={item.id} className="workshop-card">
+            {queue &&
+              !external &&
+              !isSubscribed(item) &&
+              !installed.get('steam:' + item.id)?.isAvailable && (
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  aria-label={t('workshop.select', { name: item.title })}
+                  checked={queue.items.some((choice) => choice.id === item.id)}
+                  onChange={(event) =>
+                    event.target.checked ? queue.add([item]) : queue.remove(item.id)
+                  }
+                />
+              )}
             <button
               aria-haspopup="dialog"
               className="workshop-show"
@@ -342,6 +405,8 @@ export default function SteamWorkshop({
       {pages > 1 && (
         <div className="workshop-pages">
           <Btn
+            variant="ghost"
+            size="sm"
             disabled={request.page === 1}
             onClick={() => run({ ...request, page: request.page - 1 })}
           >
@@ -349,6 +414,8 @@ export default function SteamWorkshop({
           </Btn>
           {t('workshop.pages', { page: request.page, pages })}
           <Btn
+            variant="ghost"
+            size="sm"
             disabled={request.page >= pages}
             onClick={() => run({ ...request, page: request.page + 1 })}
           >

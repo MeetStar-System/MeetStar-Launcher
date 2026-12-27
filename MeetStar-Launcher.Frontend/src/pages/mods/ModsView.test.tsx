@@ -1,3 +1,4 @@
+import { useInstallQueue } from './installQueue'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -11,6 +12,7 @@ import * as api from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
+  playEnter: () => ({ kill: () => {} }),
   playStaggerEnter: () => [],
   useLayoutMotion: () => ({ current: null }),
   useChangeTween: () => ({ current: null }),
@@ -778,3 +780,68 @@ it.each([true, false])(
     }
   },
 )
+
+it('整合包补全先预览，跨游戏保留选择，重试只提交失败项', async () => {
+  installMockHost()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const game = 'Hearts of Iron IV'
+  const initial = await loadMods(game)
+  const pack = { name: 'Demo', modIds: ['steam:1001', 'steam:111', 'steam:222', 'local:missing'] }
+  const load = vi
+    .spyOn(api, 'loadMods')
+    .mockResolvedValue({ ...initial, packs: [pack], canSubscribe: true })
+  const sync = vi
+    .spyOn(api, 'steamSubscriptions')
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce(['111'])
+  const send = vi
+    .spyOn(api, 'subscribeMod')
+    .mockResolvedValueOnce(['111'])
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(['111', '222'])
+  const button = (key: string) =>
+    [...document.querySelectorAll('button')].find((b) => b.textContent === key)!
+  function Probe({ name }: { name: string }) {
+    const queue = useInstallQueue(name)
+    return <div>{queue.items.map((item) => item.id).join(',')}</div>
+  }
+  const render = () =>
+    act(async () =>
+      root.render(
+        <ModsView
+          game={game}
+          launching={false}
+          onBack={() => {}}
+          onLaunch={() => {}}
+          errorMessage={String}
+        />,
+      ),
+    )
+  try {
+    await render()
+    await act(async () => button('workshop.fill').click())
+    expect(document.querySelectorAll('.install-row')).toHaveLength(2)
+    expect(send).not.toHaveBeenCalled()
+    await act(async () => root.render(<Probe name="other" key="other" />))
+    expect(host.textContent).toBe('')
+    await act(async () => root.render(<Probe name={game} key={game} />))
+    expect(host.textContent).toBe('111,222')
+    await render()
+    await act(async () => button('workshop.fill').click())
+    await act(async () => button('workshop.confirm').click())
+    expect(document.querySelectorAll('.install-row')).toHaveLength(1)
+    expect(document.querySelector('.install-row')?.textContent).toContain('offline')
+    await act(async () => button('workshop.retryCount').click())
+    expect(send.mock.calls.map((call) => call[1])).toEqual(['111', '222', '222'])
+    expect(document.querySelector('.install-row')).toBeNull()
+    expect(pack.modIds).toEqual(['steam:1001', 'steam:111', 'steam:222', 'local:missing'])
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    load.mockRestore()
+    sync.mockRestore()
+    send.mockRestore()
+  }
+})
