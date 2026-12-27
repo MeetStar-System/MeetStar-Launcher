@@ -37,7 +37,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 arboard = "3.6"
 tauri-plugin-single-instance = "2.3"
 downloader-bridge = { path = "downloader-bridge" }
-base64 = { version = "0.22", optional = true }
+base64 = "0.22"
 sha2 = "0.10"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"], optional = true }
 
@@ -68,7 +68,7 @@ wat = "1"
 [features]
 default = ["accounts", "downloader"]
 # 宿主在构建期注入账户协议配置。
-accounts = ["dep:base64", "dep:libloading", "dep:tokio", "reqwest/json"]
+accounts = ["dep:libloading", "dep:tokio", "reqwest/json"]
 # 下载器边界：内核在 MeetStar-Launcher.Downloader/ 子模块仓，本仓只留装配位。
 # 子模块缺席时 --no-default-features 构建，downloader_invoke 报 DOWNLOADER_UNAVAILABLE。
 downloader = ["downloader-bridge/downloader"]

@@ -1003,7 +1003,8 @@ svg {
 }
 
 .home-recent,
-.recent-popup {
+.recent-popup,
+.steam-news {
   background: color-mix(in srgb, var(--pane-solid) 88%, transparent);
   backdrop-filter: blur(18px);
   border: 1px solid var(--line);
@@ -1024,7 +1025,8 @@ svg {
 .recent-popup {
   box-shadow: var(--shadow-pop);
 }
-.home-recent button {
+.home-recent button,
+.steam-news button {
   color: inherit;
   border: 0;
   background: none;
@@ -1036,7 +1038,8 @@ svg {
     background var(--dur-base) var(--ease),
     color var(--dur-base) var(--ease);
 }
-.home-recent button:enabled:is(:hover, :focus-visible) {
+.home-recent button:enabled:is(:hover, :focus-visible),
+.steam-news button:is(:hover, :focus-visible) {
   background: var(--accent-soft);
   color: var(--accent-text);
 }
@@ -1104,7 +1107,8 @@ svg {
   padding: 6px;
   background: var(--pane-solid);
 }
-.recent-popup header {
+.recent-popup header,
+.steam-news header {
   font-size: 13px;
   font-weight: 600;
   padding: 7px 9px;
@@ -1136,10 +1140,61 @@ svg {
 .home.on-backdrop :is(.home-welcome, .home-welcome span) {
   color: var(--text-on-backdrop);
   text-shadow: var(--text-shadow-edge);
-}@media (prefers-reduced-motion: no-preference) {
+}
+.steam-news {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: min(350px, calc(100% - 384px));
+  padding: 7px;
+  z-index: 2;
+  overflow: hidden;
+}
+.news-banner {
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  aspect-ratio: 2.35;
+  vertical-align: top;
+}
+.news-banner img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.35;
+  object-fit: cover;
+}
+.steam-news .news-line {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.news-line span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.news-line time {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 680px), (max-width: 820px) {
+  .news-banner {
+    display: none;
+  }
+}
+@media (max-height: 490px), (max-width: 740px) {
+  .steam-news {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
   .recent-row img,
   .recent-row svg,
-  .recent-toggle svg {
+  .recent-toggle svg,
+  .news-banner img {
     transition: transform var(--dur-layout) var(--ease-spring);
   }
   .recent-row:enabled:hover img {
@@ -1150,6 +1205,9 @@ svg {
   }
   .recent-row:enabled:active img {
     transform: scale(0.94);
+  }
+  .news-banner:hover img {
+    transform: scale(1.04);
   }
 }
 .home-quote {

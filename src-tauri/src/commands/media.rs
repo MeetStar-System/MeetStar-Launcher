@@ -1,6 +1,33 @@
 //! 资源类命令：美术图、封面、头像与本机图片读取。
 //!
-//! 这些命令只读，不持有库状态锁；失败返回 None，由前端回退占位。
+//! Steam 公告只在读取游戏路径时持有库锁。网络请求与系统浏览器调用在锁外执行。
+
+/// 读取库内游戏的公告。未安装时返回空列表，读取失败时由前端隐藏资讯。
+#[tauri::command]
+pub async fn steam_news(
+    app: tauri::AppHandle,
+    name: String,
+) -> Result<Vec<crate::domain::news::Item>, String> {
+    use tauri::Manager;
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = super::with_library(&app.state(), |lib| {
+            lib.items
+                .iter()
+                .find(|item| item.name == name)
+                .map(|item| item.executable_path.clone())
+                .ok_or_else(|| format!("APP_NOT_FOUND: {name}"))
+        })?;
+        crate::domain::news::load(&path).map_err(|e| format!("STEAM_NEWS_UNAVAILABLE: {e}"))
+    })
+    .await
+    .map_err(|e| format!("STEAM_NEWS_UNAVAILABLE: {e}"))?
+}
+
+/// 仅打开已获取的公告，失败时由前端提示用户。
+#[tauri::command]
+pub fn steam_news_open(gid: String) -> Result<(), String> {
+    crate::domain::news::open(&gid).map_err(|e| format!("STEAM_NEWS_OPEN_FAILED: {e}"))
+}
 
 /// 读取游戏背景图或 Steam PNG 标题图；缺图时前端回退到封面或文字标题。
 #[tauri::command]

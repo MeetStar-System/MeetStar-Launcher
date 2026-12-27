@@ -5,6 +5,8 @@
 
 ## 架构与边界
 
+游戏主页按需读取 Steam 官方公告。宿主从游戏库匹配可执行路径，在库锁外解析 Steam 清单、请求公告和下载图片。按 AppID 在内存缓存 30 分钟，刷新失败时沿用旧内容。前端切换游戏后丢弃旧响应，资讯加载独立于游戏启动。品牌首页的最近游玩卡片从成功启动记录中筛选仍在游戏库的条目，展开后可直接启动。
+
 本次会话的游戏运行状态由宿主 `domain/launcher.rs` 按可执行文件规范路径和 PID 维护。库锁内先检查运行状态再应用整合包或启动游戏，进程退出后由等待线程移除记录。关闭启动器保留游戏进程。外部启动及上次会话的进程不在跟踪范围内。
 
 宿主是单 crate（`src-tauri/`）。分层自上而下：
@@ -86,7 +88,7 @@ MeetStar-Launcher/
       │  ├─ mod.rs
       │  ├─ app.rs                   list_apps / save_app / remove_app / scan_games / launch_app / running_apps / app_version
       │  ├─ appearance.rs            get_appearance / save_appearance / toggle_theme / set_locale / set_selected_game / record_launch / config_path / open_config_folder
-      │  ├─ media.rs                 artwork_get / cover_get / avatar_resolve / image_read
+      │  ├─ media.rs                 artwork_get / cover_get / avatar_resolve / image_read / steam_news / steam_news_open
       │  ├─ dialogs.rs               dialog_pick_executable / dialog_pick_folder / dialog_pick_image / dialog_pick_wallpaper / dialog_pick_plugin
       │  ├─ modules.rs               modules_list
       │  ├─ mods.rs                  模组扫描、导入、在线来源与整合包命令
@@ -123,6 +125,7 @@ MeetStar-Launcher/
       │  │  ├─ adapters.rs           游戏识别、存储标识与功能范围
       │  │  └─ paradox.rs            HOI4、EU4、Stellaris 本地与创意工坊适配、加载配置
       │  ├─ covers.rs                封面
+      │  ├─ news.rs                  Steam 公告、配图缓存与原文跳转
       │  ├─ artwork.rs               hero 图
       │  ├─ avatar.rs                头像
       │  ├─ dialogs.rs               原生对话框
@@ -215,6 +218,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
 - 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
 - 外观与配置：`get_appearance`、`save_appearance`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档套用、其他档位清除）
+- 游戏资讯：`steam_news(name)` 返回最多两条官方公告（`gid` 字符串、`title`、`date` Unix 秒、可选 `image` 数据地址）。未匹配 Steam 清单或公告为空时返回空列表。图片不可用时保留标题。`steam_news_open(gid)` 仅打开缓存中的公告。条目消失返回 `APP_NOT_FOUND:`，请求失败且没有缓存返回 `STEAM_NEWS_UNAVAILABLE:`，前端隐藏资讯。打开失败返回 `STEAM_NEWS_OPEN_FAILED:`，前端显示提示。
 - 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 可传 `logo: true`，中文界面优先读取 Steam 库缓存的 `logo_schinese.png`，然后尝试 `logo.png` 和官方启动器标题图。缺图或解码失败时，游戏页显示文字标题。省略 `logo` 时优先取官方启动器背景，缺图时回落 Steam 横幅，再回落游戏封面。官方启动器素材先按安装目录中 `launcher-settings.json` 引用的主题文件查找，图片路径相对主题文件解析，且文件必须位于游戏安装目录内。主题缺失或图片无效时尝试 `LauncherAssets`、`assets`、`launcher-assets` 内的标准 PNG 文件名。自定义壁纸和透明背景遵循背景档位设置。
 - 对话框：`dialog_pick_executable`、`dialog_pick_folder`、`dialog_pick_image`、`dialog_pick_wallpaper`、`dialog_pick_plugin`
 - 模块与账户：`modules_list`、`account_invoke`

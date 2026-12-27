@@ -497,6 +497,8 @@ export default {
     resize: 'Drag to resize, double-click to reset',
   },
   home: {
+    news: 'Steam News',
+    newsError: 'Could not open Steam announcement',
     firstWelcome: 'Welcome to MeetStar Launcher',
     firstHint: 'Explore your game library.',
     dawn: 'Good morning',

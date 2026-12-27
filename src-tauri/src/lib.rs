@@ -80,6 +80,8 @@ pub fn run() {
             commands::appearance::set_selected_game,
             commands::appearance::record_launch,
             commands::media::artwork_get,
+            commands::media::steam_news,
+            commands::media::steam_news_open,
             commands::media::cover_get,
             commands::media::avatar_resolve,
             commands::media::image_read,

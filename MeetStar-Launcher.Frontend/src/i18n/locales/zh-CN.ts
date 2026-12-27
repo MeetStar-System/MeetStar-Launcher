@@ -478,6 +478,8 @@ export default {
     resize: '拖动调整宽度，双击恢复默认',
   },
   home: {
+    news: 'Steam 公告',
+    newsError: '无法打开 Steam 公告',
     firstWelcome: '你好，欢迎来到 MeetStar Launcher',
     firstHint: '开始探索你的游戏世界。',
     dawn: '凌晨好',

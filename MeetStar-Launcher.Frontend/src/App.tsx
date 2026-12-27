@@ -95,6 +95,7 @@ import { errorCodeToKey, FALLBACK_ERROR_KEY } from './i18n/errorKeys'
 import { attachResizeJelly } from './resize-jelly'
 import { useHomeChrome } from './useHomeChrome'
 import { greetingPeriod } from './homeGreeting'
+import { loadNews, openNews, type NewsItem } from './api/news'
 import { relativeTime } from './format'
 import { coverFor } from './game-covers'
 import { measureLogo, requestArtwork } from './artwork'
@@ -1582,6 +1583,9 @@ function LauncherApp() {
                     )}
                   </>
                 )}
+                {selected && !modsGame && (
+                  <SteamNews key={selected.name + selected.executablePath} name={selected.name} />
+                )}
                 {showHomeTip && (
                   <div ref={tipRef} className="home-tip" key={homeTip} data-layout-motion>
                     <div className="home-tip-head">
@@ -1862,6 +1866,90 @@ function RecentCard({
         {!hidden && <div className="recent-list">{entries.map((entry) => row(entry))}</div>}
       </div>
     </div>
+  )
+}
+
+function SteamNews({ name }: { name: string }) {
+  const [items, setItems] = useState<NewsItem[]>([])
+  useEffect(() => {
+    let stale = false
+    async function refresh() {
+      try {
+        const result = await loadNews(name)
+        if (!stale) setItems(result)
+      } catch (error) {
+        if (stale) return
+        const message = String(error)
+        if (message.startsWith('APP_NOT_FOUND:')) setItems([])
+        else if (!message.startsWith('STEAM_NEWS_UNAVAILABLE:')) console.warn('Steam News', error)
+      }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 30 * 60 * 1000)
+    return () => {
+      stale = true
+      window.clearInterval(timer)
+    }
+  }, [name])
+  return items.length ? <NewsPanel items={items} /> : null
+}
+
+function NewsPanel({ items }: { items: NewsItem[] }) {
+  const { t, locale } = useLocale()
+  const ref = useEnter<HTMLElement>('rise')
+  const banner = items.find((item) => item.image)
+  async function read(gid: string) {
+    try {
+      await openNews(gid)
+    } catch (error) {
+      notify(
+        t(
+          String(error).startsWith('STEAM_NEWS_OPEN_FAILED:')
+            ? 'home.newsError'
+            : 'error.actionFailed',
+        ),
+        { dismissible: true },
+      )
+    }
+  }
+  return (
+    <section className="steam-news" ref={ref}>
+      {banner?.image && (
+        <button
+          type="button"
+          key={banner.gid}
+          className="news-banner"
+          title={banner.title}
+          onClick={() => void read(banner.gid)}
+        >
+          <img
+            alt={banner.title}
+            src={banner.image}
+            onError={(e) => {
+              e.currentTarget.parentElement!.hidden = true
+            }}
+          />
+        </button>
+      )}
+      <header>{t('home.news')}</header>
+      {items.map((item) => (
+        <button
+          type="button"
+          className="news-line"
+          title={item.title}
+          key={item.gid}
+          onClick={() => void read(item.gid)}
+        >
+          <span>{item.title}</span>
+          <time>
+            {new Date(item.date * 1000).toLocaleDateString(locale, {
+              month: '2-digit',
+              day: '2-digit',
+            })}
+          </time>
+        </button>
+      ))}
+    </section>
   )
 }
 
