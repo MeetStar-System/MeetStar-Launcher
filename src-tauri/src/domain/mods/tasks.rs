@@ -63,6 +63,24 @@ pub fn register(
     local_name: Option<String>,
     download_url: Option<String>,
 ) -> Result<Task, String> {
+    let _guard = STORE.lock().map_err(error)?;
+    let mut tasks = read()?;
+    let before = tasks.len();
+    let task = stage(&mut tasks, game, source, item_id, local_name, download_url)?;
+    if tasks.len() != before {
+        write(&tasks)?;
+    }
+    Ok(task)
+}
+
+fn stage(
+    tasks: &mut Vec<Task>,
+    game: &str,
+    source: &str,
+    item_id: &str,
+    local_name: Option<String>,
+    download_url: Option<String>,
+) -> Result<Task, String> {
     if !matches!(source, "direct" | "steam" | "paradox")
         || (source != "direct" && !super::manifest::numeric_id(item_id))
         || (source == "direct"
@@ -72,8 +90,6 @@ pub fn register(
     {
         return Err("MOD_INVALID: 下载任务来源或标识无效".into());
     }
-    let _guard = STORE.lock().map_err(error)?;
-    let mut tasks = read()?;
     if source != "direct" {
         if let Some(existing) = tasks
             .iter()
@@ -105,8 +121,58 @@ pub fn register(
         download_url,
     };
     tasks.push(task.clone());
-    write(&tasks)?;
     Ok(task)
+}
+
+// 只修改内存副本。所有条目通过验证后才替换存储文件。
+pub(super) fn track_batch(game: &str, ids: &[&str]) -> Result<usize, String> {
+    let _guard = STORE.lock().map_err(error)?;
+    stage_batch(read()?, game, ids, write)
+}
+
+fn stage_batch(
+    mut tasks: Vec<Task>,
+    game: &str,
+    ids: &[&str],
+    commit: impl FnOnce(&[Task]) -> Result<(), String>,
+) -> Result<usize, String> {
+    let before = tasks.len();
+    for id in ids {
+        let (source, item) = id.split_once(':').ok_or("MOD_INVALID: 条目来源无效")?;
+        stage(&mut tasks, game, source, item, None, None)?;
+    }
+    let added = tasks.len() - before;
+    if added > 0 {
+        commit(&tasks)?;
+    }
+    Ok(added)
+}
+
+#[cfg(test)]
+#[test]
+fn batch_reuses_existing_and_commits_once() {
+    let mut saved = vec![];
+    let ids = ["steam:1", "paradox:1", "steam:1"];
+    assert_eq!(
+        stage_batch(vec![], "game", &ids, |v| {
+            saved = v.to_vec();
+            Ok(())
+        })
+        .unwrap(),
+        2
+    );
+    assert_eq!(
+        stage_batch(saved.clone(), "game", &ids, |_| panic!()).unwrap(),
+        0
+    );
+    assert!(stage_batch(
+        vec![saved[0].clone(); 1999],
+        "game",
+        &["steam:2", "steam:3"],
+        |_| panic!()
+    )
+    .is_err());
+    assert!(stage_batch(saved, "game", &["steam:2"], |_| Err("MOD_IO".into())).is_err());
 }
 
 /// 列出任务，暂存文件和平台安装状态以本机扫描为准；按任务涉及的游戏

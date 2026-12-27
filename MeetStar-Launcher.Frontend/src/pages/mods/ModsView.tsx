@@ -23,6 +23,7 @@ import {
   analyzeMods,
   cancelEventAnalysis,
   checkModpack,
+  trackMissing,
   previewModpack,
   updateModpack,
   type PackPreview,
@@ -278,6 +279,11 @@ export default function ModsView({
   }, [checking, game, savedPack, isDirty, data])
   const issues =
     checks?.filter((item) => item.status !== 'installed' && item.status !== 'verified') ?? []
+  const trackable = issues.filter(
+    (item) =>
+      item.status === 'missing' && !item.taskId && /^(steam|paradox):[1-9]\d{0,19}$/.test(item.id),
+  )
+  const revision = checks?.[0]?.revision
   const unknown = issues.filter((item) => item.status === 'unknown').length
   const searchQuery = query.trim().toLowerCase()
   useLayoutEffect(() => {
@@ -1270,6 +1276,28 @@ export default function ModsView({
                           unknown,
                         })}
                       </p>
+                      {revision && trackable.length > 0 && (
+                        <div className="mods-panel-heading">
+                          <Btn
+                            disabled={locked || isDirty}
+                            onClick={() =>
+                              void perform(async () => {
+                                const result = await trackMissing(
+                                  game,
+                                  draft,
+                                  revision,
+                                  trackable.map((item) => item.id),
+                                )
+                                setData(await loadMods(game))
+                                setStatus(t('mods.batchResult', result))
+                              })
+                            }
+                          >
+                            {t('mods.trackAll', { count: trackable.length })}
+                          </Btn>
+                          <small>{t('mods.trackingOnly')}</small>
+                        </div>
+                      )}
                       {issues.map((item) => (
                         <div key={item.id} className="mods-check-row">
                           <div>
@@ -1281,6 +1309,18 @@ export default function ModsView({
                                   : `mods.${item.status}`,
                               )}
                             </div>
+                            {item.status === 'missing' && item.id.startsWith('steam:') && (
+                              <small>
+                                {t(
+                                  item.subscribed === true
+                                    ? 'mods.waitingInstall'
+                                    : item.subscribed === false
+                                      ? 'mods.notSubscribed'
+                                      : 'mods.subscriptionUnknown',
+                                )}{' '}
+                                {item.subscriptionError}
+                              </small>
+                            )}
                             {item.detail && <small>{item.detail}</small>}
                             {item.expected && (
                               <div>

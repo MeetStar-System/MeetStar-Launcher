@@ -8,6 +8,10 @@ use std::{collections::HashMap, path::Path};
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Item {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    revision: Option<String>,
+    subscribed: Option<bool>,
+    subscription_error: Option<String>,
     id: String,
     status: &'static str,
     expected: Option<String>,
@@ -70,12 +74,96 @@ pub fn check(game: &str, documents: &Path, pack: &Modpack) -> Result<impl Serial
     if record.pack != *pack {
         return Err(stale.into());
     }
-    let items = inspect_pack(game, documents, kind, pack, record.current().locks.as_ref())?;
+    let mut items = inspect_pack(game, documents, kind, pack, record.current().locks.as_ref())?;
     let latest = read_record(kind, &pack.name)?;
     if latest.id != record.id || latest.current().number != record.current().number {
         return Err(stale.into());
     }
+    let revision = format!("{}:{}", record.id, record.current().number);
+    let subscriptions = if kind == Kind::Hoi4
+        && items
+            .iter()
+            .any(|i| i.status == "missing" && i.id.starts_with("steam:"))
+    {
+        super::online::cached_subscriptions()
+    } else {
+        Ok(None)
+    };
+    for item in &mut items {
+        item.revision = Some(revision.clone());
+        if let Some(id) = item.id.strip_prefix("steam:") {
+            match &subscriptions {
+                Ok(Some(ids)) => item.subscribed = Some(ids.iter().any(|v| v == id)),
+                Err(e) => item.subscription_error = Some(e.clone()),
+                _ => {}
+            }
+        }
+    }
     Ok(items)
+}
+
+#[derive(Serialize)]
+pub(crate) struct Tracked {
+    added: usize,
+    reused: usize,
+    skipped: usize,
+}
+
+/// 只接受用户预检时选中的平台引用，检查失败或修订过期时不创建任务。
+pub(crate) fn missing(
+    game: &str,
+    documents: &Path,
+    pack: &Modpack,
+    revision: &str,
+    ids: &[String],
+) -> Result<Vec<String>, String> {
+    let kind = kind_by_game(game)?;
+    let record = read_record(kind, &pack.name)?;
+    let selected: std::collections::HashSet<_> = ids.iter().collect();
+    if record.pack != *pack
+        || revision != format!("{}:{}", record.id, record.current().number)
+        || ids.len() > 2000
+        || ids.len() != selected.len()
+        || !ids.iter().all(|id| pack.mod_ids.contains(id))
+    {
+        return Err("MOD_INVALID: 请重新检查整合包".into());
+    }
+    Ok(
+        inspect_pack(game, documents, kind, pack, record.current().locks.as_ref())?
+            .into_iter()
+            .filter(|i| {
+                i.status == "missing"
+                    && selected.contains(&i.id)
+                    && (i.id.starts_with("steam:") || i.id.starts_with("paradox:"))
+            })
+            .map(|i| i.id)
+            .collect(),
+    )
+}
+
+/// 调用者持有库锁。并发修改或任务写入失败时保留原任务。
+pub(crate) fn track(
+    lib: &super::Library,
+    game: &str,
+    pack: &Modpack,
+    revision: &str,
+    eligible: &[String],
+    requested: usize,
+) -> Result<Tracked, String> {
+    let (_, kind) = super::require_game(lib, game)?;
+    let record = read_record(kind, &pack.name)?;
+    if record.pack != *pack || revision != format!("{}:{}", record.id, record.current().number) {
+        return Err("MOD_INVALID: 请重新检查整合包".into());
+    }
+    let added = tasks::track_batch(
+        game,
+        &eligible.iter().map(String::as_str).collect::<Vec<_>>(),
+    )?;
+    Ok(Tracked {
+        added,
+        reused: eligible.len() - added,
+        skipped: requested - eligible.len(),
+    })
 }
 
 pub(super) fn inspect_pack(
@@ -102,6 +190,9 @@ pub(super) fn inspect_pack(
             .and_then(|locks| locks.get(id))
             .cloned();
         let mut item = Item {
+            revision: None,
+            subscribed: None,
+            subscription_error: None,
             id: id.clone(),
             status: "unknown",
             expected,
@@ -132,6 +223,9 @@ mod tests {
 
     fn item() -> Item {
         Item {
+            revision: None,
+            subscribed: None,
+            subscription_error: None,
             id: "steam:123".into(),
             status: "unknown",
             expected: None,

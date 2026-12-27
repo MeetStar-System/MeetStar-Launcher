@@ -188,9 +188,15 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     return state.packs
   },
   mods_import: () => null,
+  modpack_track_missing: (params) => ({
+    added: (params?.ids as string[]).length,
+    reused: 0,
+    skipped: 0,
+  }),
   modpack_check: (params) =>
     (params?.pack as Modpack).modIds.map((id) => ({
       id,
+      revision: 'demo:1',
       status: DEMO_MODS.some((mod) => mod.id === id && mod.isAvailable) ? 'installed' : 'missing',
       expected: null,
       actual: null,

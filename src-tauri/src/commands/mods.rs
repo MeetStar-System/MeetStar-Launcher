@@ -249,6 +249,31 @@ pub async fn modpack_check(
         .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
+/// 批量跟踪已确认的缺失项；预检与提交之间发生修改时要求重新检查。
+#[tauri::command]
+pub async fn modpack_track_missing(
+    app: AppHandle,
+    game: String,
+    pack: Modpack,
+    revision: String,
+    ids: Vec<String>,
+) -> Result<impl serde::Serialize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| mods::require_game(lib, &game).map(|_| ()))?;
+        let eligible = mods::preflight::missing(&game, &documents, &pack, &revision, &ids)?;
+        with_library(&state, |lib| {
+            mods::preflight::track(lib, &game, &pack, &revision, &eligible, ids.len())
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
 /// 获取整合包历史；未找到整合包时返回 MOD_INVALID。
 #[tauri::command]
 pub fn modpack_history(

@@ -62,8 +62,21 @@ export async function loadModIcon(path: string): Promise<string | null> {
   return URL.createObjectURL(new Blob([Uint8Array.from(bytes)]))
 }
 
-/** 已保存整合包逐项预检结果，读取失败时保留原因。 */
+/** 登记用户选中的缺失平台项，修订变化时需重新预检。 */
+export function trackMissing(
+  game: string,
+  pack: Modpack,
+  revision: string,
+  ids: string[],
+): Promise<{ added: number; reused: number; skipped: number }> {
+  return invokeCommand('modpack_track_missing', { game, pack, revision, ids })
+}
+
+/** 当前预检记录，清单预览不提供跟踪修订。 */
 export interface ModCheck {
+  revision?: string
+  subscribed?: boolean | null
+  subscriptionError?: string | null
   id: string
   status: 'installed' | 'verified' | 'recoverable' | 'mismatch' | 'damaged' | 'unknown' | 'missing'
   expected: string | null

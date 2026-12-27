@@ -14,7 +14,7 @@ mod hoi4;
 mod import;
 mod manifest;
 pub mod online;
-mod preflight;
+pub(crate) mod preflight;
 mod revisions;
 pub(crate) mod update;
 pub use preflight::check;

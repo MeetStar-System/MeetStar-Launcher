@@ -44,6 +44,7 @@ pub fn run() {
             commands::mods::mods_analyze,
             commands::mods::mods_cancel_analysis,
             commands::mods::modpack_check,
+            commands::mods::modpack_track_missing,
             commands::mods::mods_task_add,
             commands::mods::mods_task_retry,
             commands::mods::mods_tasks,

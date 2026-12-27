@@ -172,7 +172,25 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
       )!
       await act(async () => action.click())
     }
+    const missingCheck = vi
+      .spyOn(api, 'checkModpack')
+      .mockResolvedValueOnce(
+        ['steam:1001', 'local:x.mod', 'paradox:3'].map((id, i) => ({
+          id,
+          revision: 'demo:1',
+          status: 'missing' as const,
+          expected: null,
+          actual: null,
+          detail: null,
+          taskId: i === 2 ? 'tracked' : null,
+        })),
+      )
+    const batch = vi.spyOn(api, 'trackMissing')
     await menuAction('mods.checkPack')
+    await act(async () => button('mods.trackAll').click())
+    expect(batch).toHaveBeenCalledWith(game, pack, 'demo:1', ['steam:1001'])
+    batch.mockRestore()
+    missingCheck.mockRestore()
     expect(host.textContent).toContain('mods.checkSummary')
     await act(async () => button('mods.recheck').click())
     expect(host.textContent).toContain('mods.checkLocal')
