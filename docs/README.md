@@ -8,6 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [模组与下载页面改版方案](mods-downloads.md) | [交互原型](mods-downloads.html) 与验收步骤 |
 | [README.md](../README.md) | 面向用户的介绍：关于、功能、快速开始、参与贡献 |
 | [CHANGELOG.md](../CHANGELOG.md) | 用户可见的变更历史与版本规则 |
 | [AGENTS.md](../AGENTS.md) | 项目规范：变更流程、代码风格、注释、文档纪律、分层边界 |

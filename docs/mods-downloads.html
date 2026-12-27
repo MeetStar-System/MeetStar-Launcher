@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><link rel="icon" href="data:," />
+  <title>MeetStar · 模组与下载交互原型</title>
+  <link
+    rel="stylesheet"
+    href="../MeetStar-Launcher.Frontend/src/styles/tokens.css"
+  />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font: 14px var(--font-ui);
+      color: #22272e;
+      background: #fdfdfd;
+      --blue: #2469d9;
+      --line: #e9ebef;
+      display: flex;
+      height: 100vh;
+      min-width: 740px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      background: transparent;
+      border-radius: 9px;
+      padding: 8px 12px;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover,
+    .row:hover {
+      background: #111b3009;
+    }
+    button:active {
+      scale: 0.97;
+    }
+    button {
+      transition:
+        background var(--dur-fast),
+        scale var(--dur-press);
+    }
+    svg {
+      vertical-align: middle;
+    }
+    aside {
+      background: #eff1f5;
+      width: 184px;
+      padding: 30px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      border-right: 1px solid #0001;
+    }
+    aside strong {
+      font-size: 18px;
+      margin: 0 10px 32px;
+      letter-spacing: -0.6px;
+    }
+    aside strong svg {
+      color: var(--blue);
+      margin-right: 8px;
+    }
+    aside button {
+      text-align: left;
+      padding: 11px 12px;
+    }
+    aside button svg {
+      margin-right: 12px;
+    }
+    aside .on {
+      background: #dce6f7;
+      color: #145bbc;
+      font-weight: 600;
+      view-transition-name: selection;
+    }
+    aside small {
+      margin: auto 10px 0;
+    }
+    small,
+    p,
+    .meta {
+      color: #6b7280;
+      font-size: 13px;
+    }
+    main {
+      flex: 1;
+      min-width: 0;
+      overflow: auto;
+      scrollbar-gutter: stable;
+    }
+    article {
+      max-width: 1010px;
+      margin: auto;
+      padding: 40px 5%;
+    }
+    header,
+    nav,
+    .row,
+    .flex {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    h1 {
+      font-size: 30px;
+      margin: 0;
+      letter-spacing: -1px;
+    }
+    h2 {
+      font-size: 17px;
+      margin: 32px 0 10px;
+    }
+    .end {
+      margin-left: auto;
+    }
+    header img {
+      width: 28px;
+      height: 34px;
+      object-fit: cover;
+      border-radius: 5px;
+    }
+    nav {
+      margin: 26px 0 9px;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    nav button {
+      position: relative;
+      color: #626977;
+    }
+    nav .on {
+      color: #141820;
+      font-weight: 600;
+    }
+    nav .on:before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: #edf0f4;
+      border-radius: 9px;
+      z-index: -1;
+      view-transition-name: tab;
+    }
+    label {
+      background: #f2f4f7;
+      padding-left: 10px;
+      border-radius: 9px;
+      color: #69717f;
+    }
+    input {
+      width: 146px;
+      color: #252930;
+    }
+    .row {
+      min-height: 76px;
+      border-bottom: 1px solid var(--line);
+      padding: 10px 8px;
+      gap: 16px;
+    }
+    .info {
+      flex: 1;
+      text-align: left;
+      min-width: 0;
+      padding: 0;
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+    .info:hover {
+      background: transparent;
+    }
+    b {
+      font-weight: 600;
+      font-size: 15px;
+      display: block;
+    }
+    small {
+      display: block;
+      margin-top: 4px;
+    }
+    .cover {
+      display: block;
+      width: 54px;
+      height: 54px;
+      border-radius: 9px;
+      flex: none;
+    }
+    .switch {
+      width: 38px;
+      height: 23px;
+      border-radius: 22px;
+      background: #ced2d9;
+      padding: 3px;
+    }
+    .switch:after {
+      content: "";
+      display: block;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: white;
+      box-shadow: 0 1px 3px #0002;
+    }
+    .switch[aria-checked="true"],
+    .primary {
+      background: var(--blue);
+      color: white;
+    }
+    .switch[aria-checked="true"]:after {
+      transform: translateX(15px);
+    }
+    .primary:hover {
+      background: #1556b9;
+    }
+    .meta {
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      gap: 36px;
+    }
+    .version {
+      width: 50px;
+      text-align: center;
+    }
+    .hero {
+      margin-top: 46px;
+      gap: 30px;
+    }
+    .hero .cover {
+      width: 180px;
+      height: 180px;
+      border-radius: 22px;
+    }
+    .hero p {
+      line-height: 1.8;
+    }
+    .track {
+      background: #e6eaf0;
+      height: 5px;
+      border-radius: 8px;
+      margin-top: 12px;
+      overflow: hidden;
+    }
+    .track div {
+      height: 100%;
+      background: var(--blue);
+      transform-origin: left;
+      transition: transform 0.26s linear;
+    }
+    .task {
+      flex: 1;
+    }
+    .task small {
+      font-variant-numeric: tabular-nums;
+    }
+    .handle {
+      cursor: grab;
+      color: #757e89;
+      padding: 10px;
+    }
+    ::view-transition-group(*) {
+      animation-duration: var(--dur-layout);
+      animation-timing-function: cubic-bezier(0.22, 0.8, 0.2, 1);
+    }
+    ::view-transition-group(root) {
+      animation-duration: var(--dur-base);
+    }
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation-duration: var(--dur-base);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+      }
+    }
+    .history {
+      min-height: 54px;
+    }
+    .history .cover {
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+    }
+    .history b {
+      font-size: 14px;
+      font-weight: 500;
+    }
+  </style>
+  <aside id="rail"></aside>
+  <main id="pane"></main>
+  <script>
+    const paths = {
+      brand: "M12 1Q12 12 23 12Q12 12 12 23Q12 12 1 12Q12 12 12 1",
+      mods: "M3 7L12 2 21 7 12 12Z M3 12L12 17 21 12 M3 17L12 22 21 17",
+      down: "M12 3V16M6 10L12 16 18 10M4 17V21H20V17",
+      search: "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21",
+      back: "M15 5L8 12 15 19",
+      pause: "M8 5V19M16 5V19",
+      play: "M7 4L19 12 7 20Z",
+      check: "M4 12L10 18 20 6",
+      close: "M6 6L18 18M6 18L18 6",
+      drag: "M4 9H20M4 15H20",
+    };
+    function icon(name) {
+      return (
+        '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+        paths[name] +
+        '"/></svg>'
+      );
+    }
+    const mods = [
+      [
+        "The New Order",
+        "最后的欧洲之日",
+        "#202931",
+        "#ee7656",
+        "架空历史背景下的冷战剧本，包含新的国家路线与事件。",
+      ],
+      [
+        "Kaiserreich",
+        "德皇归来",
+        "#163a58",
+        "#dec08a",
+        "以另一条世界大战时间线重新设计各国国策。",
+      ],
+      [
+        "The Road to 56",
+        "通往五十六年之路",
+        "#495346",
+        "#efdfb9",
+        "扩展科技树，让战役延续到 1956 年。",
+      ],
+      [
+        "Player-Led Peace Conferences",
+        "玩家主导和谈",
+        "#733f39",
+        "#f7d9ad",
+        "让玩家在和平会议中决定领土分配。",
+      ],
+      [
+        "State Transfer Tool",
+        "地区转移工具",
+        "#364656",
+        "#b5d6da",
+        "在地图上选择地区并调整归属。",
+      ],
+      [
+        "Better Mechanics",
+        "机制优化",
+        "#292730",
+        "#dec69e",
+        "调整后勤与补给规则。",
+      ],
+      [
+        "Strategic View",
+        "战略地图",
+        "#74664f",
+        "#fff1c9",
+        "简化战略视图中的地形与边界标记。",
+      ],
+    ];
+    const motifs = [
+      "M0 83L49 30 38 62 100 20V100H0",
+      "M17 34L37 51 50 25 64 51 83 34 74 70H26Z",
+      "M42 100L49 20 58 100H87L52 15H48L13 100Z",
+      "M50 70Q15 57 24 24Q0 60 50 80Q100 60 76 24Q85 57 50 70",
+      "M12 32L37 20 62 32 88 20V72L62 84 37 72 12 84Z",
+      "M50 14L60 39 88 40 66 58 73 85 50 69 27 85 34 58 12 40 40 39Z",
+      "M0 88L35 31 49 60 63 20 100 88Z",
+    ];
+    function art(i) {
+      const [, , bg, fg] = mods[i];
+      return `<svg class="cover" style="view-transition-name:art${page}-${i}" viewBox="0 0 100 100"><rect width="100" height="100" fill="${bg}"/><circle cx="50" cy="50" r="42" fill="none" stroke="${fg}" opacity=".55"/><circle cx="50" cy="41" r="19" fill="${fg}" opacity=".36"/><path d="${motifs[i]}" fill="${fg}"/><path d="M0 78H100M0 82H100" stroke="${bg}"/></svg>`;
+    }
+    let page = 0,
+      tab = 0,
+      detail = null,
+      query = "",
+      pack = 0,
+      enabled = [0, 3, 4, 6],
+      scroll = 0,
+      drag = null;
+    const packs = [
+      [0, 3, 4, 6],
+      [1, 4],
+      [2, 3, 5],
+    ];
+    function toggle(i) {
+      enabled = enabled.includes(i)
+        ? enabled.filter((x) => x !== i)
+        : [...enabled, i];
+      pack = -1;
+      change();
+    }
+    function change(top = false) {
+      const draw = () => {
+        render();
+        if (top) pane.scrollTop = 0;
+      };
+      if (
+        document.startViewTransition &&
+        !matchMedia("(prefers-reduced-motion:reduce)").matches
+      )
+        document.startViewTransition(draw);
+      else draw();
+    }
+    function navigate(i) {
+      page = i;
+      detail = null;
+      change(true);
+    }
+    function show(i) {
+      scroll = pane.scrollTop;
+      detail = i;
+      change(true);
+    }
+    function back() {
+      restore = true;
+      detail = null;
+      change();
+    }
+    document.onkeydown = (e) => {
+      if (e.key === "Escape" && detail !== null) back();
+    };
+    function title(i) {
+      return `<b style="view-transition-name:name${page}-${i}">${mods[i][0]}</b>`;
+    }
+    function rows() {
+      const ordered = tab === 1 && !query;
+      const ids = (tab === 1 ? enabled : mods.map((_, i) => i)).filter(
+        (i) =>
+          (tab !== 2 || i !== 4) &&
+          mods[i]
+            .slice(0, 2)
+            .join(" ")
+            .toLowerCase()
+            .includes(query.toLowerCase()),
+      );
+      return (
+        ids
+          .map(
+            (
+              i,
+              n,
+            ) => `<div class="row" data-id="${i}" ondragover="event.preventDefault()" ondrop="reorder(${i})">
+${ordered ? `<span draggable="true" ondragstart="drag=${i}" ondragend="drag=null" class="handle" title="拖动调整加载顺序">${icon("drag")} ${n + 1}</span>` : ""}
+<button class="info" onclick="show(${i})">${art(i)}<span>${title(i)}<small>${mods[i][1]} · ${i === 4 ? "本地" : "Steam 创意工坊"}</small></span></button>
+<span class="version">1.16</span><button class="switch" style="view-transition-name:sw${i}" role="switch" aria-label="启用 ${mods[i][0]}" aria-checked="${enabled.includes(i)}" onclick="toggle(${i})"></button></div>`,
+          )
+          .join("") || "<p>没有符合条件的模组</p>"
+      );
+    }
+    function reorder(i) {
+      if (drag === null || tab !== 1 || query || !enabled.includes(drag))
+        return;
+      const target = enabled.indexOf(i);
+      enabled.splice(enabled.indexOf(drag), 1);
+      enabled.splice(target, 0, drag);
+      drag = null;
+      pack = -1;
+      change();
+    }
+    function library() {
+      if (detail !== null) {
+        const i = detail;
+        return `<button onclick="back()">${icon("back")} 模组</button><div class="hero flex">${art(i)}<div><h1 style="view-transition-name:name${page}-${i}">${mods[i][0]}</h1><small>${mods[i][1]} · 适用版本 1.16</small><p>${mods[i][4]}</p><button class="primary" onclick="toggle(${i})">${enabled.includes(i) ? "停用" : "启用"}模组</button></div></div>`;
+      }
+      return `<header><h1>模组</h1><select aria-label="选择整合包" onchange="pack=+this.value;enabled=[...packs[pack]];change()">${["默认整合包", "德皇归来", "长期战役"].map((s, i) => `<option value="${i}" ${pack === i ? "selected" : ""}>${s}</option>`).join("")}${pack < 0 ? "<option disabled selected>当前组合</option>" : ""}</select><span class="end">钢铁雄心 IV</span><img src="../src-tauri/covers/hearts-of-iron-iv.jpg"></header>
+<nav>${["全部模组", "已启用 " + enabled.length, "创意工坊"].map((s, i) => `<button class="${tab === i ? "on" : ""}" onclick="tab=${i};change(true)">${s}</button>`).join("")}<label class="end">${icon("search")}<input type="search" placeholder="搜索模组" oninput="query=this.value;document.getElementById('list').innerHTML=rows()"></label></nav>
+<div class="meta">${tab === 1 ? (query ? "清空搜索后可排序" : "拖动调整加载顺序") : "名称"}<span class="end">版本</span>启用</div><section id="list">${rows()}</section>`;
+    }
+    let queue, done, progress, paused, finishing;
+    function reset() {
+      queue = [2, 1, 5];
+      done = [4, 3];
+      progress = 58;
+      paused = false;
+      finishing = false;
+    }
+    reset();
+    function cancel() {
+      queue.shift();
+      progress = 0;
+      paused = false;
+      finishing = false;
+      change();
+    }
+    function downloads() {
+      return `<header><h1>下载</h1><button class="end" onclick="reset();change()">重播演示</button></header>
+<h2 class="flex">进行中 · ${queue.length}<small class="end">${queue.length && !paused && !finishing ? "12.8 MB/s" : ""}</small></h2>
+${
+  queue
+    .map(
+      (i, n) => `<div class="row">${art(i)}<div class="task">${title(i)}
+${n ? "<small>等待下载</small>" : `<small id="status">${statusText()}</small><div class="track"><div id="bar" style="transform:scaleX(${progress / 100})"></div></div>`}</div>
+${n ? "" : finishing ? icon("check") : `<button aria-label="${paused ? "继续" : "暂停"}" onclick="paused=!paused;change()">${icon(paused ? "play" : "pause")}</button>`}
+${!n && finishing ? "" : `<button aria-label="取消下载" onclick="${n ? "queue.splice(" + n + ",1);change()" : "cancel()"}">${icon("close")}</button>`}</div>`,
+    )
+    .join("") || "<p>所有下载已结束</p>"
+}
+<h2 class="flex">最近完成 ${done.length ? '<button class="end" style="font-size:13px;font-weight:400" onclick="done=[];change()">清除记录</button>' : ""}</h2>
+${done.map((i) => `<div class="row history">${art(i)}${title(i)}<small class="end">已完成</small>${icon("check")}</div>`).join("") || "<p>暂无记录</p>"}`;
+    }
+    function statusText() {
+      return finishing
+        ? "已完成"
+        : (paused ? "已暂停 · " : "") +
+            progress +
+            "% · " +
+            (progress * 2.56).toFixed(1) +
+            " / 256 MB";
+    }
+    setInterval(() => {
+      if (!page || paused || !queue.length) return;
+      if (finishing) {
+        if (Date.now() - finishing < 500) return;
+        done.unshift(queue[0]);
+        cancel();
+        return;
+      }
+      progress++;
+      if (progress === 100) {
+        finishing = Date.now();
+        change();
+        return;
+      }
+      const bar = document.getElementById("bar");
+      if (bar) {
+        bar.style.transform = "scaleX(" + progress / 100 + ")";
+        document.getElementById("status").textContent = statusText();
+      }
+    }, 200);
+    function render() {
+      rail.innerHTML = `<strong>${icon("brand")}MeetStar</strong>${["模组", "下载"].map((s, i) => `<button class="${page === i ? "on" : ""}" onclick="navigate(${i})">${icon(i ? "down" : "mods")}${s}</button>`).join("")}<small>交互原型 · 模拟数据</small>`;
+      pane.innerHTML =
+        "<article>" + (page ? downloads() : library()) + "</article>";
+      if (!page && detail === null) {
+        pane.querySelector("input").value = query;
+        if (restore) {
+          pane.scrollTop = scroll;
+          restore = false;
+        }
+      }
+    }
+    let restore = false;
+    render();
+  </script>
+</html>
