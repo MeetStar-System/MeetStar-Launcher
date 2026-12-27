@@ -4,11 +4,13 @@
 //! Steam 版的 AppId 写进 SteamAppId 环境变量，子进程 stdio 收进临时文件，
 //! 拉起后立即返回。
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{LazyLock, Mutex};
 use std::thread;
 
 use serde::Serialize;
@@ -20,6 +22,44 @@ const SETTINGS_FILE_NAME: &str = "launcher-settings.json";
 const STEAM_APP_ID_FILE_NAME: &str = "steam_appid.txt";
 
 static LOG_SEQUENCE: AtomicU32 = AtomicU32::new(0);
+
+// 等待线程只访问进程表，不持有游戏库锁。
+static PID_BY_PATH: LazyLock<Mutex<HashMap<PathBuf, u32>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+const ALREADY_RUNNING: &str = "APP_ALREADY_RUNNING: 游戏正在运行";
+
+fn process_path(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// 在改写整合包配置前检查当前会话。已有实例时调用方直接返回错误。
+pub fn ensure_stopped(path: &Path) -> Result<(), String> {
+    let key = process_path(path);
+    if PID_BY_PATH
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains_key(&key)
+    {
+        return Err(ALREADY_RUNNING.into());
+    }
+    Ok(())
+}
+
+/// 返回当前会话中已启动的库条目名称，同一可执行文件的别名共享状态。
+pub fn running_apps(items: &[crate::domain::library::GameItem]) -> Vec<String> {
+    let running = PID_BY_PATH
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    if running.is_empty() {
+        return Vec::new();
+    }
+    items
+        .iter()
+        .filter(|item| running.contains_key(&process_path(Path::new(&item.executable_path))))
+        .map(|item| item.name.clone())
+        .collect()
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -173,11 +213,18 @@ fn start(plan: LaunchPlan) -> Result<LaunchOutcome, String> {
     }
 
     // 子进程 stdio 收进临时文件；管道由后台线程落盘，避免子进程写满管道阻塞游戏
+    let key = process_path(&plan.file_path);
+    let mut processes = PID_BY_PATH.lock().unwrap_or_else(|e| e.into_inner());
+    if processes.contains_key(&key) {
+        return Err(ALREADY_RUNNING.into());
+    }
     let mut child = command
         .spawn()
         .map_err(|e| format!("无法启动进程 {}: {e}", plan.file_path.display()))?;
 
     let pid = child.id();
+    processes.insert(key.clone(), pid);
+    drop(processes);
     if let Some(stdout) = child.stdout.take() {
         spawn_pipe_dumper(stdout, stdout_path);
     }
@@ -197,19 +244,28 @@ fn start(plan: LaunchPlan) -> Result<LaunchOutcome, String> {
 
     // 拉起后立即放手：后台线程等待退出并记录退出码与 stderr 尾部
     let stderr_path_for_monitor = stderr_path.clone();
-    thread::spawn(move || match child.wait() {
-        Ok(status) => {
-            let code = status.code().unwrap_or(-1);
-            crate::logging::info(
-                "launcher",
-                &format!("game exited: pid={pid} code=0x{code:X}"),
-            );
-            if code != 0 {
-                let tail = read_tail(&stderr_path_for_monitor);
-                crate::logging::error("launcher", &format!("game stderr: {tail}"));
+    thread::spawn(move || {
+        let result = child.wait();
+        {
+            let mut processes = PID_BY_PATH.lock().unwrap_or_else(|e| e.into_inner());
+            if processes.get(&key) == Some(&pid) {
+                processes.remove(&key);
             }
         }
-        Err(e) => crate::logging::error("launcher", &format!("game monitor stopped: {e}")),
+        match result {
+            Ok(status) => {
+                let code = status.code().unwrap_or(-1);
+                crate::logging::info(
+                    "launcher",
+                    &format!("game exited: pid={pid} code=0x{code:X}"),
+                );
+                if code != 0 {
+                    let tail = read_tail(&stderr_path_for_monitor);
+                    crate::logging::error("launcher", &format!("game stderr: {tail}"));
+                }
+            }
+            Err(e) => crate::logging::error("launcher", &format!("game monitor stopped: {e}")),
+        }
     });
 
     Ok(LaunchOutcome {
@@ -277,3 +333,45 @@ fn absolute_path(path: &Path) -> Result<PathBuf, String> {
 }
 
 use serde_json::Value;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    #[ignore = "由进程跟踪测试在独立子进程内运行"]
+    fn short_lived_game() {
+        thread::sleep(Duration::from_millis(450));
+    }
+
+    #[test]
+    fn blocks_duplicate_until_exit_and_allows_retry_after_failure() {
+        let exe_path = std::env::current_exe().unwrap();
+        let plan = || LaunchPlan {
+            file_path: exe_path.clone(),
+            arguments: vec![
+                "--ignored".into(),
+                "--exact".into(),
+                "domain::launcher::tests::short_lived_game".into(),
+            ],
+            working_directory: std::env::temp_dir(),
+            steam_app_id: 0,
+        };
+        let mut invalid = plan();
+        invalid.working_directory = exe_path.clone();
+        assert!(start(invalid).is_err());
+        for _ in 0..2 {
+            start(plan()).unwrap();
+            assert!(start(plan())
+                .unwrap_err()
+                .starts_with("APP_ALREADY_RUNNING:"));
+            assert!(ensure_stopped(&exe_path).is_err());
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while ensure_stopped(&exe_path).is_err() {
+                assert!(Instant::now() < deadline);
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+}

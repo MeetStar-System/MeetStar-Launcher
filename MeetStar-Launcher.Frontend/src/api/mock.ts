@@ -540,6 +540,7 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     state.apps.push(...fresh)
     return fresh
   },
+  running_apps: () => [],
   launch_app: (params) => {
     // 浏览器里没法真的启动进程，留个日志方便确认链路走通
     console.warn('[mock] app.launch', params)

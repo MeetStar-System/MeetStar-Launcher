@@ -8,6 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [游戏进程与启动入口](launch-process.md) | 防重复启动的范围、宿主契约与验证步骤 |
 | [模组与下载页面改版方案](mods-downloads.md) | [交互原型](mods-downloads.html) 与验收步骤 |
 | [README.md](../README.md) | 面向用户的介绍：关于、功能、快速开始、参与贡献 |
 | [CHANGELOG.md](../CHANGELOG.md) | 用户可见的变更历史与版本规则 |

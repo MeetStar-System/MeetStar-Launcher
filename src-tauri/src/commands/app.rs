@@ -1,10 +1,10 @@
 //! 应用列表与启动命令。
 //!
-//! 业务失败返回稳定码前缀：`APP_NOT_FOUND:` / `EXECUTABLE_NOT_FOUND:`；
+//! 业务失败返回稳定码前缀：`APP_NOT_FOUND:` / `APP_ALREADY_RUNNING:` / `EXECUTABLE_NOT_FOUND:`；
 //! 外观写入经 `commands/appearance.rs`，库状态变更经 `bus/` 发布。
 
 use crate::commands::{with_library, LibState};
-use crate::domain::{config, library};
+use crate::domain::{config, launcher, library};
 use crate::models::LauncherApp;
 use tauri::{AppHandle, Manager};
 
@@ -12,6 +12,18 @@ use tauri::{AppHandle, Manager};
 #[tauri::command]
 pub fn list_apps(state: LibState<'_>) -> Result<Vec<library::GameItem>, String> {
     with_library(&state, |lib| Ok(lib.items.clone()))
+}
+
+/// 按当前库路径匹配运行中的条目。查询失败时前端保留上次快照。
+#[tauri::command]
+pub async fn running_apps(app: AppHandle) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        let items = list_apps(state)?;
+        Ok(launcher::running_apps(&items))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// 保存一个条目；`original_name` 非空表示编辑（可能是改名）。
@@ -38,7 +50,7 @@ pub fn scan_games(state: LibState<'_>) -> Result<Vec<library::GameItem>, String>
     with_library(&state, |lib| library::scan(lib))
 }
 
-/// 启动游戏。错误串带稳定码前缀：`APP_NOT_FOUND:` / `EXECUTABLE_NOT_FOUND:`。
+/// 启动游戏。错误串带稳定码前缀：`APP_NOT_FOUND:` / `APP_ALREADY_RUNNING:` / `EXECUTABLE_NOT_FOUND:`。
 #[tauri::command]
 pub async fn launch_app(
     app: AppHandle,
@@ -56,25 +68,27 @@ fn launch_app_inner(
     modpack: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let state: LibState<'_> = app.state();
-    let exists = with_library(&state, |lib| {
-        Ok(lib.items.iter().any(|item| item.name == name))
-    })?;
-    if !exists {
-        return Err(format!("APP_NOT_FOUND: 找不到应用「{name}」。"));
-    }
-
-    let outcome = if let Some(pack) = modpack {
-        let documents_dir = app
-            .path()
-            .document_dir()
-            .map_err(|e| format!("MOD_IO: {e}"))?;
-        with_library(&state, |lib| {
+    let documents_dir = modpack
+        .as_ref()
+        .map(|_| {
+            app.path()
+                .document_dir()
+                .map_err(|e| format!("MOD_IO: {e}"))
+        })
+        .transpose()?;
+    let outcome = with_library(&state, |lib| {
+        let item = lib
+            .items
+            .iter()
+            .find(|item| item.name == name)
+            .ok_or_else(|| format!("APP_NOT_FOUND: 找不到应用「{name}」。"))?;
+        launcher::ensure_stopped(std::path::Path::new(&item.executable_path))?;
+        if let Some((pack, documents_dir)) = modpack.zip(documents_dir) {
             crate::domain::mods::launch(lib, &name, &pack, &documents_dir)
-        })?
-    } else {
-        with_library(&state, |lib| library::launch(lib, &name))
-            .map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))?
-    };
+        } else {
+            library::launch(lib, &name).map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))
+        }
+    })?;
 
     // 启动成功后记住选中的游戏，重启后回到同一次
     with_library(&state, |lib| {

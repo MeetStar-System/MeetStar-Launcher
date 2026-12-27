@@ -17,6 +17,7 @@ export const IpcErrorCode = {
   INVALID_PARAMS: 'INVALID_PARAMS',
   METHOD_NOT_FOUND: 'METHOD_NOT_FOUND',
   APP_NOT_FOUND: 'APP_NOT_FOUND',
+  APP_ALREADY_RUNNING: 'APP_ALREADY_RUNNING',
   EXECUTABLE_NOT_FOUND: 'EXECUTABLE_NOT_FOUND',
   CONFIG_IO: 'CONFIG_IO',
   MOD_PROTECTED: 'MOD_PROTECTED',
@@ -93,6 +94,7 @@ type InvokeArgs = Record<string, unknown> | undefined
  */
 const STABLE_CODES: readonly string[] = [
   IpcErrorCode.APP_NOT_FOUND,
+  IpcErrorCode.APP_ALREADY_RUNNING,
   IpcErrorCode.EXECUTABLE_NOT_FOUND,
   IpcErrorCode.CONFIG_IO,
   IpcErrorCode.MOD_PROTECTED,

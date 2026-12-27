@@ -30,6 +30,12 @@ export async function detectParadoxGames(): Promise<LauncherApp[]> {
   return invokeCommand<LauncherApp[]>('scan_games')
 }
 
+/** 获取宿主本次会话的运行条目，失败时由界面保留最近快照。 */
+export async function runningApps(): Promise<string[]> {
+  if (!hasCommandTransport()) return []
+  return invokeCommand<string[]>('running_apps')
+}
+
 export async function launchApp(name: string, modpack?: string): Promise<void> {
   if (!hasCommandTransport()) {
     console.warn(`[browser] launchApp('${name}') 仅在宿主内可用`)

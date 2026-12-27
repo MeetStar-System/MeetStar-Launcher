@@ -5,6 +5,8 @@
 
 ## 架构与边界
 
+本次会话的游戏运行状态由宿主 `domain/launcher.rs` 按可执行文件规范路径和 PID 维护。库锁内先检查运行状态再应用整合包或启动游戏，进程退出后由等待线程移除记录。关闭启动器保留游戏进程。外部启动及上次会话的进程不在跟踪范围内。
+
 宿主是单 crate（`src-tauri/`）。分层自上而下：
 
 | 层 | 目录 | 职责 |
@@ -80,7 +82,7 @@ MeetStar-Launcher/
       ├─ models.rs                  数据形状
       ├─ commands/                  命令层（目录=技术层，文件=业务域）
       │  ├─ mod.rs
-      │  ├─ app.rs                   list_apps / save_app / remove_app / scan_games / launch_app / app_version
+      │  ├─ app.rs                   list_apps / save_app / remove_app / scan_games / launch_app / running_apps / app_version
       │  ├─ appearance.rs            get_appearance / save_appearance / toggle_theme / set_locale / set_selected_game / record_launch / config_path / open_config_folder
       │  ├─ media.rs                 artwork_get / cover_get / avatar_resolve / image_read
       │  ├─ dialogs.rs               dialog_pick_executable / dialog_pick_folder / dialog_pick_image / dialog_pick_wallpaper / dialog_pick_plugin
@@ -180,7 +182,7 @@ MeetStar-Launcher/
 
 Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`。
 
-- 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`app_version`
+- 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`running_apps`、`app_version`。`running_apps()` 返回当前会话运行中的游戏库条目名称数组，指向同一路径的多个条目一同禁用启动
 - 当前排序：`mods_reorder(game, known, order)` 接受当前引用及完整零基索引排列（2 至 2000 项）。宿主在库锁内复查引用，保留重复及缺失引用、DLC 和未知字段。排列无效或引用变化返回 MOD_INVALID，前端重读配置。都市天际线返回 MOD_UNSUPPORTED。
 - 单项开关：`mods_toggle(game, known, enableId?, disableIndex?)` 互斥传入要追加的本机模组 ID 或要移除的零基序号。宿主比对已读引用 known，配置变化返回 MOD_INVALID 并刷新。保留其他引用、DLC 与未知字段，不更新整合包。整包应用后重新按配置派生开关。
 - 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的当前游戏工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。删除和退订会同步移除或替换对应的启用引用。
@@ -257,6 +259,7 @@ command 返回带稳定码前缀的错误串，前端按码分支，不依赖文
 
 | 前缀 | 含义 |
 |---|---|
+| `APP_ALREADY_RUNNING:` | 当前会话已启动同一可执行文件，等待游戏退出后重试 |
 | `APP_NOT_FOUND:` | 应用名不在库里 |
 | `EXECUTABLE_NOT_FOUND:` | 可执行文件缺失或启动失败 |
 | `MOD_PROTECTED:` | 文件不属于可删除的独立本地模组 |
