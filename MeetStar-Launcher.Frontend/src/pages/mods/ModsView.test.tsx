@@ -5,6 +5,7 @@ import { installMockHost } from '../../api/mock'
 import { loadMods, saveModpack } from '../../api/mods'
 import ModsView from './ModsView'
 import ActiveModsView from './ActiveModsView'
+import ModIcon from './ModIcon'
 import * as api from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -16,6 +17,69 @@ vi.mock('../../motion', () => ({
 }))
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
 vi.mock('../../components/ui/Icon', () => ({ default: () => null }))
+
+it('重扫时保留同路径图标，跳过过期结果，换路径后清除旧图', async () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const images: HTMLImageElement[] = []
+  const originalImage = window.Image
+  const revoke = vi.fn()
+  const load = vi.spyOn(api, 'loadModIcon').mockImplementation(async () => 'blob:' + images.length)
+  vi.stubGlobal('Image', function () {
+    const image = new originalImage()
+    images.push(image)
+    return image
+  })
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private notify: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe() {
+        this.notify([{ isIntersecting: true }])
+      }
+      disconnect() {}
+    },
+  )
+  const originalRevoke = URL.revokeObjectURL
+  URL.revokeObjectURL = revoke
+  const scan = (iconPath = 'cover.png') =>
+    act(async () => {
+      root.render(
+        <ModIcon
+          name="测试"
+          mod={{
+            id: 'local:test',
+            name: '测试',
+            source: 'local',
+            version: null,
+            supportedVersion: null,
+            isAvailable: true,
+            iconPath,
+          }}
+        />,
+      )
+    })
+  try {
+    await scan()
+    images[0].dispatchEvent(new Event('load'))
+    await scan()
+    expect(host.querySelector('img')).toBe(images[0])
+    await scan()
+    images[1].dispatchEvent(new Event('load'))
+    expect(host.querySelector('img')).toBe(images[0])
+    images[2].dispatchEvent(new Event('load'))
+    expect([...host.querySelectorAll('img')]).toEqual([images[2]])
+    await scan('other.png')
+    expect(host.querySelector('img')).toBeNull()
+    expect(revoke).toHaveBeenCalledTimes(3)
+  } finally {
+    await act(async () => root.unmount())
+    load.mockRestore()
+    URL.revokeObjectURL = originalRevoke
+    vi.unstubAllGlobals()
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  }
+})
 
 it('首次拉取期间显示骨架占位，数据到位后切换为真实内容', async () => {
   installMockHost()

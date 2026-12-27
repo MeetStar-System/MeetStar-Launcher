@@ -219,6 +219,8 @@ function CurrentMods({
     : []
   const locked = busy || launching
   const match = active?.packs.find((pack) => pack.matches)
+  // 官启配置可能重复引用同一模组，只给重复项追加序号，避免排序导致其他图标重挂载。
+  const occurrences = new Map<string, number>()
   return (
     <section className="mods-view mods-manager mods-current">
       <header className="mods-heading">
@@ -359,6 +361,9 @@ function CurrentMods({
             <ol className="mods-list">
               {rows.map((row) => {
                 const { id, index, available, reference } = row
+                const identity = id ?? reference
+                const occurrence = occurrences.get(identity) ?? 0
+                occurrences.set(identity, occurrence + 1)
                 const name = modDisplayName(id, row.name, locale)
                 const checked = index >= 0
                 const mod = id ? installed.get(id) : undefined
@@ -376,7 +381,7 @@ function CurrentMods({
                   <li
                     className="mods-row mods-item"
                     data-enabled={checked || undefined}
-                    key={checked ? 'active:' + index + reference : id}
+                    key={JSON.stringify([identity, occurrence])}
                   >
                     <span className="mods-order">{checked ? index + 1 : ''}</span>
                     <ModIcon mod={mod} name={name} />

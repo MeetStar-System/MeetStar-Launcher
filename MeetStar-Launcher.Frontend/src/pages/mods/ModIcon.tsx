@@ -3,7 +3,7 @@ import { loadModIcon } from '../../api/mods'
 import Icon from '../../components/ui/Icon'
 import type { InstalledMod } from '../../types'
 
-/** 按可视范围读取本机头像，缺图或解码失败时保留首字。 */
+/** 首次缺图时显示首字，同路径刷新失败时保留上一张可用图片。 */
 export default function ModIcon({ mod, name }: { mod?: InstalledMod; name: string }) {
   const frameRef = useRef<HTMLSpanElement>(null)
 
@@ -16,7 +16,11 @@ export default function ModIcon({ mod, name }: { mod?: InstalledMod; name: strin
     image.alt = ''
     image.draggable = false
     image.onload = () => {
-      if (!disposed) frame.append(image)
+      if (disposed) return
+      // 同路径的文件可能已被 Steam 替换，加载完成前保留旧图，避免轮询时露出首字。
+      const previous = frame.querySelector('img')
+      if (previous) previous.replaceWith(image)
+      else frame.append(image)
     }
     async function load(iconPath: string) {
       try {
@@ -28,7 +32,6 @@ export default function ModIcon({ mod, name }: { mod?: InstalledMod; name: strin
         console.warn('读取模组图标失败', error)
       }
     }
-    // 模组扫描会创建新条目，即使路径相同也需要重读已替换的图片。
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return
@@ -41,14 +44,13 @@ export default function ModIcon({ mod, name }: { mod?: InstalledMod; name: strin
     return () => {
       disposed = true
       observer.disconnect()
-      image.remove()
       if (image.src) URL.revokeObjectURL(image.src)
     }
   }, [mod])
 
   const initial = name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase()
   return (
-    <span className="mods-icon" ref={frameRef} aria-hidden="true">
+    <span key={mod?.iconPath} className="mods-icon" ref={frameRef} aria-hidden="true">
       {initial || <Icon name="puzzle" size={20} />}
     </span>
   )
