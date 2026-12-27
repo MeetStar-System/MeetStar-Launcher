@@ -50,6 +50,7 @@ import type {
 } from '../../types'
 import Btn from '../../components/ui/Btn'
 import ModIcon from './ModIcon'
+import { workshopItemId } from './workshopItemId'
 import Icon from '../../components/ui/Icon'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { packDiff } from './packDiff'
@@ -85,29 +86,6 @@ export interface EditorTarget {
   preview?: PackPreview
   sources?: boolean
   appendId?: string
-}
-
-// 仅提取工坊编号，宿主按当前游戏重新校验条目归属，不请求粘贴的网址。
-function workshopItemId(input: string): string {
-  let id = input.trim()
-  if (/^https?:\/\//i.test(id)) {
-    try {
-      const url = new URL(id)
-      if (
-        url.hostname !== 'steamcommunity.com' ||
-        url.port ||
-        url.username ||
-        url.password ||
-        !/^\/(sharedfiles|workshop)\/filedetails\/?$/.test(url.pathname) ||
-        url.searchParams.getAll('id').length !== 1
-      )
-        return ''
-      id = url.searchParams.get('id') ?? ''
-    } catch {
-      return ''
-    }
-  }
-  return /^[1-9][0-9]{0,19}$/.test(id) && BigInt(id) <= 18446744073709551615n ? id : ''
 }
 
 function SourceAction({

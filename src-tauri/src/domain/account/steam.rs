@@ -456,12 +456,46 @@ pub(super) fn workshop_subscriptions(
     expected_app_id: u32,
     change: Option<WorkshopChange>,
 ) -> Result<Vec<String>, String> {
-    use libloading::Library;
-    use std::sync::OnceLock;
-    type Interface = unsafe extern "C" fn() -> *mut c_void;
     type Count = unsafe extern "C" fn(*mut c_void) -> u32;
     type Items = unsafe extern "C" fn(*mut c_void, *mut u64, u32) -> u32;
+    const MISSING: &str = "MOD_UNSUPPORTED: 缺少兼容的 Steamworks 工坊接口";
+    with_workshop(expected_app_id, |library, ugc, utils| unsafe {
+        let count = library
+            .get::<Count>(b"SteamAPI_ISteamUGC_GetNumSubscribedItems")
+            .map_err(|_| MISSING)?;
+        let items = library
+            .get::<Items>(b"SteamAPI_ISteamUGC_GetSubscribedItems")
+            .map_err(|_| MISSING)?;
+        let size = count(ugc);
+        if size > 100_000 {
+            return Err("MOD_IO: Steam 订阅数量超限".into());
+        }
+        let mut ids = vec![0u64; size as usize];
+        if size > 0 {
+            let written = items(ugc, ids.as_mut_ptr(), size);
+            if written != size || count(ugc) != size || ids.contains(&0) {
+                return Err("MOD_IO: Steam 订阅变化，请重新同步".into());
+            }
+        }
+        if let Some(action) = change {
+            update_subscriptions(&mut ids, action, |id| {
+                change_item(library, ugc, utils, id, action)
+            })?;
+        }
+        Ok(ids.into_iter().map(|id| id.to_string()).collect())
+    })
+}
+
+/// 在同一把锁内校验当前账号与游戏，调用方须在会话结束前释放所有工坊句柄。
+#[cfg(target_os = "windows")]
+pub(super) fn with_workshop<T>(
+    expected_app_id: u32,
+    action: impl FnOnce(&libloading::Library, *mut c_void, *mut c_void) -> Result<T, String>,
+) -> Result<T, String> {
+    use libloading::Library;
+    use std::sync::OnceLock;
     type LoggedOn = unsafe extern "C" fn(*mut c_void) -> bool;
+    type Interface = unsafe extern "C" fn() -> *mut c_void;
     const FAILURE: &str = "MOD_IO: 请启动 Steam 并登录拥有该游戏的账号";
     const MISSING: &str = "MOD_UNSUPPORTED: 缺少兼容的 Steamworks 工坊接口";
     static LIBRARY: OnceLock<Library> = OnceLock::new();
@@ -501,12 +535,6 @@ pub(super) fn workshop_subscriptions(
         let ugc = library
             .get::<Interface>(b"SteamAPI_SteamUGC_v016")
             .map_err(|_| MISSING)?;
-        let count = library
-            .get::<Count>(b"SteamAPI_ISteamUGC_GetNumSubscribedItems")
-            .map_err(|_| MISSING)?;
-        let items = library
-            .get::<Items>(b"SteamAPI_ISteamUGC_GetSubscribedItems")
-            .map_err(|_| MISSING)?;
         let previous = ["SteamAppId", "SteamGameId"].map(|key| (key, std::env::var_os(key)));
         for (key, _) in &previous {
             std::env::set_var(key, expected_app_id.to_string());
@@ -533,23 +561,7 @@ pub(super) fn workshop_subscriptions(
             {
                 return Err(FAILURE.into());
             }
-            let size = count(ugc);
-            if size > 100_000 {
-                return Err("MOD_IO: Steam 订阅数量超限".into());
-            }
-            let mut ids = vec![0u64; size as usize];
-            if size > 0 {
-                let written = items(ugc, ids.as_mut_ptr(), size);
-                if written != size || count(ugc) != size || ids.contains(&0) {
-                    return Err("MOD_IO: Steam 订阅变化，请重新同步".into());
-                }
-            }
-            if let Some(action) = change {
-                update_subscriptions(&mut ids, action, |id| {
-                    change_item(library, ugc, utils, id, action)
-                })?;
-            }
-            Ok(ids.into_iter().map(|id| id.to_string()).collect())
+            action(library, ugc, utils)
         })();
         shutdown();
         result
@@ -603,12 +615,32 @@ unsafe fn change_item(
         published_file_id: u64,
     }
     type ChangeItem = unsafe extern "C" fn(*mut c_void, u64) -> u64;
-    type Completed = unsafe extern "C" fn(*mut c_void, u64, *mut bool) -> bool;
-    type GetResult =
-        unsafe extern "C" fn(*mut c_void, u64, *mut c_void, i32, i32, *mut bool) -> bool;
     const MISSING: &str = "MOD_UNSUPPORTED: 缺少 Steam 订阅接口";
     const FAILURE: &str = "MOD_IO: Steam 未返回成功的订阅变更结果";
     let send = library.get::<ChangeItem>(symbol).map_err(|_| MISSING)?;
+    let call = send(ugc, id);
+    let mut response = SubscriptionResult::default();
+    wait_workshop_result(library, utils, call, callback, &mut response, FAILURE)?;
+    if response.result != 1 || response.published_file_id != id {
+        return Err(FAILURE.into());
+    }
+    Ok(())
+}
+
+/// 调用方须保证回调编号、Windows ABI 和传入结果结构匹配，超时后由调用方释放查询。
+#[cfg(target_os = "windows")]
+pub(super) unsafe fn wait_workshop_result<T>(
+    library: &libloading::Library,
+    utils: *mut c_void,
+    call: u64,
+    callback: i32,
+    response: &mut T,
+    failure: &str,
+) -> Result<(), String> {
+    type Completed = unsafe extern "C" fn(*mut c_void, u64, *mut bool) -> bool;
+    type GetResult =
+        unsafe extern "C" fn(*mut c_void, u64, *mut c_void, i32, i32, *mut bool) -> bool;
+    const MISSING: &str = "MOD_UNSUPPORTED: 缺少 Steam 回执接口";
     let completed = library
         .get::<Completed>(b"SteamAPI_ISteamUtils_IsAPICallCompleted")
         .map_err(|_| MISSING)?;
@@ -618,34 +650,30 @@ unsafe fn change_item(
     let callbacks = library
         .get::<RunCallbacksFn>(b"SteamAPI_RunCallbacks")
         .map_err(|_| MISSING)?;
-    let call = send(ugc, id);
     if call == 0 {
-        return Err(FAILURE.into());
+        return Err(failure.into());
     }
     let start = std::time::Instant::now();
     let mut failed = false;
     while !completed(utils, call, &mut failed) {
         if start.elapsed() >= std::time::Duration::from_secs(15) {
-            return Err(FAILURE.into());
+            return Err(failure.into());
         }
         callbacks();
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    let mut response = SubscriptionResult::default();
     if failed
         || !get(
             utils,
             call,
-            std::ptr::addr_of_mut!(response).cast(),
-            std::mem::size_of::<SubscriptionResult>() as i32,
+            std::ptr::from_mut(response).cast(),
+            std::mem::size_of::<T>() as i32,
             callback,
             &mut failed,
         )
         || failed
-        || response.result != 1
-        || response.published_file_id != id
     {
-        return Err(FAILURE.into());
+        return Err(failure.into());
     }
     Ok(())
 }

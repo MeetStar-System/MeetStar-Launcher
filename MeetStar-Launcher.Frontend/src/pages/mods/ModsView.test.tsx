@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { installMockHost } from '../../api/mock'
 import { loadMods, saveModpack } from '../../api/mods'
+import SteamWorkshop from './SteamWorkshop'
 import ModsView from './ModsView'
 import ActiveModsView from './ActiveModsView'
 import ModIcon from './ModIcon'
@@ -675,3 +676,105 @@ it('已安装模组保留工坊与目录入口，退订弹窗默认保留副本�
     folder.mockRestore()
   }
 })
+
+async function renderWorkshop(supported = true) {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const onSubscribed = vi.fn()
+  await act(async () => {
+    root.render(
+      <SteamWorkshop
+        game="Hearts of Iron IV"
+        visible
+        supported={supported}
+        installed={new Map()}
+        subscriptions={null}
+        locked={false}
+        errorMessage={String}
+        onSubscribed={onSubscribed}
+      />,
+    )
+  })
+  async function search(query: string) {
+    const input = host.querySelector('input')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, query)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      host
+        .querySelector('form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    })
+  }
+  return { host, search, onSubscribed, close: () => act(async () => root.unmount()) }
+}
+
+it('工坊丢弃旧查询，订阅失败保留结果，重试成功后同步订阅列表', async () => {
+  const item = {
+    id: '123',
+    title: 'Fresh',
+    tags: [],
+    description: '',
+    subscribed: false,
+    updated: 0,
+    preview: null,
+  }
+  let finish!: (page: Awaited<ReturnType<typeof api.searchWorkshop>>) => void
+  const query = vi
+    .spyOn(api, 'searchWorkshop')
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockResolvedValue({ total: 1, items: [item] })
+  const subscribe = vi
+    .spyOn(api, 'subscribeMod')
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(['123'])
+  const view = await renderWorkshop()
+  try {
+    await view.search('Fresh')
+    expect(query).toHaveBeenLastCalledWith(
+      'Hearts of Iron IV',
+      expect.objectContaining({ query: 'Fresh', sort: 'relevant' }),
+    )
+    await act(async () => finish({ total: 0, items: [] }))
+    expect(view.host.querySelector('strong')?.textContent).toBe('Fresh')
+    const action = view.host.querySelector<HTMLButtonElement>('.workshop-card-actions button')!
+    await act(async () => action.click())
+    expect(view.host.querySelector('[role=alert]')?.textContent).toContain('offline')
+    expect(view.onSubscribed).not.toHaveBeenCalled()
+    await act(async () => action.click())
+    expect(view.onSubscribed).toHaveBeenCalledWith(['123'])
+    expect(view.host.querySelector('[role=alert]')).toBeNull()
+  } finally {
+    await view.close()
+    query.mockRestore()
+    subscribe.mockRestore()
+  }
+})
+
+it.each([true, false])(
+  'Steam 查询不可用时通过链接查看公开页面，客户端支持为 %s',
+  async (supported) => {
+    const query = vi.spyOn(api, 'searchWorkshop').mockRejectedValue(new Error('offline'))
+    const lookup = vi.spyOn(api, 'lookupWorkshop').mockResolvedValue({ id: '123', title: 'Public' })
+    const view = await renderWorkshop(supported)
+    try {
+      await view.search('https://steamcommunity.com/sharedfiles/filedetails/?id=123')
+      expect(query).toHaveBeenCalledTimes(supported ? 2 : 0)
+      expect(lookup).toHaveBeenCalledWith('Hearts of Iron IV', '123')
+      expect(view.host.querySelector('strong')?.textContent).toBe('Public')
+      expect(view.host.querySelector('.workshop-card-actions button')?.textContent).toBe(
+        'workshop.open',
+      )
+    } finally {
+      await view.close()
+      query.mockRestore()
+      lookup.mockRestore()
+    }
+  },
+)

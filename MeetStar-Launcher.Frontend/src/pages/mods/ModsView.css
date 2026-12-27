@@ -333,7 +333,8 @@
   border-bottom: 1px solid var(--line);
 }
 .mods-tabs {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   position: relative;
 }
 .mods-tabs::after {
@@ -342,13 +343,16 @@
   bottom: calc(-1 * var(--sp-2) - 1px);
   left: 0;
   height: 3px;
-  width: 50%;
+  width: calc(100% / 3);
   background: var(--accent);
   border-radius: var(--r-control);
   transition: transform var(--dur-layout) var(--ease-spring);
 }
-.mods-tabs[data-packs='true']::after {
+.mods-tabs[data-tab='packs']::after {
   transform: translateX(100%);
+}
+.mods-tabs[data-tab='workshop']::after {
+  transform: translateX(200%);
 }
 .mods-tabs .mods-tab {
   flex: 1;

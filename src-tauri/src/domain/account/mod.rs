@@ -18,6 +18,9 @@ mod session_store;
 #[cfg(feature = "accounts")]
 mod steam;
 
+#[cfg(all(feature = "accounts", target_os = "windows"))]
+mod workshop;
+
 /// 构建脚本按平台与 DLL 在场情况生成的字节常量：Windows + accounts 且
 /// `src-tauri/native/steam_api64.dll` 存在时为 `Some`，否则为 `None`。
 /// 释放时机与落点见 `steam::resolve_library_path`。
@@ -144,5 +147,24 @@ pub(crate) fn workshop_subscriptions(
     {
         let _ = (app_id, change);
         Err("MOD_UNSUPPORTED: 当前构建不支持 Steam 订阅查询".into())
+    }
+}
+
+/// 查询已登录账号可见的当前游戏工坊。客户端不可用时页面保留官方入口。
+pub(crate) fn workshop_search(
+    app_id: u32,
+    query: &str,
+    sort: crate::domain::mods::online::WorkshopSort,
+    page: u32,
+    tag: &str,
+) -> Result<crate::domain::mods::online::WorkshopPage, String> {
+    #[cfg(all(feature = "accounts", target_os = "windows"))]
+    {
+        workshop::search(app_id, query, sort, page, tag)
+    }
+    #[cfg(not(all(feature = "accounts", target_os = "windows")))]
+    {
+        let _ = (app_id, query, sort, page, tag);
+        Err("MOD_UNSUPPORTED: 当前构建不支持 Steam 工坊浏览".into())
     }
 }

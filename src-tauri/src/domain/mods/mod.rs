@@ -132,6 +132,8 @@ pub struct ModState {
 pub(crate) struct Active {
     #[serde(rename = "workshopNames")]
     workshop_names: std::collections::BTreeMap<String, String>,
+    #[serde(rename = "canSubscribe")]
+    can_subscribe: bool,
     #[serde(rename = "canUnsubscribe")]
     can_unsubscribe: bool,
     revision: String,

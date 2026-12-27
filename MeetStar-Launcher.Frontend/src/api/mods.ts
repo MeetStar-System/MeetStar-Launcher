@@ -40,6 +40,7 @@ export function modAdapter(
 /** 游戏当前配置，文件缺失与明确停用分别由 configured 和 entries 表示。 */
 export interface ActiveMods {
   workshopNames?: Record<string, string>
+  canSubscribe?: boolean
   canUnsubscribe?: boolean
   revision: string
   configured: boolean
@@ -231,6 +232,39 @@ export function exportModpack(
   expectedRevision?: ModpackRevision,
 ): Promise<boolean> {
   return invokeCommand('modpack_export', { game, name, referencesOnly, expectedRevision })
+}
+
+/** 工坊返回的公开信息，订阅与安装分别由 Steam 和本机扫描判定。 */
+export interface WorkshopItem {
+  id: string
+  title: string
+  description: string
+  tags: string[]
+  preview: string | null
+  updated: number
+  subscribed: boolean
+}
+
+/** 从第一页开始查询，数字关键词直接定位单项。 */
+export interface WorkshopSearch {
+  query: string
+  sort: 'popular' | 'recent' | 'relevant'
+  page: number
+  tag: string
+}
+
+/** 查询游戏工坊；客户端不可用时页面保留官方页面与编号查询。 */
+export function searchWorkshop(
+  game: string,
+  search: WorkshopSearch,
+): Promise<{ total: number; items: WorkshopItem[] }> {
+  return invokeCommand('mods_workshop_search', { game, ...search })
+}
+
+/** 读取宿主校验过的预览图，调用方在图片卸载时释放临时地址。 */
+export async function loadWorkshopPreview(url: string): Promise<string> {
+  const bytes = await invokeCommand<ArrayBuffer>('mods_workshop_preview', { url })
+  return URL.createObjectURL(new Blob([bytes]))
 }
 
 /** 查询属于指定游戏的公开 Steam 条目，失败由调用方展示。 */

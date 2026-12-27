@@ -28,21 +28,23 @@ import Icon from '../../components/ui/Icon'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
 import ModIcon from './ModIcon'
+import SteamWorkshop from './SteamWorkshop'
 import ModsView, { type ModsViewProps, type EditorTarget } from './ModsView'
 
+type Tab = 'mods' | 'packs' | 'workshop'
 type Props = ModsViewProps & { onLaunchCurrent: () => void }
 
 /** 首页只显示游戏实际配置。退出编辑器时重新读取，避免草稿替换当前状态。 */
 export default function ActiveModsView({ onLaunchCurrent, ...props }: Props) {
   const [editing, setEditing] = useState<EditorTarget | null>(null)
-  const [packsOpen, setPacksOpen] = useState(false)
+  const [tab, setTab] = useState<Tab>('mods')
   if (editing) return <ModsView {...props} target={editing} onBack={() => setEditing(null)} />
   return (
     <CurrentMods
       cities={props.cities}
       game={props.game}
-      packsOpen={packsOpen}
-      onTab={setPacksOpen}
+      tab={tab}
+      onTab={setTab}
       launching={props.launching}
       onBack={props.onBack}
       onEdit={setEditing}
@@ -62,17 +64,19 @@ function CurrentMods({
   launching,
   onBack,
   onEdit,
-  packsOpen,
+  tab,
   onTab,
   onLaunch,
   errorMessage,
 }: Pick<ModsViewProps, 'cities' | 'game' | 'launching' | 'onBack' | 'errorMessage'> & {
   onEdit: (target: EditorTarget) => void
-  packsOpen: boolean
-  onTab: (open: boolean) => void
+  tab: Tab
+  onTab: (tab: Tab) => void
   onLaunch: () => void
 }) {
   const { t, locale } = useLocale()
+  const packsOpen = tab === 'packs'
+  const workshopOpen = tab === 'workshop'
   const [removal, setRemoval] = useState<{
     id: string
     name: string
@@ -87,9 +91,7 @@ function CurrentMods({
   const [drawerOpen, setDrawerOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const drag = useRef<{ index: number; known: string[] } | null>(null)
-  const page = useChangeTween<HTMLDivElement>(packsOpen ? 'packs' : 'mods', (el) =>
-    playEnter(el, 'page'),
-  )
+  const page = useChangeTween<HTMLDivElement>(tab, (el) => playEnter(el, 'page'))
   const [query, setQuery] = useState('')
   const [synced, setSynced] = useState<{ cache: string; ids: string[] } | null>(null)
   const [active, setActive] = useState<ActiveMods | null>(null)
@@ -99,7 +101,7 @@ function CurrentMods({
     const tweens = playStaggerEnter(page.current, '.mods-cards article', 'rise', 5)
     return () => tweens.forEach((tween) => tween.kill())
   }, [showCards, page])
-  const layout = useLayoutMotion(!!active && !packsOpen, '.mods-item, .mods-group')
+  const layout = useLayoutMotion(!!active && tab === 'mods', '.mods-item, .mods-group')
   const [error, setError] = useState<unknown>(null)
   const [applyError, setApplyError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -162,13 +164,13 @@ function CurrentMods({
         return
       event.preventDefault()
       if (!applying.current) {
-        if (packsOpen) onTab(false)
+        if (tab !== 'mods') onTab('mods')
         else onBack()
       }
     }
     document.body.addEventListener('keydown', escape)
     return () => document.body.removeEventListener('keydown', escape)
-  }, [onBack, removal, packsOpen, onTab])
+  }, [onBack, removal, tab, onTab])
 
   async function perform(action: () => Promise<void>) {
     if (applying.current) return
@@ -202,7 +204,7 @@ function CurrentMods({
     if (name || window.confirm(t('mods.confirmDisable')))
       void perform(async () => {
         await applyMods(game, name)
-        onTab(false)
+        onTab('mods')
       })
   }
 
@@ -290,7 +292,7 @@ function CurrentMods({
   const match = active?.packs.find((pack) => pack.matches)
   const items =
     active &&
-    !packsOpen &&
+    tab === 'mods' &&
     rows.flatMap((row, position) => {
       const { id, index, available, reference } = row
       const key = row.key
@@ -480,7 +482,7 @@ function CurrentMods({
             <strong>{t(checked ? 'mods.activeGroup' : 'mods.inactiveGroup')}</strong>
             <span>{checked ? count : rows.length - count}</span>
             {checked && (
-              <Btn variant="ghost" disabled={locked} onClick={() => onTab(true)}>
+              <Btn variant="ghost" disabled={locked} onClick={() => onTab('packs')}>
                 {match?.name ?? t('mods.customActive')}
                 <Icon name="chevron-right" size={14} />
               </Btn>
@@ -566,7 +568,7 @@ function CurrentMods({
         <Btn
           variant="ghost"
           disabled={busy}
-          onClick={() => (packsOpen ? onTab(false) : onBack())}
+          onClick={() => (tab !== 'mods' ? onTab('mods') : onBack())}
           aria-label={t('mods.close')}
         >
           <Icon name="chevron-right" className="mods-back-icon" size={17} />
@@ -575,7 +577,17 @@ function CurrentMods({
           <h1 className="page-title">{t('mods.title')}</h1>
         </div>
         <div className="mods-pack-actions">
-          {packsOpen ? (
+          {workshopOpen ? (
+            <>
+              <Btn
+                disabled={locked}
+                onClick={() => void openModPage(game, 'steam').catch(setApplyError)}
+              >
+                <Icon name="brand-steam" />
+                {t('workshop.open')}
+              </Btn>
+            </>
+          ) : packsOpen ? (
             <>
               <Btn
                 disabled={locked}
@@ -626,12 +638,12 @@ function CurrentMods({
       {active && (
         <>
           <div className="mods-toolbar">
-            <div className="mods-tabs" data-packs={packsOpen}>
+            <div className="mods-tabs" data-tab={tab}>
               <button
                 className="mods-tab"
                 disabled={locked}
-                aria-pressed={!packsOpen}
-                onClick={() => onTab(false)}
+                aria-pressed={tab === 'mods'}
+                onClick={() => onTab('mods')}
               >
                 {t('mods.modsTab')}
                 <span>{allRows.length}</span>
@@ -640,13 +652,22 @@ function CurrentMods({
                 className="mods-tab mods-manage"
                 disabled={locked}
                 aria-pressed={packsOpen}
-                onClick={() => onTab(true)}
+                onClick={() => onTab('packs')}
               >
                 {t('mods.packs')}
                 <span>{active.packs.length}</span>
               </button>
+              <button
+                className="mods-tab"
+                disabled={locked}
+                aria-pressed={workshopOpen}
+                onClick={() => onTab('workshop')}
+              >
+                <Icon name="brand-steam" size={16} />
+                {t('workshop.tab')}
+              </button>
             </div>
-            {!packsOpen && (
+            {tab === 'mods' && (
               <div className="mods-utilities">
                 <input
                   type="search"
@@ -726,59 +747,75 @@ function CurrentMods({
               ))}
             </details>
           )}
-          <div className="mods-catalog" ref={page}>
-            {packsOpen ? (
-              <div className="mods-cards">
-                {!active.packs.length && <p className="mods-empty">{t('mods.emptyPacks')}</p>}
-                {active.packs.map((pack) => (
-                  <article key={pack.name}>
-                    <button
-                      className="mods-cover"
-                      disabled={locked}
-                      aria-label={pack.name}
-                      onClick={() => onEdit({ name: pack.name })}
-                    >
-                      {pack.coverIds?.length ? (
-                        pack.coverIds.map((id, i) => {
-                          const mod = installed.get(id)
-                          return (
-                            <ModIcon
-                              key={i}
-                              mod={mod}
-                              name={modDisplayName(id, mod?.name ?? id, locale)}
-                            />
-                          )
-                        })
-                      ) : (
-                        <Icon name="puzzle" size={32} />
-                      )}
-                    </button>
-                    <h2>{pack.name}</h2>
-                    <div className="mods-row-meta">
-                      {t('mods.packSize', { count: pack.count })} {pack.locked && t('mods.locked')}
-                    </div>
-                    <div className="mods-card-actions">
-                      <Btn disabled={locked} onClick={() => onEdit({ name: pack.name })}>
-                        {t('mods.editPack')}
-                      </Btn>
-                      <Btn disabled={locked || pack.matches} onClick={() => apply(pack.name)}>
-                        {t(pack.matches ? 'mods.currentPack' : 'mods.applyPack')}
-                      </Btn>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <div ref={layout}>
-                {!rows.length && (
-                  <p className="mods-empty">
-                    {t(query || source ? 'mods.noMatches' : 'mods.noInstalled')}
-                  </p>
-                )}
-                <ol className="mods-list">{items}</ol>
-              </div>
-            )}
-          </div>
+          <SteamWorkshop
+            game={game}
+            visible={workshopOpen}
+            supported={!!active.canSubscribe}
+            installed={installed}
+            subscriptions={subscriptions ?? null}
+            locked={locked}
+            errorMessage={errorMessage}
+            onSubscribed={(ids) => {
+              setSynced({ cache: JSON.stringify(active.subscriptions), ids })
+              setGeneration((n) => n + 1)
+            }}
+          />
+          {!workshopOpen && (
+            <div className="mods-catalog" ref={page}>
+              {packsOpen ? (
+                <div className="mods-cards">
+                  {!active.packs.length && <p className="mods-empty">{t('mods.emptyPacks')}</p>}
+                  {active.packs.map((pack) => (
+                    <article key={pack.name}>
+                      <button
+                        className="mods-cover"
+                        disabled={locked}
+                        aria-label={pack.name}
+                        onClick={() => onEdit({ name: pack.name })}
+                      >
+                        {pack.coverIds?.length ? (
+                          pack.coverIds.map((id, i) => {
+                            const mod = installed.get(id)
+                            return (
+                              <ModIcon
+                                key={i}
+                                mod={mod}
+                                name={modDisplayName(id, mod?.name ?? id, locale)}
+                              />
+                            )
+                          })
+                        ) : (
+                          <Icon name="puzzle" size={32} />
+                        )}
+                      </button>
+                      <h2>{pack.name}</h2>
+                      <div className="mods-row-meta">
+                        {t('mods.packSize', { count: pack.count })}{' '}
+                        {pack.locked && t('mods.locked')}
+                      </div>
+                      <div className="mods-card-actions">
+                        <Btn disabled={locked} onClick={() => onEdit({ name: pack.name })}>
+                          {t('mods.editPack')}
+                        </Btn>
+                        <Btn disabled={locked || pack.matches} onClick={() => apply(pack.name)}>
+                          {t(pack.matches ? 'mods.currentPack' : 'mods.applyPack')}
+                        </Btn>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div ref={layout}>
+                  {!rows.length && (
+                    <p className="mods-empty">
+                      {t(query || source ? 'mods.noMatches' : 'mods.noInstalled')}
+                    </p>
+                  )}
+                  <ol className="mods-list">{items}</ol>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
       <ModalDialog

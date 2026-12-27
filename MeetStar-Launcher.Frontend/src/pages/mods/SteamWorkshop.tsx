@@ -1,0 +1,408 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
+import {
+  loadWorkshopPreview,
+  lookupWorkshop,
+  openModPage,
+  searchWorkshop,
+  subscribeMod,
+  type WorkshopItem,
+  type WorkshopSearch,
+} from '../../api/mods'
+import { IpcError, IpcErrorCode } from '../../api/ipc'
+import Btn from '../../components/ui/Btn'
+import Icon from '../../components/ui/Icon'
+import { useLocale } from '../../i18n/react'
+import { playStaggerEnter, useForceMountPresence } from '../../motion'
+import type { InstalledMod } from '../../types'
+import { workshopItemId } from './workshopItemId'
+import './SteamWorkshop.css'
+
+interface Props {
+  game: string
+  visible: boolean
+  supported: boolean
+  installed: Map<string, InstalledMod>
+  subscriptions: string[] | null
+  locked: boolean
+  errorMessage: (error: unknown) => string
+  onSubscribed: (ids: string[]) => void
+}
+
+function Preview({ item }: { item: WorkshopItem }) {
+  const frame = useRef<HTMLSpanElement>(null)
+  const url = item.preview
+  useEffect(() => {
+    const element = frame.current
+    if (!url || !element) return
+    let disposed = false
+    const image = new Image()
+    image.alt = ''
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        observer.disconnect()
+        void loadWorkshopPreview(url)
+          .then((src) => {
+            if (disposed) {
+              URL.revokeObjectURL(src)
+              return
+            }
+            image.onload = () => {
+              if (!disposed) element.append(image)
+            }
+            image.src = src
+          })
+          .catch((error) => console.warn('工坊预览图读取失败', error))
+      },
+      { rootMargin: '120px' },
+    )
+    observer.observe(element)
+    return () => {
+      disposed = true
+      observer.disconnect()
+      image.remove()
+      if (image.src) URL.revokeObjectURL(image.src)
+    }
+  }, [url])
+  return (
+    <span ref={frame} className="workshop-preview" aria-hidden="true">
+      {Array.from(item.title)[0]}
+    </span>
+  )
+}
+
+const initial: WorkshopSearch = { query: '', page: 1, sort: 'popular', tag: '' }
+type Page = Awaited<ReturnType<typeof searchWorkshop>> & { external?: boolean }
+
+/** 工坊浏览条件只在当前游戏内保留。查询失败仍可通过编号查看公开条目或打开 Steam。 */
+export default function SteamWorkshop({
+  game,
+  visible,
+  supported,
+  installed,
+  subscriptions,
+  locked,
+  errorMessage,
+  onSubscribed,
+}: Props) {
+  const { t, locale } = useLocale()
+  const [input, setInput] = useState('')
+  const [request, setRequest] = useState<WorkshopSearch>(initial)
+  const subscriptionKey = JSON.stringify(subscriptions)
+  const [querySubscriptions, setQuerySubscriptions] = useState(subscriptionKey)
+  const [result, setResult] = useState<Page | null>(null)
+  const [failure, setFailure] = useState('')
+  const [validation, setValidation] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [pending, setPending] = useState<string | null>(null)
+  const [selected, setSelected] = useState<WorkshopItem | null>(null)
+  const [open, setOpen] = useState(false)
+  const [hidden, drawerRef] = useForceMountPresence(open, 'drawer')
+  const [shadeHidden, shadeRef] = useForceMountPresence(open, 'scrim')
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const direct = workshopItemId(request.query)
+  const busy = locked || pending !== null
+  // 切换页签保留当前页。输入新条件时旧请求即使最后返回也不能覆盖新结果。
+  useEffect(() => {
+    if (!visible || result || failure) return
+    let disposed = false
+    async function load(): Promise<Page> {
+      if (supported) {
+        try {
+          return await searchWorkshop(game, request)
+        } catch (error) {
+          if (!direct || disposed) throw error
+          // 客户端不可用时，公开详情仍可通过编号读取。
+        }
+      }
+      const item = await lookupWorkshop(game, direct)
+      return {
+        external: true,
+        total: 1,
+        items: [
+          { ...item, description: '', tags: [], preview: null, updated: 0, subscribed: false },
+        ],
+      }
+    }
+    if (!supported && !direct) return
+    void load()
+      .then((page) => {
+        if (!disposed) {
+          setQuerySubscriptions(subscriptionKey)
+          setResult(page)
+        }
+      })
+      .catch((error) => {
+        if (disposed) return
+        setFailure(
+          error instanceof IpcError && error.code === IpcErrorCode.MOD_UNSUPPORTED
+            ? 'workshop.unavailable'
+            : direct
+              ? 'workshop.lookupFailed'
+              : 'workshop.failed',
+        )
+      })
+    return () => {
+      disposed = true
+    }
+  }, [game, visible, supported, request, direct, result, failure, subscriptionKey])
+  useLayoutEffect(() => {
+    if (!result || !list.current) return
+    list.current.scrollTop = 0
+    const tweens = playStaggerEnter(list.current, '.workshop-card:nth-child(-n+12)', 'rise', 5)
+    return () => tweens.forEach((tween) => tween.kill())
+  }, [result])
+  function run(next: WorkshopSearch) {
+    setValidation('')
+    setActionError('')
+    setFailure('')
+    setResult(null)
+    setRequest(next)
+  }
+  function submit() {
+    const raw = input.trim()
+    const id = workshopItemId(raw)
+    if (!id && (/^\d+$/.test(raw) || /^https?:/i.test(raw) || (!supported && raw))) {
+      setValidation('workshop.invalid')
+      return
+    }
+    if (!id && new TextEncoder().encode(raw).length > 128) {
+      setValidation('workshop.tooLong')
+      return
+    }
+    run({ ...initial, query: id || raw, sort: raw && !id ? 'relevant' : 'popular' })
+  }
+  async function subscribe(item: WorkshopItem) {
+    if (busy) return
+    setActionError('')
+    setPending(item.id)
+    try {
+      const ids = await subscribeMod(game, item.id)
+      onSubscribed(ids)
+    } catch (error) {
+      setActionError(errorMessage(error))
+    } finally {
+      setPending(null)
+    }
+  }
+  function platform(id: string) {
+    setActionError('')
+    void openModPage(game, 'steam', id).catch((error) => setActionError(errorMessage(error)))
+  }
+  const external = !supported || result?.external
+  function isSubscribed(item: WorkshopItem) {
+    // 查询之后的订阅和退订会更新父级列表，切回工坊时仍保留搜索结果。
+    if (subscriptionKey !== querySubscriptions && subscriptions)
+      return subscriptions.includes(item.id)
+    return item.subscribed
+  }
+  function action(item: WorkshopItem) {
+    if (external) return <Btn onClick={() => platform(item.id)}>{t('workshop.open')}</Btn>
+    const subscribed = isSubscribed(item)
+    const loading = pending === item.id
+    return (
+      <Btn
+        size="sm"
+        variant={subscribed ? 'ghost' : 'primary'}
+        disabled={busy || subscribed}
+        onClick={() => void subscribe(item)}
+      >
+        {loading ? (
+          <Icon name="refresh" size={14} className="icon-spin" />
+        ) : subscribed ? (
+          <Icon name="check" size={14} />
+        ) : null}
+        {t(loading ? 'workshop.subscribing' : subscribed ? 'mods.subscribed' : 'mods.subscribe')}
+      </Btn>
+    )
+  }
+  function status(item: WorkshopItem) {
+    if (installed.get('steam:' + item.id)?.isAvailable) return t('workshop.installed')
+    if (isSubscribed(item)) return t('workshop.waiting')
+    return item.tags[0] ?? ''
+  }
+  const pages = Math.max(1, Math.min(1000, Math.ceil((result?.total ?? 0) / 50)))
+  const tags = new Set(result?.items.flatMap((item) => item.tags) ?? [])
+  if (request.tag) tags.add(request.tag)
+  const idle = !supported && !direct
+  return (
+    <section hidden={!visible} className="workshop">
+      <form
+        className="workshop-tools"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+      >
+        <input
+          type="search"
+          maxLength={2048}
+          value={input}
+          className="mods-search"
+          aria-label={t('workshop.search')}
+          placeholder={t(supported ? 'workshop.placeholder' : 'mods.workshopInput')}
+          onChange={(event) => {
+            setInput(event.target.value)
+            setValidation('')
+          }}
+        />
+        <Btn type="submit" variant="primary">
+          {t('workshop.search')}
+        </Btn>
+        {supported && !direct && (
+          <>
+            <select
+              className="mods-filter"
+              value={request.sort}
+              aria-label={t('workshop.sort')}
+              onChange={(event) =>
+                run({ ...request, sort: event.target.value as WorkshopSearch['sort'], page: 1 })
+              }
+            >
+              {request.query && <option value="relevant">{t('workshop.relevant')}</option>}
+              <option value="popular">{t('workshop.popular')}</option>
+              <option value="recent">{t('workshop.recent')}</option>
+            </select>
+            <select
+              className="mods-filter"
+              aria-label={t('workshop.tags')}
+              value={request.tag}
+              onChange={(event) => run({ ...request, page: 1, tag: event.target.value })}
+            >
+              <option value="">{t('workshop.tags')}</option>
+              {[...tags].sort().map((tag) => (
+                <option key={tag} value={tag}>
+                  {tag}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        {direct && (
+          <Btn
+            onClick={() => {
+              setInput('')
+              run(initial)
+            }}
+          >
+            {t('mods.clearSearch')}
+          </Btn>
+        )}
+        {result && (
+          <Btn variant="ghost" aria-label={t('mods.refresh')} onClick={() => run({ ...request })}>
+            <Icon name="refresh" />
+          </Btn>
+        )}
+      </form>
+      {validation && <p role="alert">{t(validation)}</p>}
+      {actionError && !open && (
+        <p className="mods-notice mods-error" role="alert">
+          {actionError}
+        </p>
+      )}
+      {external && <p className="mods-notice">{t('workshop.unavailable')}</p>}
+      {failure ? (
+        <div className="mods-notice" role="alert">
+          {t(failure)} <Btn onClick={() => run({ ...request })}>{t('workshop.retry')}</Btn>
+        </div>
+      ) : (
+        !result &&
+        !idle && (
+          <p className="workshop-loading" role="status">
+            <Icon name="refresh" className="icon-spin" />
+            {t('workshop.loading')}
+          </p>
+        )
+      )}
+      <div className="workshop-results" ref={list}>
+        {result?.items.length === 0 && <p className="mods-empty">{t('workshop.empty')}</p>}
+        {result?.items.map((item) => (
+          <article key={item.id} className="workshop-card">
+            <button
+              aria-haspopup="dialog"
+              className="workshop-show"
+              onClick={(event) => {
+                trigger.current = event.currentTarget
+                setSelected(item)
+                setOpen(true)
+              }}
+            >
+              <Preview item={item} />
+              <strong title={item.title}>{item.title}</strong>
+            </button>
+            <div className="workshop-card-actions">
+              <span>{status(item)}</span>
+              {action(item)}
+            </div>
+          </article>
+        ))}
+      </div>
+      {pages > 1 && (
+        <div className="workshop-pages">
+          <Btn
+            disabled={request.page === 1}
+            onClick={() => run({ ...request, page: request.page - 1 })}
+          >
+            {t('workshop.previous')}
+          </Btn>
+          {t('workshop.pages', { page: request.page, pages })}
+          <Btn
+            disabled={request.page >= pages}
+            onClick={() => run({ ...request, page: request.page + 1 })}
+          >
+            {t('workshop.next')}
+          </Btn>
+        </div>
+      )}
+      {selected && (!hidden || !shadeHidden) && (
+        <Dialog.Root open={open} onOpenChange={setOpen}>
+          <Dialog.Portal forceMount>
+            <Dialog.Overlay
+              forceMount
+              hidden={shadeHidden}
+              ref={shadeRef}
+              className="mods-detail-shade"
+            />
+            <Dialog.Content
+              forceMount
+              hidden={hidden}
+              ref={drawerRef}
+              className="mods-detail"
+              onCloseAutoFocus={(event) => {
+                event.preventDefault()
+                trigger.current?.focus({ preventScroll: true })
+              }}
+            >
+              <div className="mods-detail-head">
+                <strong>{t('workshop.tab')}</strong>
+                <Dialog.Close className="icon-btn" aria-label={t('common.close')}>
+                  <Icon name="x" />
+                </Dialog.Close>
+              </div>
+              <Preview item={selected} />
+              <Dialog.Title>{selected.title}</Dialog.Title>
+              <p>{selected.tags.join(' · ')}</p>
+              {!!selected.updated && (
+                <p>
+                  {t('workshop.updated', {
+                    date: new Date(selected.updated * 1000).toLocaleDateString(locale),
+                  })}
+                </p>
+              )}
+              <div className="workshop-card-actions">
+                {action(selected)}
+                {!external && <Btn onClick={() => platform(selected.id)}>{t('workshop.open')}</Btn>}
+              </div>
+              {actionError && <p role="alert">{actionError}</p>}
+              <Dialog.Description className="workshop-description selectable">
+                {selected.description || t('workshop.noDescription')}
+              </Dialog.Description>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+    </section>
+  )
+}

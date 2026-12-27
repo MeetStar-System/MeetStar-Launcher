@@ -163,6 +163,7 @@ function createModHandlers(directory: string) {
             configured: true,
             mods: mods,
             warnings: [],
+            canSubscribe: true,
             canUnsubscribe: true,
             workshopNames: { ...workshopNames },
             subscriptions: subscriptions.filter((id) => id === '1001' || !!workshopNames[id]),
@@ -438,6 +439,29 @@ function createModHandlers(directory: string) {
     modpack_export: () => false,
     mods_open_folder: () => undefined,
     mods_open_page: () => undefined,
+    mods_workshop_search: (params) => {
+      const query = String(params?.query ?? '').toLowerCase()
+      const items = Array.from({ length: 56 }, (_, index) => {
+        const id = String(index + 1001)
+        return {
+          id,
+          title: mods.find((mod) => mod.id === 'steam:' + id)?.name ?? 'Workshop example ' + id,
+          description: 'Example workshop item',
+          tags: [index % 2 ? 'Map' : 'Gameplay'],
+          preview: null,
+          updated: 1700000000 + index,
+          subscribed: subscriptions.includes(id),
+        }
+      }).filter(
+        (item) =>
+          (!params?.tag || item.tags.includes(String(params.tag))) &&
+          (!query ||
+            (/^\d+$/.test(query) ? item.id === query : item.title.toLowerCase().includes(query))),
+      )
+      if (params?.sort === 'recent') items.reverse()
+      const start = (Number(params?.page) - 1) * 50
+      return { total: items.length, items: items.slice(start, start + 50) }
+    },
     mods_workshop_lookup: (params) => ({ id: String(params?.id), title: 'Workshop example' }),
   }
   return handlers

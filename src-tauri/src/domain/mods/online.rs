@@ -7,6 +7,127 @@ use serde::{Deserialize, Serialize};
 
 use super::manifest::numeric_id;
 
+/// 只接受已登记的浏览排序，相关度在空搜索时回落热门。
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum WorkshopSort {
+    Popular,
+    Recent,
+    Relevant,
+}
+
+/// Steam 的匹配总数包含被条目类型守卫过滤的结果，分页以原始总数为准。
+#[derive(Serialize)]
+pub(crate) struct WorkshopPage {
+    pub(crate) total: u32,
+    pub(crate) items: Vec<WorkshopItem>,
+}
+
+/// 工坊结果只携带展示数据，订阅时仍由宿主复核条目归属。
+#[derive(Serialize)]
+pub(crate) struct WorkshopItem {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) description: String,
+    pub(crate) tags: Vec<String>,
+    pub(crate) preview: Option<String>,
+    pub(crate) updated: u32,
+    pub(crate) subscribed: bool,
+}
+
+/// 拒绝不可表示为 SDK 字符串的输入，分页从 1 开始。
+pub(crate) fn search(
+    kind: super::Kind,
+    query: &str,
+    sort: WorkshopSort,
+    page: u32,
+    tag: &str,
+) -> Result<WorkshopPage, String> {
+    if !(1..=1000).contains(&page)
+        || query.len() > 128
+        || tag.len() > 64
+        || query.contains(char::is_control)
+        || tag.contains(char::is_control)
+    {
+        return Err("MOD_INVALID: 工坊查询参数无效".into());
+    }
+    crate::domain::account::workshop_search(kind.app_id(), query.trim(), sort, page, tag.trim())
+}
+
+/// SDK 结果和 IPC 入参共用同一来源限制，拒绝重定向到外部站点。
+pub(crate) fn preview_url(input: &str) -> Option<reqwest::Url> {
+    if input.len() > 2048 {
+        return None;
+    }
+    let mut url = reqwest::Url::parse(input).ok()?;
+    if url.scheme() != "https"
+        || !matches!(
+            url.host_str(),
+            Some("images.steamusercontent.com" | "steamuserimages-a.akamaihd.net")
+        )
+        || !url.path().starts_with("/ugc/")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+    {
+        return None;
+    }
+    url.set_query(Some("imw=480&imh=320&ima=fit&impolicy=Letterbox"));
+    url.set_fragment(None);
+    Some(url)
+}
+
+/// 只读取有界的工坊预览图，网络失败或内容异常由前端显示占位图。
+pub(crate) async fn preview(input: &str) -> Result<Vec<u8>, String> {
+    const MAX: usize = 4 * 1024 * 1024;
+    const ERROR: &str = "MOD_IO: 工坊预览图不可用";
+    let url = preview_url(input).ok_or("MOD_INVALID: 工坊预览地址无效")?;
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, reqwest::Error>> =
+        std::sync::OnceLock::new();
+    let client = CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(Duration::from_secs(12))
+                .build()
+        })
+        .as_ref()
+        .map_err(|_| ERROR)?;
+    let mut response = client.get(url).send().await.map_err(|_| ERROR)?;
+    if !response.status().is_success() || response.content_length().is_some_and(|n| n > MAX as u64)
+    {
+        return Err(ERROR.into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| ERROR)? {
+        if bytes.len() + chunk.len() > MAX {
+            return Err(ERROR.into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if !(bytes.starts_with(&[0xff, 0xd8, 0xff])
+        || bytes.starts_with(b"\x89PNG")
+        || bytes.starts_with(b"GIF8")
+        || (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")))
+    {
+        return Err(ERROR.into());
+    }
+    Ok(bytes)
+}
+
+#[test]
+fn preview_rejects_foreign_sources() {
+    assert!(preview_url("https://images.steamusercontent.com/ugc/1/x/").is_some());
+    for invalid in [
+        "https://images.steamusercontent.com.example.org/ugc/1/",
+        "file:///ugc/1/",
+        "https://steamuserimages-a.akamaihd.net/other",
+        "http://images.steamusercontent.com/ugc/1/",
+    ] {
+        assert!(preview_url(invalid).is_none());
+    }
+}
+
 /// Steam 公开条目元数据；仅返回当前游戏 的可用条目。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

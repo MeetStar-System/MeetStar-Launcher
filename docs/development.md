@@ -43,7 +43,7 @@
 
 设置页按功能分组，组内使用分隔线。外观分区通过预览图选择主题和窗口材质，下方依次是强调色、背景和首页文字。缩略预览直接使用当前外观参数、首页文案和本地壁纸 URL，不写入独立配置，也不改变其他页面的背景。验证时切换六个分区，检查深浅主题、窄窗口换行、图片与「无」切换、文字预览和滚动复位。
 
-Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，adapters.rs 按可执行文件注册游戏标识、Steam 应用、用户目录和分析能力。cs.rs 负责都市天际线一代的 IUserMod 扫描和 CGSF 配置。启用状态取自 userGameState.cgs，内置插件、工坊插件与用户插件按集合匹配，停用全部包括内置插件。游戏运行时禁止写入，备份为 userGameState.cgs.msl.bak。仅显示已识别的工坊插件，以免将资产当成模组。paradox.rs 负责 HOI4、EU4 与 Stellaris 的描述文件和加载配置。游戏库入口按宿主返回的能力显示，宿主对每次操作重新识别游戏。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，平台页面负责账号订阅和下载。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
+Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，adapters.rs 按可执行文件注册游戏标识、Steam 应用、用户目录和分析能力。cs.rs 负责都市天际线一代的 IUserMod 扫描和 CGSF 配置。启用状态取自 userGameState.cgs，内置插件、工坊插件与用户插件按集合匹配，停用全部包括内置插件。游戏运行时禁止写入，备份为 userGameState.cgs.msl.bak。仅显示已识别的工坊插件，以免将资产当成模组。paradox.rs 负责 HOI4、EU4 与 Stellaris 的描述文件和加载配置。游戏库入口按宿主返回的能力显示，宿主对每次操作重新识别游戏。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，Windows accounts 构建通过账户模块的 Steamworks 会话查询和订阅条目，下载由 Steam 负责。创意工坊页签保留当前游戏的浏览条件，用户显式订阅后更新订阅状态，本机可用性仍取自扫描。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
 
 整合包预检由 domain/mods 在库锁外读取已保存修订、任务及本机内容，返回前核对记录 ID 与修订号。预检只读，启动仍由游戏适配器复核。锁定包缺少快照时，锁定操作保留已校验的目标快照，只从本机补齐摘要匹配的缺失内容，整包目标哈希保持不变。模组首页按 HOI4 的 dlc_load.json 中 enabled_mods 展示当前顺序，窗口聚焦与页面可见时定时复查官启修改。选择整合包立即应用，停用全部须确认。二级整合包编辑器的切换和保存只影响草稿与修订，显式按包启动时仍应用所选顺序；HOI4 普通包共享本机内容，锁定包使用独立校验的快照，游戏设置与存档仍共享。
 
@@ -93,7 +93,7 @@ MeetStar-Launcher/
       │  └─ normalize.rs             外观归一化守卫与单测
       ├─ domain/                     领域服务（目录=技术层，文件=业务域）
       │  ├─ mod.rs
-      │  ├─ account/                 账户服务、协议与会话存储
+      │  ├─ account/                 账户服务、协议与会话存储，workshop.rs 封装 Windows SteamUGC 查询
       │  ├─ library.rs               库状态权威
       │  ├─ config.rs                配置持久化
       │  ├─ launcher.rs              进程启动
@@ -185,9 +185,11 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 单项开关：`mods_toggle(game, known, enableId?, disableIndex?)` 互斥传入要追加的本机模组 ID 或要移除的零基序号。宿主比对已读引用 known，配置变化返回 MOD_INVALID 并刷新。保留其他引用、DLC 与未知字段，不更新整合包。整包应用后重新按配置派生开关。
 - 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的当前游戏工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。删除和退订会同步移除或替换对应的启用引用。
 - Steam 安装刷新：模组页可见时每 1.5 秒检查配置，约每 4.5 秒跳过 known 重新读取安装目录。整合包编辑器空闲可见时每 4.5 秒检查目录，窗口恢复焦点时立即复查。列表或扫描警告变化会使旧报告过期并重新执行已打开的预检，保留当前草稿和游戏启用状态。
-- 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions, canUnsubscribe }`。canUnsubscribe 表示当前构建支持通过 Steam 退订。都市天际线的 entries 按显示名排列，reference 为插件 ID，revision 包含 CGSF 内容、插件根目录修改时间和订阅缓存。其余游戏的 entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches 及用于卡片封面的前四个模组 ID（coverIds）。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、图片、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
+- 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions, canUnsubscribe, canSubscribe }`。canSubscribe 和 canUnsubscribe 分别表示当前构建支持 Steam 订阅和退订。都市天际线的 entries 按显示名排列，reference 为插件 ID，revision 包含 CGSF 内容、插件根目录修改时间和订阅缓存。其余游戏的 entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches 及用于卡片封面的前四个模组 ID（coverIds）。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、图片、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
 - 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入当前游戏配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
 - `mods_adapters()` 返回支持启停的游戏列表，每项含 executable（不含 .exe）、gameId、steamAppId、directory（游戏数据子目录名）、deepAnalysis（游戏专属分析）。
+- 工坊浏览：`mods_workshop_search(game, query, sort, page, tag)` 由库内游戏确定 App ID，关键词和单个标签分别限制为 128 和 64 字节。sort 为 popular、recent 或 relevant，页码从 1 开始，每页最多 50 条。返回 total 和 items，条目包含字符串 id、title、description、tags、preview、updated、subscribed。Steam 会话不可用或查询失败时保留链接查询与官方页面。禁用 accounts 或非 Windows 返回 MOD_UNSUPPORTED。搜索不持有游戏库锁。数字 query 直接按工坊编号查询。
+- 工坊预览：`mods_workshop_preview(url)` 仅接受 Steam 图片域的 HTTPS /ugc/ 资源，禁止重定向，单图上限 4 MiB，返回二进制图片。失败时显示首字。
 - `mods_subscribe(game, id)` 接受数字工坊 ID 字符串，验证条目属于所选游戏后通过 Steamworks 订阅，返回当前订阅 ID 列表。已订阅项不重复发送请求。订阅不修改本地副本、当前启用列表或已保存整合包。仅 Windows accounts 构建支持。mods_state.canSubscribe 控制编辑页入口，mods_active.workshopNames 按工坊 ID 提供已操作条目的标题，下载结果由本机扫描判定。
 - `mods_remove(game, id, known, keepLocal)` 校验当前启用引用，返回剩余 Steam 订阅 ID 或本地删除的 null。仅本地及 Paradox 导入项可移入回收站，限制为用户模组根的直接子项。禁止删除链接、共享内容、内置插件和快照。Steam 退订仅支持 Windows accounts，keepLocal 为 true 时先从对应工坊目录复制独立副本，随后替换已启用引用并等待 Steam 回执。失败时保留已复制的副本，启用配置未被外部修改时恢复。整合包始终保留原引用。
 - `mods_open_folder(game, id)` 按游戏与已安装条目重新扫描，在文件管理器打开内容目录或压缩包所在目录。前端不传文件系统路径。

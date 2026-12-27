@@ -536,6 +536,35 @@ pub async fn mods_remove(
     .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
+/// 以二进制响应发送 Steam 预览图，失败由页面保留首字。
+#[tauri::command]
+pub async fn mods_workshop_preview(url: String) -> Result<tauri::ipc::Response, String> {
+    mods::online::preview(&url)
+        .await
+        .map(tauri::ipc::Response::new)
+}
+
+/// 在库锁外查询当前游戏的工坊，客户端不可用时由页面保留链接查询。
+#[tauri::command]
+pub async fn mods_workshop_search(
+    app: AppHandle,
+    game: String,
+    query: String,
+    sort: mods::online::WorkshopSort,
+    page: u32,
+    tag: String,
+) -> Result<mods::online::WorkshopPage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        let kind = with_library(&state, |lib| {
+            mods::require_game(lib, &game).map(|(_, kind)| kind)
+        })?;
+        mods::online::search(kind, &query, sort, page, &tag)
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
 /// 订阅不改启用配置或整合包，返回当前账号订阅 ID；失败时保留网页入口。
 #[tauri::command]
 pub async fn mods_subscribe(
