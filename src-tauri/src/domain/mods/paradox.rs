@@ -1,4 +1,4 @@
-//! HOI4、EU4 本地描述文件与 Steam 创意工坊适配。用户显式应用或启动整合包时写入游戏用户目录。
+//! HOI4、EU4、Stellaris 本地描述文件与 Steam 创意工坊适配。用户显式应用或启动整合包时写入游戏用户目录。
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -160,7 +160,7 @@ fn workshop_entry(path: &Path) -> Result<Entry, String> {
         .and_then(|name| name.to_str())
         .filter(|id| workshop_id(id))
         .ok_or("创意工坊条目 ID 无效")?;
-    let (text, details) = descriptor::read_details(&path.join("descriptor.mod"))?;
+    let (_, details) = descriptor::read_details(&path.join("descriptor.mod"))?;
     let fields = &details.fields;
     let absolute = fs::canonicalize(path).map_err(|e| e.to_string())?;
     // 游戏描述文件使用普通绝对路径，Windows 的扩展长度前缀需要去除。
@@ -173,17 +173,17 @@ fn workshop_entry(path: &Path) -> Result<Entry, String> {
             .unwrap_or(absolute)
             .replace('\\', "/")
     };
-    if absolute.contains(['"', '\n', '\r'])
-        || fields.contains_key("path")
-        || fields.contains_key("archive")
-    {
-        return Err("创意工坊描述文件含有不支持的路径字段".into());
+    if absolute.contains(['"', '\n', '\r']) {
+        return Err("创意工坊安装目录无法写入描述文件".into());
     }
-    let text = text.trim_start_matches('\u{feff}');
+    // 工坊内的描述可能仍指向作者的开发目录。只注册当前扫描目录和工坊 ID。
+    let text = &details.portable_text;
     Ok(Entry {
         info: info(format!("steam:{id}"), fields, id, "steam", true),
         reference: format!("mod/msl_workshop_{id}.mod"),
-        generated: Some(format!("{GENERATED_MARKER}{text}\npath=\"{absolute}\"\n")),
+        generated: Some(format!(
+            "{GENERATED_MARKER}{text}\nremote_file_id=\"{id}\"\npath=\"{absolute}\"\n"
+        )),
         content: Some(path.to_path_buf()),
         details,
     })
@@ -539,6 +539,42 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "通过 MSL_TEST_WORKSHOP 指定实际工坊条目，仅检查生成内容"]
+    fn installed_workshop_registration() {
+        let path = PathBuf::from(std::env::var_os("MSL_TEST_WORKSHOP").unwrap());
+        let entry = workshop_entry(&path).unwrap();
+        let registration = entry.generated.unwrap();
+        let fields = descriptor::parse_details_fields(&registration);
+        assert_eq!(
+            fs::canonicalize(&fields["path"]).unwrap(),
+            fs::canonicalize(path).unwrap()
+        );
+        assert!(!fields.contains_key("archive"));
+        assert_eq!(entry.info.id, format!("steam:{}", fields["remote_file_id"]));
+        assert_eq!(entry.info.name, fields["name"]);
+    }
+
+    #[test]
+    fn stellaris_selection_is_isolated() {
+        use super::super::adapters::{EU4, HOI4, STELLARIS};
+        let temp = tempfile::tempdir().unwrap();
+        let dir = STELLARIS.data_dir(temp.path());
+        fs::create_dir_all(dir.join("mod/local")).unwrap();
+        fs::write(dir.join("mod/test.mod"), r#"name="Space" path="mod/local""#).unwrap();
+        let pack = Modpack {
+            name: "Space".into(),
+            mod_ids: vec!["local:test.mod".into()],
+        };
+        let saved = apply(STELLARIS, &dir, &pack).unwrap();
+        let current = active(STELLARIS, &dir, None, || Ok(vec![]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(current.entries[0].name.as_deref(), Some("Space"));
+        assert!(!HOI4.data_dir(temp.path()).exists() && !EU4.data_dir(temp.path()).exists());
+        saved.restore().unwrap();
+    }
+
+    #[test]
     fn eu4_selection_preserves_other_settings_and_game() {
         use super::super::adapters::{EU4, HOI4};
         let temp = tempfile::tempdir().unwrap();
@@ -769,7 +805,7 @@ mod tests {
         fs::create_dir_all(workshop.join("123")).unwrap();
         fs::write(
             workshop.join("123/descriptor.mod"),
-            "name=\"Workshop\"\nsupported_version=\"1.16.*\"",
+            r#"name="Workshop" supported_version="1.16.*" path="E:/old" archive="old.zip" remote_file_id="456" extra={ flag=yes }"#,
         )
         .unwrap();
         let before =
@@ -782,6 +818,14 @@ mod tests {
             mod_ids: vec!["steam:123".into(), "local:local.mod".into()],
         };
         let applied = apply_entries(&game, &pack, &entries).unwrap();
+        let registration = game.join("mod/msl_workshop_123.mod");
+        let (text, fields) = descriptor::read(&registration).unwrap();
+        assert!(!text.contains("E:/old") && !fields.contains_key("archive"));
+        assert_eq!(fields["remote_file_id"], "123");
+        assert_eq!(
+            fs::canonicalize(&fields["path"]).unwrap(),
+            fs::canonicalize(root.path().join("workshop/123")).unwrap()
+        );
         let current: Value =
             serde_json::from_slice(&fs::read(game.join("dlc_load.json")).unwrap()).unwrap();
         assert_eq!(

@@ -1,4 +1,4 @@
-//! HOI4、EU4 事件、国策、任务与本地化定义的只读检查。仅匹配支持的定义与直属 ID，保留加载顺序和源位置。
+//! HOI4、EU4、Stellaris 事件、国策、任务与本地化定义的只读检查。仅匹配支持的定义与直属 ID，保留加载顺序和源位置。
 //! 文件覆盖与定义重复是两类证据，均不推断游戏最终采用的定义。
 
 use super::analysis::FileIndex;
@@ -118,7 +118,7 @@ pub(super) struct Scan {
     languages: Option<Languages>,
     request: u64,
     focus: bool,
-    eu4: bool,
+    profile: super::adapters::Profile,
     report: Report,
     by_id: BTreeMap<String, Vec<Location>>,
 }
@@ -128,7 +128,7 @@ impl Scan {
         Self {
             request,
             focus: false,
-            eu4: false,
+            profile: super::adapters::HOI4,
             languages: None,
             report: Report::default(),
             by_id: BTreeMap::new(),
@@ -221,8 +221,8 @@ impl Scan {
         }
     }
 
-    pub(super) fn use_eu4_scripts(&mut self) {
-        self.eu4 = true;
+    pub(super) fn use_scripts(&mut self, profile: super::adapters::Profile) {
+        self.profile = profile;
     }
     pub(super) fn focuses(request: u64) -> Self {
         Self {
@@ -261,7 +261,7 @@ impl Scan {
             return Some(Vec::with_capacity(size as usize));
         }
         if !lower.starts_with(if self.focus {
-            if self.eu4 {
+            if self.profile == super::adapters::EU4 {
                 "missions/"
             } else {
                 "common/national_focus/"
@@ -288,7 +288,7 @@ impl Scan {
         let decoded;
         let text = match std::str::from_utf8(bytes) {
             Ok(text) => text,
-            Err(_) if self.eu4 => {
+            Err(_) if self.profile == super::adapters::EU4 => {
                 decoded = encoding_rs::WINDOWS_1252
                     .decode_without_bom_handling(bytes)
                     .0;
@@ -313,7 +313,7 @@ impl Scan {
         let mut namespaces = HashSet::new();
         for w in tokens.windows(3) {
             if w[0].key(
-                if self.eu4 {
+                if self.profile != super::adapters::HOI4 {
                     "namespace"
                 } else {
                     "add_namespace"
@@ -329,7 +329,7 @@ impl Scan {
         let mut i = 0;
         while i < tokens.len() {
             let start = &tokens[i];
-            let mission = self.eu4 && self.focus;
+            let mission = self.profile == super::adapters::EU4 && self.focus;
             let matches = if mission {
                 start.depth == 1
                     && start.scalar()
@@ -341,10 +341,34 @@ impl Scan {
                         i >= 2 && tokens[i - 2].key("focus_tree", 0) && tokens[i - 1].symbol("=");
                 }
                 start.key("shared_focus", 0) || (in_tree && start.key("focus", 1))
+            } else if self.profile == super::adapters::STELLARIS {
+                start.depth == 0
+                    && !start.quoted
+                    && matches!(
+                        start.text,
+                        "event"
+                            | "country_event"
+                            | "observer_event"
+                            | "pop_event"
+                            | "pop_group_event"
+                            | "pop_faction_event"
+                            | "planet_event"
+                            | "first_contact_event"
+                            | "astral_rift_event"
+                            | "bypass_event"
+                            | "ship_event"
+                            | "fleet_event"
+                            | "system_event"
+                            | "starbase_event"
+                            | "espionage_operation_event"
+                            | "leader_event"
+                            | "situation_event"
+                            | "agreement_event"
+                    )
             } else {
                 start.key("country_event", 0)
                     || start.key(
-                        if self.eu4 {
+                        if self.profile == super::adapters::EU4 {
                             "province_event"
                         } else {
                             "news_event"
@@ -402,7 +426,10 @@ impl Scan {
                 self.warn(id, path, start.line, "syntax");
                 continue;
             };
-            if self.focus || (self.eu4 && key.text.bytes().all(|b| b.is_ascii_digit())) {
+            if self.focus
+                || (self.profile == super::adapters::EU4
+                    && key.text.bytes().all(|b| b.is_ascii_digit()))
+            {
                 if key.text.is_empty() || key.text.len() > 256 {
                     self.warn(id, path, key.line, "syntax");
                     continue;
@@ -776,7 +803,7 @@ mod tests {
     fn eu4_installed_scripts() {
         let root = std::path::PathBuf::from(std::env::var_os("MSL_TEST_EU4").unwrap());
         for (folder, mut parser) in [("events", Scan::new(0)), ("missions", Scan::focuses(0))] {
-            parser.use_eu4_scripts();
+            parser.use_scripts(crate::domain::mods::adapters::EU4);
             for entry in std::fs::read_dir(root.join(folder)).unwrap() {
                 let entry = entry.unwrap();
                 let path = format!("{folder}/{}", entry.file_name().to_string_lossy());
@@ -799,9 +826,24 @@ mod tests {
     }
 
     #[test]
+    fn stellaris_ignores_nested_event_calls() {
+        let mut scan = Scan::new(0);
+        scan.use_scripts(crate::domain::mods::adapters::STELLARIS);
+        scan.file("a","a",b"namespace=x planet_event={id=x.1 immediate={ country_event={id=x.2} }} fleet_event={id=x.2}");
+        scan.file(
+            "b",
+            "b",
+            b"namespace=x ship_event={id=x.1} news_event={id=x.3}",
+        );
+        assert_eq!(scan.report.definitions, 3);
+        assert_eq!(scan.by_id["x.1"].len(), 2);
+        assert_eq!(scan.by_id["x.2"].len(), 1);
+    }
+
+    #[test]
     fn eu4_events_and_missions_ignore_references() {
         let mut events = Scan::new(0);
-        events.use_eu4_scripts();
+        events.use_scripts(crate::domain::mods::adapters::EU4);
         events.file("a","a",b"namespace=x country_event={id=x.1 option={province_event={id=2}}} province_event={id=2} # \xe9");
         events.file(
             "b",
@@ -812,7 +854,7 @@ mod tests {
         assert_eq!(events.by_id["x.1"].len(), 2);
         assert_eq!(events.report.warnings.len(), 1);
         let mut missions = Scan::focuses(0);
-        missions.use_eu4_scripts();
+        missions.use_scripts(crate::domain::mods::adapters::EU4);
         assert!(missions.buffer("a", "missions/a.txt", 10).is_some());
         assert!(missions
             .buffer("a", "common/national_focus/a.txt", 10)

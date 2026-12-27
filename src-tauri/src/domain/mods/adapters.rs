@@ -32,6 +32,13 @@ pub(super) const EU4: Profile = Profile {
     directory: "Europa Universalis IV",
     deep_analysis: true,
 };
+pub(super) const STELLARIS: Profile = Profile {
+    executable: "stellaris",
+    game_id: "stellaris",
+    steam_app_id: 281990,
+    directory: "Stellaris",
+    deep_analysis: true,
+};
 /// 都市天际线独立读写 CGSF，目录相对系统用户数据根。
 pub(crate) const CITIES: Profile = Profile {
     executable: "cities",
@@ -41,7 +48,7 @@ pub(crate) const CITIES: Profile = Profile {
     deep_analysis: false,
 };
 /// 共享 Paradox 描述文件的游戏。
-pub(crate) const PROFILES: &[Profile] = &[HOI4, EU4];
+pub(crate) const PROFILES: &[Profile] = &[HOI4, EU4, STELLARIS];
 
 /// 游戏适配器及其配置格式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +97,7 @@ pub(crate) fn game_kind(executable_path: &str) -> Option<Kind> {
 #[test]
 fn registered_games() {
     assert_eq!(game_kind("games/EU4.EXE"), Some(Kind::Paradox(EU4)));
+    assert_eq!(game_kind("Stellaris.exe"), Some(Kind::Paradox(STELLARIS)));
     assert_eq!(game_kind("hoi4"), Some(Kind::Paradox(HOI4)));
     assert_eq!(game_kind("eu4.txt"), None);
     assert_eq!(game_kind("Cities.exe"), Some(Kind::Cities));

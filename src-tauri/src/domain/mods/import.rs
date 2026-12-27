@@ -318,19 +318,16 @@ pub(super) fn install(
             root = children[0].path();
         }
     }
-    let (text, fields) = descriptor::read(&root.join("descriptor.mod")).map_err(|e| invalid(&e))?;
-    if !fields
+    let (_, details) =
+        descriptor::read_details(&root.join("descriptor.mod")).map_err(|e| invalid(&e))?;
+    if !details
+        .fields
         .get("name")
         .is_some_and(|name| !name.trim().is_empty())
-        || fields.contains_key("path")
-        || fields.contains_key("archive")
     {
-        return Err(invalid("descriptor.mod 缺少名称或含外部路径字段"));
+        return Err(invalid("descriptor.mod 缺少名称"));
     }
-    let registered = format!(
-        "{}\npath=\"mod/{mod_name}\"\n",
-        text.trim_start_matches('\u{feff}')
-    );
+    let registered = format!("{}\npath=\"mod/{mod_name}\"\n", details.portable_text);
     let mut descriptor_file = tempfile::NamedTempFile::new_in(&mod_dir).map_err(io_error)?;
     use std::io::Write;
     descriptor_file
@@ -360,7 +357,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("source");
         fs::create_dir(&source).unwrap();
-        fs::write(source.join("descriptor.mod"), "name=\"Sample\"").unwrap();
+        fs::write(source.join("descriptor.mod"),r#"name="Sample" path="E:/author" unknown={nested=yes} archive="old.zip" dependencies={"Base"}"#).unwrap();
         fs::write(source.join("sample.txt"), "test").unwrap();
         let game = dir.path().join("game");
         assert_eq!(
@@ -368,6 +365,11 @@ mod tests {
             "local:msl_local_example.mod"
         );
         assert!(game.join("mod/msl_local_example/sample.txt").is_file());
+        let (text, details) =
+            descriptor::read_details(&game.join("mod/msl_local_example.mod")).unwrap();
+        assert!(!text.contains("E:/author") && !text.contains("old.zip"));
+        assert_eq!(details.fields["path"], "mod/msl_local_example");
+        assert_eq!(details.dependencies.unwrap(), ["Base"]);
         assert!(install(&game, &source, Some("example"), None).is_err());
         assert_eq!(
             install(&game, &source, None, Some("123")).unwrap(),

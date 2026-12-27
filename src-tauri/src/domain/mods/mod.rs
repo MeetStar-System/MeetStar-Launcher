@@ -165,10 +165,11 @@ pub fn analyze(
         if !profile.deep_analysis {
             return Err("MOD_UNSUPPORTED: 当前游戏未适配深入分析".into());
         }
-        if profile == adapters::EU4 {
-            for parser in [&mut scan.events, &mut scan.focuses].into_iter().flatten() {
-                parser.use_eu4_scripts();
-            }
+        if profile == adapters::STELLARIS {
+            scan.focuses = None;
+        }
+        for parser in [&mut scan.events, &mut scan.focuses].into_iter().flatten() {
+            parser.use_scripts(profile);
         }
     }
     let records = load_records(&packs_path(kind))?;

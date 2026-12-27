@@ -43,7 +43,7 @@
 
 设置页按功能分组，组内使用分隔线。外观分区通过预览图选择主题和窗口材质，下方依次是强调色、背景和首页文字。缩略预览直接使用当前外观参数、首页文案和本地壁纸 URL，不写入独立配置，也不改变其他页面的背景。验证时切换六个分区，检查深浅主题、窄窗口换行、图片与「无」切换、文字预览和滚动复位。
 
-Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，adapters.rs 按可执行文件注册游戏标识、Steam 应用、用户目录和分析能力。cs.rs 负责都市天际线一代的 IUserMod 扫描和 CGSF 配置。启用状态取自 userGameState.cgs，内置插件、工坊插件与用户插件按集合匹配，停用全部包括内置插件。游戏运行时禁止写入，备份为 userGameState.cgs.msl.bak。仅显示已识别的工坊插件，以免将资产当成模组。paradox.rs 负责 HOI4 与 EU4 的描述文件和加载配置。游戏库入口按宿主返回的能力显示，宿主对每次操作重新识别游戏。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，平台页面负责账号订阅和下载。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
+Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，adapters.rs 按可执行文件注册游戏标识、Steam 应用、用户目录和分析能力。cs.rs 负责都市天际线一代的 IUserMod 扫描和 CGSF 配置。启用状态取自 userGameState.cgs，内置插件、工坊插件与用户插件按集合匹配，停用全部包括内置插件。游戏运行时禁止写入，备份为 userGameState.cgs.msl.bak。仅显示已识别的工坊插件，以免将资产当成模组。paradox.rs 负责 HOI4、EU4 与 Stellaris 的描述文件和加载配置。游戏库入口按宿主返回的能力显示，宿主对每次操作重新识别游戏。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，平台页面负责账号订阅和下载。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
 
 整合包预检由 domain/mods 在库锁外读取已保存修订、任务及本机内容，返回前核对记录 ID 与修订号。预检只读，启动仍由游戏适配器复核。锁定包缺少快照时，锁定操作保留已校验的目标快照，只从本机补齐摘要匹配的缺失内容，整包目标哈希保持不变。模组首页按 HOI4 的 dlc_load.json 中 enabled_mods 展示当前顺序，窗口聚焦与页面可见时定时复查官启修改。选择整合包立即应用，停用全部须确认。二级整合包编辑器的切换和保存只影响草稿与修订，显式按包启动时仍应用所选顺序；HOI4 普通包共享本机内容，锁定包使用独立校验的快照，游戏设置与存档仍共享。
 
@@ -116,7 +116,7 @@ MeetStar-Launcher/
       │  │  ├─ cgsf.rs               游戏设置文件读写
       │  │  ├─ dotnet.rs             IUserMod 元数据识别
       │  │  ├─ adapters.rs           游戏识别、存储标识与功能范围
-      │  │  └─ paradox.rs            HOI4、EU4 本地与创意工坊适配、加载配置
+      │  │  └─ paradox.rs            HOI4、EU4、Stellaris 本地与创意工坊适配、加载配置
       │  ├─ covers.rs                封面
       │  ├─ artwork.rs               hero 图
       │  ├─ avatar.rs                头像
@@ -159,7 +159,7 @@ MeetStar-Launcher/
 | `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`；首次运行自动创建空数组 |
 | `appearance.json` | `AppearanceSettings`：主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 50）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
 | `modpacks/cities_skylines.json` | 都市天际线整合包，引用 builtin、local 和 steam，快照保留历史，游戏读取本机插件 |
-| `modpacks/hoi4.json`、`modpacks/eu4.json` | HOI4 和 EU4 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |
+| `modpacks/hoi4.json`、`modpacks/eu4.json`、`modpacks/stellaris.json` | HOI4、EU4 与 Stellaris 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |
 | `modpacks/objects/<sha256>/` | 独立锁定模组的 `effective.mod` 与 `content/`；同哈希复用，启动前校验。删除整合包不删除内容快照 |
 | `mod-tasks/tasks.json`、`mod-tasks/<id>.zip` | 模组任务关联及下载完成的暂存 ZIP。下载进度由下载器内核提供，业务任务保留安装结果 |
 | `plugins.json` | 已安装插件与授权表：`{ installed: [{ id, name, version, grantedPermissions, enabled }], grants: [{ pluginId, permissions }] }` |
@@ -191,6 +191,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 整合包预检：`modpack_check(game, pack)` 仅接受匹配已保存内容的整合包，返回按顺序排列的 `{ id, status, expected, actual, taskId, detail }` 数组。状态为 installed（引用可用）、verified（快照有效）、recoverable（可重新锁定）、mismatch（本机内容不同）、damaged（快照校验失败）、unknown（读取异常）、missing（缺失）。修订变化返回 MOD_INVALID。平台任务可带 scanError，表示扫描异常或未适配，未找到项需重新核实。
 - 目录分析分批并行读取普通资源，最多四线程，脚本和快照串行。深入分析的 localisation 报告按语言和键分组，沿用 events 结构。localisation 下的 UTF-8 .yml 每文件最多 8 MiB，最多索引 50 万个定义、展示 2000 个重复位置，超限标记截断。文件冲突与定义组的 severity 为 info、review 或 high，等级不改变启动规则。suggestedOrder 在满足声明依赖的前提下尽量保持不同内容的同路径覆盖顺序，orderChanges 列出因依赖调整的覆盖对。应用建议只改草稿。
 - 只读分析由 domain/mods 管理进程内摘要缓存，最多保留最近一次成功分析的 10 万项普通资源。脚本、ZIP、锁定快照及启动校验独立完整读取。force 跳过缓存。普通分析传 scanRequest，深入分析传 eventRequest，二者互斥，共用 mods_cancel_analysis。可选 progress 为请求专属 Tauri Channel，发送 { modId, files, reused } 累计计数。深入分析额外返回 focuses，按事件报告结构独立统计 common/national_focus 下 focus_tree 内直属 focus 和顶层 shared_focus 定义。
+- Stellaris 使用 Steam 281990 和文档目录 Paradox Interactive/Stellaris。深入分析返回事件和本地化报告，识别 namespace 与顶层事件，忽略嵌套引用。工坊及目录导入生成注册文件时去掉源描述里的 path、archive 和 remote_file_id，工坊 ID 取自安装目录。界面按模组 ID 映射显示名，依赖解析使用原始名称。
 - EU4 深入分析复用 events、focuses 与 localisation 报告。events 读取顶层 country_event、province_event，接受数字 ID 或文件内 namespace 声明的 ID。focuses 记录 missions 目录下任务系列内的任务键，按直属 trigger 或 effect 识别，忽略前置引用。EU4 脚本按 UTF-8 优先、Windows-1252 回退解码。
 - HOI4 深入分析：普通分析与深入分析均可检查未命名草稿，持久化仍要求名称。传入非零 eventRequest 时，在现有目录或 ZIP 文件扫描中解析 events 下的 UTF-8 文本。events 报告含文件数、定义数、重复组和解析警告。只识别顶层 country_event、news_event 的直接 id，要求文件内声明 add_namespace，ID 后缀支持字母、数字和下划线。重复 ID 按同模组和跨模组展示，摘要一致、跨类型、路径覆盖和目录替换另作标记。单文件上限 4 MiB 和 30 万词元，每次最多 5 万定义，报告最多 2000 个位置，超限或解析失败时保留文件分析结果。结果只供排查，不调整顺序或阻止启动。`mods_cancel_analysis(eventRequest)` 取消对应深入分析，新深入分析替代上一请求。
 - Mod 分析：`mods_analyze(game, pack, eventRequest?, scanRequest?, force?, progress?)` 返回 `{ issues, suggestedOrder, conflicts, warnings, orderChanges, events?, focuses?, localisation? }`；未知依赖信息、缺失、歧义、循环、未启用及顺序异常分别报告。冲突为同路径重复/覆盖、大小写及目录替换风险，扫描不足写入 `warnings`。
