@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import gsap from 'gsap'
 import { CustomEase } from 'gsap/CustomEase'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -367,6 +368,19 @@ export function useInnerDialog(visible: boolean): {
 
 // ---------- 布局补间 ----------
 
+/** 仅在快照期间标出详情来源。旧版 WebView 和减少动态效果模式直接切换。 */
+export function transitionDetail(origin: HTMLElement, update: () => void): void {
+  if (!document.startViewTransition || prefersReducedMotion()) {
+    update()
+    return
+  }
+  document.querySelector('[data-detail-origin]')?.removeAttribute('data-detail-origin')
+  origin.dataset.detailOrigin = ''
+  const transition = document.startViewTransition(() => flushSync(update))
+  const cleanup = () => delete origin.dataset.detailOrigin
+  void transition.ready.then(cleanup, cleanup)
+}
+
 /** 让匹配的元素滑到新位置，首次布局直接落位。 */
 export function useLayoutMotion(
   enabled: boolean,
@@ -445,15 +459,24 @@ export function useLayoutMotion(
     const resize = new ResizeObserver(updatePositions)
 
     const syncChildren = () => {
+      // 跨分组时 React 会重新挂载行，用业务键交接旧位置和未走完的位移。
+      const detached = new Map<string, { x: number; y: number }>()
       for (const [element, position] of positions) {
         if (container.contains(element)) continue
+        const key = element.dataset.layoutKey
+        if (key && position) {
+          detached.set(key, {
+            x: position.x + Number(gsap.getProperty(element, 'x')),
+            y: position.y + Number(gsap.getProperty(element, 'y')),
+          })
+        }
         position?.tween?.kill()
         resize.unobserve(element)
         positions.delete(element)
       }
       container.querySelectorAll<HTMLElement>(selector).forEach((element) => {
         if (positions.has(element)) return
-        positions.set(element, null)
+        positions.set(element, detached.get(element.dataset.layoutKey ?? '') ?? null)
         resize.observe(element)
       })
       updatePositions()

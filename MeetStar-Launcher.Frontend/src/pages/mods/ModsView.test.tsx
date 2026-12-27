@@ -14,6 +14,7 @@ vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
   playEnter: () => ({ kill: () => {} }),
   playStaggerEnter: () => [],
+  transitionDetail: (_row: HTMLElement, update: () => void) => update(),
   useLayoutMotion: () => ({ current: null }),
   useChangeTween: () => ({ current: null }),
   useForceMountPresence: (open: boolean) => [!open, null],
@@ -500,6 +501,10 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
     expect(host.textContent).toContain('Demo interface')
     const switches = () => host.querySelectorAll<HTMLButtonElement>('.mods-current [role="switch"]')
     expect(switches()).toHaveLength(2)
+    await act(async () => host.querySelector<HTMLButtonElement>('.mods-enabled-tab')!.click())
+    expect(switches()).toHaveLength(1)
+    await act(async () => host.querySelector<HTMLButtonElement>('.mods-tab')!.click())
+    expect(switches()).toHaveLength(2)
     expect(switches()[0].getAttribute('aria-checked')).toBe('true')
     await act(async () => switches()[1].click())
     expect(switches()[1].getAttribute('aria-checked')).toBe('true')
@@ -592,6 +597,8 @@ it('主页拖拽提交完整顺序，筛选和集合型游戏禁用拖拽', asyn
     )
   try {
     await render(false)
+    expect(host.querySelector('[draggable="true"]')).toBeNull()
+    await act(async () => host.querySelector<HTMLButtonElement>('.mods-enabled-tab')!.click())
     const rows = host.querySelectorAll('.mods-item')
     const drag = new Event('dragstart', { bubbles: true })
     Object.assign(drag, { dataTransfer: { setData: vi.fn() } })

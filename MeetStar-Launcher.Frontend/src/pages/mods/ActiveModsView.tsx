@@ -4,7 +4,7 @@ import { useInstallQueue } from './installQueue'
 import { useEffect, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import * as Dialog from '@radix-ui/react-dialog'
-import { useLayoutMotion, useChangeTween, playEnter, useForceMountPresence } from '../../motion'
+import { useLayoutMotion, useChangeTween, playEnter, transitionDetail } from '../../motion'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Switch from '../../components/ui/Switch'
 import {
@@ -28,7 +28,7 @@ import ModIcon from './ModIcon'
 import SteamWorkshop from './SteamWorkshop'
 import ModsView, { type ModsViewProps, type EditorTarget } from './ModsView'
 
-type Tab = 'mods' | 'packs' | 'workshop'
+type Tab = 'mods' | 'enabled' | 'packs' | 'workshop'
 type Props = ModsViewProps & { onLaunchCurrent: () => void }
 
 /** 首页只显示游戏实际配置。退出编辑器时重新读取，避免草稿替换当前状态。 */
@@ -72,6 +72,7 @@ function CurrentMods({
   onLaunch: () => void
 }) {
   const { t, locale } = useLocale()
+  const browsing = tab === 'mods' || tab === 'enabled'
   const packsOpen = tab === 'packs'
   const workshopOpen = tab === 'workshop'
   const [removal, setRemoval] = useState<{
@@ -85,7 +86,6 @@ function CurrentMods({
   const [keepLocal, setKeepLocal] = useState(true)
   const [source, setSource] = useModFilter(game, 'source')
   const [detail, setDetail] = useState<string | null>(null)
-  const [drawerOpen, setDrawerOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const drag = useRef<{ index: number; known: string[] } | null>(null)
   const page = useChangeTween<HTMLDivElement>(tab, (el) => playEnter(el, 'rise'))
@@ -94,7 +94,9 @@ function CurrentMods({
   const [synced, setSynced] = useState<{ cache: string; ids: string[] } | null>(null)
   const [active, setActive] = useState<ActiveMods | null>(null)
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
-  const layout = useLayoutMotion(!!active && tab === 'mods', '.mods-item, .mods-group')
+  const tabs = useLayoutMotion(!!active, '.mods-tab-indicator')
+  const indicator = <span className="mods-tab-indicator" data-layout-key="tab" aria-hidden="true" />
+  const layout = useLayoutMotion(!!active && browsing, '.mods-item')
   const [error, setError] = useState<unknown>(null)
   const [applyError, setApplyError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -260,16 +262,15 @@ function CurrentMods({
     .filter((row) => {
       const provider = row.id && (installed.get(row.id)?.source ?? row.id.split(':')[0])
       return (
+        (tab !== 'enabled' || row.index >= 0) &&
         (!source || source === provider) &&
         [modSearchText(row.id, row.name), row.reference].some((text) =>
           text?.toLowerCase().includes(query.trim().toLowerCase()),
         )
       )
     })
-  const visible = drawerOpen && rows.some((row) => row.key === detail)
-  const [drawerHidden, drawerRef] = useForceMountPresence(visible, 'drawer')
-  const [shadeHidden, shadeRef] = useForceMountPresence(visible, 'scrim')
-  const count = rows.filter((row) => row.index >= 0).length
+  // 筛选或外部配置变化移除当前行后，恢复列表时不再自动打开旧详情。
+  if (detail !== null && !rows.some((row) => row.key === detail)) setDetail(null)
   const known = active?.entries.map((entry) => entry.reference) ?? []
   const canSort = !cities && !query.trim() && !source && known.length > 1
   function move(from: number, to: number, snapshot = known) {
@@ -285,8 +286,8 @@ function CurrentMods({
   const match = active?.packs.find((pack) => pack.matches)
   const items =
     active &&
-    tab === 'mods' &&
-    rows.flatMap((row, position) => {
+    browsing &&
+    rows.map((row) => {
       const { id, index, available, reference } = row
       const key = row.key
       const name = modDisplayName(id, row.name, locale)
@@ -304,8 +305,7 @@ function CurrentMods({
         (original || subscriptions || names[workshopId])
       function openDetail(button: HTMLButtonElement) {
         trigger.current = button
-        setDetail(key)
-        setDrawerOpen(true)
+        transitionDetail(button.closest('li')!, () => setDetail(key))
       }
       const control = (
         <Switch
@@ -320,20 +320,21 @@ function CurrentMods({
         />
       )
       const sortable = checked && canSort && !locked
-      const heading = position === 0 || position === count
-      const drawer = detail === key && (!drawerHidden || !shadeHidden) && (
-        <Dialog.Root open={visible} onOpenChange={setDrawerOpen}>
-          <Dialog.Portal forceMount>
-            <Dialog.Overlay
-              forceMount
-              hidden={shadeHidden}
-              ref={shadeRef}
-              className="mods-detail-shade"
-            />
+      const draggable = sortable && tab === 'enabled'
+      const drawer = detail === key && (
+        <Dialog.Root
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              const origin = trigger.current?.closest('li')
+              if (origin) transitionDetail(origin, () => setDetail(null))
+              else setDetail(null)
+            }
+          }}
+        >
+          <Dialog.Portal>
+            <Dialog.Overlay className="mods-detail-shade" />
             <Dialog.Content
-              forceMount
-              hidden={drawerHidden}
-              ref={drawerRef}
               onCloseAutoFocus={(event) => {
                 event.preventDefault()
                 trigger.current?.focus({ preventScroll: true })
@@ -449,7 +450,6 @@ function CurrentMods({
                       onClick={() => {
                         const steam = provider === 'steam'
                         const canCopy = !!mod?.isAvailable
-                        setDrawerOpen(false)
                         setDetail(null)
                         setKeepLocal(steam && canCopy)
                         setRemoval({
@@ -470,25 +470,13 @@ function CurrentMods({
           </Dialog.Portal>
         </Dialog.Root>
       )
-      return [
-        heading && (
-          <li key={checked ? 'active' : 'inactive'} className="mods-group">
-            <strong>{t(checked ? 'mods.activeGroup' : 'mods.inactiveGroup')}</strong>
-            <span>{checked ? count : rows.length - count}</span>
-            {checked && (
-              <Btn variant="ghost" disabled={locked} onClick={() => onTab('packs')}>
-                {match?.name ?? t('mods.customActive')}
-                <Icon name="chevron-right" size={14} />
-              </Btn>
-            )}
-          </li>
-        ),
+      return (
         <li
           className="mods-row mods-item"
           key={key}
-          draggable={sortable}
+          draggable={draggable}
           onDragStart={(event) => {
-            if (!sortable) return
+            if (!draggable) return
             drag.current = { index, known }
             event.dataTransfer.effectAllowed = 'move'
             event.dataTransfer.setData('text/plain', reference)
@@ -497,7 +485,7 @@ function CurrentMods({
             drag.current = null
           }}
           onDragOver={(event) => {
-            if (sortable && drag.current) {
+            if (draggable && drag.current) {
               event.preventDefault()
               event.currentTarget.classList.add('mods-drop')
             }
@@ -506,11 +494,11 @@ function CurrentMods({
           onDrop={(event) => {
             event.preventDefault()
             event.currentTarget.classList.remove('mods-drop')
-            if (sortable && drag.current) move(drag.current.index, index, drag.current.known)
+            if (draggable && drag.current) move(drag.current.index, index, drag.current.known)
             drag.current = null
           }}
         >
-          {!cities && (
+          {!cities && tab === 'enabled' && (
             <span className="mods-order" title={sortable ? t('mods.dragOrder') : undefined}>
               {checked && (
                 <>
@@ -553,8 +541,8 @@ function CurrentMods({
           </button>
           {drawer}
           <div className="mods-item-actions">{control}</div>
-        </li>,
-      ]
+        </li>
+      )
     })
   return (
     <section className="mods-view mods-manager mods-current">
@@ -569,6 +557,46 @@ function CurrentMods({
         </Btn>
         <div className="mods-heading-copy">
           <h1 className="page-title">{t('mods.title')}</h1>
+          {active && browsing && (
+            <Menu.Root>
+              <Menu.Trigger className="btn btn-ghost mods-pack" disabled={locked}>
+                <span>{match?.name ?? t('mods.customActive')}</span>
+                <Icon name="chevron-right" size={14} />
+              </Menu.Trigger>
+              <Menu.Portal>
+                <Menu.Content className="menu mods-menu" sideOffset={5}>
+                  {active.packs.map((pack) => (
+                    <Menu.Item
+                      className="menu-item"
+                      key={pack.name}
+                      disabled={locked || pack.matches}
+                      onSelect={() => apply(pack.name)}
+                    >
+                      {pack.name}
+                      {pack.matches && <Icon name="check" size={14} />}
+                    </Menu.Item>
+                  ))}
+                  {active.packs.length > 0 && <Menu.Separator />}
+                  <Menu.Item
+                    className="menu-item"
+                    disabled={locked || !known.length || invalidSelection}
+                    title={invalidSelection ? t('mods.invalidActive') : undefined}
+                    onSelect={() => onEdit({ ids: selection })}
+                  >
+                    {t('mods.saveActive')}
+                  </Menu.Item>
+                  <Menu.Item
+                    className="menu-item danger"
+                    title={cities ? t('mods.citiesHint') : undefined}
+                    disabled={locked || !active.entries.length}
+                    onSelect={() => void apply('')}
+                  >
+                    {t('mods.disableAll')}
+                  </Menu.Item>
+                </Menu.Content>
+              </Menu.Portal>
+            </Menu.Root>
+          )}
         </div>
         <div className="mods-pack-actions">
           {workshopOpen ? (
@@ -610,13 +638,6 @@ function CurrentMods({
               <Btn disabled={locked} onClick={() => onEdit({ sources: true })}>
                 ＋ {t('mods.addMods')}
               </Btn>
-              <Btn
-                disabled={locked || !known.length || invalidSelection}
-                title={invalidSelection ? t('mods.invalidActive') : undefined}
-                onClick={() => onEdit({ ids: selection })}
-              >
-                {t('mods.saveActive')}
-              </Btn>
               <Btn variant="primary" disabled={locked || !active} onClick={onLaunch}>
                 <Icon name="player-play-filled" size={12} />
                 {t(launching ? 'home.launching' : 'mods.launchCurrent')}
@@ -634,15 +655,25 @@ function CurrentMods({
       {active && (
         <>
           <div className="mods-toolbar">
-            <div className="mods-tabs" data-tab={tab}>
+            <div className="mods-tabs" ref={tabs}>
               <button
                 className="mods-tab"
                 disabled={locked}
                 aria-pressed={tab === 'mods'}
                 onClick={() => onTab('mods')}
               >
+                {tab === 'mods' && indicator}
                 {t('mods.modsTab')}
                 <span>{allRows.length}</span>
+              </button>
+              <button
+                className="mods-tab mods-enabled-tab"
+                disabled={locked}
+                aria-pressed={tab === 'enabled'}
+                onClick={() => onTab('enabled')}
+              >
+                {tab === 'enabled' && indicator}
+                {t('mods.activeGroup')} <span>{known.length}</span>
               </button>
               <button
                 className="mods-tab mods-manage"
@@ -650,6 +681,7 @@ function CurrentMods({
                 aria-pressed={packsOpen}
                 onClick={() => onTab('packs')}
               >
+                {packsOpen && indicator}
                 {t('mods.packs')}
                 <span>{active.packs.length}</span>
               </button>
@@ -660,11 +692,12 @@ function CurrentMods({
                 onClick={() => onTab('workshop')}
               >
                 <Icon name="brand-steam" size={16} />
+                {workshopOpen && indicator}
                 {t('workshop.tab')}
               </button>
             </div>
             {workshopOpen && <div className="workshop-slot" ref={setToolbar} />}
-            {tab === 'mods' && (
+            {browsing && (
               <div className="mods-utilities">
                 <input
                   type="search"
@@ -711,15 +744,6 @@ function CurrentMods({
                 >
                   <Icon name="brand-steam" size={15} />
                   {t('mods.syncSteam')}
-                </Btn>
-                <Btn
-                  size="sm"
-                  variant="ghost"
-                  title={cities ? t('mods.citiesHint') : undefined}
-                  disabled={locked || !active.entries.length}
-                  onClick={() => void apply('')}
-                >
-                  {t('mods.disableAll')}
                 </Btn>
                 <Btn
                   size="sm"
@@ -817,8 +841,17 @@ function CurrentMods({
                 <div ref={layout}>
                   {!rows.length && (
                     <p className="mods-empty">
-                      {t(query || source ? 'mods.noMatches' : 'mods.noInstalled')}
+                      {t(
+                        query || source
+                          ? 'mods.noMatches'
+                          : tab === 'enabled'
+                            ? 'mods.noneEnabled'
+                            : 'mods.noInstalled',
+                      )}
                     </p>
+                  )}
+                  {rows.length > 0 && tab === 'enabled' && canSort && (
+                    <p className="mods-sort-hint">{t('mods.dragOrder')}</p>
                   )}
                   <ol className="mods-list">{items}</ol>
                 </div>

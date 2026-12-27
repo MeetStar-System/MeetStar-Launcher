@@ -331,9 +331,12 @@
   border-bottom: 1px solid var(--line);
 }
 .mods-tabs {
+  isolation: isolate;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: clamp(14px, 2.3cqi, 30px);
+  gap: var(--sp-1);
+  flex-wrap: wrap;
 }
 .mods-filter {
   height: 34px;
@@ -354,6 +357,8 @@
   height: 34px;
   font-weight: 600;
   color: var(--ink-2);
+  padding-inline: var(--sp-3);
+  border-radius: var(--r-control);
   transition: color var(--dur-fast) var(--ease);
 }
 .mods-tab span,
@@ -363,21 +368,63 @@
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
 }
-.mods-tab::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 calc(-1 * var(--sp-2) - 1px);
-  height: 2px;
-  background: var(--accent);
-  transform: scaleX(0);
-  transition: transform var(--dur-base) var(--ease-out);
-}
-.mods-tab[aria-pressed='true']::after {
-  transform: scaleX(1);
-}
 .mods-tab:hover,
 .mods-tab[aria-pressed='true'] {
   color: var(--ink);
+}
+.mods-tab-indicator {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--face-sunken);
+  pointer-events: none;
+}
+.mods-current .mods-item {
+  min-height: 76px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.mods-current .mods-item:last-child {
+  border-bottom: 0;
+}
+.mods-current .mods-item-heading {
+  gap: var(--sp-4);
+}
+.mods-current .mods-row-meta,
+.mods-sort-hint {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.mods-current .mods-heading-copy .page-title {
+  font-size: 22px;
+}
+
+.mods-sort-hint {
+  margin: var(--sp-3) var(--sp-2);
+}
+@media (hover: hover) {
+  .mods-current .mods-item > .icon-btn {
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+  }
+  .mods-current .mods-item:is(:hover, :focus-within) > .icon-btn {
+    opacity: 1;
+  }
+}
+body:has([data-detail-origin]) .mods-detail .mods-icon,
+body:not(:has(.mods-detail)) [data-detail-origin] .mods-icon {
+  view-transition-name: mod-cover;
+}
+body:has([data-detail-origin]) .mods-detail h2,
+body:not(:has(.mods-detail)) [data-detail-origin] .mods-row-label strong {
+  display: block;
+  view-transition-name: mod-name;
+}
+::view-transition-group(mod-cover),
+::view-transition-group(mod-name) {
+  animation-duration: var(--dur-layout);
+  animation-timing-function: var(--ease-swift);
 }
 .mods-utilities {
   margin-inline-start: auto;
@@ -725,6 +772,16 @@ button.mods-item-heading:hover .mods-icon {
 .mods-current .mods-search {
   max-width: 220px;
   min-width: 120px;
+}
+@container (max-width: 900px) {
+  .mods-current .mods-utilities {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .mods-current .mods-search {
+    flex: 1 1 140px;
+    max-width: none;
+  }
 }
 .mods-current .mods-catalog {
   margin-bottom: var(--sp-2);
