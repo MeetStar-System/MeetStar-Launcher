@@ -61,6 +61,7 @@ pub(crate) struct Progress {
 /// 仅供只读分析使用，未完成的索引在请求结束时丢弃。
 pub(crate) struct Run {
     pub(super) events: Option<super::events::Scan>,
+    pub(super) localisation: Option<super::events::Scan>,
     pub(super) focuses: Option<super::events::Scan>,
     request: u64,
     previous: Arc<Cache>,
@@ -82,6 +83,7 @@ impl Run {
         Self {
             request,
             events: deep.then(|| super::events::Scan::new(request)),
+            localisation: deep.then(|| super::events::Scan::localisation(request)),
             focuses: deep.then(|| super::events::Scan::focuses(request)),
             previous: if force {
                 Arc::default()
@@ -128,7 +130,9 @@ impl Run {
         }
     }
     fn parser(&mut self, path: &str) -> Option<&mut super::events::Scan> {
-        if path
+        if path.to_ascii_lowercase().starts_with("localisation/") {
+            self.localisation.as_mut()
+        } else if path
             .to_ascii_lowercase()
             .starts_with("common/national_focus/")
         {
@@ -163,7 +167,76 @@ fn resource(path: &Path) -> bool {
     )
 }
 
+fn hash_stream(
+    input: &mut impl Read,
+    expected: u64,
+    request: Option<u64>,
+    script: &mut Option<Vec<u8>>,
+    output: &mut Option<fs::File>,
+) -> Result<FileRecord, String> {
+    let mut hash = Sha256::new();
+    let mut bytes = 0;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        if request.is_some_and(super::events::cancelled) {
+            return Err(error("分析已取消"));
+        }
+        let count = input.read(&mut buffer).map_err(error)?;
+        if count == 0 {
+            break;
+        }
+        bytes += count as u64;
+        if bytes > expected {
+            return Err(error("模组内容读取期间发生变化或超限"));
+        }
+        if let Some(script) = script {
+            script.extend_from_slice(&buffer[..count]);
+        }
+        hash.update(&buffer[..count]);
+        if let Some(output) = output {
+            output.write_all(&buffer[..count]).map_err(error)?;
+        }
+    }
+    if bytes != expected {
+        return Err(error("模组文件长度变化"));
+    }
+    Ok(FileRecord {
+        bytes,
+        sha256: format!("{:x}", hash.finalize()),
+    })
+}
+
+struct Resource {
+    name: String,
+    path: PathBuf,
+    modified: SystemTime,
+    bytes: u64,
+}
+impl Resource {
+    fn read(&self, request: u64) -> Result<FileRecord, String> {
+        let before = fs::symlink_metadata(&self.path).map_err(error)?;
+        if super::import::is_link(&before)
+            || !before.is_file()
+            || before.modified().map_err(error)? != self.modified
+            || before.len() != self.bytes
+        {
+            return Err(error("模组文件在扫描期间变化"));
+        }
+        let mut file = fs::File::open(&self.path).map_err(error)?;
+        let record = hash_stream(&mut file, self.bytes, Some(request), &mut None, &mut None)?;
+        let after = fs::symlink_metadata(&self.path).map_err(error)?;
+        if super::import::is_link(&after)
+            || after.modified().map_err(error)? != self.modified
+            || after.len() != self.bytes
+        {
+            return Err(error("模组文件在扫描期间变化"));
+        }
+        Ok(record)
+    }
+}
+
 struct Scan<'a> {
+    pending: Vec<Resource>,
     inventory: Inventory,
     entries: usize,
     remaining: u64,
@@ -208,32 +281,13 @@ impl Scan<'_> {
             .run
             .as_mut()
             .and_then(|(id, scan)| scan.parser(&name)?.buffer(id, &name, expected));
-        let mut hash = Sha256::new();
-        let mut bytes = 0;
-        let mut buffer = [0u8; 64 * 1024];
-        loop {
-            if self.run.as_ref().is_some_and(|(_, scan)| scan.cancelled()) {
-                return Err(error("分析已取消"));
-            }
-            let count = input.read(&mut buffer).map_err(error)?;
-            if count == 0 {
-                break;
-            }
-            bytes += count as u64;
-            if bytes > expected {
-                return Err(error("模组内容读取期间发生变化或超限"));
-            }
-            if let Some(script) = &mut script {
-                script.extend_from_slice(&buffer[..count]);
-            }
-            hash.update(&buffer[..count]);
-            if let Some(output) = &mut output {
-                output.write_all(&buffer[..count]).map_err(error)?;
-            }
-        }
-        if bytes != expected {
-            return Err(error("模组文件长度变化"));
-        }
+        let record = hash_stream(
+            &mut input,
+            expected,
+            self.run.as_ref().map(|(_, r)| r.request),
+            &mut script,
+            &mut output,
+        )?;
         if let Some(output) = output {
             output.sync_all().map_err(error)?;
         }
@@ -244,13 +298,47 @@ impl Scan<'_> {
             run.tick(id, true, false);
         }
         self.remaining = remaining;
-        self.inventory.insert(
-            name,
-            FileRecord {
-                bytes,
-                sha256: format!("{:x}", hash.finalize()),
-            },
-        );
+        self.inventory.insert(name, record);
+        Ok(())
+    }
+
+    // 工作者只返回摘要，缓存、进度和有序索引都在调用线程更新。
+    fn flush_resources(&mut self) -> Result<(), String> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let (id, run) = self.run.as_mut().unwrap();
+        let request = run.request;
+        let jobs = std::mem::take(&mut self.pending);
+        let workers = std::thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(4);
+        let records = std::thread::scope(|scope| {
+            let handles: Vec<_> = jobs
+                .chunks(jobs.len().div_ceil(workers))
+                .map(|chunk| {
+                    std::thread::Builder::new().spawn_scoped(scope, move || {
+                        chunk
+                            .iter()
+                            .map(|job| job.read(request))
+                            .collect::<Result<Vec<_>, String>>()
+                    })
+                })
+                .collect::<std::io::Result<_>>()
+                .map_err(error)?;
+            let mut records = Vec::with_capacity(jobs.len());
+            for handle in handles {
+                records.extend(handle.join().map_err(|_| error("扫描线程异常"))??);
+            }
+            Ok::<_, String>(records)
+        })?;
+        for (job, record) in jobs.into_iter().zip(records) {
+            if run.next.len() < MAX_ENTRIES {
+                run.next.insert(job.path, (job.modified, record.clone()));
+            }
+            self.inventory.insert(job.name, record);
+            run.tick(id, true, false);
+        }
         Ok(())
     }
 
@@ -298,24 +386,26 @@ impl Scan<'_> {
                         run.tick(id, true, true);
                         continue;
                     }
+                    if cacheable && run.publish {
+                        self.pending.push(Resource {
+                            name,
+                            path,
+                            modified,
+                            bytes: metadata.len(),
+                        });
+                        if self.pending.len() >= 512 {
+                            self.flush_resources()?;
+                        }
+                        continue;
+                    }
                 }
-                self.file(
-                    name.clone(),
-                    fs::File::open(&path).map_err(error)?,
-                    metadata.len(),
-                )?;
+                self.file(name, fs::File::open(&path).map_err(error)?, metadata.len())?;
                 let after = fs::symlink_metadata(&path).map_err(error)?;
                 if super::import::is_link(&after)
                     || after.modified().map_err(error)? != modified
                     || after.len() != metadata.len()
                 {
                     return Err(error("模组文件在扫描期间变化"));
-                }
-                if let Some((_, run)) = &mut self.run {
-                    if cacheable && run.publish && run.next.len() < MAX_ENTRIES {
-                        run.next
-                            .insert(path, (modified, self.inventory[&name].clone()));
-                    }
                 }
             } else {
                 return Err(error("模组包含特殊文件"));
@@ -368,6 +458,7 @@ pub(super) fn scan_inventory(
         return Err(error("内容根为符号链接"));
     }
     let mut scan = Scan {
+        pending: vec![],
         inventory: BTreeMap::new(),
         entries: 0,
         remaining: byte_budget(metadata.is_file(), target.is_some()),
@@ -379,6 +470,7 @@ pub(super) fn scan_inventory(
     }
     if metadata.is_dir() {
         scan.folder(source, "", 0)?;
+        scan.flush_resources()?;
     } else if metadata.is_file() {
         scan.zip(source)?;
     } else {
@@ -402,6 +494,19 @@ pub(super) fn is_hash(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_resources_match_serial_inventory_across_batches() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..515 {
+            fs::write(dir.path().join(format!("{i}.dds")), i.to_string()).unwrap();
+        }
+        let mut run = Run::new(0, false, true, |_| {});
+        let files = scan_inventory(dir.path(), None, Some(("a", &mut run))).unwrap();
+        assert_eq!(files, inventory(dir.path(), None).unwrap());
+        assert_eq!(run.progress.files, 515);
+        assert_eq!(run.next.len(), 515);
+    }
 
     #[test]
     fn only_unchanged_resources_are_reused() {
@@ -478,6 +583,7 @@ mod tests {
     #[test]
     fn streaming_checks_declared_length_and_remaining_budget() {
         let mut scan = Scan {
+            pending: vec![],
             inventory: Inventory::new(),
             entries: 0,
             remaining: 3,

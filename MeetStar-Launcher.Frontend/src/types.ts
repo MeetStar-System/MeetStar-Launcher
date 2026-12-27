@@ -31,7 +31,9 @@ export interface ModState {
   lockedPacks?: string[]
 }
 
-/** HOI4 事件分析报告。解析不完整时保留可定位的警告。 */
+/** 冲突提示等级只用于展示。 */
+export type ConflictSeverity = 'info' | 'review' | 'high'
+/** HOI4 定义分析报告。解析不完整时保留可定位的警告。 */
 export interface EventAnalysis {
   files: number
   definitions: number
@@ -40,10 +42,12 @@ export interface EventAnalysis {
     modId: string
     path: string
     line: number
-    reason: 'size' | 'tokens' | 'encoding' | 'syntax' | 'namespace'
+    reason:
+      'size' | 'tokens' | 'encoding' | 'syntax' | 'namespace' | 'translation' | 'translationSize'
   }[]
   groups: {
     id: string
+    severity: ConflictSeverity
     acrossMods: boolean
     mixedTypes: boolean
     identical: boolean
@@ -66,11 +70,13 @@ export interface ScanProgress {
   reused: number
 }
 export interface ModAnalysis {
+  localisation?: EventAnalysis
+  orderChanges: [string, string][]
   focuses?: EventAnalysis
   events?: EventAnalysis
   issues: { kind: string; modId: string; dependency: string; candidates: string[] }[]
   suggestedOrder: string[] | null
-  conflicts: { kind: string; path: string; modIds: string[] }[]
+  conflicts: { severity: ConflictSeverity; kind: string; path: string; modIds: string[] }[]
   warnings: string[]
 }
 

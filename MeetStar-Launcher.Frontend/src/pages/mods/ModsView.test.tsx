@@ -170,7 +170,13 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
         await new Promise<void>((resolve) => {
           finish = resolve
         })
-        return { issues: [], warnings: ['obsolete'], suggestedOrder: null, conflicts: [] }
+        return {
+          issues: [],
+          warnings: ['obsolete'],
+          orderChanges: [],
+          suggestedOrder: null,
+          conflicts: [],
+        }
       })
     await menuAction('mods.analyze')
     expect(host.textContent).toContain('mods.scanProgress')
@@ -186,6 +192,9 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(host.querySelector('.mods-events')?.textContent).toContain('events/demo_0.txt:4')
     expect(host.querySelector('.mods-events')?.textContent).toContain('mods.eventWithin')
     expect(host.textContent).toContain('mods.focusTitle')
+    expect(host.textContent).toContain('mods.localisationTitle')
+    expect(host.textContent).toContain('mods.severity.high')
+    expect(host.querySelectorAll('.mods-comparison mark')).toHaveLength(4)
     await act(async () => button('mods.fullScan').click())
     expect(host.textContent).toContain('mods.focusTitle')
     await menuAction('mods.analyze')

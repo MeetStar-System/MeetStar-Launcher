@@ -1306,6 +1306,21 @@ export default function ModsView({
                 {currentReport.focuses && (
                   <EventReport focus report={currentReport.focuses} mods={modById} />
                 )}
+                {currentReport.localisation && (
+                  <EventReport localisation report={currentReport.localisation} mods={modById} />
+                )}
+                {currentReport.orderChanges.length > 0 && (
+                  <details>
+                    <summary>
+                      {t('mods.orderChanges', { count: currentReport.orderChanges.length })}
+                    </summary>
+                    {currentReport.orderChanges.map(([before, after], i) => (
+                      <p key={i}>
+                        {modById.get(before)?.name ?? before} → {modById.get(after)?.name ?? after}
+                      </p>
+                    ))}
+                  </details>
+                )}
                 {currentReport.suggestedOrder &&
                   JSON.stringify(currentReport.suggestedOrder) !== JSON.stringify(draft.modIds) && (
                     <Btn
@@ -1352,6 +1367,9 @@ export default function ModsView({
                     <li className="mods-row" key={index}>
                       <span className="mods-row-label">
                         <strong>
+                          <span className="mods-severity" data-level={conflict.severity}>
+                            {t(`mods.severity.${conflict.severity}`)}
+                          </span>{' '}
                           {t(`mods.conflict.${conflict.kind}`)} · {conflict.path}
                         </strong>
                         <span>

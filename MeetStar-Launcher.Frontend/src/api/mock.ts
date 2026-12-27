@@ -199,6 +199,33 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     })),
   mods_cancel_analysis: () => undefined,
   mods_analyze: (params) => ({
+    orderChanges: [],
+    localisation: params?.eventRequest
+      ? {
+          files: 2,
+          definitions: 2,
+          truncated: false,
+          warnings: [],
+          groups: [
+            {
+              id: 'l_english · demo_title',
+              severity: 'review',
+              acrossMods: (params.pack as Modpack).modIds.length > 1,
+              mixedTypes: false,
+              identical: false,
+              locations: [0, 1].map((i) => ({
+                modId: (params.pack as Modpack).modIds[i] ?? (params.pack as Modpack).modIds[0],
+                path: 'localisation/demo_' + i + '.yml',
+                line: i + 2,
+                kind: 'l_english',
+                snippet: i ? 'A new campaign' : 'Campaign',
+                samePath: false,
+                replaced: false,
+              })),
+            },
+          ],
+        }
+      : undefined,
     focuses: params?.eventRequest
       ? { files: 1, definitions: 3, groups: [], warnings: [], truncated: false }
       : undefined,
@@ -211,6 +238,7 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
           groups: [
             {
               id: 'demo.1',
+              severity: 'high',
               acrossMods: (params.pack as Modpack).modIds.length > 1,
               mixedTypes: false,
               identical: false,

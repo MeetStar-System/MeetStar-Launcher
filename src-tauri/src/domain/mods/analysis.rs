@@ -18,6 +18,7 @@ pub struct DependencyIssue {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Conflict {
+    pub severity: &'static str,
     pub kind: &'static str,
     pub path: String,
     pub mod_ids: Vec<String>,
@@ -26,6 +27,9 @@ pub struct Conflict {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
+    pub order_changes: Vec<[String; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) localisation: Option<super::events::Report>,
     pub issues: Vec<DependencyIssue>,
     pub suggested_order: Option<Vec<String>>,
     pub conflicts: Vec<Conflict>,
@@ -51,6 +55,10 @@ fn issue(
 }
 
 pub(super) fn dependencies(entries: &[Entry], selected: &[String]) -> Report {
+    dependency_order(entries, selected, &FileIndex::new())
+}
+
+fn dependency_order(entries: &[Entry], selected: &[String], files: &FileIndex) -> Report {
     let by_id: HashMap<_, _> = entries
         .iter()
         .map(|entry| (entry.info.id.as_str(), entry))
@@ -147,12 +155,65 @@ pub(super) fn dependencies(entries: &[Entry], selected: &[String]) -> Report {
             }
         }
     }
+    let (order, order_changes) = ordered_nodes(&nodes, &edges, files, &mut issues);
+    let suggested_order = (!issues
+        .iter()
+        .any(|issue| matches!(issue.kind, "missing" | "ambiguous" | "cycle" | "limit"))
+        && order.len() <= 2000)
+        .then_some(order);
+    Report {
+        issues,
+        order_changes: if suggested_order.is_some() {
+            order_changes
+        } else {
+            vec![]
+        },
+        suggested_order,
+        conflicts: vec![],
+        events: None,
+        focuses: None,
+        localisation: None,
+        warnings: vec![],
+    }
+}
+
+fn ordered_nodes(
+    nodes: &[String],
+    edges: &HashMap<String, HashSet<String>>,
+    files: &FileIndex,
+    issues: &mut Vec<DependencyIssue>,
+) -> (Vec<String>, Vec<[String; 2]>) {
+    // 同路径的顺序是偏好。所有可执行项都被偏好阻塞时，优先满足声明依赖。
+    let mut preferred: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for chain in files
+        .values()
+        .filter(|chain| chain.len() > 1 && chain.iter().any(|item| item.2 != chain[0].2))
+    {
+        for pair in chain.windows(2) {
+            if pair[0].0 != pair[1].0 {
+                preferred.entry(&pair[1].0).or_default().insert(&pair[0].0);
+            }
+        }
+    }
+    let mut changes = Vec::new();
     let mut emitted = HashSet::new();
     let mut order = Vec::new();
     while order.len() < nodes.len() {
-        let next = nodes.iter().find(|id| {
-            !emitted.contains(*id) && edges.get(*id).is_none_or(|deps| deps.is_subset(&emitted))
-        });
+        let mut fallback = None;
+        let next = nodes
+            .iter()
+            .find(|id| {
+                if emitted.contains(*id)
+                    || !edges.get(*id).is_none_or(|deps| deps.is_subset(&emitted))
+                {
+                    return false;
+                }
+                fallback.get_or_insert(*id);
+                preferred
+                    .get(id.as_str())
+                    .is_none_or(|deps| deps.iter().all(|dep| emitted.contains(*dep)))
+            })
+            .or(fallback);
         let Some(next) = next else {
             let blocked: Vec<_> = nodes
                 .iter()
@@ -162,22 +223,20 @@ pub(super) fn dependencies(entries: &[Entry], selected: &[String]) -> Report {
             issues.push(issue("cycle", &blocked[0], "", blocked.clone()));
             break;
         };
+        if let Some(deps) = preferred.get(next.as_str()) {
+            for later in nodes
+                .iter()
+                .filter(|n| deps.contains(n.as_str()) && !emitted.contains(*n))
+            {
+                if changes.len() < 2000 {
+                    changes.push([next.clone(), later.clone()]);
+                }
+            }
+        }
         emitted.insert(next.clone());
         order.push(next.clone());
     }
-    let suggested_order = (!issues
-        .iter()
-        .any(|issue| matches!(issue.kind, "missing" | "ambiguous" | "cycle" | "limit"))
-        && order.len() <= 2000)
-        .then_some(order);
-    Report {
-        issues,
-        suggested_order,
-        conflicts: vec![],
-        events: None,
-        focuses: None,
-        warnings: vec![],
-    }
+    (order, changes)
 }
 
 impl Report {
@@ -202,7 +261,7 @@ pub(super) fn analyze(
     selected: &[String],
     mut run: Option<content::Run>,
 ) -> Report {
-    let mut result = dependencies(entries, selected);
+    let mut warnings = Vec::new();
     let by_id: HashMap<_, _> = entries
         .iter()
         .map(|entry| (&entry.info.id, entry))
@@ -220,11 +279,11 @@ pub(super) fn analyze(
             if content::safe_relative(path) {
                 replacements.push((id.clone(), path.to_ascii_lowercase()));
             } else {
-                result.warnings.push(format!("{}: {path}", entry.info.id));
+                warnings.push(format!("{}: {path}", entry.info.id));
             }
         }
         let Some(root) = &entry.content else {
-            result.warnings.push(id.clone());
+            warnings.push(id.clone());
             continue;
         };
         if run.as_ref().is_some_and(content::Run::cancelled) {
@@ -237,8 +296,7 @@ pub(super) fn analyze(
                     zip_bytes += files.values().map(|record| record.bytes).sum::<u64>();
                 }
                 if count > 250_000 || zip_bytes > content::MAX_ZIP_BYTES {
-                    result
-                        .warnings
+                    warnings
                         .push("MOD_IO: 文件索引超过 250000 条或 ZIP 解压总量超过 16 GiB".into());
                     break;
                 }
@@ -256,13 +314,19 @@ pub(super) fn analyze(
                     ));
                 }
             }
-            Err(error) => result.warnings.push(format!("{id}: {error}")),
+            Err(error) => warnings.push(format!("{id}: {error}")),
         }
     }
+    let mut result = dependency_order(entries, selected, &index);
+    result.warnings = warnings;
     if let Some(mut scan) = run {
         if scan.cancelled() {
             return result;
         }
+        result.localisation = scan
+            .localisation
+            .take()
+            .map(|s| s.finish(&index, &replacements));
         result.events = scan.events.take().map(|s| s.finish(&index, &replacements));
         result.focuses = scan.focuses.take().map(|s| s.finish(&index, &replacements));
         if !result.warnings.is_empty() {
@@ -304,6 +368,11 @@ fn append_conflicts(
                 continue;
             }
             target.push(Conflict {
+                severity: match kind {
+                    "duplicate" => "info",
+                    "case" => "high",
+                    _ => "review",
+                },
                 kind,
                 path: path.clone(),
                 mod_ids: ids,
@@ -333,6 +402,7 @@ fn append_conflicts(
             }
             result.conflicts.push(Conflict {
                 kind: "replacePath",
+                severity: "high",
                 path: prefix,
                 mod_ids: selected
                     .iter()
@@ -354,6 +424,49 @@ fn append_conflicts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dependencies_win_over_coverage_only_when_needed() {
+        let nodes = ["a", "b", "c"].map(String::from);
+        let files = FileIndex::from([(
+            "same".into(),
+            vec![
+                ("a".into(), "same".into(), "1".into()),
+                ("b".into(), "same".into(), "2".into()),
+            ],
+        )]);
+        let mut edges = HashMap::from([("a".into(), HashSet::from(["c".into()]))]);
+        let mut issues = vec![];
+        let (order, changes) = ordered_nodes(&nodes, &edges, &files, &mut issues);
+        assert_eq!(order, ["c", "a", "b"]);
+        assert!(changes.is_empty());
+        edges.insert("a".into(), HashSet::from(["b".into()]));
+        let (_, changes) = ordered_nodes(&nodes, &edges, &files, &mut issues);
+        assert_eq!(changes, [["b", "a"]]);
+        assert!(issues.is_empty());
+    }
+    #[test]
+    fn severity_distinguishes_case_content_and_identical_files() {
+        let mut files = FileIndex::new();
+        for (name, other, hash) in [("a", "A", "1"), ("b", "b", "2"), ("c", "c", "1")] {
+            files.insert(
+                name.into(),
+                vec![
+                    ("a".into(), name.into(), "1".into()),
+                    ("b".into(), other.into(), hash.into()),
+                ],
+            );
+        }
+        let mut report = dependencies(&[], &[]);
+        append_conflicts(&mut report, &files, vec![], &[]);
+        assert_eq!(
+            report
+                .conflicts
+                .iter()
+                .map(|c| c.severity)
+                .collect::<Vec<_>>(),
+            ["high", "review", "info"]
+        );
+    }
     #[test]
     fn combined_limit_prefers_risks_and_warns_only_on_omission() {
         let ids = vec!["a".to_string(), "b".to_string()];

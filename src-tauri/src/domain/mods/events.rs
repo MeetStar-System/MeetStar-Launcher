@@ -1,11 +1,11 @@
-//! HOI4 事件与国策定义的只读检查。仅匹配支持的定义与直属 ID，保留加载顺序和源位置。
+//! HOI4 事件、国策与本地化定义的只读检查。仅匹配支持的定义与直属 ID，保留加载顺序和源位置。
 //! 文件覆盖与定义重复是两类证据，均不推断游戏最终采用的定义。
 
 use super::analysis::FileIndex;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -48,6 +48,7 @@ struct Location {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Group {
+    severity: &'static str,
     id: String,
     across_mods: bool,
     mixed_types: bool,
@@ -73,7 +74,48 @@ pub(super) struct Report {
     truncated: bool,
 }
 
+// 单个大型模组可能有数十万翻译键。只在发生重复时展开完整位置。
+struct Translation {
+    source: usize,
+    line: usize,
+    digest: [u8; 32],
+    snippet: Box<str>,
+}
+#[derive(Default)]
+struct Languages {
+    sources: Vec<(String, String)>,
+    first: HashMap<String, Translation>,
+    rows: usize,
+}
+
+fn translation_value(raw: &str) -> Option<&str> {
+    let value = raw
+        .trim_start()
+        .trim_start_matches(|c: char| c.is_ascii_digit())
+        .trim_start()
+        .strip_prefix('"')?;
+    let mut escaped = false;
+    for (i, c) in value.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if c == '\\' {
+            escaped = true;
+        }
+        if c == '"' {
+            let rest = value[i + 1..].trim_start();
+            // HOI4 文案常在行内直接使用双引号，结束引号后只允许空白或注释。
+            if rest.is_empty() || rest.starts_with('#') {
+                return Some(&value[..i]);
+            }
+        }
+    }
+    None
+}
+
 pub(super) struct Scan {
+    languages: Option<Languages>,
     request: u64,
     focus: bool,
     report: Report,
@@ -85,10 +127,98 @@ impl Scan {
         Self {
             request,
             focus: false,
+            languages: None,
             report: Report::default(),
             by_id: BTreeMap::new(),
         }
     }
+    pub(super) fn localisation(request: u64) -> Self {
+        Self {
+            languages: Some(Languages::default()),
+            ..Self::new(request)
+        }
+    }
+
+    fn translations(&mut self, id: &str, path: &str, text: &str) {
+        let sources = &mut self.languages.as_mut().unwrap().sources;
+        let source = sources.len();
+        sources.push((id.into(), path.into()));
+        let mut language = None;
+        for (i, raw) in text.lines().enumerate() {
+            if self.cancelled() {
+                return;
+            }
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some((key, value)) = line.split_once(':') else {
+                self.warn(id, path, i + 1, "translation");
+                continue;
+            };
+            let key = key.trim();
+            if key.starts_with("l_")
+                && (value.trim().is_empty() || value.trim_start().starts_with('#'))
+            {
+                language = Some(key);
+                continue;
+            }
+            let (Some(lang), Some(value)) = (language, translation_value(value)) else {
+                self.warn(id, path, i + 1, "translation");
+                continue;
+            };
+            if key.is_empty()
+                || key.len() > 256
+                || lang.len() > 64
+                || key.contains(char::is_whitespace)
+            {
+                self.warn(id, path, i + 1, "translation");
+                continue;
+            }
+            if self.report.definitions >= 500_000 {
+                self.report.truncated = true;
+                return;
+            }
+            self.report.definitions += 1;
+            let key = format!("{lang} · {key}");
+            let row = Translation {
+                source,
+                line: i + 1,
+                digest: Sha256::digest(value.as_bytes()).into(),
+                snippet: value.chars().take(220).collect(),
+            };
+            let languages = self.languages.as_mut().unwrap();
+            let Some(first) = languages.first.get(&key) else {
+                languages.first.insert(key, row);
+                continue;
+            };
+            let needed = if self.by_id.contains_key(&key) { 1 } else { 2 };
+            if languages.rows + needed > MAX_ROWS {
+                self.report.truncated = true;
+                continue;
+            }
+            languages.rows += needed;
+            let locations = self.by_id.entry(key).or_default();
+            let location = |entry: &Translation| {
+                let (owner, file) = &languages.sources[entry.source];
+                Location {
+                    mod_id: owner.clone(),
+                    path: file.clone(),
+                    line: entry.line,
+                    kind: lang.into(),
+                    snippet: entry.snippet.to_string(),
+                    digest: entry.digest,
+                    same_path: false,
+                    replaced: false,
+                }
+            };
+            if locations.is_empty() {
+                locations.push(location(first));
+            }
+            locations.push(location(&row));
+        }
+    }
+
     pub(super) fn focuses(request: u64) -> Self {
         Self {
             focus: true,
@@ -114,6 +244,17 @@ impl Scan {
 
     pub(super) fn buffer(&mut self, id: &str, path: &str, size: u64) -> Option<Vec<u8>> {
         let lower = path.to_ascii_lowercase();
+        if self.languages.is_some() {
+            if !lower.starts_with("localisation/") || !lower.ends_with(".yml") {
+                return None;
+            }
+            self.report.files += 1;
+            if size > 8 * 1024 * 1024 {
+                self.warn(id, path, 1, "translationSize");
+                return None;
+            }
+            return Some(Vec::with_capacity(size as usize));
+        }
         if !lower.starts_with(if self.focus {
             "common/national_focus/"
         } else {
@@ -140,6 +281,9 @@ impl Scan {
             return;
         };
         let text = text.trim_start_matches('\u{feff}');
+        if self.languages.is_some() {
+            return self.translations(id, path, text);
+        }
         let tokens = match tokenize(text) {
             Ok(value) => value,
             Err((line, reason)) => {
@@ -267,6 +411,17 @@ impl Scan {
             let across_mods = locations.iter().any(|l| l.mod_id != first.mod_id);
             let mixed_types = locations.iter().any(|l| l.kind != first.kind);
             let identical = locations.iter().all(|l| l.digest == first.digest);
+            let severity = if identical {
+                "info"
+            } else if self.languages.is_some()
+                || locations
+                    .iter()
+                    .all(|l| l.path.eq_ignore_ascii_case(&first.path))
+            {
+                "review"
+            } else {
+                "high"
+            };
             if locations.len() > remaining {
                 locations.truncate(remaining);
                 self.report.truncated = true;
@@ -284,6 +439,7 @@ impl Scan {
                 });
             }
             self.report.groups.push(Group {
+                severity,
                 id,
                 locations,
                 across_mods,
@@ -517,13 +673,49 @@ mod tests {
             println!("force={force} time={:?} files={} bytes={bytes} events={} focuses={} focus_files={} warnings={} reused={}",start.elapsed(),files.len(),report.definitions,focuses.definitions,focuses.files,focuses.warnings.len(),scan.progress.reused);
             assert!(bytes > 4 * 1024 * 1024 * 1024);
             assert!(report.definitions > 0 || focuses.definitions > 0);
-            let result = (files, serde_json::to_value((report, focuses)).unwrap());
+            let translations = scan.localisation.unwrap().finish(&FileIndex::new(), &[]);
+            println!(
+                "translations files={} keys={} groups={} warnings={} truncated={} total={:?}",
+                translations.files,
+                translations.definitions,
+                translations.groups.len(),
+                translations.warnings.len(),
+                translations.truncated,
+                start.elapsed()
+            );
+            let result = (
+                files,
+                serde_json::to_value((report, focuses, translations)).unwrap(),
+            );
             if let Some(first) = &baseline {
                 assert!(first == &result);
             } else {
                 baseline = Some(result);
             }
         }
+    }
+
+    #[test]
+    fn translation_keys_are_language_scoped() {
+        assert_eq!(
+            translation_value(r#"0 "A "quoted" word" # ignored"#),
+            Some(r#"A "quoted" word"#)
+        );
+        assert_eq!(translation_value("0 \"unfinished"), None);
+        let mut scan = Scan::localisation(0);
+        scan.file("a","a.yml","\u{feff}l_english: # lang\n X:0 \"a # b\" # tail\n Y:1 \"a\\\"b\"\n Z: broken\nl_french:\n X: \"fr\"".as_bytes());
+        scan.file(
+            "b",
+            "b.yml",
+            b"l_english:\n X: \"changed\"\n Y:2 \"a\\\"b\"",
+        );
+        let report = scan.finish(&FileIndex::new(), &[]);
+        assert_eq!(report.definitions, 5);
+        assert_eq!(report.warnings.len(), 1);
+        assert_eq!(report.groups.len(), 2);
+        assert_eq!(report.groups[0].severity, "review");
+        assert_eq!(report.groups[0].locations.len(), 2);
+        assert_eq!(report.groups[1].severity, "info");
     }
 
     #[test]
