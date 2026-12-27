@@ -140,7 +140,8 @@ function createModHandlers(directory: string) {
         },
         DEMO_MODS[0],
       ]
-    : DEMO_MODS
+    : [...DEMO_MODS]
+  let subscriptions = ['1001', '1002']
   const state: { activeIds: string[]; packs: Modpack[] } = {
     activeIds: cities ? ['builtin:UnlimitedMoney'] : ['local:demo.mod'],
     packs: [{ name: 'Demo', modIds: ['steam:1001'] }],
@@ -161,7 +162,8 @@ function createModHandlers(directory: string) {
             configured: true,
             mods: mods,
             warnings: [],
-            subscriptions: ['1001'],
+            canUnsubscribe: true,
+            subscriptions: subscriptions.filter((id) => id === '1001'),
             entries: state.activeIds.map((reference) => ({
               reference,
               id: reference,
@@ -175,7 +177,27 @@ function createModHandlers(directory: string) {
               matches: JSON.stringify(pack.modIds) === JSON.stringify(state.activeIds),
             })),
           },
-    mods_subscriptions: () => ['1001', '1002'],
+    mods_subscriptions: () => [...subscriptions],
+    mods_remove: (params) => {
+      const id = String(params?.id)
+      const steam = id.startsWith('steam:')
+      const index = mods.findIndex((mod) => mod.id === id)
+      const mod = mods[index]
+      if (mod?.source === 'builtin' || (!mod && (!steam || params?.keepLocal)))
+        throw new Error('MOD_PROTECTED')
+      const copy =
+        steam && params?.keepLocal
+          ? 'local:msl_local_steam_' + id.slice(6) + (cities ? '' : '.mod')
+          : null
+      if (copy) mods.push({ ...mod, id: copy, source: 'local' })
+      if (index >= 0) mods.splice(index, 1)
+      state.activeIds = state.activeIds.flatMap((value) =>
+        value !== id ? [value] : copy ? [copy] : [],
+      )
+      if (!steam) return null
+      subscriptions = subscriptions.filter((item) => item !== id.slice(6))
+      return [...subscriptions]
+    },
     mods_toggle: (params) => {
       if (JSON.stringify(params?.known) !== JSON.stringify(state.activeIds))
         throw new Error('MOD_INVALID')
@@ -387,6 +409,7 @@ function createModHandlers(directory: string) {
         ? handlers.modpack_preview({ pack: state.packs[0] })
         : null,
     modpack_export: () => false,
+    mods_open_folder: () => undefined,
     mods_open_page: () => undefined,
     mods_workshop_lookup: (params) => ({ id: String(params?.id), title: 'Workshop example' }),
   }

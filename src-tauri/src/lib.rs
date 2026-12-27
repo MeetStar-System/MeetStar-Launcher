@@ -64,6 +64,8 @@ pub fn run() {
             commands::mods::modpack_export,
             commands::mods::mods_workshop_lookup,
             commands::mods::mods_open_page,
+            commands::mods::mods_open_folder,
+            commands::mods::mods_remove,
             commands::appearance::config_path,
             commands::appearance::open_config_folder,
             commands::appearance::get_appearance,

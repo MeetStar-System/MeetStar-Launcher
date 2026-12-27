@@ -67,6 +67,24 @@ export default {
     noSubscriptions: 'Steam subscription cache unavailable',
     installedCount: 'Installed · {count}',
     switchHint: 'Switches update game settings immediately and leave saved modpacks unchanged',
+    unsubscribe: 'Unsubscribe',
+    unsubscribeTitle: 'Unsubscribe from mod',
+    unsubscribePrompt: 'Choose what to do with the installed files.',
+    removeWorkshop: 'Unsubscribe and remove files',
+    removeWorkshopHint: 'Disable this mod and let Steam remove its Workshop files.',
+    keepVersion: 'Unsubscribe and keep this version',
+    keepVersionHint: 'Create an independent local mod without Workshop updates.',
+    keepUnavailable: 'Download the mod first to keep a local copy.',
+    keepVersionNote:
+      'MeetStar verifies and registers the copy before unsubscribing. Enabled mods keep their position. Saved packs still reference the Workshop version.',
+    removeWorkshopNote:
+      'Saved packs still reference the Workshop version. Subscribe again before applying them.',
+    deleteLocal: 'Delete local files',
+    deleteLocalNote:
+      'Move this mod and its registration to the trash and disable it. Saved packs stay unchanged.',
+    workingFiles: 'Working…',
+    copyingMod: 'Copying and verifying the mod…',
+    openFolder: 'Open mod folder',
     viewWorkshop: 'View Workshop',
     cachedCount: 'Cached subscriptions · {count}',
     launchCurrent: 'Launch game',
@@ -300,6 +318,12 @@ export default {
     },
   },
   error: {
+    modProtected:
+      'Only independent files in the user mod folder can be deleted. Built-in, shared and external files are protected.',
+    modCopyFailed:
+      'Could not create a verified local copy. No unsubscribe request was sent. Check the download, disk space and permissions.',
+    modUnsubscribeFailed:
+      'Steam did not confirm the request. Sync subscriptions again. Any local copy created has been kept.',
     modIo: 'Could not read or write mod configuration. Check the game directory and permissions.',
     modInvalid: 'Invalid modpack name or configuration. Check for duplicate names.',
     modGameRunning: 'Exit the game before changing enabled mods.',

@@ -446,9 +446,13 @@ struct SteamworksApi {
 /// 取票与订阅查询全程持锁：Init/Shutdown 是进程级单例状态，并发取票会互相踩。
 static STEAM_LOCK: Mutex<()> = Mutex::new(());
 
-/// 只读查询随包 SteamUGC v016 的指定游戏订阅；离线及接口不匹配时保留本地扫描。
+/// 用户指定退订项时先验证当前游戏的订阅归属，回执成功后返回剩余 ID。
+/// 初始化、订阅变化或回执失败均返回错误，调用方保留本机文件。
 #[cfg(target_os = "windows")]
-pub(super) fn workshop_subscriptions(expected_app_id: u32) -> Result<Vec<String>, String> {
+pub(super) fn workshop_subscriptions(
+    expected_app_id: u32,
+    unsubscribe: Option<u64>,
+) -> Result<Vec<String>, String> {
     use libloading::Library;
     use std::sync::OnceLock;
     type Interface = unsafe extern "C" fn() -> *mut c_void;
@@ -530,6 +534,9 @@ pub(super) fn workshop_subscriptions(expected_app_id: u32) -> Result<Vec<String>
             if size > 100_000 {
                 return Err("MOD_IO: Steam 订阅数量超限".into());
             }
+            if size == 0 && unsubscribe.is_some() {
+                return Err("MOD_MISSING: 当前账号未订阅此条目".into());
+            }
             if size == 0 {
                 return Ok(Vec::new());
             }
@@ -538,6 +545,9 @@ pub(super) fn workshop_subscriptions(expected_app_id: u32) -> Result<Vec<String>
             if written != size || count(ugc) != size || ids.contains(&0) {
                 return Err("MOD_IO: Steam 订阅变化，请重新同步".into());
             }
+            if let Some(id) = unsubscribe {
+                remove_subscription(&mut ids, id, || unsubscribe_item(library, ugc, utils, id))?;
+            }
             Ok(ids.into_iter().map(|id| id.to_string()).collect())
         })();
         shutdown();
@@ -545,11 +555,100 @@ pub(super) fn workshop_subscriptions(expected_app_id: u32) -> Result<Vec<String>
     }
 }
 
+#[cfg(target_os = "windows")]
+fn remove_subscription(
+    ids: &mut Vec<u64>,
+    id: u64,
+    send: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if id == 0 || !ids.contains(&id) {
+        return Err("MOD_MISSING: 当前账号未订阅此条目".into());
+    }
+    send()?;
+    ids.retain(|value| *value != id);
+    Ok(())
+}
+
+// Steamworks 的远程存储回调基数为 1300，退订结果偏移 15。Windows SDK 使用 8 字节对齐。
+#[cfg(target_os = "windows")]
+unsafe fn unsubscribe_item(
+    library: &libloading::Library,
+    ugc: *mut c_void,
+    utils: *mut c_void,
+    id: u64,
+) -> Result<(), String> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct UnsubscribeResult {
+        result: i32,
+        published_file_id: u64,
+    }
+    type Unsubscribe = unsafe extern "C" fn(*mut c_void, u64) -> u64;
+    type Completed = unsafe extern "C" fn(*mut c_void, u64, *mut bool) -> bool;
+    type GetResult =
+        unsafe extern "C" fn(*mut c_void, u64, *mut c_void, i32, i32, *mut bool) -> bool;
+    const MISSING: &str = "MOD_UNSUPPORTED: 缺少 Steam 退订接口";
+    const FAILURE: &str = "MOD_IO: Steam 未返回成功的退订结果";
+    let send = library
+        .get::<Unsubscribe>(b"SteamAPI_ISteamUGC_UnsubscribeItem")
+        .map_err(|_| MISSING)?;
+    let completed = library
+        .get::<Completed>(b"SteamAPI_ISteamUtils_IsAPICallCompleted")
+        .map_err(|_| MISSING)?;
+    let get = library
+        .get::<GetResult>(b"SteamAPI_ISteamUtils_GetAPICallResult")
+        .map_err(|_| MISSING)?;
+    let callbacks = library
+        .get::<RunCallbacksFn>(b"SteamAPI_RunCallbacks")
+        .map_err(|_| MISSING)?;
+    let call = send(ugc, id);
+    if call == 0 {
+        return Err(FAILURE.into());
+    }
+    let start = std::time::Instant::now();
+    let mut failed = false;
+    while !completed(utils, call, &mut failed) {
+        if start.elapsed() >= std::time::Duration::from_secs(15) {
+            return Err(FAILURE.into());
+        }
+        callbacks();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let mut response = UnsubscribeResult::default();
+    if failed
+        || !get(
+            utils,
+            call,
+            std::ptr::addr_of_mut!(response).cast(),
+            std::mem::size_of::<UnsubscribeResult>() as i32,
+            1315,
+            &mut failed,
+        )
+        || failed
+        || response.result != 1
+        || response.published_file_id != id
+    {
+        return Err(FAILURE.into());
+    }
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "windows"))]
+#[test]
+fn unsubscribe_requires_membership_and_success() {
+    let mut ids = vec![11, 22];
+    assert!(remove_subscription(&mut ids, 33, || panic!()).is_err());
+    assert!(remove_subscription(&mut ids, 11, || Err("failed".into())).is_err());
+    assert_eq!(ids, [11, 22]);
+    remove_subscription(&mut ids, 11, || Ok(())).unwrap();
+    assert_eq!(ids, [22]);
+}
+
 #[cfg(all(test, target_os = "windows"))]
 #[test]
 #[ignore = "需要 Steam 登录并拥有 HOI4"]
 fn live_workshop_subscriptions() {
-    let ids = workshop_subscriptions(394360).unwrap();
+    let ids = workshop_subscriptions(394360, None).unwrap();
     assert!(ids.iter().all(|id| id.parse::<u64>().is_ok()));
     assert_eq!(
         ids.iter().collect::<std::collections::HashSet<_>>().len(),

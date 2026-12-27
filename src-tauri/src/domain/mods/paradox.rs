@@ -12,7 +12,7 @@ use super::{atomic_write, descriptor, InstalledMod, Modpack};
 use crate::domain::steam;
 
 use super::{adapters::Profile, AppliedConfig, Entry};
-const GENERATED_MARKER: &str = "# MeetStar Launcher managed workshop descriptor\n";
+pub(super) const GENERATED_MARKER: &str = "# MeetStar Launcher managed workshop descriptor\n";
 
 pub(super) fn snapshot_entry(
     id: &str,
@@ -397,6 +397,7 @@ pub(super) fn active(
         })
         .collect();
     Ok(Some(Active {
+        can_unsubscribe: cfg!(all(feature = "accounts", target_os = "windows")),
         revision,
         configured,
         mods: installed.into_iter().map(|e| e.info).collect(),
@@ -479,7 +480,7 @@ pub(super) fn toggle(
     Ok(())
 }
 
-fn write_selection(
+pub(super) fn write_selection(
     game_dir: &Path,
     refs: &[String],
     selected: &[&Entry],

@@ -115,6 +115,7 @@ MeetStar-Launcher/
       │  │  ├─ cs.rs                 都市天际线插件扫描与启停
       │  │  ├─ cgsf.rs               游戏设置文件读写
       │  │  ├─ dotnet.rs             IUserMod 元数据识别
+      │  │  ├─ files.rs              模组文件定位与本地操作
       │  │  ├─ adapters.rs           游戏识别、存储标识与功能范围
       │  │  └─ paradox.rs            HOI4、EU4、Stellaris 本地与创意工坊适配、加载配置
       │  ├─ covers.rs                封面
@@ -180,11 +181,13 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 
 - 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`app_version`
 - 单项开关：`mods_toggle(game, known, enableId?, disableIndex?)` 互斥传入要追加的本机模组 ID 或要移除的零基序号。宿主比对已读引用 known，配置变化返回 MOD_INVALID 并刷新。保留其他引用、DLC 与未知字段，不更新整合包。整包应用后重新按配置派生开关。
-- 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的当前游戏工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。仅用户主动切换开关或应用整合包才更改启用顺序。
+- 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的当前游戏工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。删除和退订会同步移除或替换对应的启用引用。
 - Steam 安装刷新：模组页可见时每 1.5 秒检查配置，约每 4.5 秒跳过 known 重新读取安装目录。整合包编辑器空闲可见时每 4.5 秒检查目录，窗口恢复焦点时立即复查。列表或扫描警告变化会使旧报告过期并重新执行已打开的预检，保留当前草稿和游戏启用状态。
-- 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions }`。都市天际线的 entries 按显示名排列，reference 为插件 ID，revision 包含 CGSF 内容、插件根目录修改时间和订阅缓存。其余游戏的 entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、图片、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
+- 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions, canUnsubscribe }`。canUnsubscribe 表示当前构建支持通过 Steam 退订。都市天际线的 entries 按显示名排列，reference 为插件 ID，revision 包含 CGSF 内容、插件根目录修改时间和订阅缓存。其余游戏的 entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、图片、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
 - 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入当前游戏配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
 - `mods_adapters()` 返回支持启停的游戏列表，每项含 executable（不含 .exe）、gameId、steamAppId、directory（游戏数据子目录名）、deepAnalysis（游戏专属分析）。
+- `mods_remove(game, id, known, keepLocal)` 校验当前启用引用，返回剩余 Steam 订阅 ID 或本地删除的 null。仅本地及 Paradox 导入项可移入回收站，限制为用户模组根的直接子项。禁止删除链接、共享内容、内置插件和快照。Steam 退订仅支持 Windows accounts，keepLocal 为 true 时先从对应工坊目录复制独立副本，随后替换已启用引用并等待 Steam 回执。失败时保留已复制的副本，启用配置未被外部修改时恢复。整合包始终保留原引用。
+- `mods_open_folder(game, id)` 按游戏与已安装条目重新扫描，在文件管理器打开内容目录或压缩包所在目录。前端不传文件系统路径。
 - 模组头像：扫描结果中的 iconPath 为可选本机图片路径。优先读取模组目录内 picture 指向的图片，其次查找 thumbnail 和 icon，支持 PNG、JPEG 和 WebP，单图上限 4 MiB。列表通过 image_read 按需读取，缺图回退首字。
 - Mod：`mods_state(game)` 返回 `{ mods, packs, dataDirectory, warnings, lockedPacks }`；`modpack_save(game, pack, originalName?)` 与 `modpack_delete(game, name)` 返回整合包列表。`launch_app(name, modpack?)` 指定整合包时检查已声明依赖，重新扫描或校验锁定快照，按顺序写入 HOI4 的 `dlc_load.json`，备份至同目录 `dlc_load.json.msl.bak`，保留 DLC 与其他字段。未指定整合包时使用游戏现有配置。
 - 整合包更新：编辑器「与清单比较」通过 `modpack_preview(game, pack)` 打开原生选择器，取消返回 null。宿主在库锁外预检，返回 token、当前修订、候选清单、锁及逐项状态。宿主只保留最近一次预览的路径、文件摘要和目标修订标识。前端按共同项的最长递增子序列标出移动项。`modpack_update(game, token, unlock)` 在库锁内复核游戏、记录、修订与文件摘要，过期或解除锁定未确认时报 MOD_INVALID，写入失败报 MOD_IO。保留本地包名，内容有变化时追加修订，游戏当前配置由显式切包或启动时应用。
@@ -251,6 +254,9 @@ command 返回带稳定码前缀的错误串，前端按码分支，不依赖文
 |---|---|
 | `APP_NOT_FOUND:` | 应用名不在库里 |
 | `EXECUTABLE_NOT_FOUND:` | 可执行文件缺失或启动失败 |
+| `MOD_PROTECTED:` | 文件不属于可删除的独立本地模组 |
+| `MOD_COPY_FAILED:` | 无法创建工坊独立副本，未发送退订请求 |
+| `MOD_UNSUBSCRIBE_FAILED:` | 未收到成功的退订回执，重新同步订阅 |
 | `MOD_GAME_RUNNING:` | 游戏运行中禁止修改模组配置 |
 | `MOD_IO:` | 模组、整合包或游戏配置读写失败 |
 | `MOD_INVALID:` | 整合包不存在、名称冲突或配置非法 |

@@ -428,3 +428,59 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
     host.remove()
   }
 })
+
+it('已安装模组保留工坊与目录入口，退订弹窗默认保留副本并允许改为移除', async () => {
+  installMockHost()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const game = 'Hearts of Iron IV'
+  const remove = vi.spyOn(api, 'removeMod').mockResolvedValue([])
+  const webpage = vi.spyOn(api, 'openModPage').mockResolvedValue(undefined)
+  const folder = vi.spyOn(api, 'openModFolder').mockResolvedValue(undefined)
+  const click = async (key: string, container: Element = host) => {
+    const button = [...container.querySelectorAll('button')].find(
+      (value) => value.textContent === key,
+    )!
+    await act(async () => button.click())
+  }
+  try {
+    await act(async () =>
+      root.render(
+        <ActiveModsView
+          game={game}
+          launching={false}
+          onBack={() => {}}
+          onLaunch={() => {}}
+          onLaunchCurrent={() => {}}
+          errorMessage={String}
+        />,
+      ),
+    )
+    await click('mods.viewWorkshop')
+    expect(webpage).toHaveBeenCalledWith(game, 'steam', '1001')
+    const row = [...host.querySelectorAll('.mods-item')].find((item) =>
+      item.textContent?.includes('Demo expansion'),
+    )!
+    await act(async () =>
+      row.querySelector<HTMLButtonElement>('button[aria-label="mods.openFolder"]')!.click(),
+    )
+    expect(folder).toHaveBeenCalledWith(game, 'steam:1001')
+    await click('mods.unsubscribe')
+    const dialog = () => document.querySelector('[role="dialog"]')!
+    const radios = () => dialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')
+    expect(radios()[1].checked).toBe(true)
+    await click('common.cancel', dialog())
+    expect(remove).not.toHaveBeenCalled()
+    await click('mods.unsubscribe')
+    await act(async () => radios()[0].click())
+    await click('mods.unsubscribe', dialog())
+    expect(remove).toHaveBeenCalledWith(game, 'steam:1001', expect.any(Array), false)
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    remove.mockRestore()
+    webpage.mockRestore()
+    folder.mockRestore()
+  }
+})

@@ -380,6 +380,7 @@ pub(super) fn active(
         None
     });
     Ok(Some(super::Active {
+        can_unsubscribe: cfg!(all(feature = "accounts", target_os = "windows")),
         revision,
         configured: previous.is_some(),
         entries,
@@ -413,7 +414,7 @@ pub(super) fn apply_ids(mod_ids: &[String], executable: &Path) -> Result<Applied
     write_ids(mod_ids, executable, None)
 }
 
-fn write_ids(
+pub(super) fn write_ids(
     ids: &[String],
     executable: &Path,
     known: Option<&[String]>,
@@ -426,7 +427,7 @@ fn write_ids(
     apply_checked(ids, &entries, known, config_path(), ensure_stopped)
 }
 
-fn ensure_stopped() -> Result<(), String> {
+pub(super) fn ensure_stopped() -> Result<(), String> {
     if process_exists(EXECUTABLE_STEM)? {
         return Err("MOD_GAME_RUNNING: 请先退出都市天际线再切换整合包".into());
     }

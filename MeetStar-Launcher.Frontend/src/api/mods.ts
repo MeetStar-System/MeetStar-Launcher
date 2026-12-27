@@ -39,6 +39,7 @@ export function modAdapter(
 
 /** 游戏当前配置，文件缺失与明确停用分别由 configured 和 entries 表示。 */
 export interface ActiveMods {
+  canUnsubscribe?: boolean
   revision: string
   configured: boolean
   mods: InstalledMod[]
@@ -277,4 +278,19 @@ export function retryModTask(id: string): Promise<void> {
 /** 停止跟踪业务任务，已安装内容保留。 */
 export function forgetModTask(id: string): Promise<void> {
   return invokeCommand('mods_task_forget', { id })
+}
+
+/** 由宿主查找模组位置，缺失时让页面显示错误。 */
+export function openModFolder(game: string, id: string): Promise<void> {
+  return invokeCommand('mods_open_folder', { game, id })
+}
+
+/** 删除本地项返回 null，退订返回剩余订阅。失败时刷新实际配置。 */
+export function removeMod(
+  game: string,
+  id: string,
+  known: string[],
+  keepLocal: boolean,
+): Promise<string[] | null> {
+  return invokeCommand('mods_remove', { game, id, known, keepLocal })
 }

@@ -680,3 +680,43 @@
   border-color: var(--accent);
   font-weight: 600;
 }
+
+.mods-removal {
+  display: grid;
+  gap: var(--sp-3);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mods-removal p {
+  margin: 0;
+}
+.mods-removal-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  cursor: pointer;
+  padding-block: var(--sp-1);
+}
+.mods-removal-option input {
+  accent-color: var(--accent-solid);
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 2px 0 0;
+}
+.mods-removal-option > span {
+  display: grid;
+  gap: var(--sp-1);
+}
+.mods-removal-option > span > span,
+.mods-removal-note {
+  color: var(--ink-2);
+}
+.mods-removal-note {
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+.mods-removal-option:has(input:disabled) {
+  opacity: 0.58;
+  cursor: default;
+}

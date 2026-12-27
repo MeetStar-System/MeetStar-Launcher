@@ -438,6 +438,28 @@ impl Scan<'_> {
     }
 }
 
+/// 工坊目录不是压缩输入，允许大型模组流式复制。重新读取副本并逐文件核对大小和摘要。
+pub(super) fn copy_installed(source: &Path, target: &Path) -> Result<(), String> {
+    let meta = fs::symlink_metadata(source).map_err(error)?;
+    if !meta.is_dir() || super::import::is_link(&meta) {
+        return Err(error("工坊来源目录无效"));
+    }
+    let mut scan = Scan {
+        pending: vec![],
+        inventory: Inventory::new(),
+        entries: 0,
+        remaining: u64::MAX,
+        target: Some(target),
+        run: None,
+    };
+    scan.folder(source, "", 0)?;
+    scan.flush_resources()?;
+    if scan.inventory.is_empty() || scan.inventory != inventory(target, None)? {
+        return Err(error("工坊副本校验失败"));
+    }
+    Ok(())
+}
+
 /// 读取完整内容，可同时复制到已创建的空暂存目录；失败时调用方销毁暂存。
 pub(super) fn inventory(source: &Path, target: Option<&Path>) -> Result<Inventory, String> {
     scan_inventory(source, target, None)

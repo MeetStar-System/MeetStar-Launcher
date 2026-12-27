@@ -8,13 +8,14 @@ pub(crate) use content::{Progress, Run};
 mod cs;
 mod descriptor;
 mod events;
+pub(crate) mod files;
 pub(crate) use events::{begin, cancel};
 mod adapters;
 mod dotnet;
 mod paradox;
 pub(crate) use adapters::{game_kind, Kind, CITIES, PROFILES};
 mod import;
-mod manifest;
+pub(crate) mod manifest;
 pub mod online;
 pub(crate) mod preflight;
 pub(crate) mod revisions;
@@ -126,7 +127,9 @@ pub struct ModState {
 }
 
 #[derive(serde::Serialize)]
-struct Active {
+pub(crate) struct Active {
+    #[serde(rename = "canUnsubscribe")]
+    can_unsubscribe: bool,
     revision: String,
     configured: bool,
     entries: Vec<ActiveEntry>,
@@ -336,26 +339,26 @@ pub(super) fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-/// 读取本机模组和整合包；扫描告警随结果返回，配置损坏则返回错误。
-pub fn state(lib: &Library, game: &str, documents_dir: &Path) -> Result<ModState, String> {
-    let (_, kind) = require_game(lib, game)?;
-    let (game_dir, mods, warnings) = match kind {
+fn installed(
+    lib: &Library,
+    game: &str,
+    documents_dir: &Path,
+) -> Result<(Kind, PathBuf, Vec<Entry>, Vec<String>), String> {
+    let (item, kind) = require_game(lib, game)?;
+    let (dir, (entries, warnings)) = match kind {
         Kind::Paradox(p) => {
             let dir = p.data_dir(documents_dir);
-            let (mods, warnings) = paradox::scan(p, &dir)?;
-            (dir, mods, warnings)
+            let scan = paradox::scan(p, &dir)?;
+            (dir, scan)
         }
-        Kind::Cities => {
-            let dir = cs::data_dir();
-            let item = lib
-                .items
-                .iter()
-                .find(|item| item.name == game)
-                .ok_or("APP_NOT_FOUND")?;
-            let (mods, warnings) = cs::scan(Path::new(&item.executable_path))?;
-            (dir, mods, warnings)
-        }
+        Kind::Cities => (cs::data_dir(), cs::scan(Path::new(&item.executable_path))?),
     };
+    Ok((kind, dir, entries, warnings))
+}
+
+/// 读取本机模组和整合包；扫描告警随结果返回，配置损坏则返回错误。
+pub fn state(lib: &Library, game: &str, documents_dir: &Path) -> Result<ModState, String> {
+    let (kind, game_dir, mods, warnings) = installed(lib, game, documents_dir)?;
     let records = load_records(&packs_path(kind))?;
     let locked_packs = records
         .iter()
@@ -606,7 +609,7 @@ pub fn active(
     game: &str,
     documents: &Path,
     known: Option<&str>,
-) -> Result<impl Serialize, String> {
+) -> Result<Option<Active>, String> {
     let (item, kind) = require_game(lib, game)?;
     if kind == Kind::Cities {
         return cs::active(Path::new(&item.executable_path), known);

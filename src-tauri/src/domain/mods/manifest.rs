@@ -30,7 +30,7 @@ struct Reference {
     sha256: Option<String>,
 }
 
-pub(super) fn numeric_id(id: &str) -> bool {
+pub(crate) fn numeric_id(id: &str) -> bool {
     id.len() <= 20
         && id.parse::<u64>().is_ok_and(|id| id > 0)
         && id.bytes().all(|byte| byte.is_ascii_digit())

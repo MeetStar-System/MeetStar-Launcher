@@ -121,14 +121,17 @@ mod tests {
 }
 
 /// 当前 Steam 用户的 指定游戏订阅。宿主无对应能力时保留本地模组管理。
-pub(crate) fn workshop_subscriptions(app_id: u32) -> Result<Vec<String>, String> {
+pub(crate) fn workshop_subscriptions(
+    app_id: u32,
+    unsubscribe: Option<u64>,
+) -> Result<Vec<String>, String> {
     #[cfg(all(feature = "accounts", target_os = "windows"))]
     {
-        steam::workshop_subscriptions(app_id)
+        steam::workshop_subscriptions(app_id, unsubscribe)
     }
     #[cfg(not(all(feature = "accounts", target_os = "windows")))]
     {
-        let _ = app_id;
+        let _ = (app_id, unsubscribe);
         Err("MOD_UNSUPPORTED: 当前构建不支持 Steam 订阅查询".into())
     }
 }

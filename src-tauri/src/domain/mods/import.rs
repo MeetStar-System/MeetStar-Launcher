@@ -170,6 +170,86 @@ fn invalid_zip(error: zip::result::ZipError) -> String {
     invalid(&error.to_string())
 }
 
+/// 只从宿主定位的工坊目录复制，保留原始内容，在同一卷准备完成后才注册。
+pub(super) fn copy_workshop(
+    game_dir: &Path,
+    source: &Path,
+    id: &str,
+    cities: bool,
+) -> Result<String, String> {
+    if !manifest::numeric_id(id)
+        || !source.is_absolute()
+        || source.file_name().and_then(|v| v.to_str()) != Some(id)
+        || !source.is_dir()
+        || is_link(&fs::symlink_metadata(source).map_err(io_error)?)
+    {
+        return Err(invalid("工坊目录无效"));
+    }
+    let root = if cities {
+        game_dir.join("Addons/Mods")
+    } else {
+        game_dir.join("mod")
+    };
+    fs::create_dir_all(&root).map_err(io_error)?;
+    if is_link(&fs::symlink_metadata(&root).map_err(io_error)?)
+        || root
+            .canonicalize()
+            .map_err(io_error)?
+            .starts_with(source.canonicalize().map_err(io_error)?)
+    {
+        return Err(invalid("本地插件目录无效"));
+    }
+    let stem = format!("msl_local_steam_{id}");
+    let mut name = stem.clone();
+    for n in 1..=2000 {
+        if !root.join(&name).exists() && !root.join(format!("{name}.mod")).exists() {
+            break;
+        }
+        name = format!("{stem}_{n}");
+    }
+    let target = root.join(&name);
+    let staging = tempfile::Builder::new()
+        .prefix("_msl_copy_")
+        .tempdir_in(&root)
+        .map_err(io_error)?;
+    let payload = staging.path().join("payload");
+    fs::create_dir(&payload).map_err(io_error)?;
+    super::content::copy_installed(source, &payload)?;
+    let mut registration = None;
+    if cities {
+        super::cs::validate_plugin(&payload)?;
+    } else {
+        let descriptor_path = payload.join("descriptor.mod");
+        let (_, details) = descriptor::read_details(&descriptor_path).map_err(|e| invalid(&e))?;
+        if !details
+            .fields
+            .get("name")
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            return Err(invalid("缺少模组名称"));
+        }
+        fs::write(&descriptor_path, &details.portable_text).map_err(io_error)?;
+        let mut file = tempfile::NamedTempFile::new_in(&root).map_err(io_error)?;
+        use std::io::Write;
+        write!(file, "{}\npath=\"mod/{name}\"\n", details.portable_text).map_err(io_error)?;
+        file.as_file().sync_all().map_err(io_error)?;
+        registration = Some(file);
+    }
+    if target.exists() {
+        return Err(invalid("本地模组已存在"));
+    }
+    fs::rename(&payload, &target).map_err(io_error)?;
+    if let Some(file) = registration {
+        if let Err(error) = file.persist_noclobber(root.join(format!("{name}.mod"))) {
+            fs::rename(&target, &payload).map_err(io_error)?;
+            return Err(io_error(error.error));
+        }
+        Ok(format!("local:{name}.mod"))
+    } else {
+        Ok(format!("local:{name}"))
+    }
+}
+
 /// 安装目录或 ZIP 载荷到任意模组根下的新目录。C:S 无描述文件注册环节，
 /// 复用来源校验、预算复制与防覆盖守卫，返回实际落盘目录名。
 pub(super) fn install_into(

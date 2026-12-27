@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
+import ModalDialog from '../../components/ui/ModalDialog'
 import Switch from '../../components/ui/Switch'
 import {
   readActiveMods,
@@ -7,6 +8,8 @@ import {
   steamSubscriptions,
   toggleActiveMod,
   openModPage,
+  openModFolder,
+  removeMod,
   type ActiveMods,
 } from '../../api/mods'
 import Btn from '../../components/ui/Btn'
@@ -48,6 +51,15 @@ function CurrentMods({
   onLaunch: () => void
 }) {
   const { t, locale } = useLocale()
+  const [removal, setRemoval] = useState<{
+    id: string
+    name: string
+    steam: boolean
+    available: boolean
+    known: string[]
+    cache: string
+  } | null>(null)
+  const [keepLocal, setKeepLocal] = useState(true)
   const [query, setQuery] = useState('')
   const [synced, setSynced] = useState<{ cache: string; ids: string[] } | null>(null)
   const [active, setActive] = useState<ActiveMods | null>(null)
@@ -57,7 +69,7 @@ function CurrentMods({
   const [generation, setGeneration] = useState(0)
   const applying = useRef(false)
   useEffect(() => {
-    if (busy) return
+    if (busy || removal) return
     let disposed = false
     let pending = false
     let known: string | undefined
@@ -100,10 +112,11 @@ function CurrentMods({
       window.removeEventListener('focus', reload)
       document.removeEventListener('visibilitychange', reload)
     }
-  }, [game, busy, generation])
+  }, [game, busy, generation, removal])
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (
+        removal ||
         event.key !== 'Escape' ||
         event.defaultPrevented ||
         document.querySelector('.mods-menu[data-state="open"]')
@@ -114,7 +127,7 @@ function CurrentMods({
     }
     document.body.addEventListener('keydown', escape)
     return () => document.body.removeEventListener('keydown', escape)
-  }, [onBack])
+  }, [onBack, removal])
 
   async function perform(action: () => Promise<void>) {
     if (applying.current) return
@@ -130,6 +143,18 @@ function CurrentMods({
       setBusy(false)
       setGeneration((n) => n + 1)
     }
+  }
+
+  function confirmRemoval() {
+    if (!removal || busy) return
+    void perform(async () => {
+      try {
+        const ids = await removeMod(game, removal.id, removal.known, removal.steam && keepLocal)
+        if (ids) setSynced({ cache: removal.cache, ids })
+      } finally {
+        setRemoval(null)
+      }
+    })
   }
 
   function apply(name: string) {
@@ -321,6 +346,7 @@ function CurrentMods({
                 const mod = id ? installed.get(id) : undefined
                 const isSubscribed = id && subscribed.has(id)
                 const pending = isSubscribed && !available
+                const [provider, itemId] = id?.split(':') ?? []
                 return (
                   <li
                     className="mods-row mods-item"
@@ -342,17 +368,7 @@ function CurrentMods({
                       </span>
                     </div>
                     <div className="mods-item-actions">
-                      {pending && id ? (
-                        <Btn
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            void openModPage(game, 'steam', id.slice(6)).catch(setApplyError)
-                          }
-                        >
-                          {t('mods.viewWorkshop')}
-                        </Btn>
-                      ) : (
+                      {!pending && (
                         <span className="mods-provider">
                           {isSubscribed
                             ? t('mods.subscribed')
@@ -361,6 +377,57 @@ function CurrentMods({
                               : null}
                         </span>
                       )}
+                      {(provider === 'steam' || provider === 'paradox') && itemId && (
+                        <Btn
+                          size="sm"
+                          variant="ghost"
+                          disabled={locked}
+                          onClick={() =>
+                            void openModPage(game, provider, itemId).catch(setApplyError)
+                          }
+                        >
+                          {t(provider === 'steam' ? 'mods.viewWorkshop' : 'mods.openPage')}
+                        </Btn>
+                      )}
+                      {id && mod?.isAvailable && (
+                        <Btn
+                          size="sm"
+                          variant="ghost"
+                          disabled={locked}
+                          title={t('mods.openFolder')}
+                          aria-label={t('mods.openFolder')}
+                          onClick={() => void openModFolder(game, id).catch(setApplyError)}
+                        >
+                          <Icon name="folder" size={16} />
+                        </Btn>
+                      )}
+                      {id &&
+                        ((provider === 'steam' &&
+                          active.canUnsubscribe &&
+                          (isSubscribed || !subscriptions)) ||
+                          (mod?.isAvailable &&
+                            (provider === 'local' || provider === 'paradox'))) && (
+                          <Btn
+                            size="sm"
+                            variant="ghost"
+                            disabled={locked}
+                            onClick={() => {
+                              const steam = provider === 'steam'
+                              const canCopy = !!mod?.isAvailable
+                              setKeepLocal(steam && canCopy)
+                              setRemoval({
+                                id,
+                                name,
+                                steam,
+                                available: canCopy,
+                                known: active.entries.map((entry) => entry.reference),
+                                cache: JSON.stringify(active.subscriptions),
+                              })
+                            }}
+                          >
+                            {t(provider === 'steam' ? 'mods.unsubscribe' : 'mods.deleteLocal')}
+                          </Btn>
+                        )}
                       <Switch
                         label={t('mods.enableInGame', { name })}
                         checked={checked}
@@ -383,6 +450,75 @@ function CurrentMods({
           </div>
         </>
       )}
+      <ModalDialog
+        open={!!removal}
+        width={500}
+        title={t(removal?.steam ? 'mods.unsubscribeTitle' : 'mods.deleteLocal')}
+        onClose={() => {
+          if (!applying.current) setRemoval(null)
+        }}
+        footer={
+          <>
+            <Btn disabled={busy} onClick={() => setRemoval(null)}>
+              {t('common.cancel')}
+            </Btn>
+            <Btn
+              disabled={busy || launching}
+              variant={keepLocal ? 'primary' : 'danger'}
+              onClick={confirmRemoval}
+            >
+              {t(
+                busy
+                  ? keepLocal
+                    ? 'mods.copyingMod'
+                    : 'mods.workingFiles'
+                  : removal?.steam
+                    ? 'mods.unsubscribe'
+                    : 'mods.deleteLocal',
+              )}
+            </Btn>
+          </>
+        }
+      >
+        {removal && (
+          <div className="mods-removal">
+            <strong>{removal.name}</strong>
+            {removal.steam ? (
+              <>
+                <p>{t('mods.unsubscribePrompt')}</p>
+                {[false, true].map((keep) => (
+                  <label key={String(keep)} className="mods-removal-option">
+                    <input
+                      type="radio"
+                      name="workshop-files"
+                      checked={keepLocal === keep}
+                      disabled={busy || (keep && !removal.available)}
+                      onChange={() => setKeepLocal(keep)}
+                    />
+                    <span>
+                      <strong>{t(keep ? 'mods.keepVersion' : 'mods.removeWorkshop')}</strong>
+                      <span>
+                        {t(
+                          !keep
+                            ? 'mods.removeWorkshopHint'
+                            : removal.available
+                              ? 'mods.keepVersionHint'
+                              : 'mods.keepUnavailable',
+                        )}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+                <p className="mods-removal-note">
+                  {t(keepLocal ? 'mods.keepVersionNote' : 'mods.removeWorkshopNote')}
+                </p>
+              </>
+            ) : (
+              <p>{t('mods.deleteLocalNote')}</p>
+            )}
+          </div>
+        )}
+      </ModalDialog>
     </section>
   )
 }

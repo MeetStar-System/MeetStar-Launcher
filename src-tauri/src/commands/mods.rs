@@ -427,6 +427,85 @@ pub async fn mods_toggle(
     .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
+/// 按游戏与模组 ID 打开安装目录，缺失时由页面提示重新扫描。
+#[tauri::command]
+pub async fn mods_open_folder(app: AppHandle, game: String, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            mods::files::open_folder(lib, &game, &documents, &id)
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 删除独立本地项或退订 Steam 项。复制和等待 Steam 回执不占用游戏库锁。
+#[tauri::command]
+pub async fn mods_remove(
+    app: AppHandle,
+    game: String,
+    id: String,
+    known: Vec<String>,
+    keep_local: bool,
+) -> Result<Option<Vec<String>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let docs = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        let Some(number) = id.strip_prefix("steam:") else {
+            return with_library(&state, |lib| {
+                mods::files::delete_local(lib, &game, &docs, &id, &known)
+            })
+            .map(|_| None);
+        };
+        if !mods::manifest::numeric_id(number) {
+            return Err("MOD_INVALID: 工坊编号无效".into());
+        }
+        let kind = with_library(&state, |lib| {
+            mods::require_game(lib, &game).map(|(_, kind)| kind)
+        })?;
+        let account = crate::domain::account::workshop_subscriptions;
+        let item = number
+            .parse::<u64>()
+            .map_err(|_| "MOD_INVALID: 工坊编号无效")?;
+        if !account(kind.app_id(), None)?.iter().any(|s| s == number) {
+            return Err("MOD_MISSING: 未订阅此条目".into());
+        }
+        let local = keep_local
+            .then(|| mods::files::backup(kind, &docs, number))
+            .transpose()?;
+        let change = with_library(&state, |lib| {
+            if mods::require_game(lib, &game)?.1 != kind {
+                return Err("MOD_INVALID: 游戏已切换".into());
+            }
+            mods::files::prepare_unsubscribe(lib, &game, &docs, &id, &known, local.as_deref())
+        })?;
+        match account(kind.app_id(), Some(item)) {
+            Ok(ids) => {
+                if let Err(error) = mods::files::cleanup(kind, &docs, number) {
+                    log::warn!("退订后保留注册文件：{error}");
+                }
+                Ok(Some(ids))
+            }
+            Err(error) => {
+                if let Some(change) = change {
+                    with_library(&state, |_| change.rollback())?;
+                }
+                Err(format!("MOD_UNSUBSCRIBE_FAILED: {error}"))
+            }
+        }
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
 /// 只查询当前登录的 Steam 用户，失败时保留本机扫描结果。
 #[tauri::command]
 pub async fn mods_subscriptions(app: AppHandle, game: String) -> Result<Vec<String>, String> {
@@ -435,7 +514,7 @@ pub async fn mods_subscriptions(app: AppHandle, game: String) -> Result<Vec<Stri
         let kind = with_library(&state, |lib| {
             mods::require_game(lib, &game).map(|(_, kind)| kind)
         })?;
-        crate::domain::account::workshop_subscriptions(kind.app_id())
+        crate::domain::account::workshop_subscriptions(kind.app_id(), None)
     })
     .await
     .map_err(|e| format!("MOD_IO: {e}"))?
