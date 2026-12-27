@@ -1,7 +1,7 @@
 //! 已保存整合包的只读预检。平台安装状态与锁定内容分别核实，不修改任务和快照。
 //! 文件读取在库锁外执行，返回前核对修订；启动时仍由适配器重新校验。
 
-use super::{content, hoi4::Entry, kind_by_game, read_record, revisions, tasks, Kind, Modpack};
+use super::{content, kind_by_game, read_record, revisions, tasks, Entry, Kind, Modpack};
 use serde::Serialize;
 use std::{collections::HashMap, path::Path};
 
@@ -80,12 +80,12 @@ pub fn check(game: &str, documents: &Path, pack: &Modpack) -> Result<impl Serial
         return Err(stale.into());
     }
     let revision = format!("{}:{}", record.id, record.current().number);
-    let subscriptions = if kind == Kind::Hoi4
+    let subscriptions = if matches!(kind, Kind::Paradox(_))
         && items
             .iter()
             .any(|i| i.status == "missing" && i.id.starts_with("steam:"))
     {
-        super::online::cached_subscriptions()
+        super::online::cached_subscriptions(kind.app_id())
     } else {
         Ok(None)
     };
@@ -186,7 +186,7 @@ pub(super) fn inspect_pack(
     for id in &pack.mod_ids {
         // 城市天际线按真实安装目录启动，历史快照不参与就绪判断。
         let expected = locks
-            .filter(|_| kind == Kind::Hoi4)
+            .filter(|_| matches!(kind, Kind::Paradox(_)))
             .and_then(|locks| locks.get(id))
             .cloned();
         let mut item = Item {
@@ -218,7 +218,7 @@ pub(super) fn inspect_pack(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::mods::{descriptor, hoi4};
+    use crate::domain::mods::{descriptor, paradox};
     use std::fs;
 
     fn item() -> Item {
@@ -273,7 +273,7 @@ mod tests {
         )
         .unwrap();
         let mut row = item();
-        let entry = hoi4::snapshot_entry(&row.id, &hash, source, details).unwrap();
+        let entry = paradox::snapshot_entry(&row.id, &hash, source, details).unwrap();
         let entries = [entry];
         let probe = |row: &mut Item| {
             inspect(row, &root, entries.first(), None, &mut HashMap::new()).unwrap()

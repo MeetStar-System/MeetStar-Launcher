@@ -40,6 +40,7 @@ it('首次拉取期间显示骨架占位，数据到位后切换为真实内容'
     await act(async () =>
       root.render(
         <ModsView
+          deepAnalysis
           game="Hearts of Iron IV"
           launching={false}
           onBack={() => {}}
@@ -75,6 +76,7 @@ it('Steam 下载完成后编辑器自动更新目录并保留未保存的引用'
     await act(async () =>
       root.render(
         <ModsView
+          deepAnalysis
           game="Hearts of Iron IV"
           launching={false}
           onBack={() => {}}
@@ -151,6 +153,7 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     await act(async () => {
       root.render(
         <ModsView
+          deepAnalysis
           game={game}
           launching={false}
           onBack={() => {}}

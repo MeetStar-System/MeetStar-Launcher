@@ -12,11 +12,10 @@ use std::path::{Path, PathBuf};
 
 use super::cgsf;
 use super::dotnet;
-use super::hoi4::{AppliedConfig, Entry};
 use super::import;
 use super::{atomic_write, descriptor, InstalledMod};
+use super::{AppliedConfig, Entry};
 
-const APP_ID: &str = "255710";
 const USER_DIR_COMPANY: &str = "Colossal Order";
 const USER_DIR_PRODUCT: &str = "Cities_Skylines";
 const EXECUTABLE_STEM: &str = "cities";
@@ -87,7 +86,7 @@ fn workshop_dirs() -> Vec<PathBuf> {
                 .join("steamapps")
                 .join("workshop")
                 .join("content")
-                .join(APP_ID)
+                .join(super::Kind::Cities.app_id().to_string())
         })
         .collect()
 }

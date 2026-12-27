@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { installMockHost, mockMethods } from './mock'
 import { invokeCommand, IpcError } from './ipc'
 import { loadApps, removeApp, saveApp } from './bridge'
-import { deleteModpack, loadMods, saveModpack, supportsMods } from './mods'
+import { deleteModpack, loadMods, saveModpack, loadModAdapters, modAdapter } from './mods'
 
 describe('mock 宿主', () => {
   beforeAll(() => {
@@ -71,14 +71,18 @@ describe('mock 宿主', () => {
 
   it('整合包经 IPC 保存顺序、改名、删除', async () => {
     const apps = await loadApps()
-    expect(supportsMods(apps[0])).toBe(false)
-    const game = apps.find(supportsMods)!.name
+    const adapters = await loadModAdapters()
+    expect(modAdapter(apps[0], adapters)).toBeUndefined()
+    const eu4 = apps.find((app) => modAdapter(app, adapters)?.gameId === 'eu4')!
+    expect(modAdapter(eu4, adapters)?.deepAnalysis).toBe(false)
+    const game = apps.find((app) => modAdapter(app, adapters)?.deepAnalysis)!.name
     const initial = await loadMods(game)
     const ids = initial.mods.map((mod) => mod.id).reverse()
     const pack = { name: 'Test modpack', modIds: ids }
     const renamed = { ...pack, name: 'Renamed modpack' }
     try {
       await saveModpack(game, pack)
+      expect((await loadMods(eu4.name)).packs).not.toContainEqual(pack)
       await saveModpack(game, renamed, pack.name)
       expect((await loadMods(game)).packs).toContainEqual(renamed)
       await expect(saveModpack(game, renamed)).rejects.toMatchObject({ code: 'MOD_INVALID' })

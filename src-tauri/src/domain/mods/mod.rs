@@ -9,8 +9,10 @@ mod cs;
 mod descriptor;
 mod events;
 pub(crate) use events::{begin, cancel};
+mod adapters;
 mod dotnet;
-mod hoi4;
+mod paradox;
+pub(crate) use adapters::{game_kind, Kind, PROFILES};
 mod import;
 mod manifest;
 pub mod online;
@@ -62,35 +64,28 @@ pub struct ModState {
     pub locked_packs: Vec<String>,
 }
 
-/// 已适配的游戏种类；适配器按种类分派扫描与应用。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Hoi4,
-    Cities,
+struct Entry {
+    info: InstalledMod,
+    reference: String,
+    generated: Option<String>,
+    content: Option<PathBuf>,
+    details: descriptor::Details,
 }
 
-impl Kind {
-    /// 整合包存储与社区清单的稳定标识。
-    pub(crate) fn storage_id(self) -> &'static str {
-        match self {
-            Kind::Hoi4 => "hoi4",
-            Kind::Cities => "cities_skylines",
+struct AppliedConfig {
+    path: PathBuf,
+    previous: Option<Vec<u8>>,
+}
+
+impl AppliedConfig {
+    /// 恢复启动前配置；恢复失败向调用方报告，备份仍保留。
+    fn restore(self) -> Result<(), String> {
+        match self.previous {
+            Some(bytes) => atomic_write(&self.path, &bytes),
+            None => fs::remove_file(&self.path),
         }
+        .map_err(|e| format!("MOD_IO: 恢复启动配置失败：{e}"))
     }
-}
-
-/// 按可执行文件名识别游戏种类；未适配种类返回 None。
-pub(crate) fn game_kind(executable_path: &str) -> Option<Kind> {
-    if cs::is_cities(executable_path) {
-        return Some(Kind::Cities);
-    }
-    let stem = Path::new(executable_path)
-        .file_stem()
-        .and_then(|stem| stem.to_str());
-    if stem.is_some_and(|stem| stem.eq_ignore_ascii_case("hoi4")) {
-        return Some(Kind::Hoi4);
-    }
-    None
 }
 
 /// 任务对账等库外场景按应用配置判定适配器；游戏不存在或未适配时返回 None。
@@ -138,7 +133,7 @@ pub fn analyze(
         return Err("MOD_INVALID: 整合包名称或模组列表无效".into());
     }
     let kind = kind_by_game(game)?;
-    if run.as_ref().is_some_and(|r| r.events.is_some()) && kind != Kind::Hoi4 {
+    if run.as_ref().is_some_and(|r| r.events.is_some()) && !kind.profile()?.deep_analysis {
         return Err("MOD_UNSUPPORTED: 仅支持 HOI4 事件分析".into());
     }
     let records = load_records(&packs_path(kind))?;
@@ -154,7 +149,7 @@ pub fn analyze(
         return Ok(analysis::analyze(&entries, &pack.mod_ids, run));
     }
     let (entries, warnings) = match kind {
-        Kind::Hoi4 => hoi4::scan(&hoi4::data_dir(documents_dir))?,
+        Kind::Paradox(p) => paradox::scan(p, &p.data_dir(documents_dir))?,
         // 内置根不可从库外定位且 builtin 条目不可被引用，分析时省略。
         Kind::Cities => cs::scan_user_only()?,
     };
@@ -249,9 +244,9 @@ pub(super) fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 pub fn state(lib: &Library, game: &str, documents_dir: &Path) -> Result<ModState, String> {
     let (_, kind) = require_game(lib, game)?;
     let (game_dir, mods, warnings) = match kind {
-        Kind::Hoi4 => {
-            let dir = hoi4::data_dir(documents_dir);
-            let (mods, warnings) = hoi4::scan(&dir)?;
+        Kind::Paradox(p) => {
+            let dir = p.data_dir(documents_dir);
+            let (mods, warnings) = paradox::scan(p, &dir)?;
             (dir, mods, warnings)
         }
         Kind::Cities => {
@@ -353,8 +348,8 @@ pub fn lock_content(
     pack: &Modpack,
 ) -> Result<revisions::Locks, String> {
     let entries = match require_game(lib, game)?.1 {
-        Kind::Hoi4 => {
-            let (entries, _) = hoi4::scan(&hoi4::data_dir(documents))?;
+        Kind::Paradox(p) => {
+            let (entries, _) = paradox::scan(p, &p.data_dir(documents))?;
             entries
         }
         Kind::Cities => {
@@ -449,12 +444,9 @@ pub fn import_mod(
 ) -> Result<String, String> {
     let (_, kind) = require_game(lib, game)?;
     match kind {
-        Kind::Hoi4 => import::install(
-            &hoi4::data_dir(documents_dir),
-            source,
-            local_name,
-            paradox_id,
-        ),
+        Kind::Paradox(p) => {
+            import::install(&p.data_dir(documents_dir), source, local_name, paradox_id)
+        }
         Kind::Cities => {
             if paradox_id.is_some() {
                 return Err("MOD_INVALID: 当前游戏不支持平台 ID 安装".into());
@@ -529,26 +521,25 @@ pub fn active(
     known: Option<&str>,
 ) -> Result<impl Serialize, String> {
     let (_, kind) = require_game(lib, game)?;
-    if kind != Kind::Hoi4 {
-        return Err("MOD_UNSUPPORTED: 当前游戏不支持读取启用列表".into());
-    }
-    hoi4::active(&hoi4::data_dir(documents), known, || {
+    let p = kind.profile()?;
+    paradox::active(p, &p.data_dir(documents), known, || {
         load_records(&packs_path(kind))
     })
 }
 
-fn apply_hoi4(
+fn apply_paradox(
+    p: adapters::Profile,
     documents_dir: &Path,
     record: &revisions::Record,
-) -> Result<hoi4::AppliedConfig, String> {
+) -> Result<AppliedConfig, String> {
     let pack = &record.pack;
-    let game_dir = hoi4::data_dir(documents_dir);
+    let game_dir = p.data_dir(documents_dir);
     if let Some(locks) = &record.current().locks {
         let entries = revisions::entries(&revisions::object_dir(), locks)?;
         analysis::dependencies(&entries, &pack.mod_ids).launch_check()?;
-        hoi4::apply_entries(&game_dir, pack, &entries)
+        paradox::apply_entries(&game_dir, pack, &entries)
     } else {
-        hoi4::apply(&game_dir, pack)
+        paradox::apply(p, &game_dir, pack)
     }
 }
 
@@ -561,21 +552,17 @@ pub fn toggle(
     enable_id: Option<&str>,
     disable_index: Option<usize>,
 ) -> Result<(), String> {
-    if require_game(lib, game)?.1 != Kind::Hoi4 {
-        return Err("MOD_UNSUPPORTED: 游戏未适配".into());
-    }
-    hoi4::toggle(&hoi4::data_dir(documents), known, enable_id, disable_index)
+    let p = require_game(lib, game)?.1.profile()?;
+    paradox::toggle(p, &p.data_dir(documents), known, enable_id, disable_index)
 }
 
 /// 明确选择整合包后应用；空名称清空启用列表，校验失败时不替换配置。
 pub fn apply(lib: &Library, game: &str, documents: &Path, name: &str) -> Result<(), String> {
     let (_, kind) = require_game(lib, game)?;
-    if kind != Kind::Hoi4 {
-        return Err("MOD_UNSUPPORTED: 当前游戏不支持切换整合包".into());
-    }
+    let p = kind.profile()?;
     if name.is_empty() {
-        hoi4::apply_entries(
-            &hoi4::data_dir(documents),
+        paradox::apply_entries(
+            &p.data_dir(documents),
             &Modpack {
                 name: String::new(),
                 mod_ids: vec![],
@@ -583,7 +570,7 @@ pub fn apply(lib: &Library, game: &str, documents: &Path, name: &str) -> Result<
             &[],
         )?;
     } else {
-        apply_hoi4(documents, &read_record(kind, name)?)?;
+        apply_paradox(p, documents, &read_record(kind, name)?)?;
     }
     Ok(())
 }
@@ -606,7 +593,7 @@ pub fn launch(
     let record = read_record(kind, name)?;
     let pack = &record.pack;
     let applied = match kind {
-        Kind::Hoi4 => apply_hoi4(documents_dir, &record)?,
+        Kind::Paradox(p) => apply_paradox(p, documents_dir, &record)?,
         Kind::Cities => {
             // 启用键只认本机真实目录；锁定快照仅保留修订历史，
             // 应用前以扫描校验引用齐全，进程守卫在 cs::apply_ids 内。

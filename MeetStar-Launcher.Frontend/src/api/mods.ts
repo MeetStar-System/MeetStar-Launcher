@@ -10,9 +10,31 @@ import type {
   ModState,
 } from '../types'
 
-/** 当前有 Mod 管理适配的游戏。 */
-export function supportsMods(app: LauncherApp): boolean {
-  return /(?:^|[\\/])hoi4(?:\.exe)?$/i.test(app.executablePath)
+/** 宿主开放的模组管理入口与分析能力。 */
+export interface ModAdapter {
+  executable: string
+  gameId: string
+  steamAppId: number
+  directory: string
+  deepAnalysis: boolean
+}
+
+/** 注册表读取失败时由调用方隐藏入口并记录错误。 */
+export function loadModAdapters(): Promise<ModAdapter[]> {
+  return invokeCommand('mods_adapters')
+}
+
+/** 按程序名识别入口，未登记时返回 undefined。 */
+export function modAdapter(
+  app: LauncherApp | null | undefined,
+  adapters: ModAdapter[],
+): ModAdapter | undefined {
+  const stem = app?.executablePath
+    .split(/[\\/]/)
+    .pop()
+    ?.toLowerCase()
+    .replace(/\.exe$/, '')
+  return adapters.find((item) => item.executable === stem)
 }
 
 /** 游戏当前配置，文件缺失与明确停用分别由 configured 和 entries 表示。 */

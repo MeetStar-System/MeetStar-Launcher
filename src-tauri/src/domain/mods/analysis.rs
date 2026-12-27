@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::Serialize;
 
-use super::{content, hoi4::Entry};
+use super::{content, Entry};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

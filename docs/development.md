@@ -43,7 +43,7 @@
 
 设置页按功能分组，组内使用分隔线。外观分区通过预览图选择主题和窗口材质，下方依次是强调色、背景和首页文字。缩略预览直接使用当前外观参数、首页文案和本地壁纸 URL，不写入独立配置，也不改变其他页面的背景。验证时切换六个分区，检查深浅主题、窄窗口换行、图片与「无」切换、文字预览和滚动复位。
 
-Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，HOI4 的文件格式由该目录中的适配实现维护。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，平台页面负责账号订阅和下载。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
+Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，adapters.rs 按可执行文件注册游戏标识、Steam 应用、用户目录和分析能力。paradox.rs 负责 HOI4 与 EU4 的描述文件和加载配置。游戏库入口按宿主返回的能力显示，宿主对每次操作重新识别游戏。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，平台页面负责账号订阅和下载。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
 
 整合包预检由 domain/mods 在库锁外读取已保存修订、任务及本机内容，返回前核对记录 ID 与修订号。预检只读，启动仍由游戏适配器复核。锁定包缺少快照时，锁定操作保留已校验的目标快照，只从本机补齐摘要匹配的缺失内容，整包目标哈希保持不变。模组首页按 HOI4 的 dlc_load.json 中 enabled_mods 展示当前顺序，窗口聚焦与页面可见时定时复查官启修改。选择整合包立即应用，停用全部须确认。二级整合包编辑器的切换和保存只影响草稿与修订，显式按包启动时仍应用所选顺序；HOI4 普通包共享本机内容，锁定包使用独立校验的快照，游戏设置与存档仍共享。
 
@@ -113,7 +113,8 @@ MeetStar-Launcher/
       │  │  ├─ revisions.rs          整合包修订与内容快照
       │  │  ├─ tasks.rs              下载任务与模组安装关联
       │  │  ├─ online.rs             在线平台详情与页面入口
-      │  │  └─ hoi4.rs               HOI4 本地与创意工坊适配、加载配置
+      │  │  ├─ adapters.rs           游戏识别、存储标识与功能范围
+      │  │  └─ paradox.rs            HOI4、EU4 本地与创意工坊适配、加载配置
       │  ├─ covers.rs                封面
       │  ├─ artwork.rs               hero 图
       │  ├─ avatar.rs                头像
@@ -180,6 +181,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - Steam 安装刷新：模组页可见时每 1.5 秒检查配置，约每 4.5 秒跳过 known 重新读取安装目录。整合包编辑器空闲可见时每 4.5 秒检查目录，窗口恢复焦点时立即复查。列表或扫描警告变化会使旧报告过期并重新执行已打开的预检，保留当前草稿和游戏启用状态。
 - 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions }`，entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
 - 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入 HOI4 配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
+- `mods_adapters()` 返回支持启停的游戏列表，每项含 executable（不含 .exe）、gameId、steamAppId、directory（文档目录下 Paradox Interactive 的子目录）、deepAnalysis（HOI4 专属分析）。
 - Mod：`mods_state(game)` 返回 `{ mods, packs, dataDirectory, warnings, lockedPacks }`；`modpack_save(game, pack, originalName?)` 与 `modpack_delete(game, name)` 返回整合包列表。`launch_app(name, modpack?)` 指定整合包时检查已声明依赖，重新扫描或校验锁定快照，按顺序写入 HOI4 的 `dlc_load.json`，备份至同目录 `dlc_load.json.msl.bak`，保留 DLC 与其他字段。未指定整合包时使用游戏现有配置。
 - 整合包更新：编辑器「与清单比较」通过 `modpack_preview(game, pack)` 打开原生选择器，取消返回 null。宿主在库锁外预检，返回 token、当前修订、候选清单、锁及逐项状态。宿主只保留最近一次预览的路径、文件摘要和目标修订标识。前端按共同项的最长递增子序列标出移动项。`modpack_update(game, token, unlock)` 在库锁内复核游戏、记录、修订与文件摘要，过期或解除锁定未确认时报 MOD_INVALID，写入失败报 MOD_IO。保留本地包名，内容有变化时追加修订，游戏当前配置由显式切包或启动时应用。
 - 整合包补装跟踪由宿主预检与任务存储负责。modpack_check 条目增加 revision（记录与修订标识）、subscribed（当前 Steam 缓存状态，未知为 null）及 subscriptionError。modpack_track_missing(game, pack, revision, ids) 在库锁外重查缺失项，提交前核对记录与修订，在任务锁内一次写入，返回 { added, reused, skipped }。仅登记 Steam 和 Paradox 跟踪，不改变订阅。过期或超限返回 MOD_INVALID，读写失败返回 MOD_IO。

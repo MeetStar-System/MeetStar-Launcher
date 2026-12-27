@@ -446,9 +446,9 @@ struct SteamworksApi {
 /// 取票与订阅查询全程持锁：Init/Shutdown 是进程级单例状态，并发取票会互相踩。
 static STEAM_LOCK: Mutex<()> = Mutex::new(());
 
-/// 只读查询随包 SteamUGC v016 的 HOI4 订阅；离线及接口不匹配时保留本地扫描。
+/// 只读查询随包 SteamUGC v016 的指定游戏订阅；离线及接口不匹配时保留本地扫描。
 #[cfg(target_os = "windows")]
-pub(super) fn workshop_subscriptions() -> Result<Vec<String>, String> {
+pub(super) fn workshop_subscriptions(expected_app_id: u32) -> Result<Vec<String>, String> {
     use libloading::Library;
     use std::sync::OnceLock;
     type Interface = unsafe extern "C" fn() -> *mut c_void;
@@ -502,7 +502,7 @@ pub(super) fn workshop_subscriptions() -> Result<Vec<String>, String> {
             .map_err(|_| MISSING)?;
         let previous = ["SteamAppId", "SteamGameId"].map(|key| (key, std::env::var_os(key)));
         for (key, _) in &previous {
-            std::env::set_var(key, "394360");
+            std::env::set_var(key, expected_app_id.to_string());
         }
         let initialized = init();
         for (key, value) in previous {
@@ -519,7 +519,7 @@ pub(super) fn workshop_subscriptions() -> Result<Vec<String>, String> {
             let user = user();
             let ugc = ugc();
             if utils.is_null()
-                || app_id(utils) != 394360
+                || app_id(utils) != expected_app_id
                 || user.is_null()
                 || !logged_on(user)
                 || ugc.is_null()
@@ -549,7 +549,7 @@ pub(super) fn workshop_subscriptions() -> Result<Vec<String>, String> {
 #[test]
 #[ignore = "需要 Steam 登录并拥有 HOI4"]
 fn live_workshop_subscriptions() {
-    let ids = workshop_subscriptions().unwrap();
+    let ids = workshop_subscriptions(394360).unwrap();
     assert!(ids.iter().all(|id| id.parse::<u64>().is_ok()));
     assert_eq!(
         ids.iter().collect::<std::collections::HashSet<_>>().len(),

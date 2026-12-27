@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::manifest::numeric_id;
 
-/// Steam 公开条目元数据；仅返回 HOI4 的可用条目。
+/// Steam 公开条目元数据；仅返回当前游戏 的可用条目。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkshopDetails {
@@ -33,44 +33,11 @@ struct PublishedFile {
     title: String,
 }
 
-/// Steam 工坊条目所属游戏；决定详情接口的应用过滤与页面链接。
-#[derive(Debug, Clone, Copy)]
-pub enum WorkshopGame {
-    Hoi4,
-    Cities,
-}
-
-impl WorkshopGame {
-    fn app_id(self) -> u32 {
-        match self {
-            WorkshopGame::Hoi4 => 394360,
-            WorkshopGame::Cities => 255710,
-        }
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            WorkshopGame::Hoi4 => "HOI4",
-            WorkshopGame::Cities => "都市天际线",
-        }
-    }
-
-    /// 命令层传游戏名；未知游戏按 HOI4 兼容处理前先由调用方判定。
-    pub(crate) fn from_game_name(game: &str) -> Option<WorkshopGame> {
-        match super::mod_kind_for(game) {
-            Ok(Some(super::Kind::Hoi4)) => Some(WorkshopGame::Hoi4),
-            Ok(Some(super::Kind::Cities)) => Some(WorkshopGame::Cities),
-            _ => None,
-        }
-    }
-}
-
 /// 查询 Steam 公开详情。网络或响应错误返回 MOD_IO，无效或其他游戏条目返回 MOD_INVALID。
 pub fn lookup(game: &str, id: &str) -> Result<WorkshopDetails, String> {
-    let workshop_game =
-        WorkshopGame::from_game_name(game).ok_or("MOD_UNSUPPORTED: 当前游戏尚未适配")?;
+    let workshop_game = super::mod_kind_for(game)?.ok_or("MOD_UNSUPPORTED: 当前游戏尚未适配")?;
     let app_id = workshop_game.app_id();
-    let label = workshop_game.label();
+    let label = workshop_game.storage_id();
     lookup_in_game(id, app_id, label)
 }
 
@@ -137,7 +104,7 @@ fn page_url(source: &str, id: Option<&str>, app_id: u32) -> Result<String, Strin
 
 /// 打开固定平台域名下的页面，系统关联浏览器启动失败返回 MOD_IO。
 pub fn open_page(game: &str, source: &str, id: Option<&str>) -> Result<(), String> {
-    let app_id = WorkshopGame::from_game_name(game)
+    let app_id = super::mod_kind_for(game)?
         .ok_or("MOD_UNSUPPORTED: 当前游戏尚未适配")?
         .app_id();
     let url = page_url(source, id, app_id)?;
@@ -202,7 +169,9 @@ mod tests {
 }
 
 /// 当前 Steam 登录用户的工坊缓存；未登录或没有缓存时由界面提示手动同步。
-pub(super) fn cached_subscriptions() -> Result<Option<Vec<String>>, String> {
+pub(super) fn cached_subscriptions(app_id: u32) -> Result<Option<Vec<String>>, String> {
+    #[cfg(not(target_os = "windows"))]
+    let _ = app_id;
     #[cfg(target_os = "windows")]
     {
         use winreg::{enums::HKEY_CURRENT_USER, RegKey};
@@ -221,7 +190,8 @@ pub(super) fn cached_subscriptions() -> Result<Option<Vec<String>>, String> {
         let path = root
             .join("userdata")
             .join(user.to_string())
-            .join("ugc/394360_subscriptions.vdf");
+            .join("ugc")
+            .join(format!("{app_id}_subscriptions.vdf"));
         let file = match std::fs::File::open(path) {
             Ok(file) => file,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -231,14 +201,14 @@ pub(super) fn cached_subscriptions() -> Result<Option<Vec<String>>, String> {
         file.take(4 * 1024 * 1024 + 1)
             .read_to_string(&mut text)
             .map_err(|e| format!("MOD_IO: {e}"))?;
-        parse_subscriptions(&text).map(Some)
+        parse_subscriptions(&text, app_id).map(Some)
     }
     #[cfg(not(target_os = "windows"))]
     Ok(None)
 }
 
 #[cfg(any(target_os = "windows", test))]
-fn parse_subscriptions(text: &str) -> Result<Vec<String>, String> {
+fn parse_subscriptions(text: &str, expected: u32) -> Result<Vec<String>, String> {
     let invalid = "MOD_IO: Steam 订阅缓存无效";
     let mut ids = Vec::new();
     let mut valid_game = false;
@@ -253,7 +223,10 @@ fn parse_subscriptions(text: &str) -> Result<Vec<String>, String> {
             _ => {
                 let mut fields = line.split('"').skip(1).step_by(2);
                 match (depth, fields.next(), fields.next()) {
-                    (1, Some("appid"), Some("394360")) => valid_game = true,
+                    (1, Some("appid"), Some(value)) if value.parse::<u32>() == Ok(expected) => {
+                        valid_game = true
+                    }
+                    (1, Some("appid"), _) => return Err(invalid.into()),
                     (2, Some("publishedfileid"), Some(id)) if numeric_id(id) => {
                         ids.push(id.to_owned())
                     }
@@ -275,7 +248,11 @@ fn parse_subscriptions(text: &str) -> Result<Vec<String>, String> {
 fn subscription_cache_requires_game_and_complete_blocks() {
     let text =
         "\"subscribedfiles\"\n{\n\"appid\" \"394360\"\n\"0\"\n{\n\"publishedfileid\" \"123\"\n}\n}";
-    assert_eq!(parse_subscriptions(text).unwrap(), ["123"]);
-    assert!(parse_subscriptions(&text.replace("394360", "123")).is_err());
-    assert!(parse_subscriptions(&text[..text.len() - 1]).is_err());
+    assert_eq!(parse_subscriptions(text, 394360).unwrap(), ["123"]);
+    assert_eq!(
+        parse_subscriptions(&text.replace("394360", "236850"), 236850).unwrap(),
+        ["123"]
+    );
+    assert!(parse_subscriptions(&text.replace("394360", "236850"), 394360).is_err());
+    assert!(parse_subscriptions(&text[..text.len() - 1], 394360).is_err());
 }

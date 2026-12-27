@@ -25,7 +25,7 @@ import LibraryView from './pages/library/LibraryView'
 import ActiveModsView from './pages/mods/ActiveModsView'
 import type { ModsViewHandle } from './pages/mods/ModsView'
 import DownloadsView from './pages/downloads/DownloadsView'
-import { supportsMods } from './api/mods'
+import { loadModAdapters, modAdapter, type ModAdapter } from './api/mods'
 import SettingsView, {
   readSettingsSection,
   type SettingsSection,
@@ -345,6 +345,18 @@ function LauncherApp() {
       return nextHistory
     })
   }, [rememberScroll])
+  const [modAdapters, setModAdapters] = useState<ModAdapter[]>([])
+  useEffect(() => {
+    let disposed = false
+    void loadModAdapters()
+      .then((items) => {
+        if (!disposed) setModAdapters(items)
+      })
+      .catch(console.error)
+    return () => {
+      disposed = true
+    }
+  }, [])
   const [modsGameName, setModsGameName] = useState<string | null>(null)
   const requestView = useCallback(
     (next: View) => {
@@ -1477,7 +1489,7 @@ function LauncherApp() {
                     className="home-launch home-mods-actions"
                     data-layout-motion
                   >
-                    {supportsMods(selected) && (
+                    {modAdapter(selected, modAdapters) && (
                       <Btn
                         className="home-mods-btn"
                         disabled={launching !== null}
@@ -1522,6 +1534,7 @@ function LauncherApp() {
           {modsGameName !== null && modsGame && (
             <div className="mods-overlay">
               <ActiveModsView
+                deepAnalysis={modAdapter(modsGame, modAdapters)?.deepAnalysis === true}
                 ref={modsRef}
                 onLaunchCurrent={() => void onLaunch(modsGame)}
                 onTasks={() => {

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::{content, descriptor, hoi4, Modpack};
+use super::{content, descriptor, paradox, Entry, Modpack};
 
 pub(super) type Locks = BTreeMap<String, String>;
 
@@ -127,7 +127,7 @@ fn verified(root: &Path, hash: &str) -> Result<descriptor::Details, String> {
     Ok(details)
 }
 
-fn snapshot(root: &Path, entry: &hoi4::Entry) -> Result<String, String> {
+fn snapshot(root: &Path, entry: &Entry) -> Result<String, String> {
     let source = entry
         .content
         .as_ref()
@@ -159,7 +159,7 @@ fn snapshot(root: &Path, entry: &hoi4::Entry) -> Result<String, String> {
     Ok(hash)
 }
 
-pub(super) fn lock(root: &Path, entries: &[hoi4::Entry], pack: &Modpack) -> Result<Locks, String> {
+pub(super) fn lock(root: &Path, entries: &[Entry], pack: &Modpack) -> Result<Locks, String> {
     let mut locks = BTreeMap::new();
     for id in &pack.mod_ids {
         let entry = entries
@@ -173,7 +173,7 @@ pub(super) fn lock(root: &Path, entries: &[hoi4::Entry], pack: &Modpack) -> Resu
 
 pub(super) fn restore_missing(
     root: &Path,
-    entries: &[hoi4::Entry],
+    entries: &[Entry],
     expected: &Locks,
 ) -> Result<Locks, String> {
     for (id, hash) in expected {
@@ -201,7 +201,7 @@ pub(super) fn restore_missing(
     Ok(expected.clone())
 }
 
-pub(super) fn entries(root: &Path, locks: &Locks) -> Result<Vec<hoi4::Entry>, String> {
+pub(super) fn entries(root: &Path, locks: &Locks) -> Result<Vec<Entry>, String> {
     locks
         .iter()
         .map(|(id, hash)| {
@@ -212,7 +212,7 @@ pub(super) fn entries(root: &Path, locks: &Locks) -> Result<Vec<hoi4::Entry>, St
                     details.dependencies = inner.dependencies;
                 }
             }
-            hoi4::snapshot_entry(id, hash, path, details)
+            paradox::snapshot_entry(id, hash, path, details)
         })
         .collect()
 }

@@ -352,6 +352,12 @@ pub fn modpack_rollback(
     })
 }
 
+/// 返回支持当前启用配置管理的游戏适配器。
+#[tauri::command]
+pub fn mods_adapters() -> impl serde::Serialize {
+    mods::PROFILES
+}
+
 /// 获取游戏用户目录中的模组和已保存整合包，目录读取失败时返回 MOD_IO。
 #[tauri::command]
 pub async fn mods_state(app: AppHandle, game: String) -> Result<ModState, String> {
@@ -426,10 +432,7 @@ pub async fn mods_subscriptions(app: AppHandle, game: String) -> Result<Vec<Stri
         let kind = with_library(&state, |lib| {
             mods::require_game(lib, &game).map(|(_, kind)| kind)
         })?;
-        if kind != mods::Kind::Hoi4 {
-            return Err("MOD_UNSUPPORTED: 游戏未适配".into());
-        }
-        crate::domain::account::workshop_subscriptions()
+        crate::domain::account::workshop_subscriptions(kind.profile()?.steam_app_id)
     })
     .await
     .map_err(|e| format!("MOD_IO: {e}"))?

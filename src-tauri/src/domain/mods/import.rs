@@ -1,4 +1,4 @@
-//! HOI4 模组导入。先在目标卷的隔离临时目录复制或解压，验证后注册描述文件。
+//! Paradox 模组导入。先在目标卷的隔离临时目录复制或解压，验证后注册描述文件。
 
 use std::fs;
 use std::io::{self, Read};
@@ -413,7 +413,8 @@ mod tests {
         assert!(game
             .join("mod/msl_paradox_123/common/example.txt")
             .is_file());
-        let (entries, _) = super::super::hoi4::scan(&game).unwrap();
+        let (entries, _) =
+            super::super::paradox::scan(super::super::adapters::HOI4, &game).unwrap();
         assert!(entries
             .iter()
             .any(|entry| entry.info.id == "paradox:123" && entry.info.is_available));

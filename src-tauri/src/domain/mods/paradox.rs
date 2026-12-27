@@ -1,4 +1,4 @@
-//! HOI4 本地描述文件与 Steam 创意工坊适配。用户显式应用或启动整合包时写入游戏用户目录。
+//! HOI4、EU4 本地描述文件与 Steam 创意工坊适配。用户显式应用或启动整合包时写入游戏用户目录。
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use super::{atomic_write, descriptor, InstalledMod, Modpack};
 use crate::domain::steam;
 
-const APP_ID: &str = "394360";
+use super::{adapters::Profile, AppliedConfig, Entry};
 const GENERATED_MARKER: &str = "# MeetStar Launcher managed workshop descriptor\n";
 
 pub(super) fn snapshot_entry(
@@ -51,20 +51,6 @@ pub(super) fn snapshot_entry(
 fn locked_reference(id: &str, hash: &str) -> String {
     let unique = format!("{:x}", md5::Md5::digest(id.as_bytes()));
     format!("mod/msl_locked_{unique}_{hash}.mod")
-}
-
-pub(super) struct Entry {
-    pub info: InstalledMod,
-    pub(super) reference: String,
-    pub(super) generated: Option<String>,
-    pub(super) content: Option<PathBuf>,
-    pub(super) details: descriptor::Details,
-}
-
-pub(super) fn data_dir(documents_dir: &Path) -> PathBuf {
-    documents_dir
-        .join("Paradox Interactive")
-        .join("Hearts of Iron IV")
 }
 
 fn children(path: &Path) -> Result<Vec<PathBuf>, String> {
@@ -252,7 +238,7 @@ fn collect_entries(
     Ok((entries, warnings))
 }
 
-pub(super) fn scan(game_dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
+pub(super) fn scan(profile: Profile, game_dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
     let workshop_dirs: Vec<_> = steam::libraries()
         .into_iter()
         .map(|library| {
@@ -260,7 +246,7 @@ pub(super) fn scan(game_dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String>
                 .join("steamapps")
                 .join("workshop")
                 .join("content")
-                .join(APP_ID)
+                .join(profile.steam_app_id.to_string())
         })
         .collect();
     collect_entries(game_dir, &workshop_dirs)
@@ -340,6 +326,7 @@ fn active_entry(game_dir: &Path, reference: String) -> ActiveEntry {
 
 // 轮询只读配置和当前用户订阅缓存，内容变化时才重扫目录。
 pub(super) fn active(
+    profile: Profile,
     game_dir: &Path,
     known: Option<&str>,
     records: impl FnOnce() -> Result<Vec<super::revisions::Record>, String>,
@@ -363,7 +350,7 @@ pub(super) fn active(
     if refs.len() > 2000 {
         return Err("MOD_IO: 启用模组超过 2000 项".into());
     }
-    let cache = super::online::cached_subscriptions();
+    let cache = super::online::cached_subscriptions(profile.steam_app_id);
     let fingerprint =
         serde_json::to_vec(&(configured, &refs, &cache)).map_err(|e| format!("MOD_IO: {e}"))?;
     let revision = format!("{:x}", sha2::Sha256::digest(fingerprint));
@@ -374,7 +361,8 @@ pub(super) fn active(
         .into_iter()
         .map(|r| active_entry(game_dir, r))
         .collect();
-    let (installed, mut warnings) = scan(game_dir).unwrap_or_else(|reason| (vec![], vec![reason]));
+    let (installed, mut warnings) =
+        scan(profile, game_dir).unwrap_or_else(|reason| (vec![], vec![reason]));
     // 快照描述文件的名称以原始 ID 摘要标识同一模组，防止与已安装版本重复展示。
     if entries
         .iter()
@@ -436,22 +424,6 @@ pub(super) fn active(
     }))
 }
 
-pub(super) struct AppliedConfig {
-    pub(super) path: PathBuf,
-    pub(super) previous: Option<Vec<u8>>,
-}
-
-impl AppliedConfig {
-    /// 恢复启动前配置；恢复失败向调用方报告，备份仍保留。
-    pub(super) fn restore(self) -> Result<(), String> {
-        match self.previous {
-            Some(bytes) => atomic_write(&self.path, &bytes),
-            None => fs::remove_file(&self.path),
-        }
-        .map_err(|e| format!("MOD_IO: 恢复启动配置失败：{e}"))
-    }
-}
-
 fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.file_type().is_file() => {
@@ -495,6 +467,7 @@ pub(super) fn apply_entries(
 }
 
 pub(super) fn toggle(
+    profile: Profile,
     game_dir: &Path,
     known: &[String],
     enable_id: Option<&str>,
@@ -507,7 +480,7 @@ pub(super) fn toggle(
             write_selection(game_dir, &refs, &[], Some(known))?;
         }
         (Some(id), None) if refs.len() < 2000 => {
-            let (entries, _) = scan(game_dir)?;
+            let (entries, _) = scan(profile, game_dir)?;
             let entry = entries
                 .iter()
                 .find(|e| e.info.id == id && e.info.is_available)
@@ -576,8 +549,12 @@ fn write_selection(
     Ok(AppliedConfig { path, previous })
 }
 
-pub(super) fn apply(game_dir: &Path, pack: &Modpack) -> Result<AppliedConfig, String> {
-    let (entries, _) = scan(game_dir)?;
+pub(super) fn apply(
+    profile: Profile,
+    game_dir: &Path,
+    pack: &Modpack,
+) -> Result<AppliedConfig, String> {
+    let (entries, _) = scan(profile, game_dir)?;
     super::analysis::dependencies(&entries, &pack.mod_ids).launch_check()?;
     apply_entries(game_dir, pack, &entries)
 }
@@ -587,11 +564,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn eu4_selection_preserves_other_settings_and_game() {
+        use super::super::adapters::{EU4, HOI4};
+        let temp = tempfile::tempdir().unwrap();
+        let game = EU4.data_dir(temp.path());
+        let other = HOI4.data_dir(temp.path());
+        fs::create_dir_all(game.join("mod/local")).unwrap();
+        fs::write(
+            game.join("mod/test.mod"),
+            r#"name="Example" path="mod/local" unknown={ x=1 }"#,
+        )
+        .unwrap();
+        let file = game.join("dlc_load.json");
+        let initial = r#"{"enabled_mods":[],"disabled_dlcs":["keep"],"unknown":7}"#;
+        fs::write(&file, initial).unwrap();
+        let pack = Modpack {
+            name: "test".into(),
+            mod_ids: vec!["local:test.mod".into()],
+        };
+        let saved = apply(EU4, &game, &pack).unwrap();
+        let selected = active(EU4, &game, None, || Ok(vec![])).unwrap().unwrap();
+        assert_eq!(selected.entries[0].reference, "mod/test.mod");
+        toggle(EU4, &game, &["mod/test.mod".into()], None, Some(0)).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&fs::read(&file).unwrap()).unwrap(),
+            serde_json::from_str::<Value>(initial).unwrap()
+        );
+        saved.restore().unwrap();
+        assert_eq!(fs::read_to_string(file).unwrap(), initial);
+        assert!(!other.exists());
+    }
+
+    #[test]
     fn active_tracks_external_edits_and_preserves_unrecognized_references() {
         let temp = tempfile::tempdir().unwrap();
         let game = temp.path();
         let config = game.join("dlc_load.json");
-        let read = || active(game, None, || Ok(vec![])).unwrap().unwrap();
+        let read = || {
+            active(super::super::adapters::HOI4, game, None, || Ok(vec![]))
+                .unwrap()
+                .unwrap()
+        };
         assert!(!read().configured);
         fs::create_dir_all(game.join("mod/local")).unwrap();
         fs::write(
@@ -609,28 +622,47 @@ mod tests {
             r#"{"enabled_mods":["mod/test.mod"],"disabled_dlcs":["keep"],"other":7}"#,
         )
         .unwrap();
-        let current = active(game, None, records).unwrap().unwrap();
+        let current = active(super::super::adapters::HOI4, game, None, records)
+            .unwrap()
+            .unwrap();
         assert!(current.packs[0].matches);
         assert_eq!(current.entries[0].name.as_deref(), Some("Example"));
         assert!(current.entries[0].available);
         let known = vec!["mod/test.mod".to_owned()];
-        assert!(active(game, Some(&current.revision), || panic!())
-            .unwrap()
-            .is_none());
+        assert!(active(
+            super::super::adapters::HOI4,
+            game,
+            Some(&current.revision),
+            || panic!()
+        )
+        .unwrap()
+        .is_none());
         fs::write(&config,r#"{"enabled_mods":["mod/../test.mod","mod/missing.mod"],"disabled_dlcs":["keep"],"other":7}"#).unwrap();
-        let changed = active(game, Some(&current.revision), records)
-            .unwrap()
-            .unwrap();
+        let changed = active(
+            super::super::adapters::HOI4,
+            game,
+            Some(&current.revision),
+            records,
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(changed.entries.len(), 2);
         assert!(changed.entries.iter().all(|r| !r.available));
         assert!(!changed.packs[0].matches);
-        assert!(toggle(game, &known, None, Some(0)).is_err());
+        assert!(toggle(super::super::adapters::HOI4, game, &known, None, Some(0)).is_err());
         let before = changed
             .entries
             .iter()
             .map(|e| e.reference.clone())
             .collect::<Vec<_>>();
-        toggle(game, &before, Some("local:test.mod"), None).unwrap();
+        toggle(
+            super::super::adapters::HOI4,
+            game,
+            &before,
+            Some("local:test.mod"),
+            None,
+        )
+        .unwrap();
         let after = read()
             .entries
             .into_iter()
@@ -640,7 +672,7 @@ mod tests {
             after,
             ["mod/../test.mod", "mod/missing.mod", "mod/test.mod"]
         );
-        toggle(game, &after, None, Some(1)).unwrap();
+        toggle(super::super::adapters::HOI4, game, &after, None, Some(1)).unwrap();
         assert_eq!(read().entries[1].reference, "mod/test.mod");
         apply_entries(
             game,
@@ -656,7 +688,7 @@ mod tests {
         assert_eq!(value["disabled_dlcs"], json!(["keep"]));
         assert_eq!(value["other"], 7);
         fs::write(&config, "{").unwrap();
-        assert!(active(game, None, records).is_err());
+        assert!(active(super::super::adapters::HOI4, game, None, records).is_err());
         assert!(apply_entries(game, &pack, &[]).is_err());
         assert_eq!(fs::read(&config).unwrap(), b"{");
     }

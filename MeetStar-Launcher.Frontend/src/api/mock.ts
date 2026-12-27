@@ -33,6 +33,13 @@ const DEMO_APPS: LauncherApp[] = [
     workingDirectory: 'C:\\Games\\Crusader Kings III\\binaries',
     iconPath: null,
   },
+  {
+    name: 'Europa Universalis IV',
+    executablePath: 'C:\\Games\\Europa Universalis IV\\eu4.exe',
+    arguments: null,
+    workingDirectory: 'C:\\Games\\Europa Universalis IV',
+    iconPath: null,
+  },
 ]
 
 const DEMO_EULA = `# Paradox Interactive - User Agreement
@@ -53,8 +60,6 @@ The Services are licensed, not sold.
 
 interface MockState {
   apps: LauncherApp[]
-  activeIds: string[]
-  packs: Modpack[]
   signedIn: boolean
   email: string
   remember: boolean
@@ -64,8 +69,6 @@ interface MockState {
 
 const state: MockState = {
   apps: DEMO_APPS.map((app) => ({ ...app })),
-  activeIds: ['local:demo.mod'],
-  packs: [{ name: 'Demo', modIds: ['steam:1001'] }],
   signedIn: true,
   email: 'tester@example.com',
   remember: true,
@@ -116,247 +119,284 @@ function profile() {
 }
 
 /** mock 支持的方法名（供测试断言），与 handlers 键一致 */
-const demoTracked = new Map<string, { id: string; game: string; source: string; itemId: string }>()
-const demoHistory = new Map<string, Modpack[]>()
-let pendingUpdate: Modpack | null = null
+function createModHandlers(directory: string) {
+  const state: { activeIds: string[]; packs: Modpack[] } = {
+    activeIds: ['local:demo.mod'],
+    packs: [{ name: 'Demo', modIds: ['steam:1001'] }],
+  }
+  const demoTracked = new Map<
+    string,
+    { id: string; game: string; source: string; itemId: string }
+  >()
+  const demoHistory = new Map<string, Modpack[]>()
+  let pendingUpdate: Modpack | null = null
 
-export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
-  list_apps: () => [...state.apps],
-  mods_active: (params) =>
-    params?.known === JSON.stringify(state.activeIds)
-      ? null
-      : {
-          revision: JSON.stringify(state.activeIds),
-          configured: true,
-          mods: DEMO_MODS,
-          warnings: [],
-          subscriptions: ['1001'],
-          entries: state.activeIds.map((reference) => ({
-            reference,
-            id: reference,
-            name: DEMO_MODS.find((mod) => mod.id === reference)?.name ?? null,
-            available: DEMO_MODS.some((mod) => mod.id === reference),
-          })),
-          packs: state.packs.map((pack) => ({
-            name: pack.name,
-            count: pack.modIds.length,
-            locked: false,
-            matches: JSON.stringify(pack.modIds) === JSON.stringify(state.activeIds),
-          })),
-        },
-  mods_subscriptions: () => ['1001', '1002'],
-  mods_toggle: (params) => {
-    if (JSON.stringify(params?.known) !== JSON.stringify(state.activeIds))
-      throw new Error('MOD_INVALID')
-    if (typeof params?.disableIndex === 'number') state.activeIds.splice(params.disableIndex, 1)
-    else if (typeof params?.enableId === 'string') state.activeIds.push(params.enableId)
-  },
-  mods_apply: (params) => {
-    if (params?.name === '') {
-      state.activeIds = []
-      return
-    }
-    const pack = state.packs.find((item) => item.name === params?.name)
-    if (!pack || pack.modIds.some((id) => !DEMO_MODS.some((mod) => mod.id === id)))
-      throw new Error('MOD_MISSING')
-    state.activeIds = [...pack.modIds]
-  },
-  mods_state: () => ({
-    mods: DEMO_MODS,
-    packs: state.packs,
-    warnings: [],
-    dataDirectory: 'C:\\Users\\tester\\Documents\\Paradox Interactive\\Hearts of Iron IV',
-  }),
-  modpack_save: (params) => {
-    const pack = params?.pack as Modpack
-    const original = params?.originalName
-    if (
-      !pack?.name.trim() ||
-      state.packs.some(
-        (item) => item.name.toLowerCase() === pack.name.toLowerCase() && item.name !== original,
-      )
-    ) {
-      throw 'MOD_INVALID: Invalid modpack'
-    }
-    state.packs = [
-      ...state.packs.filter((item) => item.name !== original),
-      { ...pack, modIds: [...pack.modIds] },
-    ]
-    return state.packs
-  },
-  modpack_delete: (params) => {
-    state.packs = state.packs.filter((pack) => pack.name !== params?.name)
-    return state.packs
-  },
-  mods_import: () => null,
-  modpack_track_missing: (params) => {
-    const game = String(params?.game)
-    const ids = params?.ids as string[]
-    const before = demoTracked.size
-    for (const ref of ids) {
-      const id = game + '/' + ref
-      const [source, itemId] = ref.split(':')
-      demoTracked.set(id, { game, id, source, itemId })
-    }
-    const added = demoTracked.size - before
-    return { added, reused: ids.length - added, skipped: 0 }
-  },
-  modpack_check: (params) =>
-    (params?.pack as Modpack).modIds.map((id) => ({
-      id,
-      revision: 'demo:1',
-      status: DEMO_MODS.some((mod) => mod.id === id && mod.isAvailable) ? 'installed' : 'missing',
-      expected: null,
-      actual: null,
-      detail: null,
-      taskId: demoTracked.get(String(params?.game) + '/' + id)?.id ?? null,
-    })),
-  mods_cancel_analysis: () => undefined,
-  mods_analyze: (params) => ({
-    orderChanges: [],
-    localisation: params?.eventRequest
-      ? {
-          files: 2,
-          definitions: 2,
-          truncated: false,
-          warnings: [],
-          groups: [
-            {
-              id: 'l_english · demo_title',
-              severity: 'review',
-              acrossMods: (params.pack as Modpack).modIds.length > 1,
-              mixedTypes: false,
-              identical: false,
-              locations: [0, 1].map((i) => ({
-                modId: (params.pack as Modpack).modIds[i] ?? (params.pack as Modpack).modIds[0],
-                path: 'localisation/demo_' + i + '.yml',
-                line: i + 2,
-                kind: 'l_english',
-                snippet: i ? 'A new campaign' : 'Campaign',
-                samePath: false,
-                replaced: false,
-              })),
-            },
-          ],
-        }
-      : undefined,
-    focuses: params?.eventRequest
-      ? { files: 1, definitions: 3, groups: [], warnings: [], truncated: false }
-      : undefined,
-    events: params?.eventRequest
-      ? {
-          files: 2,
-          definitions: 2,
-          truncated: false,
-          warnings: [],
-          groups: [
-            {
-              id: 'demo.1',
-              severity: 'high',
-              acrossMods: (params.pack as Modpack).modIds.length > 1,
-              mixedTypes: false,
-              identical: false,
-              locations: [0, 1].map((i) => ({
-                modId: (params.pack as Modpack).modIds[i] ?? (params.pack as Modpack).modIds[0],
-                path: 'events/demo_' + i + '.txt',
-                line: i + 4,
-                kind: 'country_event',
-                snippet: 'id = demo.1\ntitle = demo.title_' + i,
-                samePath: false,
-                replaced: false,
-              })),
-            },
-          ],
-        }
-      : undefined,
-    issues: [],
-    conflicts: [],
-    warnings: [],
-    suggestedOrder: (params?.pack as Modpack).modIds,
-  }),
-  modpack_preview: (params) => {
-    const pack = params?.pack as Modpack
-    const candidate = { name: pack.name, modIds: ['local:demo.mod', 'steam:1001', 'steam:1002'] }
-    pendingUpdate = candidate
-    const history = demoHistory.get(pack.name) ?? [pack]
-    demoHistory.set(pack.name, history)
-    return {
-      token: 'demo',
-      current: { number: history.length, timestamp: 0, pack, locks: null },
-      candidate,
-      locks: null,
-      items: mockHandlers.modpack_check({ pack: candidate }),
-    }
-  },
-  modpack_update: (params) => {
-    if (!pendingUpdate) throw new Error('MOD_INVALID')
-    const pack = pendingUpdate
-    pendingUpdate = null
-    if (params?.copyName) {
-      const copy = { ...pack, name: String(params.copyName) }
-      state.packs.push(copy)
-      demoHistory.set(copy.name, [copy])
-      return copy
-    }
-    demoHistory.get(pack.name)?.push(pack)
-    state.packs = state.packs.map((item) => (item.name === pack.name ? pack : item))
-    return pack
-  },
-  modpack_history: (params) =>
-    (
-      demoHistory.get(String(params?.name)) ??
-      state.packs.filter((pack) => pack.name === params?.name)
-    ).map((pack, index) => ({ number: index + 1, timestamp: 0, pack, locks: null })),
-  modpack_lock: () => state.packs,
-  modpack_rollback_preview: (params) => {
-    const history = demoHistory.get(String(params?.name))
-    const candidate = history?.[Number(params?.number) - 1]
-    if (!candidate || !history) throw new Error('MOD_INVALID')
-    return {
-      token: 'history',
-      current: { number: history.length, timestamp: 0, pack: history.at(-1), locks: null },
-      candidate,
-      locks: null,
-      items: mockHandlers.modpack_check({ pack: candidate }),
-    }
-  },
-  modpack_rollback: (params) => {
-    const history = demoHistory.get(String(params?.name))
-    const pack = history?.[Number(params?.number) - 1]
-    if (pack) {
-      history?.push(pack)
+  const handlers: typeof mockHandlers = {
+    mods_active: (params) =>
+      params?.known === JSON.stringify(state.activeIds)
+        ? null
+        : {
+            revision: JSON.stringify(state.activeIds),
+            configured: true,
+            mods: DEMO_MODS,
+            warnings: [],
+            subscriptions: ['1001'],
+            entries: state.activeIds.map((reference) => ({
+              reference,
+              id: reference,
+              name: DEMO_MODS.find((mod) => mod.id === reference)?.name ?? null,
+              available: DEMO_MODS.some((mod) => mod.id === reference),
+            })),
+            packs: state.packs.map((pack) => ({
+              name: pack.name,
+              count: pack.modIds.length,
+              locked: false,
+              matches: JSON.stringify(pack.modIds) === JSON.stringify(state.activeIds),
+            })),
+          },
+    mods_subscriptions: () => ['1001', '1002'],
+    mods_toggle: (params) => {
+      if (JSON.stringify(params?.known) !== JSON.stringify(state.activeIds))
+        throw new Error('MOD_INVALID')
+      if (typeof params?.disableIndex === 'number') state.activeIds.splice(params.disableIndex, 1)
+      else if (typeof params?.enableId === 'string') state.activeIds.push(params.enableId)
+    },
+    mods_apply: (params) => {
+      if (params?.name === '') {
+        state.activeIds = []
+        return
+      }
+      const pack = state.packs.find((item) => item.name === params?.name)
+      if (!pack || pack.modIds.some((id) => !DEMO_MODS.some((mod) => mod.id === id)))
+        throw new Error('MOD_MISSING')
+      state.activeIds = [...pack.modIds]
+    },
+    mods_state: () => ({
+      mods: DEMO_MODS,
+      packs: state.packs,
+      warnings: [],
+      dataDirectory: 'C:\\Users\\tester\\Documents\\Paradox Interactive\\' + directory,
+    }),
+    modpack_save: (params) => {
+      const pack = params?.pack as Modpack
+      const original = params?.originalName
+      if (
+        !pack?.name.trim() ||
+        state.packs.some(
+          (item) => item.name.toLowerCase() === pack.name.toLowerCase() && item.name !== original,
+        )
+      ) {
+        throw 'MOD_INVALID: Invalid modpack'
+      }
+      state.packs = [
+        ...state.packs.filter((item) => item.name !== original),
+        { ...pack, modIds: [...pack.modIds] },
+      ]
+      return state.packs
+    },
+    modpack_delete: (params) => {
+      state.packs = state.packs.filter((pack) => pack.name !== params?.name)
+      return state.packs
+    },
+    mods_import: () => null,
+    modpack_track_missing: (params) => {
+      const game = String(params?.game)
+      const ids = params?.ids as string[]
+      const before = demoTracked.size
+      for (const ref of ids) {
+        const id = game + '/' + ref
+        const [source, itemId] = ref.split(':')
+        demoTracked.set(id, { game, id, source, itemId })
+      }
+      const added = demoTracked.size - before
+      return { added, reused: ids.length - added, skipped: 0 }
+    },
+    modpack_check: (params) =>
+      (params?.pack as Modpack).modIds.map((id) => ({
+        id,
+        revision: 'demo:1',
+        status: DEMO_MODS.some((mod) => mod.id === id && mod.isAvailable) ? 'installed' : 'missing',
+        expected: null,
+        actual: null,
+        detail: null,
+        taskId: demoTracked.get(String(params?.game) + '/' + id)?.id ?? null,
+      })),
+    mods_cancel_analysis: () => undefined,
+    mods_analyze: (params) => ({
+      orderChanges: [],
+      localisation: params?.eventRequest
+        ? {
+            files: 2,
+            definitions: 2,
+            truncated: false,
+            warnings: [],
+            groups: [
+              {
+                id: 'l_english · demo_title',
+                severity: 'review',
+                acrossMods: (params.pack as Modpack).modIds.length > 1,
+                mixedTypes: false,
+                identical: false,
+                locations: [0, 1].map((i) => ({
+                  modId: (params.pack as Modpack).modIds[i] ?? (params.pack as Modpack).modIds[0],
+                  path: 'localisation/demo_' + i + '.yml',
+                  line: i + 2,
+                  kind: 'l_english',
+                  snippet: i ? 'A new campaign' : 'Campaign',
+                  samePath: false,
+                  replaced: false,
+                })),
+              },
+            ],
+          }
+        : undefined,
+      focuses: params?.eventRequest
+        ? { files: 1, definitions: 3, groups: [], warnings: [], truncated: false }
+        : undefined,
+      events: params?.eventRequest
+        ? {
+            files: 2,
+            definitions: 2,
+            truncated: false,
+            warnings: [],
+            groups: [
+              {
+                id: 'demo.1',
+                severity: 'high',
+                acrossMods: (params.pack as Modpack).modIds.length > 1,
+                mixedTypes: false,
+                identical: false,
+                locations: [0, 1].map((i) => ({
+                  modId: (params.pack as Modpack).modIds[i] ?? (params.pack as Modpack).modIds[0],
+                  path: 'events/demo_' + i + '.txt',
+                  line: i + 4,
+                  kind: 'country_event',
+                  snippet: 'id = demo.1\ntitle = demo.title_' + i,
+                  samePath: false,
+                  replaced: false,
+                })),
+              },
+            ],
+          }
+        : undefined,
+      issues: [],
+      conflicts: [],
+      warnings: [],
+      suggestedOrder: (params?.pack as Modpack).modIds,
+    }),
+    modpack_preview: (params) => {
+      const pack = params?.pack as Modpack
+      const candidate = { name: pack.name, modIds: ['local:demo.mod', 'steam:1001', 'steam:1002'] }
+      pendingUpdate = candidate
+      const history = demoHistory.get(pack.name) ?? [pack]
+      demoHistory.set(pack.name, history)
+      return {
+        token: 'demo',
+        current: { number: history.length, timestamp: 0, pack, locks: null },
+        candidate,
+        locks: null,
+        items: handlers.modpack_check({ pack: candidate }),
+      }
+    },
+    modpack_update: (params) => {
+      if (!pendingUpdate) throw new Error('MOD_INVALID')
+      const pack = pendingUpdate
+      pendingUpdate = null
+      if (params?.copyName) {
+        const copy = { ...pack, name: String(params.copyName) }
+        state.packs.push(copy)
+        demoHistory.set(copy.name, [copy])
+        return copy
+      }
+      demoHistory.get(pack.name)?.push(pack)
       state.packs = state.packs.map((item) => (item.name === pack.name ? pack : item))
-    }
-    return state.packs
-  },
-  mods_tasks: () =>
-    [...demoTracked.values()].map((task) => ({
-      ...task,
-      localName: null,
+      return pack
+    },
+    modpack_history: (params) =>
+      (
+        demoHistory.get(String(params?.name)) ??
+        state.packs.filter((pack) => pack.name === params?.name)
+      ).map((pack, index) => ({ number: index + 1, timestamp: 0, pack, locks: null })),
+    modpack_lock: () => state.packs,
+    modpack_rollback_preview: (params) => {
+      const history = demoHistory.get(String(params?.name))
+      const candidate = history?.[Number(params?.number) - 1]
+      if (!candidate || !history) throw new Error('MOD_INVALID')
+      return {
+        token: 'history',
+        current: { number: history.length, timestamp: 0, pack: history.at(-1), locks: null },
+        candidate,
+        locks: null,
+        items: handlers.modpack_check({ pack: candidate }),
+      }
+    },
+    modpack_rollback: (params) => {
+      const history = demoHistory.get(String(params?.name))
+      const pack = history?.[Number(params?.number) - 1]
+      if (pack) {
+        history?.push(pack)
+        state.packs = state.packs.map((item) => (item.name === pack.name ? pack : item))
+      }
+      return state.packs
+    },
+    mods_tasks: () =>
+      [...demoTracked.values()].map((task) => ({
+        ...task,
+        localName: null,
+        installedId: null,
+        error: null,
+        hasArchive: false,
+      })),
+    mods_task_add: (params) => ({
+      id: 'mock-task',
+      ...params,
       installedId: null,
       error: null,
       hasArchive: false,
-    })),
-  mods_task_add: (params) => ({
-    id: 'mock-task',
-    ...params,
-    installedId: null,
-    error: null,
-    hasArchive: false,
-  }),
-  mods_task_forget: (params) => {
-    demoTracked.delete(String(params?.id))
-    return null
-  },
-  mods_task_retry: () => null,
-  mods_task_install: () => 'local:mock.mod',
-  modpack_import: (params) =>
-    params?.compareExisting && state.packs[0]
-      ? mockHandlers.modpack_preview({ pack: state.packs[0] })
-      : null,
-  modpack_export: () => false,
-  mods_open_page: () => undefined,
-  mods_workshop_lookup: (params) => ({ id: String(params?.id), title: 'Workshop example' }),
+    }),
+    mods_task_forget: (params) => {
+      demoTracked.delete(String(params?.id))
+      return null
+    },
+    mods_task_retry: () => null,
+    mods_task_install: () => 'local:mock.mod',
+    modpack_import: (params) =>
+      params?.compareExisting && state.packs[0]
+        ? handlers.modpack_preview({ pack: state.packs[0] })
+        : null,
+    modpack_export: () => false,
+    mods_open_page: () => undefined,
+    mods_workshop_lookup: (params) => ({ id: String(params?.id), title: 'Workshop example' }),
+  }
+  return handlers
+}
+const hoi4Handlers = createModHandlers('Hearts of Iron IV')
+const eu4Handlers = createModHandlers('Europa Universalis IV')
+export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
+  list_apps: () => [...state.apps],
+  mods_adapters: () => [
+    {
+      executable: 'hoi4',
+      gameId: 'hoi4',
+      steamAppId: 394360,
+      directory: 'Hearts of Iron IV',
+      deepAnalysis: true,
+    },
+    {
+      executable: 'eu4',
+      gameId: 'eu4',
+      steamAppId: 236850,
+      directory: 'Europa Universalis IV',
+      deepAnalysis: false,
+    },
+  ],
+  ...Object.fromEntries(
+    Object.keys(hoi4Handlers).map((key) => [
+      key,
+      (params: Record<string, unknown> | null) =>
+        (params?.game === 'Europa Universalis IV' ? eu4Handlers : hoi4Handlers)[key](params),
+    ]),
+  ),
   save_app: (params) => {
     // 逐条保存（{ app, originalName? }）；整表数组是历史调用形状，兼容保留
     if (Array.isArray(params)) {

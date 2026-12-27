@@ -247,7 +247,7 @@ mod tests {
         let root = std::env::current_dir().unwrap();
         assert_eq!(config::default_directory(), root.join("MeetStar-Launcher"));
         let game = "test";
-        let kind = Kind::Hoi4;
+        let kind = Kind::Paradox(super::super::adapters::HOI4);
         if phase == "restart" {
             assert_eq!(tasks::tracked(game).unwrap().len(), 2);
             let stored = read_record(kind, "copy").unwrap();
@@ -271,6 +271,15 @@ mod tests {
         let locks = revisions::Locks::from([("steam:42".into(), "a".repeat(64))]);
         manifest::write_versioned(&path, &pack, "hoi4", Some(&locks)).unwrap();
         import_pack(&lib, game, &path).unwrap();
+        let eu4 = Kind::Paradox(super::super::adapters::EU4);
+        assert!(manifest::read_versioned(&path, eu4.storage_id()).is_err());
+        let other = Modpack {
+            name: pack.name.clone(),
+            mod_ids: vec!["local:test.mod".into()],
+        };
+        super::super::insert_pack(eu4, other.clone(), None).unwrap();
+        assert_eq!(read_record(eu4, &pack.name).unwrap().pack, other);
+        assert_eq!(read_record(kind, &pack.name).unwrap().pack, pack);
         let preview = collision(game, kind, &root, &path).unwrap().unwrap();
         let copy = apply(&lib, game, &preview.token, false, Some("copy".into())).unwrap();
         let first = read_record(kind, "copy").unwrap();
@@ -346,7 +355,7 @@ mod tests {
         let mut pending = Pending {
             token: "1".into(),
             game: "test".into(),
-            kind: Kind::Hoi4,
+            kind: Kind::Paradox(super::super::adapters::HOI4),
             path: path.clone(),
             digest: Sha256::digest(bytes).into(),
             id: record.id.clone(),

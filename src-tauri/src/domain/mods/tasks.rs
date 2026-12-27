@@ -214,9 +214,9 @@ pub fn list(documents: &Path) -> Result<Vec<Task>, String> {
 pub(super) fn scan_game(
     game: &str,
     documents: &Path,
-) -> Result<(Vec<super::hoi4::Entry>, Vec<String>), String> {
+) -> Result<(Vec<super::Entry>, Vec<String>), String> {
     match super::mod_kind_for(game)? {
-        Some(super::Kind::Hoi4) => super::hoi4::scan(&super::hoi4::data_dir(documents)),
+        Some(super::Kind::Paradox(p)) => super::paradox::scan(p, &p.data_dir(documents)),
         Some(super::Kind::Cities) => super::cs::scan_user_only(),
         None => Err("MOD_UNSUPPORTED: 游戏未适配模组扫描".into()),
     }

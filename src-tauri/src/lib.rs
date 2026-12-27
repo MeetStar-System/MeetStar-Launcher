@@ -36,6 +36,7 @@ pub fn run() {
             commands::app::scan_games,
             commands::app::launch_app,
             commands::app::app_version,
+            commands::mods::mods_adapters,
             commands::mods::mods_state,
             commands::mods::mods_active,
             commands::mods::mods_apply,

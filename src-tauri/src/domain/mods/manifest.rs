@@ -41,7 +41,7 @@ fn valid_reference(game_id: &str, source: &str, id: &str) -> bool {
     match source {
         "steam" | "paradox" => numeric_id(id),
         // HOI4 本地引用指向注册描述文件；C:S 本地引用指向用户模组目录。
-        "local" if game_id == "hoi4" => {
+        "local" if super::PROFILES.iter().any(|p| p.game_id == game_id) => {
             super::import::portable_component(id) && id.to_ascii_lowercase().ends_with(".mod")
         }
         "local" if game_id == "cities_skylines" => {
