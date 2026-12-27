@@ -1,4 +1,7 @@
 .main:has(> .view-stage > .settings) {
+  /* clip-path 会隔断卡片对壁纸的采样。用滚动区边界裁切，舞台反向补偿以保持内容位置。 */
+  --settings-overlap: max(0px, calc(var(--sb-cover-width, var(--sb-rail)) - var(--sb-rail)));
+  margin-inline-start: var(--settings-overlap);
   --settings-edge-space: 22px;
   --settings-title-height: 28px;
   --settings-title-gap: 18px;
@@ -8,6 +11,7 @@
 }
 
 .view-stage:has(> .settings) {
+  margin-inline-start: calc(-1 * var(--settings-overlap));
   height: 100%;
 }
 
@@ -125,12 +129,6 @@
   text-shadow:
     0 0 3px var(--pane-solid),
     0 1px 6px var(--pane-solid);
-}
-/* 自定义壁纸已按遮罩滑块着色，避免再覆盖固定的页面底色。 */
-html:not([data-material='solid'])
-  .window.has-page-surfaces:has(> .backdrop.has-backdrop)
-  .main:has(> .view-stage > .settings) {
-  background-color: transparent;
 }
 html:not([data-material='solid']) .window.has-page-surfaces .main:has(> .view-stage > .settings) {
   background-color: color-mix(in srgb, var(--canvas) 35%, transparent);

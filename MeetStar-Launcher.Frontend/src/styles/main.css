@@ -452,12 +452,9 @@ svg {
   border-right: 1px solid var(--line);
 }
 
-.main:has(.home-game, > .view-stage > .settings) {
+.main:has(.home-game) {
   /* 侧栏展开时只裁去重叠的内容，裁切位置跟随侧栏的实际宽度。 */
   clip-path: inset(0 0 0 max(0px, calc(var(--sb-cover-width, var(--sb-rail)) - var(--sb-rail))));
-}
-
-.main:has(.home-game) {
   padding: calc(var(--h-titlebar) + 12px) 38px 38px;
   scrollbar-gutter: auto;
 }
