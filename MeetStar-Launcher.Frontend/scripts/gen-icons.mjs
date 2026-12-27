@@ -21,6 +21,8 @@ const ICONS = [
   'pencil',
   'dots',
   'player-play-filled',
+  'player-pause',
+  'download',
   'chevron-right',
   'trash',
   'sun-filled',

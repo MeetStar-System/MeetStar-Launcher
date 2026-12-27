@@ -12,6 +12,7 @@ import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
+import { useLayoutMotion } from '../../motion'
 import './DownloadsView.css'
 
 interface Props {
@@ -153,18 +154,39 @@ export default function DownloadsView({ errorMessage }: Props) {
     return (
       <>
         {['queued', 'running'].includes(task.state) && (
-          <Btn size="sm" disabled={busy} onClick={() => void run(() => pause(params))}>
-            {t('downloads.pause')}
+          <Btn
+            size="sm"
+            variant="ghost"
+            title={t('downloads.pause')}
+            disabled={busy}
+            onClick={() => void run(() => pause(params))}
+          >
+            <Icon name="player-pause" size={17} />
+            <span className="task-action-label">{t('downloads.pause')}</span>
           </Btn>
         )}
         {['paused', 'failed', 'cancelled'].includes(task.state) && (
-          <Btn size="sm" disabled={busy} onClick={() => void run(() => resume(params))}>
-            {t('downloads.resume')}
+          <Btn
+            size="sm"
+            variant="ghost"
+            title={t('downloads.resume')}
+            disabled={busy}
+            onClick={() => void run(() => resume(params))}
+          >
+            <Icon name="player-play-filled" size={17} />
+            <span className="task-action-label">{t('downloads.resume')}</span>
           </Btn>
         )}
         {['queued', 'running', 'paused'].includes(task.state) && (
-          <Btn size="sm" disabled={busy} onClick={() => void run(() => cancel(params))}>
-            {t('common.cancel')}
+          <Btn
+            size="sm"
+            variant="ghost"
+            title={t('common.cancel')}
+            disabled={busy}
+            onClick={() => void run(() => cancel(params))}
+          >
+            <Icon name="x" size={17} />
+            <span className="task-action-label">{t('common.cancel')}</span>
           </Btn>
         )}
         {['completed', 'failed', 'cancelled'].includes(task.state) && (
@@ -211,17 +233,18 @@ export default function DownloadsView({ errorMessage }: Props) {
           aria-label={t('downloads.progress', { name: title })}
           aria-valuenow={percent}
         >
-          {percent !== undefined && <span style={{ width: `${percent}%` }} />}
+          {percent !== undefined && <span style={{ transform: `scaleX(${percent / 100})` }} />}
         </div>
       </div>
     )
   }
 
   const loading = jobs === null || downloads === null
+  const layout = useLayoutMotion(!loading, '.task-card[data-layout-key]')
   const hasTasks = Object.values(groups).some((tasks) => tasks.length > 0)
 
   return (
-    <section className="task-center">
+    <div className="task-center" ref={layout}>
       <header className="task-center-heading">
         <h1 className="page-title">{t('downloads.title')}</h1>
         <Btn variant="ghost" disabled={busy} onClick={() => void refresh()}>
@@ -266,7 +289,13 @@ export default function DownloadsView({ errorMessage }: Props) {
                 </h2>
                 <div className="task-list">
                   {rows.map(({ id, title, state, job, transfer }) => (
-                    <article className="task-card" key={id}>
+                    <article className="task-card" key={id} data-layout-key={id} data-group={group}>
+                      <div className="task-symbol">
+                        <Icon
+                          name={group === 'completed' ? 'check' : job ? 'puzzle' : 'download'}
+                          size={21}
+                        />
+                      </div>
                       <header className="task-card-heading">
                         <div className="task-card-title">
                           <h3>{title}</h3>
@@ -280,7 +309,10 @@ export default function DownloadsView({ errorMessage }: Props) {
                           {t(`downloads.state.${state}`)}
                         </span>
                       </header>
-                      {transfer && progress(transfer, title)}
+                      {transfer &&
+                        group !== 'completed' &&
+                        (transfer.state !== 'queued' || transfer.downloadedBytes > 0) &&
+                        progress(transfer, title)}
                       {job?.scanError && <p className="task-center-error">{job.scanError}</p>}
                       {job?.error && <p className="task-center-error">{job.error}</p>}
                       {transfer?.message && transfer.message !== job?.error && (
@@ -352,6 +384,6 @@ export default function DownloadsView({ errorMessage }: Props) {
           })}
         </>
       )}
-    </section>
+    </div>
   )
 }

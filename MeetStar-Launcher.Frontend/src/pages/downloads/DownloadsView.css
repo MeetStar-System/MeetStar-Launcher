@@ -42,17 +42,88 @@
   font-variant-numeric: tabular-nums;
 }
 
+.task-list {
+  gap: 0;
+}
 .task-card {
-  padding: var(--sp-4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: color-mix(in srgb, var(--pane-solid) 90%, transparent);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-4) var(--sp-2);
+  border-bottom: 1px solid var(--line);
 }
-
+.task-card:last-child {
+  border: 0;
+}
+.task-card[data-group='completed'] {
+  padding-block: var(--sp-2);
+}
+.task-symbol {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-card);
+  background: var(--face);
+  color: var(--ink-2);
+  grid-row: 1 / span 2;
+}
+.task-card[data-group='active'] .task-symbol {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.task-card[data-group='completed'] .task-symbol {
+  width: 34px;
+  height: 34px;
+  margin-inline: 5px;
+  background: transparent;
+}
 .task-card-heading {
-  align-items: flex-start;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
 }
-
+.task-progress {
+  grid-column: 2;
+  grid-row: 2;
+}
+.task-card .task-center-error {
+  grid-column: 2/-1;
+}
+.task-actions {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  justify-content: flex-end;
+}
+.task-action-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.task-card:not(:has(.task-progress)) .task-card-heading {
+  grid-row: 1 / span 2;
+}
+.task-center-empty {
+  display: block;
+  text-align: center;
+  padding-block: var(--sp-6);
+}
+.task-center {
+  container-type: inline-size;
+}
+@container (max-width:680px) {
+  .task-actions {
+    grid-column: 2/-1;
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+  .task-card-heading,
+  .task-progress {
+    grid-column: 2/-1;
+  }
+}
 .task-card-title {
   display: grid;
   min-width: 0;
@@ -62,8 +133,8 @@
 
 .task-card-title h3 {
   margin: 0;
-  font-size: var(--fs-title);
-  font-weight: 650;
+  font-size: var(--fs-body);
+  font-weight: 600;
 }
 
 .task-card-title span,
@@ -75,15 +146,12 @@
 
 .task-state {
   flex: none;
-  padding: 3px var(--sp-2);
-  border-radius: var(--r-emblem);
-  background: var(--face);
+
   color: var(--ink-2);
   font-size: var(--fs-meta);
 }
 
 .task-state[data-state='running'] {
-  background: var(--accent-soft);
   color: var(--accent-text);
 }
 
@@ -103,12 +171,12 @@
 
 .task-progress-meta strong {
   color: var(--ink);
-  font-size: var(--fs-h2);
+  font-size: var(--fs-sm);
   font-weight: 650;
 }
 
 .task-progress-track {
-  height: 8px;
+  height: 5px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--face-sunken);
@@ -119,7 +187,8 @@
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
-  transition: width var(--dur-layout) var(--ease-out);
+  transform-origin: left;
+  transition: transform var(--dur-layout) var(--ease-out);
 }
 
 .task-actions {

@@ -202,13 +202,26 @@ it('合并传输和模组状态，暂停后将任务从进行中移入待处理'
     )
     expect(groups()[1].querySelector('[role="progressbar"]')).toBeNull()
 
+    const taskKey = groups()[0].querySelector('article')?.dataset.layoutKey
+    expect(taskKey).toBe(mod.id)
     const pause = groups()[0].querySelector<HTMLButtonElement>('.task-actions button')!
     await act(async () => pause.click())
     expect(groups()).toHaveLength(2)
+    expect(groups()[0].querySelector('article')?.dataset.layoutKey).toBe(taskKey)
     expect(groups()[0].querySelector('[data-state="paused"]')).not.toBeNull()
     expect(groups()[0].querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe(
       '25',
     )
+
+    mod.installedId = 'local:direct.mod'
+    transfer.state = 'completed'
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.task-center-heading button')!.click(),
+    )
+    const archived = groups()[1].querySelector('article')
+    expect(archived?.dataset.layoutKey).toBe(taskKey)
+    expect(archived?.querySelector('[role="progressbar"]')).toBeNull()
+    expect(archived?.querySelector('[data-state="installed"]')).not.toBeNull()
   } finally {
     await act(async () => root.unmount())
     vi.mocked(listModTasks).mockReset()
