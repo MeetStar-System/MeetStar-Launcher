@@ -390,6 +390,7 @@ pub(super) fn active(
                 });
             PackChoice {
                 name: r.pack.name.clone(),
+                cover_ids: r.pack.mod_ids.iter().take(4).cloned().collect(),
                 count,
                 locked: locks.is_some(),
                 matches,
@@ -449,6 +450,22 @@ pub(super) fn apply_entries(
         .map(|e| e.reference.clone())
         .collect::<Vec<_>>();
     write_selection(game_dir, &refs, &selected, None)
+}
+
+pub(super) fn reorder(game_dir: &Path, known: &[String], order: &[usize]) -> Result<(), String> {
+    if !(2..=2000).contains(&known.len()) || order.len() != known.len() {
+        return Err("MOD_INVALID: 加载顺序长度无效".into());
+    }
+    let mut seen = vec![false; known.len()];
+    for &index in order {
+        if index >= known.len() || seen[index] {
+            return Err("MOD_INVALID: 加载顺序索引无效".into());
+        }
+        seen[index] = true;
+    }
+    let refs: Vec<_> = order.iter().map(|&index| known[index].clone()).collect();
+    write_selection(game_dir, &refs, &[], Some(known))?;
+    Ok(())
 }
 
 pub(super) fn toggle(
@@ -618,6 +635,30 @@ mod tests {
         saved.restore().unwrap();
         assert_eq!(fs::read_to_string(file).unwrap(), initial);
         assert!(!other.exists());
+    }
+
+    #[test]
+    fn reorder_preserves_unknown_and_duplicate_refs_and_rejects_stale_indices() {
+        let temp = tempfile::tempdir().unwrap();
+        let game = temp.path();
+        let path = game.join("dlc_load.json");
+        let known = ["missing", "other", "missing"].map(String::from);
+        let mut config = json!({"enabled_mods": known, "disabled_dlcs": ["keep"], "extra": 1});
+        fs::write(&path, config.to_string()).unwrap();
+        for order in [vec![0, 1], vec![0, 0, 2], vec![0, 1, 3]] {
+            assert!(reorder(game, &known, &order)
+                .unwrap_err()
+                .starts_with("MOD_INVALID"));
+        }
+        reorder(game, &known, &[1, 2, 0]).unwrap();
+        assert!(reorder(game, &known, &[2, 0, 1])
+            .unwrap_err()
+            .starts_with("MOD_INVALID"));
+        config["enabled_mods"] = json!(["other", "missing", "missing"]);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap(),
+            config
+        );
     }
 
     #[test]

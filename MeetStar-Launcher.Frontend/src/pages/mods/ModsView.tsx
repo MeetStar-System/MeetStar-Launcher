@@ -1,8 +1,10 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import ModalDialog from '../../components/ui/ModalDialog'
 import {
+  type ComponentProps,
   useCallback,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -37,7 +39,7 @@ import {
 } from '../../api/mods'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
-import { playEnter, useChangeTween } from '../../motion'
+import { useLayoutMotion } from '../../motion'
 import type {
   InstalledMod,
   ModAnalysis,
@@ -49,7 +51,6 @@ import type {
 import Btn from '../../components/ui/Btn'
 import ModIcon from './ModIcon'
 import Icon from '../../components/ui/Icon'
-import Switch from '../../components/ui/Switch'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { packDiff } from './packDiff'
 import EventReport from './EventReport'
@@ -77,9 +78,39 @@ export interface ModsViewProps {
 
 const newDraft = (): Modpack => ({ name: '', modIds: [] })
 
-const sourceIcons = { builtin: 'folder', steam: 'brand-steam', local: 'folder', paradox: 'world' }
+/** 卡片、导入预览和当前组合进入编辑器时提供的初始选择。 */
+export interface EditorTarget {
+  name?: string
+  ids?: string[]
+  preview?: PackPreview
+  sources?: boolean
+  appendId?: string
+}
+
+function SourceAction({
+  menu,
+  children,
+  onClick,
+  disabled,
+  ...props
+}: ComponentProps<typeof Btn> & { menu: boolean }) {
+  if (menu)
+    return (
+      <Menu.Item className="menu-item" disabled={disabled} asChild>
+        <button type="button" disabled={disabled} onClick={onClick}>
+          {children}
+        </button>
+      </Menu.Item>
+    )
+  return (
+    <Btn {...props} disabled={disabled} onClick={onClick}>
+      {children}
+    </Btn>
+  )
+}
 
 export default function ModsView({
+  target,
   deepAnalysis = false,
   missions = false,
   stellaris = false,
@@ -91,19 +122,20 @@ export default function ModsView({
   onTasks,
   onLaunch,
   errorMessage,
-}: ModsViewProps) {
+}: ModsViewProps & { target?: EditorTarget }) {
   const { t, locale } = useLocale()
   const [subscribedIds, setSubscribedIds] = useState(new Set<string>())
   const [data, setData] = useState<ModState | null>(null)
   const [catalogError, setCatalogError] = useState<unknown>(null)
   const [draft, setDraft] = useState<Modpack>(newDraft)
   const [originalName, setOriginalName] = useState<string | undefined>()
-  const [showSources, setShowSources] = useState(false)
+  const sourcesOnly = !!target?.sources
+  const [showSources, setShowSources] = useState(!!target?.sources)
   const [naming, setNaming] = useState<'new' | 'rename' | 'copy' | 'save' | null>(null)
   const [nameInput, setNameInput] = useState('')
-  const [sorting, setSorting] = useState(false)
-  const listRef = useChangeTween<HTMLDivElement>(sorting ? 'order' : 'catalog', (el) =>
-    playEnter(el, 'page'),
+  const listRef = useLayoutMotion(
+    !!data && !sourcesOnly,
+    '.mods-enabled .mods-item, .mods-installed .mods-item',
   )
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
@@ -149,6 +181,22 @@ export default function ModsView({
   )
   const [history, setHistory] = useState<ModpackRevision[] | null>(null)
 
+  const initialize = useEffectEvent((result: ModState) => {
+    const selected = target
+      ? result.packs.find((pack) => pack.name === target.name)
+      : result.packs[0]
+    edit(selected)
+    if (target?.name && !selected) setStatus(t('mods.packGone'))
+    if (selected && target?.appendId) addReference(target.appendId)
+    if (target?.ids) {
+      setDraft({ name: '', modIds: target.ids })
+      openNaming('save')
+    }
+    if (target?.preview) {
+      setCopyName(t('mods.copyName', { name: target.preview.candidate.name }))
+      setPreview(target.preview)
+    }
+  })
   useEffect(() => {
     let disposed = false
     let unlisten: (() => void) | undefined
@@ -157,7 +205,7 @@ export default function ModsView({
       .then((result) => {
         if (!disposed) {
           setData(result)
-          edit(result.packs[0])
+          initialize(result)
         }
       })
       .catch((failure) => {
@@ -187,7 +235,7 @@ export default function ModsView({
       disposed = true
       unlisten?.()
     }
-  }, [game])
+  }, [game, target])
 
   const savedPack = data?.packs.find((pack) => pack.name === originalName)
   const isDirty =
@@ -265,17 +313,12 @@ export default function ModsView({
   const searchQuery = query.trim().toLowerCase()
   useLayoutEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0
-  }, [listRef, searchQuery, sorting])
+  }, [listRef, searchQuery])
 
-  // 保留扫描顺序，切换开关不会移动行。清单里缺少本地文件的引用也要能移除。
-  const catalog = [
-    ...(data?.mods.map((mod) => mod.id) ?? []),
-    ...draft.modIds.filter((id) => !modById.has(id)),
-  ]
-  const visibleIds = catalog.filter(
-    (id) =>
-      !searchQuery || modSearchText(id, modById.get(id)?.originalName ?? '').includes(searchQuery),
-  )
+  const catalog = data?.mods.filter((mod) => !enabled.has(mod.id)) ?? []
+  const visibleIds = catalog
+    .filter((mod) => !searchQuery || modSearchText(mod.id, mod.name).includes(searchQuery))
+    .map((mod) => mod.id)
   const locked = busy || launching || analyzing
   useEffect(() => {
     if (!data || locked) return
@@ -461,25 +504,27 @@ export default function ModsView({
     })
   }
 
-  function sourceButton(id: string, tracked = false) {
+  function sourceButton(id: string, tracked = false, menu = false) {
     const [provider, itemId] = id.split(':')
     if (
       (provider !== 'steam' && provider !== 'paradox') ||
       !/^[1-9][0-9]{0,19}$/.test(itemId ?? '')
     )
       return null
-    return (
+    const actions = (
       <>
-        <Btn
+        <SourceAction
+          menu={menu}
           size="sm"
           variant="ghost"
           disabled={locked}
           onClick={() => void perform(() => openModPage(game, provider, itemId))}
         >
           {t('mods.openPage')}
-        </Btn>
+        </SourceAction>
         {provider === 'steam' && data?.canSubscribe && !modById.get(id)?.isAvailable && (
-          <Btn
+          <SourceAction
+            menu={menu}
             disabled={
               locked ||
               subscribedIds.has(itemId) ||
@@ -509,14 +554,15 @@ export default function ModsView({
                 ? 'mods.subscribed'
                 : 'mods.subscribe',
             )}
-          </Btn>
+          </SourceAction>
         )}
         {tracked ? (
-          <Btn size="sm" variant="ghost" onClick={onTasks}>
+          <SourceAction menu={menu} size="sm" variant="ghost" onClick={onTasks}>
             {t('mods.tracking')}
-          </Btn>
+          </SourceAction>
         ) : (
-          <Btn
+          <SourceAction
+            menu={menu}
             size="sm"
             variant="ghost"
             disabled={locked}
@@ -537,9 +583,23 @@ export default function ModsView({
             }
           >
             {t('downloads.track')}
-          </Btn>
+          </SourceAction>
         )}
       </>
+    )
+
+    if (!menu) return actions
+    return (
+      <Menu.Root>
+        <Menu.Trigger className="icon-btn" aria-label={t('mods.moreActions')}>
+          •••
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content className="menu mods-menu" sideOffset={5}>
+            {actions}
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
     )
   }
 
@@ -599,7 +659,6 @@ export default function ModsView({
         naming === 'new' || naming === 'copy' ? undefined : originalName,
       )
       setNaming(null)
-      if (naming === 'new') setSorting(false)
       setData(await loadMods(game))
       edit(packs.find((item) => item.name === pack.name))
     } catch (failure) {
@@ -701,9 +760,11 @@ export default function ModsView({
           <Icon name="chevron-right" className="mods-back-icon" size={17} />
         </Btn>
         <div className="mods-heading-copy">
-          <h1 className="page-title">{t('mods.editPacks')}</h1>
+          <h1 className="page-title">
+            {t(originalName ? 'mods.editPacks' : sourcesOnly ? 'mods.addMods' : 'mods.newPack')}
+          </h1>
         </div>
-        {data && (
+        {data && !sourcesOnly && (
           <div className="mods-pack-actions">
             <Menu.Root>
               <Menu.Trigger
@@ -725,7 +786,6 @@ export default function ModsView({
                     value={originalName ?? ''}
                     onValueChange={(name) => {
                       if (name !== originalName && confirmLeave()) {
-                        setSorting(false)
                         edit(data.packs.find((pack) => pack.name === name))
                       }
                     }}
@@ -1215,82 +1275,58 @@ export default function ModsView({
         )
       ) : (
         <>
-          <div className="mods-toolbar">
-            <button
-              type="button"
-              className="mods-tab"
-              aria-pressed={!sorting}
-              onClick={() => setSorting(false)}
-            >
-              <Icon name="puzzle" size={16} />
-              {t('mods.installed')}{' '}
-              <span>
-                {searchQuery && !sorting
-                  ? t('mods.searchCount', { matched: visibleIds.length, total: catalog.length })
-                  : catalog.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              className="mods-tab"
-              aria-pressed={sorting}
-              onClick={() => setSorting(true)}
-            >
-              <Icon name="file-text" size={16} />
-              {t(cities ? 'mods.citiesSelection' : 'mods.enabled')}{' '}
-              <span>{draft.modIds.length}</span>
-            </button>
-            <div className="mods-utilities">
-              {!sorting && (
-                <div className="mods-search-control">
-                  <input
-                    ref={searchRef}
-                    className="mods-search"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder={t('mods.search')}
-                    aria-label={t('mods.search')}
-                  />
-                  {query && (
-                    <button
-                      className="icon-btn mods-search-clear"
-                      type="button"
-                      title={t('mods.clearSearch')}
-                      aria-label={t('mods.clearSearch')}
-                      onClick={() => {
-                        setQuery('')
-                        searchRef.current?.focus()
-                      }}
-                    >
-                      <Icon name="x" size={14} />
-                    </button>
-                  )}
-                </div>
-              )}
-              <Btn
-                onClick={() => void refresh()}
-                disabled={locked}
-                variant="ghost"
-                title={t('mods.refresh')}
-                aria-label={t('mods.refresh')}
-              >
-                <Icon name="refresh" size={15} />
-              </Btn>
-              {data && (
+          {!sourcesOnly && (
+            <div className="mods-toolbar">
+              <div className="mods-search-control">
+                <input
+                  ref={searchRef}
+                  className="mods-search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t('mods.search')}
+                  aria-label={t('mods.search')}
+                />
+                {query && (
+                  <button
+                    className="icon-btn mods-search-clear"
+                    type="button"
+                    title={t('mods.clearSearch')}
+                    aria-label={t('mods.clearSearch')}
+                    onClick={() => {
+                      setQuery('')
+                      searchRef.current?.focus()
+                    }}
+                  >
+                    <Icon name="x" size={14} />
+                  </button>
+                )}
+              </div>
+              <div className="mods-utilities">
                 <Btn
-                  className="mods-add"
-                  aria-expanded={showSources}
-                  aria-controls="mods-sources"
-                  onClick={() => {
-                    setShowSources(!showSources)
-                  }}
+                  onClick={() => void refresh()}
+                  disabled={locked}
+                  variant="ghost"
+                  title={t('mods.refresh')}
+                  aria-label={t('mods.refresh')}
                 >
-                  <span aria-hidden="true">＋</span>
-                  {t('mods.addMods')}
+                  <Icon name="refresh" size={15} />
                 </Btn>
-              )}
+                {data && (
+                  <Btn
+                    className="mods-add"
+                    aria-expanded={showSources}
+                    aria-controls="mods-sources"
+                    onClick={() => {
+                      setShowSources(!showSources)
+                    }}
+                  >
+                    <span aria-hidden="true">＋</span>
+                    {t('mods.addMods')}
+                  </Btn>
+                )}
+              </div>
             </div>
-          </div>
+          )}
           <section className="mods-sources" id="mods-sources" hidden={!showSources}>
             <div className="mods-panel-heading">
               <h2>{t('mods.sources')}</h2>
@@ -1358,7 +1394,7 @@ export default function ModsView({
                   </Btn>
                 </>
               )}
-              {source === 'paradox' && (
+              {!sourcesOnly && source === 'paradox' && (
                 <Btn
                   disabled={locked || !validOnlineId || enabled.has(`paradox:${onlineId}`)}
                   onClick={() => addReference(`paradox:${onlineId}`)}
@@ -1379,12 +1415,14 @@ export default function ModsView({
                   {modDisplayName('steam:' + workshop.id, workshop.title, locale)}
                 </strong>
                 {sourceButton(`steam:${workshop.id}`)}
-                <Btn
-                  disabled={locked || enabled.has(`steam:${workshop.id}`)}
-                  onClick={() => addReference(`steam:${workshop.id}`)}
-                >
-                  {t('mods.addReference')}
-                </Btn>
+                {!sourcesOnly && (
+                  <Btn
+                    disabled={locked || enabled.has(`steam:${workshop.id}`)}
+                    onClick={() => addReference(`steam:${workshop.id}`)}
+                  >
+                    {t('mods.addReference')}
+                  </Btn>
+                )}
               </div>
             )}
           </section>
@@ -1398,7 +1436,7 @@ export default function ModsView({
               </ul>
             </details>
           )}
-          <section className="mods-editor">
+          <section className="mods-editor" hidden={sourcesOnly}>
             {checking && !isDirty && (checkBusy || checks) && (
               <div className="mods-notice mods-check" aria-live="polite">
                 <div className="mods-check-row">
@@ -1725,9 +1763,52 @@ export default function ModsView({
             )}
           </section>
 
-          <div className="mods-catalog" ref={listRef}>
-            {sorting ? (
+          {!sourcesOnly && (
+            <div className="mods-catalog mods-columns" ref={listRef}>
+              <section className="mods-installed">
+                <h2 className="mods-group">
+                  {t('mods.availableMods')}
+                  <span>{visibleIds.length}</span>
+                </h2>
+                {!visibleIds.length && (
+                  <p className="mods-empty">
+                    {t(
+                      query
+                        ? 'mods.noMatches'
+                        : data.mods.length
+                          ? 'mods.allAdded'
+                          : 'mods.noInstalled',
+                    )}
+                  </p>
+                )}
+                <ul className="mods-list">
+                  {visibleIds.map((id) => {
+                    const mod = modById.get(id)
+                    const name = mod?.name ?? modDisplayName(id, id, locale)
+                    return (
+                      <li className="mods-row mods-item" key={id}>
+                        {modLabel(mod, id)}
+                        <div className="mods-item-actions">
+                          {sourceButton(id, false, true)}
+                          <Btn
+                            variant="ghost"
+                            aria-label={t('mods.addToPack', { name })}
+                            disabled={locked || !mod?.isAvailable}
+                            onClick={() => toggle(id)}
+                          >
+                            ＋
+                          </Btn>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
               <section className="mods-enabled">
+                <h2 className="mods-group">
+                  {t(cities ? 'mods.citiesSelection' : 'mods.enabled')}
+                  <span>{draft.modIds.length}</span>
+                </h2>
                 {draft.modIds.length === 0 && (
                   <p className="mods-empty">{t(cities ? 'mods.citiesEmpty' : 'mods.noEnabled')}</p>
                 )}
@@ -1736,7 +1817,7 @@ export default function ModsView({
                     <li
                       className="mods-row mods-item"
                       key={id}
-                      draggable={!locked}
+                      draggable={!cities && !locked}
                       onDragStart={(event) => {
                         setDraggedId(id)
                         event.dataTransfer.effectAllowed = 'move'
@@ -1753,75 +1834,57 @@ export default function ModsView({
                       }}
                     >
                       <div className="mods-item-heading">
-                        <span className="mods-order">{index + 1}</span>
+                        {!cities && (
+                          <span className="mods-order" title={t('mods.dragOrder')}>
+                            {index + 1}
+                          </span>
+                        )}
                         {modLabel(modById.get(id), id)}
                       </div>
                       <div className="mods-item-actions">
+                        {sourceButton(id, false, true)}
+                        {!cities && (
+                          <>
+                            <Btn
+                              size="sm"
+                              variant="ghost"
+                              aria-label={t('mods.up')}
+                              title={t('mods.up')}
+                              disabled={locked || index === 0}
+                              onClick={() => move(id, index - 1)}
+                            >
+                              ↑
+                            </Btn>
+                            <Btn
+                              size="sm"
+                              variant="ghost"
+                              aria-label={t('mods.down')}
+                              title={t('mods.down')}
+                              disabled={locked || index === draft.modIds.length - 1}
+                              onClick={() => move(id, index + 1)}
+                            >
+                              ↓
+                            </Btn>
+                          </>
+                        )}
                         <Btn
                           size="sm"
                           variant="ghost"
-                          aria-label={t('mods.up')}
-                          title={t('mods.up')}
-                          disabled={locked || index === 0}
-                          onClick={() => move(id, index - 1)}
+                          disabled={locked}
+                          aria-label={t('mods.removeFromPack', {
+                            name: modById.get(id)?.name ?? id,
+                          })}
+                          onClick={() => toggle(id)}
                         >
-                          ↑
-                        </Btn>
-                        <Btn
-                          size="sm"
-                          variant="ghost"
-                          aria-label={t('mods.down')}
-                          title={t('mods.down')}
-                          disabled={locked || index === draft.modIds.length - 1}
-                          onClick={() => move(id, index + 1)}
-                        >
-                          ↓
+                          <Icon name="x" />
                         </Btn>
                       </div>
                     </li>
                   ))}
                 </ol>
               </section>
-            ) : (
-              <section className="mods-installed">
-                {!visibleIds.length && (
-                  <p className="mods-empty">
-                    {t(catalog.length ? 'mods.noMatches' : 'mods.noInstalled')}
-                  </p>
-                )}
-                <ul className="mods-list">
-                  {visibleIds.map((id) => {
-                    const mod = modById.get(id)
-                    const name = mod?.name ?? modDisplayName(id, id, locale)
-                    return (
-                      <li
-                        className="mods-row mods-item"
-                        key={id}
-                        data-enabled={enabled.has(id) || undefined}
-                      >
-                        {modLabel(mod, id)}
-                        <div className="mods-item-actions">
-                          <div className="mods-links">{sourceButton(id)}</div>
-                          {mod && (
-                            <span className="mods-provider">
-                              <Icon name={sourceIcons[mod.source]} size={15} />
-                              {t(`mods.source.${mod.source}`)}
-                            </span>
-                          )}
-                          <Switch
-                            label={t('mods.enableInPack', { name })}
-                            checked={enabled.has(id)}
-                            disabled={locked || (!enabled.has(id) && !mod?.isAvailable)}
-                            onCheckedChange={() => toggle(id)}
-                          />
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
     </section>

@@ -136,7 +136,8 @@ export function easeOf(token: string): string {
 }
 
 /** 入场变体的时长与缓动由 tokens.css 提供。 */
-type EnterVariant = 'rise' | 'page' | 'view' | 'deal' | 'pop' | 'menu' | 'toast' | 'scrim'
+type EnterVariant =
+  'rise' | 'page' | 'view' | 'deal' | 'pop' | 'menu' | 'toast' | 'scrim' | 'drawer'
 
 interface MotionPreset {
   from: gsap.TweenVars
@@ -157,6 +158,11 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
       from: { opacity: 0, y: 16 },
       duration: duration.layout,
       ease: easeOf('--ease-swift'),
+    },
+    drawer: {
+      from: { xPercent: 100 },
+      duration: duration.enter,
+      ease: easeOf('--ease-out'),
     },
     deal: slideUp,
     pop: slideUp,
@@ -180,6 +186,7 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
 /** 把 preset.from 里的键逐个补到终态（0 / 1），其余属性不碰 */
 function settleVars(from: gsap.TweenVars): gsap.TweenVars {
   const to: gsap.TweenVars = { opacity: 1 }
+  if (from.xPercent !== undefined) to.xPercent = 0
   if (from.y !== undefined) to.y = 0
   return to
 }
@@ -207,7 +214,7 @@ export function playEnter(
 }
 
 /** 遮罩只淡出，其他浮层淡出时下移。 */
-type ExitVariant = 'fade' | 'rise' | 'pop' | 'menu'
+type ExitVariant = 'drawer' | 'fade' | 'rise' | 'pop' | 'menu'
 
 /**
  * 出场补间：把元素补到目标态，onComplete 交给调用方卸载。
@@ -220,6 +227,7 @@ export function playExit(
 ): gsap.core.Tween {
   const duration = durations()
   const to: gsap.TweenVars = {
+    drawer: { xPercent: 100 },
     fade: { opacity: 0 },
     rise: { opacity: 0, y: 10 },
     pop: { opacity: 0, y: 12 },
@@ -263,7 +271,7 @@ export function useEnter<E extends HTMLElement>(
  */
 export function useForceMountPresence(
   visible: boolean,
-  enter: 'pop' | 'scrim',
+  enter: 'pop' | 'scrim' | 'drawer',
 ): [hidden: boolean, elementRef: React.RefCallback<HTMLDivElement>] {
   const [hidden, setHidden] = useState(!visible)
   const [prevVisible, setPrevVisible] = useState(visible)
@@ -294,7 +302,7 @@ export function useForceMountPresence(
     const el = elementRef.current
     const duration = durations()
     const wait = prefersReducedMotion() ? 0 : duration.fast
-    const tween = el ? playExit(el, enter === 'scrim' ? 'fade' : 'pop') : null
+    const tween = el ? playExit(el, enter === 'scrim' ? 'fade' : enter) : null
     const timer = window.setTimeout(() => setHidden(true), wait)
     return () => {
       tween?.kill()

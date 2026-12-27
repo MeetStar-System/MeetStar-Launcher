@@ -368,6 +368,7 @@ pub(super) fn active(
             let matches =
                 count == selected.len() && r.pack.mod_ids.iter().all(|id| selected.contains(id));
             super::PackChoice {
+                cover_ids: r.pack.mod_ids.iter().take(4).cloned().collect(),
                 count,
                 matches,
                 locked: r.current().locks.is_some(),

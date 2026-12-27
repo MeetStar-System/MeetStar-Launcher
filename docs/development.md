@@ -37,7 +37,7 @@
 
 「无」档的 `showGameArtworkInGrid` 默认关闭。开启后，选中游戏时游戏页在主内容区显示游戏背景图，标题栏和侧栏区域保留主题底色，用 `backgroundOpacity` 控制背景图与遮罩所在图层的不透明度。设置、游戏库和任务中心三页只显示主题底色。
 
-侧栏常驻首页入口，点击后清除当前游戏选择并回到启动器欢迎页。最近游戏从宿主的成功启动记录派生。游戏背景图只在对应游戏主页显示。模组管理保留当前游戏选择和自定义壁纸，顶部栏与侧栏沿用普通页面的透明度，内容区使用半透明主题底色和轻度模糊。Esc 返回上一个页面并恢复该历史条目的滚动位置；新页面从顶部开始，进入首页重置导航历史。整合包只管理模组选择和加载顺序。模组首页合并游戏启用引用、本机可用模组与当前 Steam 账号的工坊订阅。切换整合包立即更新启用列表，单独调整开关保留已保存的整合包。进入「管理整合包」后，下拉菜单用于选择编辑对象、新建和导入，更多菜单管理当前整合包。没有整合包时可先勾选模组，首次保存时命名。离开未保存的整合包编辑器前需确认。
+侧栏常驻首页入口，点击后清除当前游戏选择并回到启动器欢迎页。最近游戏从宿主的成功启动记录派生。游戏背景图只在对应游戏主页显示。模组管理保留当前游戏选择和自定义壁纸，顶部栏与侧栏沿用普通页面的透明度，内容区使用半透明主题底色和轻度模糊。Esc 返回上一个页面并恢复该历史条目的滚动位置；新页面从顶部开始，进入首页重置导航历史。整合包只管理模组选择和加载顺序。模组页签按启用状态分组，合并游戏引用、本机模组与 Steam 订阅。详情抽屉提供来源、目录、添加到整合包和移除操作。添加到已有整合包先打开编辑草稿，由用户保存。主页「添加模组」只展示安装来源，编辑器内还可添加平台引用。主页排序直接更新游戏配置，筛选期间和都市天际线禁用排序。保存当前组合生成独立草稿，启停与排序保留已保存的整合包。整合包页签按卡片列出方案，应用立即更新游戏配置，编辑器分栏显示可用模组和已选项。离开未保存的整合包编辑器前需确认。
 
 设置页承载外观、启动器、游戏、插件、运行日志和关于分区。右侧内容独立滚动，页标题和左侧导航不随内容移动；窗口高度不足时，左侧导航可独立滚动以访问全部分区。窄窗口下设置控件换行，插件和运行日志可使用内容区的完整宽度。切换分区时，左侧选中底色滑到新选项，右侧在新内容入场前滚回顶部。选择下方分区时，旧内容向上滑出，新内容从下方滑入。选择上方分区时，滑动方向相反。系统启用减少动效时直接显示。设置页恢复上次手动选择的分区。外部插件包打开事件由应用导航层引导至插件分区，插件组件负责安装队列与确认流程。
 
@@ -181,10 +181,11 @@ MeetStar-Launcher/
 Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`。
 
 - 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`app_version`
+- 当前排序：`mods_reorder(game, known, order)` 接受当前引用及完整零基索引排列（2 至 2000 项）。宿主在库锁内复查引用，保留重复及缺失引用、DLC 和未知字段。排列无效或引用变化返回 MOD_INVALID，前端重读配置。都市天际线返回 MOD_UNSUPPORTED。
 - 单项开关：`mods_toggle(game, known, enableId?, disableIndex?)` 互斥传入要追加的本机模组 ID 或要移除的零基序号。宿主比对已读引用 known，配置变化返回 MOD_INVALID 并刷新。保留其他引用、DLC 与未知字段，不更新整合包。整包应用后重新按配置派生开关。
 - 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的当前游戏工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。删除和退订会同步移除或替换对应的启用引用。
 - Steam 安装刷新：模组页可见时每 1.5 秒检查配置，约每 4.5 秒跳过 known 重新读取安装目录。整合包编辑器空闲可见时每 4.5 秒检查目录，窗口恢复焦点时立即复查。列表或扫描警告变化会使旧报告过期并重新执行已打开的预检，保留当前草稿和游戏启用状态。
-- 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions, canUnsubscribe }`。canUnsubscribe 表示当前构建支持通过 Steam 退订。都市天际线的 entries 按显示名排列，reference 为插件 ID，revision 包含 CGSF 内容、插件根目录修改时间和订阅缓存。其余游戏的 entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、图片、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
+- 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions, canUnsubscribe }`。canUnsubscribe 表示当前构建支持通过 Steam 退订。都市天际线的 entries 按显示名排列，reference 为插件 ID，revision 包含 CGSF 内容、插件根目录修改时间和订阅缓存。其余游戏的 entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches 及用于卡片封面的前四个模组 ID（coverIds）。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、图片、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
 - 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入当前游戏配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
 - `mods_adapters()` 返回支持启停的游戏列表，每项含 executable（不含 .exe）、gameId、steamAppId、directory（游戏数据子目录名）、deepAnalysis（游戏专属分析）。
 - `mods_subscribe(game, id)` 接受数字工坊 ID 字符串，验证条目属于所选游戏后通过 Steamworks 订阅，返回当前订阅 ID 列表。已订阅项不重复发送请求。订阅不修改本地副本、当前启用列表或已保存整合包。仅 Windows accounts 构建支持。mods_state.canSubscribe 控制编辑页入口，mods_active.workshopNames 按工坊 ID 提供已操作条目的标题，下载结果由本机扫描判定。

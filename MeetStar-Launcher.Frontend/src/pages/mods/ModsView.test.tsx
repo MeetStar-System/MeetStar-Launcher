@@ -10,6 +10,8 @@ import * as api from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
+  playStaggerEnter: () => [],
+  useLayoutMotion: () => ({ current: null }),
   useChangeTween: () => ({ current: null }),
   useForceMountPresence: (open: boolean) => [!open, null],
   useEnter: () => null,
@@ -121,7 +123,7 @@ it('首次拉取期间显示骨架占位，数据到位后切换为真实内容'
     })
     expect(host.querySelector('.mods-skeleton')).toBeNull()
     expect(host.querySelector('.mods-sources')).not.toBeNull()
-    expect(host.querySelector('.mods-installed .mods-icon')?.textContent).toBe('测')
+    expect(host.querySelector('.mods-enabled .mods-icon')?.textContent).toBe('测')
     loadSpy.mockRestore()
   } finally {
     await act(async () => root.unmount())
@@ -184,12 +186,12 @@ it('Steam 下载完成后编辑器自动更新目录并保留未保存的引用'
     })
     expect(host.textContent).toContain('Installed Workshop item')
     expect(host.textContent).not.toContain('mods.missingCount')
-    expect(host.querySelectorAll('.mods-installed [aria-checked="true"]')).toHaveLength(2)
+    expect(host.querySelectorAll('.mods-enabled li')).toHaveLength(2)
     await act(async () => {
       window.dispatchEvent(new Event('focus'))
     })
     const missing = host.querySelector<HTMLButtonElement>(
-      '.mods-installed li:has(.mods-missing) [aria-checked="true"]',
+      '.mods-enabled li:has(.mods-missing) [aria-label="mods.removeFromPack"]',
     )!
     await act(async () => missing.click())
     expect(host.textContent).not.toContain('mods.missingCount')
@@ -369,9 +371,9 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(host.querySelector('.mods-events')).toBeNull()
     expect(host.textContent).toContain('mods.analysisCounts')
     const enable = host.querySelector<HTMLButtonElement>(
-      '.mods-installed [role="switch"][aria-checked="false"]',
+      '.mods-installed [aria-label="mods.addToPack"]',
     )!
-    expect(enable.getAttribute('aria-checked')).toBe('false')
+    expect(enable.disabled).toBe(false)
     const search = host.querySelector<HTMLInputElement>('.mods-search')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
@@ -383,13 +385,9 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(host.querySelectorAll('.mods-installed li')).toHaveLength(1)
     await act(async () => enable.click())
     expect(host.textContent).not.toContain('mods.checkSummary')
-    expect(host.querySelector('.mods-installed [role="switch"]')).toBe(enable)
+    expect(host.querySelector('.mods-installed li')).toBeNull()
     await act(async () => host.querySelector<HTMLButtonElement>('.mods-search-clear')!.click())
-    expect(
-      host.querySelectorAll('.mods-installed [role="switch"][aria-checked="true"]'),
-    ).toHaveLength(2)
-    expect(host.querySelectorAll('.mods-installed [role="switch"]')[1]).toBe(enable)
-    await act(async () => host.querySelectorAll<HTMLButtonElement>('.mods-tab')[1].click())
+    expect(host.querySelectorAll('.mods-installed li')).toHaveLength(1)
     expect(host.querySelectorAll('.mods-enabled li')).toHaveLength(2)
     expect(host.querySelectorAll('.mods-enabled .mods-icon')).toHaveLength(2)
     expect(host.textContent).toContain('mods.analysisStale')
@@ -478,17 +476,79 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
     expect(host.textContent).toContain('External')
     expect(host.textContent).not.toContain('mods.waitingInstall')
     await act(async () => host.querySelector<HTMLButtonElement>('.mods-manage')!.click())
+    expect(host.textContent).toContain('mods.emptyPacks')
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(host.querySelector('.mods-cards')).not.toBeNull()
+    await act(async () => host.querySelector<HTMLButtonElement>('.mods-cover')!.click())
     expect(host.querySelector('.mods-current')).toBeNull()
     expect(host.querySelector('.mods-editor')).not.toBeNull()
     await act(async () => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
-    expect(host.querySelector('.mods-current')).not.toBeNull()
+    expect(host.querySelector('.mods-cards')).not.toBeNull()
+    await act(async () => host.querySelector<HTMLButtonElement>('.mods-tab')!.click())
     expect(host.textContent).toContain('Demo interface')
   } finally {
     spy.mockRestore()
     await act(async () => root.unmount())
     vi.useRealTimers()
+    host.remove()
+  }
+})
+
+it('主页拖拽提交完整顺序，筛选和集合型游戏禁用拖拽', async () => {
+  installMockHost()
+  const game = 'Stellaris'
+  const initial = await api.readActiveMods(game)
+  await api.toggleActiveMod(
+    game,
+    initial!.entries.map((entry) => entry.reference),
+    { enableId: 'steam:1001' },
+  )
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const render = (cities: boolean) =>
+    act(async () =>
+      root.render(
+        <ActiveModsView
+          key={String(cities)}
+          game={game}
+          cities={cities}
+          launching={false}
+          onBack={() => {}}
+          onLaunch={() => {}}
+          onLaunchCurrent={() => {}}
+          errorMessage={String}
+        />,
+      ),
+    )
+  try {
+    await render(false)
+    const rows = host.querySelectorAll('.mods-item')
+    const drag = new Event('dragstart', { bubbles: true })
+    Object.assign(drag, { dataTransfer: { setData: vi.fn() } })
+    await act(async () => {
+      rows[1].dispatchEvent(drag)
+      rows[0].dispatchEvent(new Event('drop', { bubbles: true }))
+    })
+    const result = await api.readActiveMods(game)
+    expect(result!.entries.map((entry) => entry.id)).toEqual(['steam:1001', 'local:demo.mod'])
+    expect(host.querySelector('.mods-item')).toBe(rows[1])
+    const filter = host.querySelector('select')!
+    await act(async () => {
+      filter.value = 'steam'
+      filter.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(host.querySelectorAll('.mods-item')).toHaveLength(1)
+    expect(host.querySelector('[draggable="true"]')).toBeNull()
+    await render(true)
+    expect(host.querySelector('[draggable="true"]')).toBeNull()
+    expect(host.querySelector('.mods-order')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
     host.remove()
   }
 })
@@ -521,22 +581,27 @@ it('已安装模组保留工坊与目录入口，退订弹窗默认保留副本�
         />,
       ),
     )
-    await click('mods.viewWorkshop')
+    const open = async () =>
+      act(async () =>
+        [...host.querySelectorAll<HTMLButtonElement>('.mods-item-heading')]
+          .find((item) => item.textContent?.includes('Demo expansion'))!
+          .click(),
+      )
+    await open()
+    await click('mods.viewWorkshop', document.body)
     expect(webpage).toHaveBeenCalledWith(game, 'steam', '1001')
-    const row = [...host.querySelectorAll('.mods-item')].find((item) =>
-      item.textContent?.includes('Demo expansion'),
-    )!
     await act(async () =>
-      row.querySelector<HTMLButtonElement>('button[aria-label="mods.openFolder"]')!.click(),
+      document.querySelector<HTMLButtonElement>('button[aria-label="mods.openFolder"]')!.click(),
     )
     expect(folder).toHaveBeenCalledWith(game, 'steam:1001')
-    await click('mods.unsubscribe')
+    await click('mods.unsubscribe', document.body)
     const dialog = () => document.querySelector('[role="dialog"]')!
     const radios = () => dialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')
     expect(radios()[1].checked).toBe(true)
     await click('common.cancel', dialog())
     expect(remove).not.toHaveBeenCalled()
-    await click('mods.unsubscribe')
+    await open()
+    await click('mods.unsubscribe', document.body)
     await act(async () => radios()[0].click())
     await click('mods.unsubscribe', dialog())
     expect(remove).toHaveBeenCalledWith(game, 'steam:1001', expect.any(Array), false)

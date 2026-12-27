@@ -154,6 +154,8 @@ struct ActiveEntry {
 #[derive(serde::Serialize)]
 struct PackChoice {
     name: String,
+    #[serde(rename = "coverIds")]
+    cover_ids: Vec<String>,
     count: usize,
     locked: bool,
     matches: bool,
@@ -645,6 +647,21 @@ fn apply_paradox(
     } else {
         paradox::apply(p, &game_dir, pack)
     }
+}
+
+/// 只允许按位置重排已有引用。集合型游戏没有加载顺序，调用方应隐藏排序操作。
+pub fn reorder(
+    lib: &Library,
+    game: &str,
+    documents: &Path,
+    known: &[String],
+    order: &[usize],
+) -> Result<(), String> {
+    let (_, kind) = require_game(lib, game)?;
+    let Kind::Paradox(profile) = kind else {
+        return Err("MOD_UNSUPPORTED: 游戏不支持加载顺序".into());
+    };
+    paradox::reorder(&profile.data_dir(documents), known, order)
 }
 
 /// 单项启停按现有顺序增删，官启已修改时拒绝覆盖。

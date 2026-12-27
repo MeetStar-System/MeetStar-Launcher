@@ -40,6 +40,7 @@ pub fn run() {
             commands::mods::mods_state,
             commands::mods::mods_active,
             commands::mods::mods_apply,
+            commands::mods::mods_reorder,
             commands::mods::mods_toggle,
             commands::mods::mods_subscriptions,
             commands::mods::mods_subscribe,

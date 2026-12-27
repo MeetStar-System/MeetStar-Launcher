@@ -126,6 +126,7 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     expect(container.querySelector('.mods-current')).not.toBeNull()
     expect(container.querySelector('.mods-editor')).toBeNull()
     await click('.mods-manage')
+    await click('.mods-cover')
     expect(container.querySelector('.mods-editor')).not.toBeNull()
     expect(container.querySelector('.backdrop-image')).toBeNull()
     expect(container.querySelector('.window.has-page-surfaces')).not.toBeNull()
@@ -133,7 +134,7 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
 
     const main = container.querySelector<HTMLElement>('.main')!
     main.scrollTop = 240
-    await click('.mods-installed [role="switch"]')
+    await click('.mods-installed .mods-item-actions > button')
     await click('.sb-home')
     expect(confirmLeave).toHaveBeenCalledTimes(1)
     expect(container.querySelector('.mods-editor')).not.toBeNull()
@@ -255,8 +256,11 @@ it('模组管理中点击首页，确认放弃修改后关闭面板并显示欢�
     await act(async () => root.render(<App />))
     await act(async () => container.querySelector<HTMLButtonElement>('.home-mods-btn')!.click())
     await act(async () => container.querySelector<HTMLButtonElement>('.mods-manage')!.click())
+    await act(async () => container.querySelector<HTMLButtonElement>('.mods-cover')!.click())
     await act(async () =>
-      container.querySelector<HTMLButtonElement>('.mods-installed [role="switch"]')!.click(),
+      container
+        .querySelector<HTMLButtonElement>('.mods-installed .mods-item-actions > button')!
+        .click(),
     )
     await act(async () => container.querySelector<HTMLButtonElement>('.sb-home')!.click())
     expect(confirmLeave).toHaveBeenCalledTimes(1)

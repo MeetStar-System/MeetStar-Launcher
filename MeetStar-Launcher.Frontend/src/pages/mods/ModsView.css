@@ -322,7 +322,6 @@
 .mods-toolbar,
 .mods-utilities,
 .mods-item-actions,
-.mods-links,
 .mods-item-heading {
   display: flex;
   align-items: center;
@@ -330,12 +329,42 @@
 }
 .mods-toolbar {
   flex-wrap: wrap;
-  gap: var(--sp-1);
-  margin-bottom: var(--sp-3);
-  padding: var(--sp-2);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--line);
+}
+.mods-tabs {
+  display: flex;
+  position: relative;
+}
+.mods-tabs::after {
+  content: '';
+  position: absolute;
+  bottom: calc(-1 * var(--sp-2) - 1px);
+  left: 0;
+  height: 3px;
+  width: 50%;
+  background: var(--accent);
+  border-radius: var(--r-control);
+  transition: transform var(--dur-layout) var(--ease-spring);
+}
+.mods-tabs[data-packs='true']::after {
+  transform: translateX(100%);
+}
+.mods-tabs .mods-tab {
+  flex: 1;
+  justify-content: center;
+  white-space: nowrap;
+  min-width: 102px;
+}
+.mods-filter {
+  height: 34px;
+  padding: 0 var(--sp-2);
+  background: var(--face);
   border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: color-mix(in srgb, var(--pane-solid) 76%, transparent);
+  border-radius: var(--r-control);
+}
+.mods-filter option {
+  background: var(--raised);
 }
 
 .mods-tab {
@@ -368,9 +397,6 @@
 
 .mods-tab[aria-pressed='true'] {
   color: var(--accent-text);
-  background: var(--raised);
-  border-color: var(--line);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
 }
 
 .mods-tab[aria-pressed='true'] span,
@@ -432,28 +458,212 @@
   border-radius: var(--r-panel);
 }
 
-.mods-catalog .mods-list:not(:empty) {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: color-mix(in srgb, var(--pane-solid) 85%, transparent);
+.mods-group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-title);
+  min-height: 32px;
 }
-
+.mods-group span {
+  font-size: var(--fs-sm);
+  background: var(--face-sunken);
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-weight: 500;
+}
+.mods-group .btn {
+  margin-inline-start: auto;
+}
 .mods-item {
   gap: var(--sp-3);
   min-height: 64px;
   padding: 9px var(--sp-4);
-  transition: background-color var(--dur-fast) var(--ease);
+  margin-bottom: var(--sp-1);
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--face);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
-
-.mods-item[data-enabled] {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  box-shadow: inset 3px 0 var(--accent);
-}
-
 .mods-item:hover,
 .mods-item:focus-within {
-  background: var(--accent-soft);
+  background: var(--face-hover);
+  box-shadow: var(--shadow-card);
+}
+.mods-item[draggable='true'] .mods-order {
+  cursor: grab;
+}
+.mods-item.mods-drop {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.mods-current .mods-order {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  width: 40px;
+  flex: none;
+}
+.mods-current .mods-icon {
+  width: 52px;
+  height: 52px;
+}
+button.mods-item-heading {
+  text-align: start;
+}
+.mods-item-heading .mods-icon {
+  transition: scale var(--dur-layout) var(--ease-spring);
+}
+button.mods-item-heading:hover .mods-icon {
+  scale: 1.05;
+}
+.mods-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-5);
+  align-content: start;
+}
+.mods-columns .mods-item {
+  padding: var(--sp-2);
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+}
+.mods-installed .mods-icon {
+  margin-inline-end: var(--sp-2);
+}
+.mods-columns .mods-item-heading {
+  flex: 1 1 180px;
+}
+.mods-columns .mods-item-actions {
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+  gap: var(--sp-1);
+}
+.mods-columns .mods-item .mods-order {
+  width: 24px;
+}
+.mods-columns .mods-row-label strong {
+  overflow-wrap: anywhere;
+}
+.mods-columns .mods-inline-provider {
+  display: inline;
+}
+@container (max-width:740px) {
+  .mods-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.mods-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--sp-4);
+  padding-block: var(--sp-5);
+}
+.mods-cards article {
+  border-radius: var(--r-panel);
+  padding: var(--sp-4);
+  background: var(--face);
+  border: 1px solid var(--line);
+  transition: background var(--dur-base) var(--ease);
+  overflow-wrap: anywhere;
+}
+.mods-cards article:hover {
+  background: var(--face-hover);
+}
+.mods-cards h2,
+.mods-detail h2 {
+  font-size: var(--fs-h2);
+  margin: var(--sp-4) 0 var(--sp-1);
+}
+.mods-card-actions,
+.mods-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--sp-4);
+}
+.mods-cover {
+  height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  border-radius: var(--r-card);
+  background: var(--face-sunken);
+}
+.mods-cover .mods-icon {
+  width: 76px;
+  height: 90px;
+  background: var(--pane-solid);
+  box-shadow: var(--shadow-pop);
+  transition: transform var(--dur-layout) var(--ease-spring);
+}
+.mods-cover .mods-icon:not(:only-child) {
+  transform: rotate(-8deg);
+}
+.mods-cover .mods-icon + .mods-icon {
+  margin-left: -32px;
+  transform: rotate(4deg);
+}
+.mods-cover .mods-icon:nth-child(3) {
+  transform: rotate(10deg);
+}
+.mods-cover .mods-icon:nth-child(4) {
+  transform: rotate(14deg);
+}
+.mods-cover:hover .mods-icon:first-child {
+  transform: translate(-12px, -3px) rotate(-12deg);
+}
+.mods-cover:hover .mods-icon:nth-child(2) {
+  transform: translateY(-6px);
+}
+.mods-cover:hover .mods-icon:nth-child(3) {
+  transform: translateX(12px) rotate(9deg);
+}
+.mods-cover:hover .mods-icon:nth-child(4) {
+  transform: translateX(22px) rotate(16deg);
+}
+.mods-detail-shade {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  z-index: 40;
+}
+.mods-detail {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 41;
+  width: min(420px, 100%);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--pane-solid);
+  padding: var(--h-titlebar) var(--sp-5) var(--sp-5);
+  box-shadow: var(--shadow-edge);
+}
+.mods-detail .mods-icon {
+  width: 96px;
+  height: 96px;
+  margin-top: var(--sp-5);
+}
+.mods-detail p {
+  color: var(--ink-2);
+  margin: var(--sp-2) 0;
+}
+.mods-detail .mods-item-actions,
+.mods-detail-actions {
+  margin-top: var(--sp-4);
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.mods-add-to-pack {
+  margin-top: var(--sp-4);
+}
+.mods-detail-actions {
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
 }
 
 .mods-icon {
@@ -495,13 +705,6 @@
   gap: var(--sp-1) var(--sp-3);
   font-size: var(--fs-sm);
 }
-.mods-inline-provider {
-  display: none;
-}
-.mods-enabled .mods-inline-provider {
-  display: inline;
-}
-
 .mods-item-heading .mods-order {
   display: grid;
   flex: none;
@@ -511,29 +714,13 @@
   color: var(--accent-text);
   font-weight: 600;
 }
-.mods-provider {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: 132px;
-  margin-inline-start: var(--sp-3);
-}
-.mods-links:empty {
-  display: none;
-}
 .mods-missing {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   color: var(--danger);
 }
-@media (hover: hover) and (pointer: fine) {
-  .mods-item:not(:hover, :focus-within) .mods-links {
-    opacity: 0;
-    pointer-events: none;
-  }
-}
-@container (max-width: 850px) {
+@container (max-width: 680px) {
   .mods-pack-actions {
     width: 100%;
     margin-top: var(--sp-2);
@@ -560,15 +747,6 @@
     margin-inline-start: auto;
     flex-wrap: wrap;
     justify-content: flex-end;
-  }
-  .mods-links {
-    flex-wrap: wrap;
-  }
-  .mods-provider {
-    display: none;
-  }
-  .mods-inline-provider {
-    display: inline;
   }
 }
 @media (hover: none) {

@@ -47,7 +47,7 @@ export interface ActiveMods {
   warnings: string[]
   subscriptions: string[] | null
   entries: { id: string | null; reference: string; name: string | null; available: boolean }[]
-  packs: { name: string; count: number; locked: boolean; matches: boolean }[]
+  packs: { name: string; coverIds: string[]; count: number; locked: boolean; matches: boolean }[]
 }
 
 /** 配置引用未变化时返回 null，读取失败由页面显示并继续重试。 */
@@ -58,6 +58,11 @@ export function readActiveMods(game: string, known?: string): Promise<ActiveMods
 /** 只读查询当前 Steam 账号的工坊订阅；失败时保留本机列表。 */
 export function steamSubscriptions(game: string): Promise<string[]> {
   return invokeCommand('mods_subscriptions', { game })
+}
+
+/** 按完整索引排列更新游戏配置，失败后重读以保留外部修改。 */
+export function reorderActiveMods(game: string, known: string[], order: number[]): Promise<void> {
+  return invokeCommand('mods_reorder', { game, known, order })
 }
 
 /** 增删当前引用，官启并发修改时由页面刷新后重试。 */

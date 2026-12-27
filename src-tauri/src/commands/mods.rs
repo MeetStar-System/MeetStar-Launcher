@@ -397,6 +397,28 @@ pub async fn mods_active(
     .map_err(|e| format!("MOD_IO: {e}"))?
 }
 
+/// 仅在配置与页面快照一致时重排引用，失败后页面重新读取。
+#[tauri::command]
+pub async fn mods_reorder(
+    app: AppHandle,
+    game: String,
+    known: Vec<String>,
+    order: Vec<usize>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            mods::reorder(lib, &game, &documents, &known, &order)
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
 /// 更新单个开关；引用变化时由页面重读。
 #[tauri::command]
 pub async fn mods_toggle(

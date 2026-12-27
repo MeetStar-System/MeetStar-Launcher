@@ -174,6 +174,7 @@ function createModHandlers(directory: string) {
             })),
             packs: state.packs.map((pack) => ({
               name: pack.name,
+              coverIds: pack.modIds.slice(0, 4),
               count: pack.modIds.length,
               locked: false,
               matches: JSON.stringify(pack.modIds) === JSON.stringify(state.activeIds),
@@ -200,6 +201,21 @@ function createModHandlers(directory: string) {
       workshopNames[id.slice(6)] = mod?.name ?? id
       subscriptions = subscriptions.filter((item) => item !== id.slice(6))
       return [...subscriptions]
+    },
+    mods_reorder: (params) => {
+      const order = params?.order
+      if (cities) throw new Error('MOD_UNSUPPORTED')
+      if (
+        JSON.stringify(params?.known) !== JSON.stringify(state.activeIds) ||
+        !Array.isArray(order) ||
+        order.length < 2 ||
+        order.length > 2000 ||
+        order.length !== state.activeIds.length ||
+        new Set(order).size !== order.length ||
+        order.some((i) => !Number.isInteger(i) || i < 0 || i >= order.length)
+      )
+        throw new Error('MOD_INVALID')
+      state.activeIds = order.map((i) => state.activeIds[i])
     },
     mods_toggle: (params) => {
       if (JSON.stringify(params?.known) !== JSON.stringify(state.activeIds))
