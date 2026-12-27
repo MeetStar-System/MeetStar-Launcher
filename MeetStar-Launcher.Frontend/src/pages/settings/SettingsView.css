@@ -130,21 +130,18 @@
     0 0 3px var(--pane-solid),
     0 1px 6px var(--pane-solid);
 }
-html:not([data-material='solid']) .window.has-page-surfaces .main:has(> .view-stage > .settings) {
-  background-color: color-mix(in srgb, var(--canvas) 35%, transparent);
-}
 html[data-material='acrylic'] .settings {
-  --settings-card-fill: color-mix(in srgb, var(--pane-solid) 32%, transparent);
+  --settings-card-fill: color-mix(in srgb, var(--pane-solid) 12%, transparent);
 }
 html[data-material='frosted'] .settings {
-  --settings-card-fill: color-mix(in srgb, var(--pane-solid) 42%, transparent);
+  --settings-card-fill: color-mix(in srgb, var(--pane-solid) 18%, transparent);
 }
 .settings :is(.set-group, .settings-card, .settings-panel-wide) {
   --ink-3: var(--ink-2);
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--settings-card-fill, var(--pane-fill-strong));
-  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  backdrop-filter: blur(calc(var(--pane-blur) / 4)) saturate(var(--pane-sat));
 }
 .settings .settings-panel-wide {
   padding: 16px 20px;
