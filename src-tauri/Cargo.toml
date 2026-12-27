@@ -71,6 +71,10 @@ accounts = ["dep:base64", "dep:libloading", "dep:tokio", "reqwest/json"]
 # 子模块缺席时 --no-default-features 构建，downloader_invoke 报 DOWNLOADER_UNAVAILABLE。
 downloader = ["downloader-bridge/downloader"]
 
+# 大型模组扫描逐块计算 SHA-256，只优化哈希依赖，保留宿主调试体验。
+[profile.dev.package."sha2:0.10"]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = "fat"

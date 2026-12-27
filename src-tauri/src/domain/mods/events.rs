@@ -459,6 +459,26 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "需要通过 MSL_TEST_MOD 指定超过 4 GiB 的本地 HOI4 事件模组目录"]
+    fn large_mod_inventory_and_events() {
+        let root = std::path::PathBuf::from(std::env::var_os("MSL_TEST_MOD").unwrap());
+        let mut scan = Scan::new(0);
+        let files = content::scan_inventory(&root, None, Some(("large", &mut scan))).unwrap();
+        let bytes = files.values().map(|file| file.bytes).sum::<u64>();
+        let report = scan.finish(&FileIndex::new(), &[]);
+        println!(
+            "files={} bytes={} scripts={} definitions={} warnings={}",
+            files.len(),
+            bytes,
+            report.files,
+            report.definitions,
+            report.warnings.len()
+        );
+        assert!(bytes > 4 * 1024 * 1024 * 1024);
+        assert!(report.files > 0 && report.definitions > 0);
+    }
+
+    #[test]
     fn named_suffixes_compare_full_ids_and_preserve_case() {
         let mut scan = Scan::new(0);
         for id in ["a", "b"] {
