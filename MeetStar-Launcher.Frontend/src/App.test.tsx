@@ -348,3 +348,30 @@ it('启动期显示骨架占位，就绪后切换为真实视图，侧栏最近�
     localStorage.clear()
   }
 })
+
+it('资讯未返回时保留占位，空列表返回后移除', async () => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  const news = await import('./api/news')
+  let finish!: (items: []) => void
+  const pending = new Promise<[]>((resolve) => {
+    finish = resolve
+  })
+  const spy = vi.spyOn(news, 'loadNews').mockReturnValue(pending)
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    expect(container.querySelector('.news-loading[aria-busy="true"] .skeleton')).not.toBeNull()
+    expect(container.querySelector('.game-settings-btn')).not.toBeNull()
+    expect(container.querySelector('.home-launch-key')).toBeNull()
+    await act(async () => finish([]))
+    expect(container.querySelector('.steam-news')).toBeNull()
+  } finally {
+    spy.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})

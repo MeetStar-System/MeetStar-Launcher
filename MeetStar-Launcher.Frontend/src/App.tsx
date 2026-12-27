@@ -36,7 +36,9 @@ import SettingsView, {
 import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
-import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
+import GamePreferencesDialog from './pages/library/GamePreferencesDialog'
+import { projectOpen } from './api/gamePreferences'
+import { Skeleton, SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import Menu from './components/ui/Menu'
 import ModalDialog from './components/ui/ModalDialog'
@@ -523,7 +525,7 @@ function LauncherApp() {
   } | null>(null)
   const artworkRequest = useRef(0)
   /** 选中游戏安装目录声明的版本号；没有元数据时保持 null，首页不显示版本行 */
-  const [gameVersion, setGameVersion] = useState<string | null>(null)
+  const [gameVersion, setGameVersion] = useState<string | null | undefined>(null)
   const versionRequest = useRef(0)
 
   // 主题色一变就同步进 CSS 变量；首帧缓存由 index.html 的内联脚本读取
@@ -597,11 +599,14 @@ function LauncherApp() {
   const hasWallpaper = background.kind === 'image' && !!wallpaperUrl
 
   /** 版本串统一带 v 前缀：EU4 的 rawVersion 自带 v，HoI4 的不带 */
-  const gameVersionLabel = gameVersion
-    ? /^v/i.test(gameVersion)
-      ? gameVersion
-      : `v${gameVersion}`
-    : null
+  const gameVersionLabel =
+    gameVersion === undefined
+      ? undefined
+      : gameVersion
+        ? /^v/i.test(gameVersion)
+          ? gameVersion
+          : `v${gameVersion}`
+        : null
 
   /**
    * 版本与背景图分开取：版本来自安装目录的静态文件，不依赖 Steam；
@@ -609,7 +614,7 @@ function LauncherApp() {
    */
   useEffect(() => {
     const request = ++versionRequest.current
-    setGameVersion(null)
+    setGameVersion(desktop && executablePath ? undefined : null)
     if (!desktop || !executablePath) return
 
     let cancelled = false
@@ -726,6 +731,7 @@ function LauncherApp() {
     startupReady && showHomeTip ? homeTip : null,
     (el) => playFadeIn(el),
   )
+  const [preferencesName, setPreferencesName] = useState<string | null>(null)
   const hasMods = !!selected && !!modAdapter(selected, modAdapters)
   const gameActionsRef = useGameActions(
     startupReady && !startupBlocking && isHome ? selectedTipsName : null,
@@ -1055,7 +1061,7 @@ function LauncherApp() {
       startupNoticeOpen
     )
       return
-    if (menu || dialogVisible || pendingDelete || accountOpen) return
+    if (preferencesName || menu || dialogVisible || pendingDelete || accountOpen) return
     if (document.querySelector('.dialog:not([hidden])')) return
 
     if (event.key === 'Escape') {
@@ -1125,6 +1131,7 @@ function LauncherApp() {
     startupReady,
     startupBlocking,
     startupNoticeOpen,
+    preferencesName,
     goBack,
   ])
 
@@ -1620,6 +1627,7 @@ function LauncherApp() {
                   >
                     {hasMods && (
                       <Btn
+                        variant="ghost"
                         className="home-mods-btn"
                         title={t('mods.title')}
                         aria-label={t('mods.title')}
@@ -1628,7 +1636,21 @@ function LauncherApp() {
                           transitionMods(() => setModsGameName(selected.name))
                         }}
                       >
-                        <Icon name="puzzle" size={18} />
+                        <Icon name="puzzle" size={21} />
+                      </Btn>
+                    )}
+                    {['hoi4', 'eu4', 'stellaris'].includes(
+                      modAdapter(selected, modAdapters)?.executable ?? '',
+                    ) && (
+                      <Btn
+                        variant="ghost"
+                        className="home-mods-btn game-settings-btn"
+                        disabled={launching !== null || selectedRunning}
+                        title={t('home.preferences')}
+                        aria-label={t('home.preferences')}
+                        onClick={() => setPreferencesName(selected.name)}
+                      >
+                        <Icon name="adjustments-horizontal" size={21} />
                       </Btn>
                     )}
                     <Btn
@@ -1649,17 +1671,12 @@ function LauncherApp() {
                               ? 'check'
                               : 'player-play-filled'
                         }
-                        size={selectedBusy ? 15 : 14}
+                        size={18}
                         className={selectedBusy ? 'icon-spin' : undefined}
                       />
                       <span className="home-launch-text" aria-live="polite">
                         {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
                       </span>
-                      {launching === null && !selectedRunning && (
-                        <span className="home-launch-key" aria-hidden="true">
-                          Enter
-                        </span>
-                      )}
                     </Btn>
                   </div>
                 )}
@@ -1716,6 +1733,9 @@ function LauncherApp() {
         onDelete={(name) => setPendingDelete(apps.find((item) => item.name === name) ?? null)}
       />
 
+      {preferencesName && (
+        <GamePreferencesDialog name={preferencesName} close={() => setPreferencesName(null)} />
+      )}
       <ModalDialog
         open={startupNoticeOpen}
         title={startupNotice}
@@ -1886,6 +1906,7 @@ function RecentCard({
 function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: LauncherApp | null }) {
   const { t } = useLocale()
   const [byGame, setByGame] = useState<Map<string, NewsItem[]>>(() => new Map())
+  const [pendingNews, setPendingNews] = useState(true)
   const [chosen, choose] = useState('')
   const wheelTime = useRef(0)
   useEffect(() => {
@@ -1893,6 +1914,7 @@ function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: Launcher
     let timer: number
     const games = selected ? [selected] : apps
     async function refresh() {
+      setPendingNews(true)
       const pending = games.values()
       async function worker() {
         for (const game of pending) {
@@ -1902,16 +1924,16 @@ function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: Launcher
             if (!stale) setByGame((previous) => new Map(previous).set(game.name, result))
           } catch (error) {
             if (stale) return
-            const message = String(error)
-            if (message.startsWith('APP_NOT_FOUND:'))
+            const code = error instanceof IpcError ? error.code : null
+            if (code === 'APP_NOT_FOUND')
               setByGame((previous) => new Map(previous).set(game.name, []))
-            else if (!message.startsWith('STEAM_NEWS_UNAVAILABLE:'))
-              console.warn('Steam News', error)
+            else if (code !== 'STEAM_NEWS_UNAVAILABLE') console.warn('Steam News', error)
           }
         }
       }
       // 限制游戏库批量读取的并发，上一轮结束后再计时。
       await Promise.all([worker(), worker()])
+      if (!stale) setPendingNews(false)
       if (!stale) timer = window.setTimeout(refresh, 30 * 60 * 1000)
     }
     void refresh()
@@ -1926,7 +1948,19 @@ function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: Launcher
         items.length && (selected ? selected.name === name : apps.some((app) => app.name === name)),
     )
     .sort((a, b) => b[1][0].date - a[1][0].date)
-  if (!groups.length) return null
+  if (!groups.length)
+    return pendingNews && apps.length ? (
+      <section
+        className="steam-news news-loading"
+        aria-busy="true"
+        aria-label={t('home.loadingNews')}
+      >
+        <Skeleton shape="text" width="40%" />
+        <Skeleton shape="block" className="news-banner" />
+        <Skeleton shape="line" width="96%" />
+        <Skeleton shape="line" width="80%" />
+      </section>
+    ) : null
   const index = Math.max(
     0,
     groups.findIndex(([name]) => name === chosen),
@@ -1981,6 +2015,7 @@ function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: Launcher
 function NewsPanel({ items }: { items: NewsItem[] }) {
   const { t, locale } = useLocale()
   const ref = useEnter<HTMLDivElement>('rise')
+  const [loadedImage, setLoadedImage] = useState<string>()
   const banner = items.find((item) => item.image)
   async function read(gid: string) {
     try {
@@ -1988,8 +2023,8 @@ function NewsPanel({ items }: { items: NewsItem[] }) {
     } catch (error) {
       notify(
         t(
-          String(error).startsWith('STEAM_NEWS_OPEN_FAILED:')
-            ? 'home.newsError'
+          error instanceof IpcError && error.code === 'STEAM_NEWS_OPEN_FAILED'
+            ? 'error.newsError'
             : 'error.actionFailed',
         ),
         { dismissible: true },
@@ -2006,7 +2041,11 @@ function NewsPanel({ items }: { items: NewsItem[] }) {
           title={banner.title}
           onClick={() => void read(banner.gid)}
         >
+          {loadedImage !== banner.image && (
+            <Skeleton shape="block" className="news-image-loading" />
+          )}
           <img
+            onLoad={() => setLoadedImage(banner.image ?? undefined)}
             alt={banner.title}
             src={banner.image}
             onError={(e) => {
@@ -2091,6 +2130,31 @@ function HomeWelcome({ name, hasHistory }: { name: string; hasHistory: boolean }
         </strong>
         <span>{first ? t('home.firstHint') : name ? t('home.welcomeBack') : date}</span>
       </div>
+      <div className="home-links">
+        {(['github', 'issues'] as const).map((key) => (
+          <button
+            type="button"
+            className="icon-btn"
+            key={key}
+            title={t(`home.${key}`)}
+            aria-label={t(`home.${key}`)}
+            onClick={() =>
+              void projectOpen(key === 'issues').catch((error) =>
+                notify(
+                  t(
+                    error instanceof IpcError && error.code === 'PROJECT_OPEN_FAILED'
+                      ? 'error.linkError'
+                      : 'error.actionFailed',
+                  ),
+                  { dismissible: true },
+                ),
+              )
+            }
+          >
+            <Icon name={key === 'github' ? 'brand-github' : 'message-report'} size={19} />
+          </button>
+        ))}
+      </div>
       <HomeTypedText text={quote} className="home-quote" lang="zh-CN" title={quote} isSlow />
     </>
   )
@@ -2138,7 +2202,7 @@ function HomeMark({
   isModsOpen: boolean
   executablePath: string | null
   locale: string
-  version: string | null
+  version: string | null | undefined
 }) {
   const titleRef = useTitleChars(title)
   const taglineRef = useTaglineChars(tagline)
@@ -2162,6 +2226,7 @@ function HomeMark({
           </span>
         ))}
       </p>
+      {version === undefined && <Skeleton shape="text" width="74px" />}
       {version && <HomeVersion key={version} version={version} />}
     </div>
   )
