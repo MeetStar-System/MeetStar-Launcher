@@ -146,6 +146,7 @@ const STARTUP_SHAPES: Record<View, SkeletonShape[]> = {
   downloads: ['title', 'block', 'block'],
 }
 const COVER_FALLBACK_BLUR = 18
+const DARK_BACKDROP_DIM = 0.2
 const GAME_BACKDROP_DIM = 0.18
 const TRANSPARENT_GAME_BACKDROP_DIM = 0.12
 const GRID_GAME_BACKDROP_DIM = 0.5
@@ -681,7 +682,10 @@ function LauncherApp() {
     : showTransparentArtwork
       ? TRANSPARENT_GAME_BACKDROP_DIM
       : GAME_BACKDROP_DIM
-  const backdropDim = hasWallpaper ? background.dim / 100 : shadeGameBackdrop ? gameBackdropDim : 0
+  const baseDim = hasWallpaper ? background.dim / 100 : shadeGameBackdrop ? gameBackdropDim : 0
+  // 合并两层遮罩的透光率，让首页图标取样和实际背景使用同一亮度。
+  const backdropDim =
+    theme === 'dark' && hasBackdrop ? baseDim + (1 - baseDim) * DARK_BACKDROP_DIM : baseDim
   const backdropBlur = hasWallpaper ? background.blur : usingCoverFallback ? COVER_FALLBACK_BLUR : 0
   const wallpaperSaturation = WALLPAPER_SATURATION
   useHomeChrome(
@@ -696,7 +700,11 @@ function LauncherApp() {
   const backdropStyle = {
     '--wallpaper-image': backdropImage ? `url("${backdropImage}")` : 'none',
     '--wallpaper-dim': String(backdropDim),
-    '--wallpaper-shade-color': shadeGameBackdrop ? (clipGridArtwork ? '#444' : '#000') : undefined,
+    '--wallpaper-shade-color': shadeGameBackdrop
+      ? clipGridArtwork && theme === 'light'
+        ? '#444'
+        : '#000'
+      : undefined,
     '--wallpaper-blur': `${backdropBlur}px`,
     '--wallpaper-saturation': wallpaperSaturation,
   } as React.CSSProperties
