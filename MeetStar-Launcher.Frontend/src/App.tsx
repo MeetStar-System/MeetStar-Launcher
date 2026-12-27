@@ -92,6 +92,8 @@ import { toContentLocale } from './content-locale'
 import { errorCodeToKey, FALLBACK_ERROR_KEY } from './i18n/errorKeys'
 import { attachResizeJelly } from './resize-jelly'
 import { useHomeChrome } from './useHomeChrome'
+import { greetingPeriod } from './homeGreeting'
+import { relativeTime } from './format'
 import { coverFor } from './game-covers'
 import { measureLogo, requestArtwork } from './artwork'
 import { requestGameVersion } from './game-version'
@@ -745,6 +747,10 @@ function LauncherApp() {
   /** 透明档叠回窗口的画布浓度：0 完全透出桌面，100 只剩窗口底色。 */
   const surfaceVeil = isTransparentHome && !showTransparentArtwork ? background.opacity / 100 : 0
 
+  const recent = recentGames[0]
+  const recentCover = recent && coverFor(recent.name)
+  const recentAt = launches.find((event) => event.name === recent?.name)?.at
+  const recentRunning = recent && running.includes(recent.name)
   const selectedBusy = selected !== null && launching === selected.name
 
   const selectedRunning = !!selected && running.includes(selected.name)
@@ -1529,7 +1535,47 @@ function LauncherApp() {
                   locale={locale}
                   version={selected ? gameVersionLabel : null}
                 />
-                {!selected && <HomeQuote />}
+                {!selected && (
+                  <>
+                    <HomeWelcome
+                      hasHistory={launches.length > 0}
+                      name={
+                        accountSignedIn && 'text' in accountLabelSource
+                          ? accountLabelSource.text.trim()
+                          : ''
+                      }
+                    />
+                    {recent && recentAt && (
+                      <button
+                        type="button"
+                        className="home-recent"
+                        disabled={launching !== null || recentRunning}
+                        title={t('home.launchNamed').replace('{name}', recent.name)}
+                        onClick={() => void onLaunch(recent)}
+                      >
+                        {recentCover ? (
+                          <img src={recentCover} alt="" />
+                        ) : (
+                          <Icon name="device-gamepad-2" size={32} />
+                        )}
+                        <span>
+                          <small>
+                            {t('home.recent')} ·{' '}
+                            {launching === recent.name ? (
+                              t('home.launching')
+                            ) : recentRunning ? (
+                              t('home.running')
+                            ) : (
+                              <RecentTime at={recentAt} />
+                            )}
+                          </small>
+                          <strong>{recent.name}</strong>
+                        </span>
+                        <Icon name="player-play-filled" size={17} />
+                      </button>
+                    )}
+                  </>
+                )}
                 {showHomeTip && (
                   <div ref={tipRef} className="home-tip" key={homeTip} data-layout-motion>
                     <div className="home-tip-head">
@@ -1712,30 +1758,74 @@ function homeQuoteForDate(now: Date): string {
   return homeQuotes[index] ?? ''
 }
 
-function HomeQuote() {
-  const [quote, setQuote] = useState(() => homeQuoteForDate(new Date()))
-
+function RecentTime({ at }: { at: number }) {
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    let timer: number
+    const refresh = () => setNow(Date.now())
+    const timer = window.setInterval(refresh, 60000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return relativeTime(at, now)
+}
 
-    function updateQuote() {
-      window.clearTimeout(timer)
-      const now = new Date()
-      setQuote(homeQuoteForDate(now))
-      const midnight = new Date(now)
-      midnight.setHours(24, 0, 0, 0)
-      timer = window.setTimeout(updateQuote, midnight.getTime() - now.getTime())
+function HomeWelcome({ name, hasHistory }: { name: string; hasHistory: boolean }) {
+  const { t, locale } = useLocale()
+  const [first] = useState(() => {
+    try {
+      return (
+        !hasHistory &&
+        localStorage.getItem('meetstar.homeVisited') === null &&
+        localStorage.getItem(VIEW_KEY) === null
+      )
+    } catch {
+      return !hasHistory
     }
-
-    updateQuote()
-    window.addEventListener('focus', updateQuote)
+  })
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    try {
+      localStorage.setItem('meetstar.homeVisited', '1')
+    } catch {
+      // 存储不可用时仍显示当前访问的问候。
+    }
+    let timer: number
+    function refresh() {
+      window.clearTimeout(timer)
+      const current = new Date()
+      setNow(current)
+      timer = window.setTimeout(
+        refresh,
+        (60 - current.getMinutes()) * 60000 -
+          current.getSeconds() * 1000 -
+          current.getMilliseconds(),
+      )
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
     return () => {
       window.clearTimeout(timer)
-      window.removeEventListener('focus', updateQuote)
+      window.removeEventListener('focus', refresh)
     }
   }, [])
-
-  return <HomeTypedText text={quote} className="home-quote" lang="zh-CN" title={quote} isSlow />
+  const period = greetingPeriod(now.getHours())
+  const date = now.toLocaleDateString(locale, { month: 'long', day: 'numeric', weekday: 'long' })
+  const quote = homeQuoteForDate(now)
+  return (
+    <>
+      <div className="home-welcome">
+        <strong>
+          {first
+            ? t('home.firstWelcome')
+            : t('home.greeting', {
+                time: t(`home.${period}`),
+                name: name || t('home.welcomeBack'),
+              })}
+        </strong>
+        <span>{first ? t('home.firstHint') : name ? t('home.welcomeBack') : date}</span>
+      </div>
+      <HomeTypedText text={quote} className="home-quote" lang="zh-CN" title={quote} isSlow />
+    </>
+  )
 }
 
 /** 首页一言和小贴士沿用副标题的逐字显现动效。 */

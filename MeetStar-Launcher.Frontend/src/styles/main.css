@@ -972,12 +972,77 @@ svg {
   color: var(--ink-3);
 }
 
+.home-welcome,
+.home-recent {
+  position: absolute;
+  left: calc(var(--sb-rail) + 8px);
+  color: var(--ink);
+  max-width: calc(60% - var(--sb-rail));
+}
+.home-welcome {
+  top: var(--h-titlebar);
+  display: grid;
+  gap: 6px;
+}
+.home-welcome strong,
+.home-recent strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.home-welcome strong {
+  font-size: clamp(18px, 2vw, 22px);
+  line-height: 1.25;
+}
+.home-welcome span,
+.home-recent small {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.home-recent {
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--dur-base) var(--ease);
+}
+.home-recent span {
+  min-width: 0;
+}
+.home-recent strong {
+  font-size: 16px;
+  margin-top: 3px;
+}
+.home-recent img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.home-recent:disabled {
+  cursor: default;
+}
+.home-recent:enabled:is(:hover, :focus-visible) {
+  color: var(--accent-text);
+}
+.home.on-backdrop :is(.home-welcome, .home-recent, .home-welcome span, .home-recent small) {
+  color: var(--text-on-backdrop);
+  text-shadow: var(--text-shadow-edge);
+}
 .home-quote {
   position: absolute;
   inset-block-start: var(--h-titlebar);
   inset-inline-end: 0;
   z-index: 1;
-  max-width: calc(100% - var(--sb-rail));
+  max-width: 36%;
   margin: 0;
   overflow: hidden;
   color: var(--ink-2);

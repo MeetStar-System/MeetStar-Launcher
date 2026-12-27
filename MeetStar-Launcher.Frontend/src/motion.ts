@@ -792,7 +792,7 @@ export function useHomeEntrance(
         step,
       )
       reveal(
-        '.home-mark > :is(.home-tagline, .home-version), .home > .home-quote',
+        '.home-mark > :is(.home-tagline, .home-version), .home > :is(.home-quote, .home-welcome, .home-recent)',
         { y: 12 },
         { y: 0, stagger: step, clearProps: 'opacity,transform' },
         step * 4,
