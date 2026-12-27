@@ -769,6 +769,7 @@ function CurrentMods({
             </details>
           )}
           <SteamWorkshop
+            key={game}
             toolbar={toolbar}
             queue={queue}
             game={game}

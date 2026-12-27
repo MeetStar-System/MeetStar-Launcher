@@ -1,8 +1,9 @@
 import { createPortal } from 'react-dom'
+import { WorkshopCache } from '../../api/workshopCache'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { rememberWorkshop, workshopFilters, workshopScroll } from './modFilters'
 import type { useInstallQueue } from './installQueue'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   loadWorkshopPreview,
@@ -17,7 +18,7 @@ import { IpcError, IpcErrorCode } from '../../api/ipc'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { useLocale } from '../../i18n/react'
-import { playEnter, useEnter, useForceMountPresence } from '../../motion'
+import { playEnter, useEnter, useForceMountPresence, useSkeletonPulse } from '../../motion'
 import type { InstalledMod } from '../../types'
 import { workshopItemId } from './workshopItemId'
 import './SteamWorkshop.css'
@@ -38,12 +39,18 @@ interface Props {
 function Preview({ item }: { item: WorkshopItem }) {
   const frame = useRef<HTMLSpanElement>(null)
   const url = item.preview
+  const [settled, setSettled] = useState<string | null>(null)
   useEffect(() => {
     const element = frame.current
     if (!url || !element) return
     let disposed = false
     const image = new Image()
     image.alt = ''
+    function failed(error: unknown) {
+      if (disposed) return
+      setSettled(url)
+      console.warn('工坊预览图读取失败', error)
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return
@@ -55,11 +62,14 @@ function Preview({ item }: { item: WorkshopItem }) {
               return
             }
             image.onload = () => {
-              if (!disposed) element.append(image)
+              if (disposed) return
+              element.append(image)
+              setSettled(url)
             }
+            image.onerror = failed
             image.src = src
           })
-          .catch((error) => console.warn('工坊预览图读取失败', error))
+          .catch(failed)
       },
       { rootMargin: '120px' },
     )
@@ -73,7 +83,11 @@ function Preview({ item }: { item: WorkshopItem }) {
   }, [url])
   return (
     <span ref={frame} className="workshop-preview" aria-hidden="true">
-      {Array.from(item.title)[0]}
+      {url && settled !== url ? (
+        <Skeleton shape="block" height="100%" />
+      ) : (
+        Array.from(item.title)[0]
+      )}
     </span>
   )
 }
@@ -89,6 +103,28 @@ function SubscribedIcon() {
 
 const initial: WorkshopSearch = { query: '', page: 1, sort: 'popular', tag: '' }
 type Page = Awaited<ReturnType<typeof searchWorkshop>> & { external?: boolean }
+
+const pagesCache = new WorkshopCache<Page>(20)
+
+function WorkshopSkeleton() {
+  const pulse = useSkeletonPulse<HTMLDivElement>()
+  return (
+    <div ref={pulse} className="workshop-placeholders" aria-hidden="true">
+      {Array.from({ length: 12 }, (_, index) => (
+        <div key={index} className="workshop-card">
+          <div className="workshop-show">
+            <Skeleton shape="block" className="workshop-preview" height="auto" pulse={false} />
+            <Skeleton width="72%" height="1.5em" pulse={false} />
+          </div>
+          <div className="workshop-card-actions">
+            <Skeleton width="28%" pulse={false} />
+            <Skeleton width="64px" height="26px" pulse={false} />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /** 工坊浏览条件只在当前游戏内保留。查询失败仍可通过编号查看公开条目或打开 Steam。 */
 export default function SteamWorkshop({
@@ -123,19 +159,33 @@ export default function SteamWorkshop({
   const list = useRef<HTMLDivElement>(null)
   const direct = workshopItemId(request.query)
   const busy = locked || pending !== null
-  // 切换页签保留当前页。输入新条件时旧请求即使最后返回也不能覆盖新结果。
-  useEffect(() => {
-    if (!visible || result || failure) return
+  // 订阅变化由父列表即时反映，避免每次订阅都重载整个网格。
+  const keyFor = (snapshot: string) =>
+    JSON.stringify([
+      game,
+      supported,
+      request.query,
+      request.sort,
+      request.tag,
+      request.page,
+      snapshot,
+    ])
+  const currentQuery = useEffectEvent(() => ({
+    snapshot: subscriptionKey,
+    key: keyFor(subscriptionKey),
+  }))
+  useLayoutEffect(() => {
+    if (!visible) return
+    if (!supported && !direct) {
+      setResult(null)
+      setFailure('')
+      return
+    }
     let disposed = false
-    async function load(): Promise<Page> {
-      if (supported) {
-        try {
-          return await searchWorkshop(game, request)
-        } catch (error) {
-          if (!direct || disposed) throw error
-          // 客户端不可用时，公开详情仍可通过编号读取。
-        }
-      }
+    const { snapshot, key } = currentQuery()
+    setFailure('')
+    setQuerySubscriptions(snapshot)
+    async function lookup(): Promise<Page> {
       const item = await lookupWorkshop(game, direct)
       return {
         external: true,
@@ -145,13 +195,20 @@ export default function SteamWorkshop({
         ],
       }
     }
-    if (!supported && !direct) return
-    void load()
-      .then((page) => {
-        if (!disposed) {
-          setQuerySubscriptions(subscriptionKey)
-          setResult(page)
-        }
+    const page = pagesCache.read(key, () => (supported ? searchWorkshop(game, request) : lookup()))
+    if (!(page instanceof Promise)) {
+      setResult(page)
+      return
+    }
+    setResult(null)
+    void page
+      .catch((error) => {
+        // 客户端不可用时允许公开编号查询，降级结果不覆盖正常查询。
+        if (!supported || !direct || disposed) throw error
+        return lookup()
+      })
+      .then((value) => {
+        if (!disposed) setResult(value)
       })
       .catch((error) => {
         if (disposed) return
@@ -166,7 +223,7 @@ export default function SteamWorkshop({
     return () => {
       disposed = true
     }
-  }, [game, visible, supported, request, direct, result, failure, subscriptionKey])
+  }, [game, visible, supported, request, direct])
   useLayoutEffect(() => {
     if (!result || !list.current) return
     list.current.scrollTop = workshopScroll(game)
@@ -179,9 +236,12 @@ export default function SteamWorkshop({
     setValidation('')
     setActionError('')
     setFailure('')
-    setResult(null)
     rememberWorkshop(game, next)
-    setRequest(next)
+    setRequest({ ...next })
+  }
+  function refresh() {
+    pagesCache.remove(keyFor(subscriptionKey))
+    run(request)
   }
   function submit() {
     const raw = input.trim()
@@ -203,6 +263,7 @@ export default function SteamWorkshop({
     try {
       const ids = await subscribeMod(game, item.id)
       queue?.remove(item.id)
+      pagesCache.remove(keyFor(subscriptionKey))
       onSubscribed(ids)
     } catch (error) {
       setActionError(errorMessage(error))
@@ -324,7 +385,7 @@ export default function SteamWorkshop({
           disabled={!result && !failure}
           variant="ghost"
           aria-label={t('mods.refresh')}
-          onClick={() => run({ ...request })}
+          onClick={refresh}
         >
           <Icon name="refresh" />
         </Btn>
@@ -343,11 +404,12 @@ export default function SteamWorkshop({
       {external && <p className="mods-notice">{t('workshop.unavailable')}</p>}
       {failure && (
         <div className="mods-notice" role="alert">
-          {t(failure)} <Btn onClick={() => run({ ...request })}>{t('workshop.retry')}</Btn>
+          {t(failure)} <Btn onClick={refresh}>{t('workshop.retry')}</Btn>
         </div>
       )}
       <div
         className="workshop-results"
+        aria-busy={visible && !result && !idle && !failure}
         ref={list}
         onScroll={(event) => {
           if (result && visible) workshopScroll(game, event.currentTarget.scrollTop)
@@ -358,12 +420,7 @@ export default function SteamWorkshop({
             <span className="workshop-loading" role="status">
               {t('workshop.loading')}
             </span>
-            {Array.from({ length: 8 }, (_, index) => (
-              <div key={index} className="workshop-placeholder">
-                <Skeleton shape="block" className="workshop-preview" height="auto" />
-                <Skeleton width="70%" pulse={false} />
-              </div>
-            ))}
+            <WorkshopSkeleton />
           </>
         )}
         {result?.items.length === 0 && <p className="mods-empty">{t('workshop.empty')}</p>}
@@ -392,7 +449,7 @@ export default function SteamWorkshop({
                 setOpen(true)
               }}
             >
-              <Preview item={item} />
+              <Preview key={item.preview} item={item} />
               <strong title={item.title}>{item.title}</strong>
             </button>
             <div className="workshop-card-actions">
@@ -448,7 +505,7 @@ export default function SteamWorkshop({
                   <Icon name="x" />
                 </Dialog.Close>
               </div>
-              <Preview item={selected} />
+              <Preview key={selected.preview} item={selected} />
               <Dialog.Title>{selected.title}</Dialog.Title>
               <p>{selected.tags.join(' · ')}</p>
               {!!selected.updated && (

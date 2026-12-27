@@ -197,10 +197,14 @@
   width: 1px;
   overflow: hidden;
 }
-.workshop-placeholder {
+.workshop-placeholders {
   display: grid;
-  gap: var(--sp-2);
-  align-content: start;
+  grid-column: 1/-1;
+  grid-template-columns: inherit;
+  gap: inherit;
+}
+.workshop-placeholders .workshop-card-actions > .skeleton {
+  flex: none;
 }
 @container (max-width:840px) {
   .workshop-slot {

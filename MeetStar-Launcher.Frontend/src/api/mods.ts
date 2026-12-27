@@ -1,3 +1,4 @@
+import { WorkshopCache } from './workshopCache'
 import { Channel } from '@tauri-apps/api/core'
 import { hasHost, invokeCommand } from './ipc'
 import type {
@@ -261,10 +262,16 @@ export function searchWorkshop(
   return invokeCommand('mods_workshop_search', { game, ...search })
 }
 
+// 缓存二进制而非临时地址，卡片与抽屉可各自释放地址。
+const previews = new WorkshopCache<Blob>(32 * 1024 * 1024, (blob) => Math.max(1, blob.size))
+
 /** 读取宿主校验过的预览图，调用方在图片卸载时释放临时地址。 */
 export async function loadWorkshopPreview(url: string): Promise<string> {
-  const bytes = await invokeCommand<ArrayBuffer>('mods_workshop_preview', { url })
-  return URL.createObjectURL(new Blob([bytes]))
+  const blob = await previews.read(url, async () => {
+    const bytes = await invokeCommand<ArrayBuffer>('mods_workshop_preview', { url })
+    return new Blob([bytes])
+  })
+  return URL.createObjectURL(blob)
 }
 
 /** 查询属于指定游戏的公开 Steam 条目，失败由调用方展示。 */

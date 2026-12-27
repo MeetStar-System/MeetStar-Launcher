@@ -745,7 +745,18 @@ it('工坊丢弃旧查询，订阅失败保留结果，重试成功后同步订�
     .mockResolvedValueOnce(['123'])
   const view = await renderWorkshop()
   try {
+    expect(view.host.querySelector('.workshop-results')?.getAttribute('aria-busy')).toBe('true')
+    expect(
+      view.host.querySelectorAll('.workshop-placeholders .workshop-card-actions'),
+    ).toHaveLength(12)
     await view.search('Fresh')
+    expect(view.host.querySelector('.workshop-placeholders')).toBeNull()
+    await view.search('Fresh')
+    expect(query).toHaveBeenCalledTimes(2)
+    await act(async () =>
+      view.host.querySelector<HTMLButtonElement>('[aria-label="mods.refresh"]')!.click(),
+    )
+    expect(query).toHaveBeenCalledTimes(3)
     expect(query).toHaveBeenLastCalledWith(
       'Hearts of Iron IV',
       expect.objectContaining({ query: 'Fresh', sort: 'relevant' }),
