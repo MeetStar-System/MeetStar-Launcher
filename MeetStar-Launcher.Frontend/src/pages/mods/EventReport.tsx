@@ -1,3 +1,4 @@
+import ModSelect from './ModSelect'
 import { useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import type { EventAnalysis, InstalledMod } from '../../types'
@@ -38,18 +39,15 @@ export default function EventReport({
           )}
         </h3>
         {ids.size > 1 && (
-          <select
-            aria-label={t('mods.eventAll')}
+          <ModSelect
+            label={t('mods.eventAll')}
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="">{t('mods.eventAll')}</option>
-            {[...ids].map((id) => (
-              <option key={id} value={id}>
-                {name(id)}
-              </option>
-            ))}
-          </select>
+            onChange={setFilter}
+            options={[
+              { value: '', label: t('mods.eventAll') },
+              ...[...ids].map((value) => ({ value, label: name(value) })),
+            ]}
+          />
         )}
       </div>
       <p>

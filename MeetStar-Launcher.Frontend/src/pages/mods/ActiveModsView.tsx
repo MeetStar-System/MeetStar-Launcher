@@ -1,3 +1,4 @@
+import ModSelect from './ModSelect'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue } from './installQueue'
@@ -716,21 +717,17 @@ function CurrentMods({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
-                <select
-                  className="mods-filter"
-                  aria-label={t('mods.allSources')}
+                <ModSelect
+                  label={t('mods.allSources')}
                   value={source}
-                  onChange={(event) => setSource(event.target.value)}
-                >
-                  <option value="">{t('mods.allSources')}</option>
-                  {(['steam', 'local', 'paradox', 'builtin'] as const)
-                    .filter((key) => key !== 'builtin' || cities)
-                    .map((key) => (
-                      <option key={key} value={key}>
-                        {t(`mods.source.${key}`)}
-                      </option>
-                    ))}
-                </select>
+                  onChange={setSource}
+                  options={[
+                    { value: '', label: t('mods.allSources') },
+                    ...(['steam', 'local', 'paradox', 'builtin'] as const)
+                      .filter((key) => key !== 'builtin' || cities)
+                      .map((value) => ({ value, label: t(`mods.source.${value}`) })),
+                  ]}
+                />
                 <Btn
                   size="sm"
                   variant="ghost"

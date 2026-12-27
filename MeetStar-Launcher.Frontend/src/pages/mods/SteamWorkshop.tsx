@@ -1,3 +1,4 @@
+import ModSelect from './ModSelect'
 import { createPortal } from 'react-dom'
 import { WorkshopCache } from '../../api/workshopCache'
 import { Skeleton } from '../../components/ui/Skeleton'
@@ -39,37 +40,31 @@ interface Props {
 function Preview({ item }: { item: WorkshopItem }) {
   const frame = useRef<HTMLSpanElement>(null)
   const url = item.preview
-  const [settled, setSettled] = useState<string | null>(null)
+  const [src, setSrc] = useState<string | null>(null)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   useEffect(() => {
     const element = frame.current
     if (!url || !element) return
     let disposed = false
-    const image = new Image()
-    image.alt = ''
-    function failed(error: unknown) {
-      if (disposed) return
-      setSettled(url)
-      console.warn('工坊预览图读取失败', error)
-    }
+    let objectUrl: string | undefined
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return
         observer.disconnect()
         void loadWorkshopPreview(url)
-          .then((src) => {
+          .then((value) => {
             if (disposed) {
-              URL.revokeObjectURL(src)
+              URL.revokeObjectURL(value)
               return
             }
-            image.onload = () => {
-              if (disposed) return
-              element.append(image)
-              setSettled(url)
-            }
-            image.onerror = failed
-            image.src = src
+            objectUrl = value
+            setSrc(value)
           })
-          .catch(failed)
+          .catch((error) => {
+            if (disposed) return
+            setStatus('failed')
+            console.warn('工坊预览图读取失败', error)
+          })
       },
       { rootMargin: '120px' },
     )
@@ -77,16 +72,20 @@ function Preview({ item }: { item: WorkshopItem }) {
     return () => {
       disposed = true
       observer.disconnect()
-      image.remove()
-      if (image.src) URL.revokeObjectURL(image.src)
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [url])
   return (
     <span ref={frame} className="workshop-preview" aria-hidden="true">
-      {url && settled !== url ? (
-        <Skeleton shape="block" height="100%" />
-      ) : (
-        Array.from(item.title)[0]
+      {(!url || status === 'failed') && Array.from(item.title)[0]}
+      {url && status === 'loading' && <Skeleton shape="block" height="100%" />}
+      {src && status !== 'failed' && (
+        <img
+          alt=""
+          src={src}
+          onLoad={() => setStatus('ready')}
+          onError={() => setStatus('failed')}
+        />
       )}
     </span>
   )
@@ -343,31 +342,24 @@ export default function SteamWorkshop({
       </div>
       {supported && !direct && (
         <>
-          <select
-            className="mods-filter"
+          <ModSelect<WorkshopSearch['sort']>
+            label={t('workshop.sort')}
             value={request.sort}
-            aria-label={t('workshop.sort')}
-            onChange={(event) =>
-              run({ ...request, sort: event.target.value as WorkshopSearch['sort'], page: 1 })
-            }
-          >
-            {request.query && <option value="relevant">{t('workshop.relevant')}</option>}
-            <option value="popular">{t('workshop.popular')}</option>
-            <option value="recent">{t('workshop.recent')}</option>
-          </select>
-          <select
-            className="mods-filter"
-            aria-label={t('workshop.tags')}
+            options={(request.query
+              ? (['relevant', 'popular', 'recent'] as const)
+              : (['popular', 'recent'] as const)
+            ).map((value) => ({ value, label: t(`workshop.${value}`) }))}
+            onChange={(sort) => run({ ...request, sort, page: 1 })}
+          />
+          <ModSelect
+            label={t('workshop.tags')}
             value={request.tag}
-            onChange={(event) => run({ ...request, page: 1, tag: event.target.value })}
-          >
-            <option value="">{t('workshop.tags')}</option>
-            {[...tags].sort().map((tag) => (
-              <option key={tag} value={tag}>
-                {tag}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: t('workshop.tags') },
+              ...[...tags].sort().map((value) => ({ value, label: value })),
+            ]}
+            onChange={(tag) => run({ ...request, tag, page: 1 })}
+          />
         </>
       )}
       {direct && (
@@ -430,15 +422,20 @@ export default function SteamWorkshop({
               !external &&
               !isSubscribed(item) &&
               !installed.get('steam:' + item.id)?.isAvailable && (
-                <input
-                  type="checkbox"
-                  disabled={busy}
-                  aria-label={t('workshop.select', { name: item.title })}
-                  checked={queue.items.some((choice) => choice.id === item.id)}
-                  onChange={(event) =>
-                    event.target.checked ? queue.add([item]) : queue.remove(item.id)
-                  }
-                />
+                <label className="workshop-choice">
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    aria-label={t('workshop.select', { name: item.title })}
+                    checked={queue.items.some((choice) => choice.id === item.id)}
+                    onChange={(event) =>
+                      event.target.checked ? queue.add([item]) : queue.remove(item.id)
+                    }
+                  />
+                  <span aria-hidden="true">
+                    <Icon name="check" size={16} />
+                  </span>
+                </label>
               )}
             <button
               aria-haspopup="dialog"

@@ -1,3 +1,4 @@
+import ModSelect from './ModSelect'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue, missingChoices } from './installQueue'
@@ -1366,21 +1367,20 @@ export default function ModsView({
               <h2>{t('mods.sources')}</h2>
             </div>
             <div className="mods-actions mods-source-controls">
-              <select
-                aria-label={t('mods.sources')}
+              <ModSelect<typeof source>
+                label={t('mods.sources')}
                 value={source}
                 disabled={locked}
-                onChange={(event) => {
-                  setSource(event.target.value as typeof source)
+                options={(['local', 'steam', 'paradox'] as const)
+                  .filter((key) => key !== 'paradox' || !cities)
+                  .map((value) => ({ value, label: t(`mods.source.${value}`) }))}
+                onChange={(next) => {
+                  setSource(next)
                   setSourceInput('')
                   setWorkshop(null)
                   setStatus('')
                 }}
-              >
-                <option value="local">{t('mods.source.local')}</option>
-                <option value="steam">{t('mods.source.steam')}</option>
-                {!cities && <option value="paradox">{t('mods.source.paradox')}</option>}
-              </select>
+              />
               <input
                 className="mods-source-input"
                 aria-label={sourceLabel}

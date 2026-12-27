@@ -24,6 +24,20 @@ vi.mock('../../motion', () => ({
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
 vi.mock('../../components/ui/Icon', () => ({ default: () => null }))
 
+async function chooseSteam(host: HTMLElement) {
+  const trigger = host.querySelector<HTMLButtonElement>('.mods-filter')!
+  await act(async () => {
+    trigger.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    )
+  })
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+    (row) => row.textContent === 'mods.source.steam',
+  )
+  expect(item).toBeDefined()
+  await act(async () => item!.click())
+}
+
 it('重扫时保留同路径图标，跳过过期结果，换路径后清除旧图', async () => {
   const host = document.createElement('div')
   const root = createRoot(host)
@@ -156,11 +170,7 @@ it('通过 Steam 官方链接定位本地已有的条目，点击订阅后保留
         />,
       ),
     )
-    const select = rootElement.querySelector('select')!
-    await act(async () => {
-      select.value = 'steam'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await chooseSteam(rootElement)
     const input = rootElement.querySelector<HTMLInputElement>('.mods-source-input')!
     const enter = async (value: string) =>
       act(async () => {
@@ -223,11 +233,7 @@ it('Steam 下载完成后编辑器自动更新目录并保留未保存的引用'
       host.querySelector<HTMLButtonElement>('[aria-controls="mods-sources"]')!.click(),
     )
     expect(panel.hidden).toBe(false)
-    const select = host.querySelector<HTMLSelectElement>('.mods-sources select')!
-    await act(async () => {
-      select.value = 'steam'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await chooseSteam(host)
     const input = host.querySelector<HTMLInputElement>('.mods-source-input')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
@@ -644,11 +650,7 @@ it('主页拖拽提交完整顺序，筛选和集合型游戏禁用拖拽', asyn
     const result = await api.readActiveMods(game)
     expect(result!.entries.map((entry) => entry.id)).toEqual(['steam:1001', 'local:demo.mod'])
     expect(host.querySelector('.mods-item')).toBe(rows[1])
-    const filter = host.querySelector('select')!
-    await act(async () => {
-      filter.value = 'steam'
-      filter.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await chooseSteam(host)
     expect(host.querySelectorAll('.mods-item')).toHaveLength(1)
     expect(host.querySelector('[draggable="true"]')).toBeNull()
     await render(true)
@@ -833,6 +835,61 @@ it.each([true, false])(
     }
   },
 )
+
+it('工坊图片加载后移除骨架并保留图片，卸载时释放临时地址', async () => {
+  const originalRevoke = URL.revokeObjectURL
+  const revoke = vi.fn()
+  URL.revokeObjectURL = revoke
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private notify: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe() {
+        this.notify([{ isIntersecting: true }])
+      }
+      disconnect() {}
+    },
+  )
+  const load = vi.spyOn(api, 'loadWorkshopPreview').mockResolvedValue('blob:preview')
+  const query = vi.spyOn(api, 'searchWorkshop').mockResolvedValue({
+    total: 1,
+    items: [
+      {
+        id: '567',
+        title: 'Preview',
+        description: '',
+        preview: 'https://images.steamusercontent.com/ugc/1/test/',
+        tags: [],
+        updated: 0,
+        subscribed: false,
+      },
+    ],
+  })
+  const view = await renderWorkshop()
+  try {
+    await view.search('Preview')
+    const frame = view.host.querySelector('.workshop-preview')!
+    const image = frame.querySelector('img')!
+    expect(frame.querySelector('.skeleton')).not.toBeNull()
+    await act(async () => {
+      image.dispatchEvent(new Event('load'))
+    })
+    expect(frame.querySelector('.skeleton')).toBeNull()
+    expect(frame.querySelector('img')).toBe(image)
+    await act(async () => {
+      image.dispatchEvent(new Event('error'))
+    })
+    expect(frame.textContent).toBe('P')
+  } finally {
+    await view.close()
+    query.mockRestore()
+    load.mockRestore()
+    URL.revokeObjectURL = originalRevoke
+    vi.unstubAllGlobals()
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  }
+  expect(revoke).toHaveBeenCalledWith('blob:preview')
+})
 
 it('整合包补全先预览，跨游戏保留选择，重试只提交失败项', async () => {
   installMockHost()
