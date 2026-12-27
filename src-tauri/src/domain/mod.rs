@@ -15,5 +15,6 @@ pub mod launcher;
 pub mod library;
 pub mod mods;
 pub mod news;
+pub mod preferences;
 pub mod steam;
 pub mod window_effects;

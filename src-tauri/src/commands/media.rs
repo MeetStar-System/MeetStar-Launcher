@@ -60,3 +60,14 @@ pub fn avatar_resolve(email: Option<String>, size: f64) -> Option<String> {
 pub fn image_read(path: Option<String>) -> Option<Vec<u8>> {
     crate::domain::avatar::try_load_image(path.as_deref())
 }
+
+/// 只允许打开项目主页或问题列表。系统拒绝时交由首页提示。
+#[tauri::command]
+pub fn project_open(issues: bool) -> Result<(), String> {
+    let url = if issues {
+        "https://github.com/MeetStar-System/MeetStar-Launcher/issues"
+    } else {
+        "https://github.com/MeetStar-System/MeetStar-Launcher"
+    };
+    crate::domain::news::open_browser(url).map_err(|e| format!("PROJECT_OPEN_FAILED: {e}"))
+}

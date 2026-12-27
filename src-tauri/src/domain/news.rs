@@ -205,6 +205,11 @@ pub fn open(gid: &str) -> Result<(), String> {
     let url = format!(
         "https://store.steampowered.com/news/externalpost/steam_community_announcements/{id}"
     );
+    open_browser(&url)
+}
+
+/// 仅接受宿主构造的固定站点链接，系统浏览器启动失败时返回错误。
+pub(crate) fn open_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     let mut command = std::process::Command::new("explorer.exe");
     #[cfg(target_os = "macos")]

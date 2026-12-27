@@ -105,3 +105,41 @@ pub fn app_version(executable_path: String) -> Result<Option<String>, String> {
     // 版本读取在 domain/library.rs 内部实现；这里直接复用扫描同款逻辑
     Ok(library::version_label_for(&executable_path))
 }
+
+/// 加载或保存官启图形设置。库锁保证本启动器不会同时启动游戏和改写配置。
+#[tauri::command]
+pub async fn game_preferences(
+    app: AppHandle,
+    name: String,
+    edit: Option<crate::domain::preferences::Edit>,
+) -> Result<Option<crate::domain::preferences::Preferences>, String> {
+    let documents = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("GAME_SETTINGS_IO: {e}"))?;
+    let monitors = app
+        .available_monitors()
+        .map_err(|e| format!("GAME_SETTINGS_IO: {e}"))?
+        .iter()
+        .enumerate()
+        .map(|(i, m)| format!("{} · {} × {}", i + 1, m.size().width, m.size().height))
+        .collect::<Vec<_>>();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            let item = lib
+                .items
+                .iter()
+                .find(|item| item.name == name)
+                .ok_or("APP_NOT_FOUND:")?;
+            crate::domain::preferences::access(
+                std::path::Path::new(&item.executable_path),
+                &documents,
+                &monitors,
+                edit,
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("GAME_SETTINGS_IO: {e}"))?
+}

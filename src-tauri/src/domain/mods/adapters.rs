@@ -14,7 +14,7 @@ pub(crate) struct Profile {
     pub(super) deep_analysis: bool,
 }
 impl Profile {
-    pub(super) fn data_dir(self, documents: &Path) -> PathBuf {
+    pub(crate) fn data_dir(self, documents: &Path) -> PathBuf {
         documents.join("Paradox Interactive").join(self.directory)
     }
 }
