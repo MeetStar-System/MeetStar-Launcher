@@ -82,7 +82,7 @@ pnpm dev:desktop
 
 ## 许可证
 
-本仓库采用 [GNU 通用公共许可证第 3 版（GPL-3.0-only）](./LICENSE)。原版本的 MIT 版权与许可声明保存在 [LICENSES/MIT.txt](./LICENSES/MIT.txt)。
+本仓库采用 [GNU 通用公共许可证第 3 版（GPL-3.0-only）](./LICENSE)。
 
 <div align="center">
 

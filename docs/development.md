@@ -57,7 +57,6 @@ MeetStar-Launcher/
 ├─ CHANGELOG.md                     版本变更记录
 ├─ AGENTS.md                        项目规范与协作约束
 ├─ LICENSE                          主仓许可证（GPL-3.0-only）
-├─ LICENSES/MIT.txt                 原版本的 MIT 版权与许可声明
 ├─ docs/                            开发文档，索引 docs/README.md
 ├─ scripts/                         封面烘焙、图标、文案辅助、示例插件与验证脚本
 │  ├─ build-example-plugin.mjs      生成示例 WASM、测试夹具与启停演示包
