@@ -479,6 +479,8 @@ export default {
   },
   home: {
     news: 'Steam 公告',
+    newsPrev: '上一款游戏的公告',
+    newsNext: '下一款游戏的公告',
     newsError: '无法打开 Steam 公告',
     firstWelcome: '你好，欢迎来到 MeetStar Launcher',
     firstHint: '开始探索你的游戏世界。',

@@ -1005,8 +1005,8 @@ svg {
 .home-recent,
 .recent-popup,
 .steam-news {
-  background: color-mix(in srgb, var(--pane-solid) 88%, transparent);
-  backdrop-filter: blur(18px);
+  background: var(--pane-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: var(--shadow-card);
@@ -1166,6 +1166,45 @@ svg {
   z-index: 2;
   overflow: hidden;
 }
+.home:not(.home-game) .steam-news {
+  left: var(--sb-rail);
+  width: min(326px, calc(100% - var(--sb-rail) - 350px));
+}
+.is-home-transparent :is(.steam-news, .home-recent) {
+  background: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 50%), transparent);
+}
+.steam-news header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 7px 9px;
+  min-height: 32px;
+}
+.steam-news header strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.steam-news header small {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+.steam-news .news-turn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 8px;
+}
+.news-turn:first-of-type svg {
+  transform: rotate(-90deg);
+}
+.news-turn:last-of-type svg {
+  transform: rotate(90deg);
+}
 .news-banner {
   width: 100%;
   padding: 0;
@@ -1196,7 +1235,7 @@ svg {
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
-@media (max-height: 680px), (max-width: 820px) {
+@media (max-height: 730px), (max-width: 820px) {
   .news-banner {
     display: none;
   }
@@ -1422,7 +1461,7 @@ svg {
 }
 
 .home-game .home-launch {
-  flex-flow: row-reverse wrap;
+  flex-flow: row nowrap;
   align-items: center;
   max-width: 100%;
 }
@@ -1443,19 +1482,21 @@ svg {
 }
 
 .home-launch .home-mods-btn {
-  gap: var(--sp-2);
-  padding-inline: 16px;
-  font-weight: 600;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  flex: none;
+  align-self: center;
   background: var(--pane-fill);
+  box-shadow: none;
+  color: var(--ink-2);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   border-color: var(--line);
 }
-
 .home-launch .home-mods-btn:enabled:hover {
-  background: var(--raised);
-  border-color: var(--accent-text);
+  background: var(--pane-fill-strong);
+  color: var(--accent-text);
 }
-
 .home-launch .home-launch-btn {
   border-color: transparent;
   box-shadow: var(--shadow-card);

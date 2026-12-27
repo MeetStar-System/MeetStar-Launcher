@@ -1583,8 +1583,16 @@ function LauncherApp() {
                     )}
                   </>
                 )}
-                {selected && !modsGame && (
-                  <SteamNews key={selected.name + selected.executablePath} name={selected.name} />
+                {!modsGame && (
+                  <SteamNews
+                    key={
+                      selected
+                        ? JSON.stringify([selected.name, selected.executablePath])
+                        : 'library'
+                    }
+                    apps={apps}
+                    selected={selected}
+                  />
                 )}
                 {showHomeTip && (
                   <div ref={tipRef} className="home-tip" key={homeTip} data-layout-motion>
@@ -1613,13 +1621,14 @@ function LauncherApp() {
                     {hasMods && (
                       <Btn
                         className="home-mods-btn"
+                        title={t('mods.title')}
+                        aria-label={t('mods.title')}
                         disabled={launching !== null}
                         onClick={() => {
                           transitionMods(() => setModsGameName(selected.name))
                         }}
                       >
                         <Icon name="puzzle" size={18} />
-                        <span className="home-launch-text">{t('mods.title')}</span>
                       </Btn>
                     )}
                     <Btn
@@ -1644,7 +1653,7 @@ function LauncherApp() {
                         className={selectedBusy ? 'icon-spin' : undefined}
                       />
                       <span className="home-launch-text" aria-live="polite">
-                        {launchText}
+                        {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
                       </span>
                       {launching === null && !selectedRunning && (
                         <span className="home-launch-key" aria-hidden="true">
@@ -1874,34 +1883,104 @@ function RecentCard({
   )
 }
 
-function SteamNews({ name }: { name: string }) {
-  const [items, setItems] = useState<NewsItem[]>([])
+function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: LauncherApp | null }) {
+  const { t } = useLocale()
+  const [byGame, setByGame] = useState<Map<string, NewsItem[]>>(() => new Map())
+  const [chosen, choose] = useState('')
+  const wheelTime = useRef(0)
   useEffect(() => {
     let stale = false
+    let timer: number
+    const games = selected ? [selected] : apps
     async function refresh() {
-      try {
-        const result = await loadNews(name)
-        if (!stale) setItems(result)
-      } catch (error) {
-        if (stale) return
-        const message = String(error)
-        if (message.startsWith('APP_NOT_FOUND:')) setItems([])
-        else if (!message.startsWith('STEAM_NEWS_UNAVAILABLE:')) console.warn('Steam News', error)
+      const pending = games.values()
+      async function worker() {
+        for (const game of pending) {
+          if (stale) return
+          try {
+            const result = await loadNews(game.name)
+            if (!stale) setByGame((previous) => new Map(previous).set(game.name, result))
+          } catch (error) {
+            if (stale) return
+            const message = String(error)
+            if (message.startsWith('APP_NOT_FOUND:'))
+              setByGame((previous) => new Map(previous).set(game.name, []))
+            else if (!message.startsWith('STEAM_NEWS_UNAVAILABLE:'))
+              console.warn('Steam News', error)
+          }
+        }
       }
+      // 限制游戏库批量读取的并发，上一轮结束后再计时。
+      await Promise.all([worker(), worker()])
+      if (!stale) timer = window.setTimeout(refresh, 30 * 60 * 1000)
     }
     void refresh()
-    const timer = window.setInterval(refresh, 30 * 60 * 1000)
     return () => {
       stale = true
-      window.clearInterval(timer)
+      window.clearTimeout(timer)
     }
-  }, [name])
-  return items.length ? <NewsPanel items={items} /> : null
+  }, [apps, selected])
+  const groups = [...byGame]
+    .filter(
+      ([name, items]) =>
+        items.length && (selected ? selected.name === name : apps.some((app) => app.name === name)),
+    )
+    .sort((a, b) => b[1][0].date - a[1][0].date)
+  if (!groups.length) return null
+  const index = Math.max(
+    0,
+    groups.findIndex(([name]) => name === chosen),
+  )
+  const [name, items] = groups[index]
+  function turn(step: number) {
+    choose(groups[(index + step + groups.length) % groups.length][0])
+  }
+  return (
+    <section
+      className="steam-news"
+      onWheel={(event) => {
+        if (groups.length < 2 || Math.abs(event.deltaY) < 1) return
+        const now = performance.now()
+        if (now - wheelTime.current > 300) turn(Math.sign(event.deltaY))
+        wheelTime.current = now
+      }}
+      onKeyDown={(event) => {
+        if (groups.length < 2 || !['ArrowDown', 'ArrowUp'].includes(event.key)) return
+        event.preventDefault()
+        turn(event.key === 'ArrowDown' ? 1 : -1)
+      }}
+    >
+      <header>
+        <strong title={name} aria-live="polite">
+          {selected ? t('home.news') : name}
+        </strong>
+        {!selected && groups.length > 1 && (
+          <>
+            <small>
+              {index + 1} / {groups.length}
+            </small>
+            {[-1, 1].map((step) => (
+              <button
+                key={step}
+                type="button"
+                className="news-turn"
+                aria-label={t(step < 0 ? 'home.newsPrev' : 'home.newsNext')}
+                onClick={() => turn(step)}
+              >
+                <Icon name="chevron-right" size={15} />
+              </button>
+            ))}
+          </>
+        )}
+      </header>
+      <NewsPanel key={name} items={items} />
+    </section>
+  )
 }
 
 function NewsPanel({ items }: { items: NewsItem[] }) {
   const { t, locale } = useLocale()
-  const ref = useEnter<HTMLElement>('rise')
+  const ref = useEnter<HTMLDivElement>('rise')
   const banner = items.find((item) => item.image)
   async function read(gid: string) {
     try {
@@ -1918,7 +1997,7 @@ function NewsPanel({ items }: { items: NewsItem[] }) {
     }
   }
   return (
-    <section className="steam-news" ref={ref}>
+    <div ref={ref}>
       {banner?.image && (
         <button
           type="button"
@@ -1936,7 +2015,6 @@ function NewsPanel({ items }: { items: NewsItem[] }) {
           />
         </button>
       )}
-      <header>{t('home.news')}</header>
       {items.map((item) => (
         <button
           type="button"
@@ -1954,7 +2032,7 @@ function NewsPanel({ items }: { items: NewsItem[] }) {
           </time>
         </button>
       ))}
-    </section>
+    </div>
   )
 }
 

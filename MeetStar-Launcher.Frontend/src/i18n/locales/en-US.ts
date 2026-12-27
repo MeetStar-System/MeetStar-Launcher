@@ -498,6 +498,8 @@ export default {
   },
   home: {
     news: 'Steam News',
+    newsPrev: 'Previous game news',
+    newsNext: 'Next game news',
     newsError: 'Could not open Steam announcement',
     firstWelcome: 'Welcome to MeetStar Launcher',
     firstHint: 'Explore your game library.',
