@@ -12,6 +12,7 @@ import {
   playEnter,
   playSkeletonPulse,
   playStaggerEnter,
+  useNewsTurn,
   useTaglineChars,
   useTitleChars,
   useViewPresence,
@@ -62,6 +63,42 @@ describe('动效运行时冒烟', () => {
     root = null
     host = null
     gsap.globalTimeline.clear()
+  })
+
+  it.each([1, -1])('收起资讯按方向 %i 翻牌并在滑动结束后移除旧标题', (direction) => {
+    function NewsProbe() {
+      const { cardRef, previous, begin } = useNewsTurn(false, 0)
+      return (
+        <section ref={cardRef} className="steam-news" onClick={() => begin('old', direction)}>
+          <div className="news-cover">
+            <div data-news-motion="cover" />
+          </div>
+          <div className="news-headline">
+            {previous && (
+              <span data-news-motion="page" inert>
+                {previous}
+              </span>
+            )}
+            <span data-news-motion="page">new</span>
+          </div>
+        </section>
+      )
+    }
+    const card = mount(<NewsProbe />).querySelector('section')!
+    act(() => card.click())
+    const [old, current] = card.querySelectorAll('span')
+    const cover = card.querySelector('.news-cover > div')!
+    const tweens = gsap.getTweensOf([old, current, cover])
+    expect(tweens).toHaveLength(3)
+    tweens.forEach((tween) => tween.pause().progress(0.4))
+    expect(Number(gsap.getProperty(current, 'xPercent')) * direction).toBeGreaterThan(0)
+    expect(Number(gsap.getProperty(old, 'xPercent')) * direction).toBeLessThan(0)
+    expect(Number(gsap.getProperty(cover, 'rotation')) * direction).toBeGreaterThan(0)
+    act(() => {
+      tweens.forEach((tween) => tween.progress(1))
+    })
+    expect(card.textContent).toBe('new')
+    expect(current.style.transform).toBe('')
   })
 
   it('真 GSAP 下注册具名 CustomEase 并能解析', () => {

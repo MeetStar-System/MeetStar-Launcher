@@ -14,6 +14,7 @@
 //! 取出即清空会在前端尚未就绪时丢路径，只推事件不清理会重复安装同一个包。
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -80,8 +81,7 @@ fn is_plugin_package(path: &Path) -> bool {
 
 /// 把一批路径里符合条件的入队，并通知前端。
 ///
-/// 返回入队条数；为 0 时不推事件、不抢焦点，避免第二次启动无参数时窗口被拽到前台
-/// 却没有可做的事。
+/// 返回入队条数，窗口激活由调用方决定。
 pub fn claim_paths<R: Runtime, I>(app: &AppHandle<R>, paths: I) -> usize
 where
     I: IntoIterator<Item = PathBuf>,
@@ -100,7 +100,6 @@ where
     if fresh.is_empty() {
         return 0;
     }
-    focus_main_window(app);
     if let Err(error) = app.emit(EVENT_OPEN_REQUESTED, serde_json::json!({ "paths": fresh })) {
         crate::logging::warn("single-instance", &format!("插件打开事件推送失败：{error}"));
     }
@@ -112,10 +111,26 @@ where
 /// argv 首项是可执行文件自身路径，其余才是第二个进程的命令行参数；
 /// 两者都过一遍扩展名筛选，不必按位置区分。
 pub fn claim_argv<R: Runtime>(app: &AppHandle<R>, argv: &[String]) {
+    request_activation(app);
     let count = claim_paths(app, argv.iter().map(PathBuf::from));
     if count > 0 {
         crate::logging::info("single-instance", &format!("接手 {count} 个插件包路径"));
     }
+}
+
+fn request_activation<R: Runtime>(app: &AppHandle<R>) {
+    // WM_COPYDATA 回调必须尽快返回，连续启动时共用一个确认框。
+    static PROMPT_OPEN: AtomicBool = AtomicBool::new(false);
+    if PROMPT_OPEN.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let handle = app.clone();
+    crate::domain::dialogs::confirm_activation(app, move |accepted| {
+        if accepted {
+            focus_main_window(&handle);
+        }
+        PROMPT_OPEN.store(false, Ordering::Release);
+    });
 }
 
 /// 本进程自身 argv 里的插件包路径（冷启动双击 `.mslplugin` 的路径）。
@@ -123,13 +138,18 @@ pub fn seed_from_env<R: Runtime>(app: &AppHandle<R>) {
     claim_paths(app, std::env::args().skip(1).map(PathBuf::from));
 }
 
-/// 事件循环回调：macOS 的文件打开走 `Opened`，其余目标无需处理。
+/// macOS 通过 Reopen 请求激活，Opened 负责文件关联。其他平台使用单实例插件回调。
 pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
     #[cfg(target_os = "macos")]
     {
+        if matches!(event, tauri::RunEvent::Reopen { .. }) {
+            request_activation(app);
+        }
         if let tauri::RunEvent::Opened { urls } = event {
             let paths = urls.iter().filter_map(|url| url.to_file_path().ok());
-            claim_paths(app, paths);
+            if claim_paths(app, paths) > 0 {
+                focus_main_window(app);
+            }
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -138,15 +158,22 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
     }
 }
 
-/// 把主窗口拉回前台：用户在别处双击了插件包，窗口最小化或失焦时要先可见。
+/// 主窗口交接完成前保留启动流程，避免提前显示未加载的 WebView。
 fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
     if !crate::startup::is_ready(app) {
         return;
     }
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+        let activate = || -> tauri::Result<()> {
+            if window.is_minimized()? {
+                window.unminimize()?;
+            }
+            window.show()?;
+            window.set_focus()
+        };
+        if let Err(error) = activate() {
+            crate::logging::warn("single-instance", &format!("激活主窗口失败：{error}"));
+        }
     }
 }
 

@@ -119,6 +119,8 @@ pub fn run() {
         .on_window_event(|window, event| {
             startup::on_window_event(window, event);
             #[cfg(windows)]
+            domain::window_effects::resize_frame(window, event);
+            #[cfg(windows)]
             domain::window_effects::update_memory_target(window, event);
         })
         .on_page_load(|window, _payload| {

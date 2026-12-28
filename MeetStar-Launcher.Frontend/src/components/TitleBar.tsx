@@ -15,6 +15,8 @@ import './css/TitleBar.css'
 
 interface TitleBarProps {
   /** 未登录/模块不可用时的按钮文案；登录后不渲染成文字 */
+  systemFrame: boolean
+  radius: number
   accountLabel: string
   /** 悬停提示与无障碍名称，登录后是头像按钮唯一的文字出口 */
   accountTip: string
@@ -30,6 +32,8 @@ interface TitleBarProps {
 }
 
 export default function TitleBar({
+  systemFrame,
+  radius,
   accountLabel,
   accountTip,
   accountAvailable,
@@ -44,12 +48,23 @@ export default function TitleBar({
   const { t } = useLocale()
   const [maximized, setMaximized] = useState(false)
   const desktop = isDesktop()
+  const [fullscreen, setFullscreen] = useState(false)
+  useEffect(() => {
+    if (radius && !maximized && !fullscreen) {
+      document.body.style.clipPath = `inset(0 round ${radius}px)`
+    }
+    return () => {
+      document.body.style.removeProperty('clip-path')
+    }
+  }, [radius, maximized, fullscreen])
   useEffect(() => {
     // 双击拖拽区、系统贴靠都会改最大化状态；订阅后按钮图标与真实状态对齐
     let unsubscribe: (() => void) | null = null
     let cancelled = false
-    void onMaximizeChanged((value) => {
-      if (!cancelled) setMaximized(value)
+    void onMaximizeChanged((value, full) => {
+      if (cancelled) return
+      setMaximized(value)
+      setFullscreen(full)
     }).then((off) => {
       if (cancelled) off?.()
       else unsubscribe = off ?? null
@@ -81,8 +96,9 @@ export default function TitleBar({
   return (
     <header
       className="titlebar"
-      onMouseDown={onTitlebarMouseDown}
+      onMouseDown={systemFrame ? undefined : onTitlebarMouseDown}
       onDoubleClick={(event) => {
+        if (systemFrame) return
         const target = event.target as HTMLElement | null
         if (target?.closest('button, a, input, select, textarea, label')) return
         void onToggleMaximize()
@@ -127,7 +143,7 @@ export default function TitleBar({
           </button>
         </Tooltip>
 
-        {desktop && (
+        {desktop && !systemFrame && (
           <div className="win-controls">
             <button
               type="button"

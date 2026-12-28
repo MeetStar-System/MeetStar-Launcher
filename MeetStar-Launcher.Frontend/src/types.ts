@@ -113,6 +113,8 @@ export interface LaunchRecord {
  * 与浏览器预览降级；字段缺省时按宿主归一化守卫的默认值回落。
  */
 export interface AppearanceSettings {
+  windowFrame: 'custom' | 'system' | 'customShadow'
+  windowRadius: number
   /** "light" / "dark" */
   theme: string
   /** "acrylic" / "frosted" / "solid" */

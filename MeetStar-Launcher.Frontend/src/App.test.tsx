@@ -202,6 +202,42 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
   }
 })
 
+it('纯自绘保留圆角，切换系统标题栏时保留账户和主题入口', async () => {
+  installMockHost()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const click = async (selector: string) => {
+    await act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
+  }
+  try {
+    await act(async () => root.render(<App />))
+    await click('.sb-settings')
+    await click('.window-settings [value="custom"]')
+    const slider = container.querySelector<HTMLInputElement>('.window-settings input')!
+    expect(slider.value).toBe('8')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider, '22')
+      slider.dispatchEvent(new Event('input', { bubbles: true }))
+      slider.dispatchEvent(new Event('pointerup', { bubbles: true }))
+    })
+    expect(document.body.style.clipPath).toContain('22px')
+    for (const mode of ['system', 'customShadow']) {
+      await click(`.window-settings [value="${mode}"]`)
+      expect(container.querySelector('.window-settings input')).toBeNull()
+      expect(document.body.style.clipPath).toBe('')
+      expect(container.querySelector('.title-account')).not.toBeNull()
+      expect(container.querySelector('.title-theme')).not.toBeNull()
+    }
+    await click('.window-settings [value="custom"]')
+    expect(document.body.style.clipPath).toContain('22px')
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
 it('设置分区更新内容、滚动位置并记住最后一次手动选择', async () => {
   installMockHost()
   const container = document.createElement('div')
@@ -384,15 +420,57 @@ it('三个小图标位置共用 Steam 图标，解码失败时沿用封面', asy
   }
 })
 
-it('首页资讯默认收起，展开后可翻页和打开公告，收起后保留当前游戏', async () => {
+it.each([0, 1])('公告配图位于索引 %i 时与对应标题共用一张可点击卡片', async (index) => {
+  installMockHost()
+  writeSelectedGame('Stellaris')
+  const news = await import('./api/news')
+  const items = ['最新公告', '上期公告'].map((title, i) => ({
+    gid: String(i + 1),
+    title,
+    date: Math.floor(Date.now() / 1000) - i * 60,
+    image: i === index ? 'data:image/png;base64,AA==' : null,
+  }))
+  const load = vi.spyOn(news, 'loadNews').mockResolvedValue(items)
+  const open = vi.spyOn(news, 'openNews').mockResolvedValue()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => container.querySelector<HTMLButtonElement>('.news-toggle')!.click())
+    const cards = container.querySelectorAll<HTMLButtonElement>('.news-line')
+    const image = container.querySelector<HTMLImageElement>('.news-banner img')!
+    expect(image.closest('button')).toBe(cards[index])
+    expect(cards[index].querySelector('button')).toBeNull()
+    expect(Array.from(cards, (card) => card.title)).toEqual(items.map((item) => item.title))
+    await act(async () => image.click())
+    expect(open).toHaveBeenCalledWith(items[index].gid)
+    await act(async () => cards[index].querySelector<HTMLElement>('.news-details')!.click())
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(open).toHaveBeenLastCalledWith(items[index].gid)
+  } finally {
+    load.mockRestore()
+    open.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('首页资讯默认显示最近启动的游戏，收起时可用滚轮翻页，展开后可打开公告', async () => {
+  const lastPlayed = 'Stellaris'
   installMockHost()
   writeSelectedGame(null)
   const news = await import('./api/news')
-  const load = vi
-    .spyOn(news, 'loadNews')
-    .mockImplementation(async (name) => [
-      { gid: name, title: name + ' 更新', date: Math.floor(Date.now() / 1000) - 60, image: null },
-    ])
+  const load = vi.spyOn(news, 'loadNews').mockImplementation(async (name) => [
+    {
+      gid: name,
+      title: name + ' 更新',
+      date: Math.floor(Date.now() / 1000) - (name === lastPlayed ? 120 : 60),
+      image: null,
+    },
+  ])
+  localStorage.setItem('meetstar.launches', JSON.stringify([{ name: lastPlayed, at: Date.now() }]))
   const open = vi.spyOn(news, 'openNews').mockResolvedValue()
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -404,6 +482,24 @@ it('首页资讯默认收起，展开后可翻页和打开公告，收起后保�
     expect(container.querySelector('.news-line')).toBeNull()
     expect(container.querySelector('.news-dot')).not.toBeNull()
     const first = container.querySelector('.news-summary span')!.textContent
+    expect(load).toHaveBeenNthCalledWith(1, lastPlayed)
+    expect(first).toBe(lastPlayed + ' 更新')
+    const summary = container.querySelector('.news-summary')!
+    async function wheel(deltaY: number, timeStamp: number) {
+      const event = new WheelEvent('wheel', { bubbles: true, deltaY })
+      Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+      await act(async () => {
+        summary.dispatchEvent(event)
+      })
+    }
+    await wheel(120, 100)
+    const next = summary.querySelector('span')!.textContent
+    expect(next).not.toBe(first)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    await wheel(120, 150)
+    expect(summary.querySelector('span')!.textContent).toBe(next)
+    await wheel(-120, 500)
+    expect(summary.querySelector('span')!.textContent).toBe(first)
     await act(async () => toggle.click())
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(container.querySelector('.news-track > span')!.hasAttribute('inert')).toBe(true)

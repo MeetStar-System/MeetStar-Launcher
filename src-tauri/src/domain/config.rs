@@ -77,20 +77,93 @@ pub fn save_apps(apps: &[LauncherApp]) -> Result<(), String> {
     persist(&config_file_path(), &json)
 }
 
-/// 读设置。文件缺席、损坏或被别的东西改成非对象时一律回落到默认值。
-pub fn load_appearance() -> AppearanceSettings {
-    let path = appearance_file_path();
-    let Ok(json) = fs::read_to_string(&path) else {
-        return AppearanceSettings::default();
-    };
-    // 反序列化到 Result 再回落：partial 解析也要整体放弃，保持「要么全对要么默认」
-    serde_json::from_str::<AppearanceSettings>(&json).unwrap_or_default()
+fn read_fields(
+    path: &std::path::Path,
+) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
-/// 保存设置。写失败向上抛：界面要能告出「设置没存住」而不是静默丢失。
+fn load_settings(path: &PathBuf) -> Result<AppearanceSettings, String> {
+    let mut fields = read_fields(path)?;
+    let mut settings: AppearanceSettings =
+        serde_json::from_value(serde_json::Value::Object(fields.clone()))
+            .map_err(|e| e.to_string())?;
+    let defaults = AppearanceSettings::default();
+    crate::commands::normalize::window(&mut settings, &defaults.window_frame);
+    let count = fields.len();
+    if let serde_json::Value::Object(values) =
+        serde_json::to_value(defaults).map_err(|e| e.to_string())?
+    {
+        for (key, value) in values {
+            fields.entry(key).or_insert(value);
+        }
+    }
+    if fields.len() != count {
+        let json = serde_json::to_string(&fields).map_err(|e| e.to_string())?;
+        if let Err(error) = persist(path, &json) {
+            crate::logging::warn("appearance", &format!("补全设置失败：{error}"));
+        }
+    }
+    Ok(settings)
+}
+
+/// 缺项按默认值补写。读取失败时保留原文件，记录错误并用默认设置启动。
+pub fn load_appearance() -> AppearanceSettings {
+    load_settings(&appearance_file_path()).unwrap_or_else(|error| {
+        crate::logging::warn("appearance", &format!("读取设置失败：{error}"));
+        AppearanceSettings::default()
+    })
+}
+
+/// 只更新宿主管理的字段，读取原文件失败时返回错误，避免覆盖损坏的配置。
 pub fn save_appearance(settings: &AppearanceSettings) -> Result<(), String> {
-    let json = serde_json::to_string(settings).map_err(|e| e.to_string())?;
-    persist(&appearance_file_path(), &json)
+    save_settings(&appearance_file_path(), settings)
+}
+
+fn save_settings(path: &PathBuf, settings: &AppearanceSettings) -> Result<(), String> {
+    let mut fields = read_fields(path)?;
+    serde_json::from_value::<AppearanceSettings>(serde_json::Value::Object(fields.clone()))
+        .map_err(|e| e.to_string())?;
+    if let serde_json::Value::Object(values) =
+        serde_json::to_value(settings).map_err(|e| e.to_string())?
+    {
+        fields.extend(values);
+    }
+    let json = serde_json::to_string(&fields).map_err(|e| e.to_string())?;
+    persist(path, &json)
+}
+
+#[test]
+fn append_missing_fields_without_replacing_user_values() {
+    let path = std::env::temp_dir().join(format!("meetstar-settings-{}.json", std::process::id()));
+    fs::write(
+        &path,
+        r#"{"windowRadius":0,"customKey":true,"theme":"dark"}"#,
+    )
+    .unwrap();
+    let mut settings = load_settings(&path).unwrap();
+    let fields = read_fields(&path).unwrap();
+    assert_eq!(fields["theme"], "dark");
+    assert_eq!(fields["windowRadius"], 0);
+    assert!(fields.contains_key("windowFrame"));
+    assert_eq!(fields["customKey"], true);
+    let complete = serde_json::to_string_pretty(&fields).unwrap();
+    fs::write(&path, &complete).unwrap();
+    load_settings(&path).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), complete);
+    settings.window_radius = 15;
+    save_settings(&path, &settings).unwrap();
+    assert_eq!(read_fields(&path).unwrap()["customKey"], true);
+    assert_eq!(load_settings(&path).unwrap().window_radius, 15);
+    fs::write(&path, "{").unwrap();
+    assert!(load_settings(&path).is_err());
+    assert!(save_settings(&path, &settings).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{");
+    fs::remove_file(path).unwrap();
 }
 
 fn persist(path: &PathBuf, json: &str) -> Result<(), String> {

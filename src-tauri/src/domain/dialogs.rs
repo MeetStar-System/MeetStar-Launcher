@@ -1,8 +1,33 @@
-//! 文件与目录选择，走 tauri-plugin-dialog 的原生对话框（宿主窗口模态）。
+//! 文件与目录选择、单实例激活确认，使用原生对话框。
 //! 过滤器扩展名按调用场景各配一档。
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
+
+/// 异步询问是否激活已有实例。取消或关闭时回调收到 false。
+pub fn confirm_activation<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    done: impl FnOnce(bool) + Send + 'static,
+) {
+    let english = app
+        .try_state::<crate::domain::library::SharedLibrary>()
+        .and_then(|lib| {
+            lib.try_lock()
+                .ok()
+                .map(|guard| guard.appearance.locale == "en-US")
+        })
+        .unwrap_or(false);
+    let message = if english {
+        "MeetStar Launcher is already running. Bring its window to the front?"
+    } else {
+        "MeetStar Launcher 已在运行，是否激活主窗口并切换到前台？"
+    };
+    app.dialog()
+        .message(message)
+        .title("MeetStar Launcher")
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::YesNo)
+        .show(done);
+}
 
 /// 选可执行文件；用户取消时返回 None。
 pub async fn pick_executable(app: &AppHandle) -> Option<String> {

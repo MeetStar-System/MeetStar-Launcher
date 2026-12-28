@@ -459,10 +459,15 @@ svg {
 }
 
 .main:has(.home-game) {
-  /* 侧栏展开时只裁去重叠的内容，裁切位置跟随侧栏的实际宽度。 */
-  clip-path: inset(0 0 0 max(0px, calc(var(--sb-cover-width, var(--sb-rail)) - var(--sb-rail))));
+  /* 用滚动区边界裁切侧栏覆盖的部分，避免 clip-path 隔断资讯卡片对背景的采样。 */
+  --game-overlap: max(0px, calc(var(--sb-cover-width, var(--sb-rail)) - var(--sb-rail)));
+  margin-inline-start: var(--game-overlap);
   padding: calc(var(--h-titlebar) + 12px) 38px 38px;
   scrollbar-gutter: auto;
+}
+
+.view-stage:has(> .home-game) {
+  margin-inline-start: calc(-1 * var(--game-overlap));
 }
 
 .window.is-home:not(:has(.home-game)) .body .sb-scrim {
@@ -1194,6 +1199,7 @@ svg {
   overflow: hidden;
 }
 .news-stage,
+.news-headline,
 .news-name,
 .news-cover {
   position: relative;
@@ -1210,6 +1216,9 @@ svg {
 .news-track > * {
   flex: 0 0 100%;
   min-width: 0;
+}
+.news-headline > span {
+  display: block;
 }
 .news-name {
   font-weight: 500;
@@ -1349,13 +1358,12 @@ svg {
   transform: rotate(180deg);
 }
 .news-banner {
+  display: block;
+  border-radius: 10px;
   max-height: calc(50vh - 310px);
-  margin-bottom: 4px;
   width: 100%;
-  padding: 0;
   overflow: hidden;
   aspect-ratio: 2.1;
-  vertical-align: top;
 }
 .news-banner img {
   max-height: inherit;
@@ -1365,26 +1373,28 @@ svg {
   object-fit: cover;
 }
 .steam-news .news-line {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   width: 100%;
-  gap: 10px;
-  padding: 7px 9px;
-  font-size: 15px;
+  padding: 6px 5px;
+  border-radius: 0;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.45;
 }
-.steam-news .news-lead {
-  font-weight: 600;
+.steam-news .news-line + .news-line {
+  border-top: 1px solid var(--line);
 }
-.news-thumb {
-  flex: none;
-  width: min(72px, 25%);
-  height: 44px;
-  object-fit: cover;
-  border-radius: 7px;
+.steam-news .news-line:is(:hover, :focus-visible) {
+  background: transparent;
 }
-.news-line span {
+.news-details {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.news-details > span {
   flex: 1;
   min-width: 0;
   display: -webkit-box;
@@ -1429,8 +1439,8 @@ svg {
   .recent-row:enabled:active img {
     transform: scale(0.94);
   }
-  .news-banner:hover img {
-    transform: scale(1.04);
+  .news-line:is(:hover, :focus-visible) .news-banner img {
+    transform: scale(1.025);
   }
 }
 .home-links {

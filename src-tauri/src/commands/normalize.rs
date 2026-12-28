@@ -3,6 +3,38 @@
 //! 主题、材质、表面、背景档、强调色与数值范围在这里收敛；旧配置缺字段时
 //! 由 `AppearanceSettings` 的 serde 默认值回落。改动规则先改本文件单测。
 
+/// 未知模式回落调用方提供的当前模式，半径始终按逻辑像素保存。
+pub fn window(settings: &mut crate::models::AppearanceSettings, fallback: &str) {
+    if !matches!(
+        settings.window_frame.as_str(),
+        "custom" | "customShadow" | "system"
+    ) {
+        settings.window_frame = fallback.into();
+    }
+    settings.window_radius = settings.window_radius.clamp(0, 32);
+}
+
+#[test]
+fn window_settings_preserve_defaults_and_bound_radius() {
+    use crate::models::AppearanceSettings;
+    let mut settings: AppearanceSettings = serde_json::from_str("{}").unwrap();
+    assert_eq!(settings.window_radius, 8);
+    assert_eq!(
+        settings.window_frame,
+        AppearanceSettings::default().window_frame
+    );
+    settings.window_frame = "unknown".into();
+    settings.window_radius = 33;
+    window(&mut settings, "system");
+    assert_eq!(settings.window_frame, "system");
+    assert_eq!(settings.window_radius, 32);
+    settings.window_frame = "custom".into();
+    settings.window_radius = -1;
+    window(&mut settings, "system");
+    assert_eq!(settings.window_frame, "custom");
+    assert_eq!(settings.window_radius, 0);
+}
+
 /// 主题枚举名归一：只认 light/dark，其余回落当前值。
 pub fn theme(value: &str, fallback: &str) -> String {
     match value {

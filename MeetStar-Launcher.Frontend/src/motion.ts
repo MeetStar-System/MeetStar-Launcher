@@ -200,8 +200,12 @@ function dealNewsCover(
   const front = { x: 0, y: 0, rotation: 0, scale: 1, opacity: 1 }
   const back = { x: 0, y: -2, rotation: 0, scale: 0.82, opacity: 1 }
   gsap.set(el, { ...(entering ? back : front), zIndex: entering ? 1 : 2 })
+  // 收起时上方没有正文留白，缩短抬升距离，避免封面被卡片边缘裁掉。
+  const lift = el.closest('.steam-news')?.querySelector('.news-toggle[aria-expanded="true"]')
+    ? 21
+    : 8
   const offset = entering
-    ? { x: direction * 9, y: -21, rotation: direction * 14, scale: 0.92 }
+    ? { x: direction * 9, y: -lift, rotation: direction * 14, scale: 0.92 }
     : { x: -direction * 8, y: 7, rotation: -direction * 11, scale: 0.88 }
   return gsap.to(el, {
     ease: 'none',
@@ -1026,16 +1030,20 @@ export function useNewsTurn(expanded: boolean, page: number) {
   const cardRef = useRef<HTMLElement | null>(null)
   const [turn, setTurn] = useState<{ name: string; direction: number; height: number } | null>(null)
   function begin(name: string, step: number): void {
+    if (prefersReducedMotion()) return
     const content = cardRef.current?.querySelector<HTMLElement>('.news-content')
-    if (!content || prefersReducedMotion()) return
-    setTurn({ name, direction: Math.sign(step), height: content.getBoundingClientRect().height })
+    setTurn({
+      name,
+      direction: Math.sign(step),
+      height: content?.getBoundingClientRect().height ?? 0,
+    })
   }
 
   // 两段文字共用一条轨道，反向时保留位移和字重，翻页补间只操作内层标题。
   useLayoutEffect(() => {
     const track = cardRef.current?.querySelector<HTMLElement>('.news-track')
     const name = track?.querySelector<HTMLElement>('.news-name')
-    const headline = track?.querySelector('span')
+    const headline = track?.querySelector<HTMLElement>('.news-headline')
     if (!track || !name || !headline) return
     const timing = durations()
     const duration = seconds(timing.layout)
@@ -1079,21 +1087,27 @@ export function useNewsTurn(expanded: boolean, page: number) {
   useLayoutEffect(() => {
     const card = cardRef.current
     const content = card?.querySelector<HTMLElement>('.news-content')
-    if (!turn || !content || !card || !expanded) return
+    if (!turn || !card) return
     const options = { direction: turn.direction }
-    const parts = card.querySelectorAll<HTMLElement>('[data-news-motion]')
+    const parts = card.querySelectorAll<HTMLElement>(
+      expanded
+        ? '.news-cover > [data-news-motion], .news-name > [data-news-motion], .news-stage > [data-news-motion]'
+        : '.news-cover > [data-news-motion], .news-headline > [data-news-motion]',
+    )
     const tweens = Array.from(parts, (el) => {
       const variant = el.dataset.newsMotion === 'cover' ? 'newsCover' : 'newsPage'
       return el.hasAttribute('inert')
         ? playExit(el, variant, options)
         : playEnter(el, variant, options)
     })
-    // 展开和翻页只改变同一层的高度。中途收起时保留当前值，让出场从这一帧继续。
-    gsap.killTweensOf(content)
-    gsap.set(content, { height: turn.height })
-    const resize = playEnter(content, 'disclosure')
-    resize.eventCallback('onComplete', () => setTurn(null))
-    tweens.push(resize)
+    if (expanded && content) {
+      // 中途收起时保留当前高度，让出场从这一帧继续。
+      gsap.killTweensOf(content)
+      gsap.set(content, { height: turn.height })
+      tweens.push(playEnter(content, 'disclosure'))
+    }
+    // 封面、标题与高度共用布局时长，收起时由标题补间负责回收上一页。
+    tweens.at(-1)?.eventCallback('onComplete', () => setTurn(null))
     return () => {
       tweens.forEach((tween) => tween.kill())
       // 收起会复用当前封面，打断换牌时须清除位移和临时层级。

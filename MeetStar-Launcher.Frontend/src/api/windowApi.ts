@@ -54,12 +54,15 @@ export async function closeWindow(): Promise<void> {
  * 不订阅的话按钮图标与真实状态脱节）。返回取消订阅函数。
  */
 export async function onMaximizeChanged(
-  handler: (maximized: boolean) => void,
+  handler: (maximized: boolean, fullscreen: boolean) => void,
 ): Promise<() => void> {
   if (!hasHost()) return () => {}
   const win = currentWindow()
-  const unResize = await win.onResized(async () => {
-    handler(await win.isMaximized())
-  })
+  const update = async () => {
+    const [maximized, fullscreen] = await Promise.all([win.isMaximized(), win.isFullscreen()])
+    handler(maximized, fullscreen)
+  }
+  const unResize = await win.onResized(update)
+  await update()
   return unResize
 }

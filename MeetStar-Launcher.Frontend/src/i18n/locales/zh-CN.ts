@@ -571,6 +571,16 @@ export default {
         moss: '苔绿',
       },
     },
+    window: {
+      title: '窗体类型',
+      custom: '纯自绘',
+      customShadow: '自绘带阴影',
+      system: '系统标题栏',
+      customHint: '无系统边框和阴影，可调整圆角。',
+      customShadowHint: '使用自绘标题栏，阴影与圆角由系统控制。',
+      systemHint: '使用系统标题栏和窗口按钮。',
+      radius: '窗体圆角',
+    },
     background: {
       title: '背景',
       transparent: '透明',

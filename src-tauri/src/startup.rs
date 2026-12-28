@@ -178,17 +178,14 @@ pub fn start(app: &AppHandle) {
             report_failure(&app, &format!("创建主 WebView 失败：{error}"));
             return;
         }
-        // 透明档在上次退出时生效，窗口创建完成就恢复系统模糊材质。
-        // 锁中毒时跳过套用：这里 panic 会挂起整个启动交接流程
-        let kind = app
+        let appearance = app
             .try_state::<crate::domain::library::SharedLibrary>()
-            .and_then(|lib| {
-                lib.lock()
-                    .ok()
-                    .map(|guard| guard.appearance.background_kind.clone())
-            })
+            .and_then(|lib| lib.lock().ok().map(|guard| guard.appearance.clone()))
             .unwrap_or_default();
-        crate::domain::window_effects::apply(&app, &kind);
+        if let Err(error) = crate::domain::window_effects::apply_frame(&app, &appearance, true) {
+            crate::logging::warn("appearance", &error);
+        }
+        crate::domain::window_effects::apply(&app, &appearance.background_kind);
     });
 }
 

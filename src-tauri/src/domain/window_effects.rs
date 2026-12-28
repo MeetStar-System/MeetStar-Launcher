@@ -1,4 +1,4 @@
-//! 透明档系统模糊：把背景档位映射到窗口合成器的模糊材质。
+//! 主窗口装饰、Windows 原生区域裁剪和透明档系统模糊。
 //!
 //! WebView 的 CSS 滤镜只作用于窗口内的绘制内容，照不到窗口下方的桌面，
 //! 透明档的毛玻璃观感由系统合成器绘制：Windows 走 Acrylic，macOS 走
@@ -10,7 +10,98 @@ use tauri::utils::config::WindowEffectsConfig;
 use tauri::window::{Effect, EffectsBuilder};
 use tauri::{AppHandle, Manager};
 
+use crate::models::AppearanceSettings;
 use crate::startup::MAIN_LABEL;
+
+/// 主窗口创建或用户修改窗体时同步装饰。失败时由保存入口恢复上次配置。
+pub fn apply_frame(
+    app: &AppHandle,
+    settings: &AppearanceSettings,
+    change_mode: bool,
+) -> Result<(), String> {
+    let window = app.get_window(MAIN_LABEL).ok_or("主窗口未创建")?;
+    if change_mode {
+        let system = settings.window_frame == "system";
+        window.set_decorations(system).map_err(|e| e.to_string())?;
+        if !system {
+            window
+                .set_shadow(settings.window_frame == "customShadow")
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(windows)]
+    clip_window(&window, settings)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn clip_window(window: &tauri::Window, settings: &AppearanceSettings) -> Result<(), String> {
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn},
+        UI::{
+            HiDpi::GetDpiForWindow,
+            WindowsAndMessaging::{GetWindowRect, IsIconic, IsZoomed},
+        },
+    };
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?.0;
+    let custom = settings.window_frame == "custom" && settings.window_radius > 0;
+    let fullscreen = custom && window.is_fullscreen().map_err(|e| e.to_string())?;
+    // 区域相对整个 HWND，使用物理像素。SetWindowRgn 成功后系统接管区域句柄。
+    unsafe {
+        let mut region = std::ptr::null_mut();
+        if custom && !fullscreen && IsZoomed(hwnd) == 0 {
+            if IsIconic(hwnd) != 0 {
+                return Ok(());
+            }
+            let mut rect = std::mem::zeroed::<RECT>();
+            if GetWindowRect(hwnd, &mut rect) == 0 {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+            let diameter = (settings.window_radius * 2 * GetDpiForWindow(hwnd) as i32 + 48) / 96;
+            region = CreateRoundRectRgn(
+                0,
+                0,
+                rect.right - rect.left + 1,
+                rect.bottom - rect.top + 1,
+                diameter,
+                diameter,
+            );
+            if region.is_null() {
+                return Err("创建窗口圆角区域失败".into());
+            }
+        }
+        if SetWindowRgn(hwnd, region, 1) == 0 {
+            if !region.is_null() {
+                DeleteObject(region);
+            }
+            return Err("应用窗口区域失败".into());
+        }
+    }
+    Ok(())
+}
+
+/// 缩放或跨屏时更新自绘区域。切换装饰同步触发的尺寸事件由保存入口统一处理。
+#[cfg(windows)]
+pub fn resize_frame(window: &tauri::Window, event: &tauri::WindowEvent) {
+    if window.label() != MAIN_LABEL
+        || !matches!(
+            event,
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+        )
+    {
+        return;
+    }
+    let Some(lib) = window.try_state::<crate::domain::library::SharedLibrary>() else {
+        return;
+    };
+    let Ok(guard) = lib.try_lock() else { return };
+    if guard.appearance.window_frame == "custom" && guard.appearance.window_radius > 0 {
+        if let Err(error) = clip_window(window, &guard.appearance) {
+            crate::logging::warn("appearance", &error);
+        }
+    }
+}
 
 /// 透明档对应的系统模糊材质；其余档位返回 None 表示清除已有材质。
 ///

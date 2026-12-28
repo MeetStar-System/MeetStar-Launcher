@@ -27,9 +27,15 @@ import {
 } from '../../theme'
 import type { BackgroundSettings } from '../../wallpaper'
 import { HOME_TAGLINE_MAX, HOME_TITLE_MAX } from '../../home-copy'
+import type { AppearanceSettings } from '../../types'
 import './SettingsView.css'
 
 interface SettingsViewProps {
+  windowFrame: AppearanceSettings['windowFrame']
+  windowRadius: number
+  onUpdateFrame: (value: AppearanceSettings['windowFrame']) => void
+  onPreviewRadius: (value: number) => void
+  onSaveRadius: (value: number) => void
   scrollRef: React.RefObject<HTMLDivElement | null>
   section: SettingsSection
   onSelectSection: (value: SettingsSection) => void
@@ -132,6 +138,7 @@ function BackgroundSlider({
   max,
   step,
   unit,
+  onCommit,
   onChange,
 }: {
   label: string
@@ -139,6 +146,7 @@ function BackgroundSlider({
   max: number
   step: number
   unit: '%' | 'px'
+  onCommit?: (value: number) => void
   onChange: (value: number) => void
 }) {
   const formatted = `${value}${unit}`
@@ -158,6 +166,9 @@ function BackgroundSlider({
           aria-label={label}
           aria-valuetext={formatted}
           onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
+          onPointerUp={(event) => onCommit?.(event.currentTarget.valueAsNumber)}
+          onKeyUp={(event) => onCommit?.(event.currentTarget.valueAsNumber)}
+          onPointerCancel={(event) => onCommit?.(event.currentTarget.valueAsNumber)}
         />
       </span>
       <output>{formatted}</output>
@@ -501,6 +512,37 @@ export default function SettingsView(props: SettingsViewProps) {
                   </div>
                 </div>
                 <div className="set-group">
+                  <div className="set-block window-settings">
+                    <div className="set-block-head">
+                      <div className="set-copy">
+                        <h3>{t('settings.window.title')}</h3>
+                        <p>{t(`settings.window.${props.windowFrame}Hint`)}</p>
+                      </div>
+                      <Segmented<AppearanceSettings['windowFrame']>
+                        label={t('settings.window.title')}
+                        value={props.windowFrame}
+                        options={[
+                          { value: 'custom', label: t('settings.window.custom') },
+                          { value: 'customShadow', label: t('settings.window.customShadow') },
+                          { value: 'system', label: t('settings.window.system') },
+                        ]}
+                        onChange={props.onUpdateFrame}
+                      />
+                    </div>
+                    {props.windowFrame === 'custom' && (
+                      <div className="set-block-body">
+                        <BackgroundSlider
+                          label={t('settings.window.radius')}
+                          value={props.windowRadius}
+                          max={32}
+                          step={1}
+                          unit="px"
+                          onChange={props.onPreviewRadius}
+                          onCommit={props.onSaveRadius}
+                        />
+                      </div>
+                    )}
+                  </div>
                   <div className="set-block background-settings">
                     <div className="set-block-head">
                       <div className="set-copy">

@@ -591,6 +591,16 @@ export default {
         moss: 'Moss',
       },
     },
+    window: {
+      title: 'Window frame',
+      custom: 'Custom',
+      customShadow: 'With shadow',
+      system: 'System',
+      customHint: 'No system border or shadow. Adjust the corners below.',
+      customShadowHint: 'Custom title bar with system shadow and corners.',
+      systemHint: 'Use the system title bar and window controls.',
+      radius: 'Corner radius',
+    },
     background: {
       title: 'Background',
       transparent: 'Transparent',

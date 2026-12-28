@@ -420,6 +420,8 @@ function LauncherApp() {
    * 浏览器预览时为 null，写回降级为本地首帧缓存。
    */
   const hostAppearanceRef = useRef<AppearanceSettings | null>(null)
+  const [windowFrame, setWindowFrame] = useState<AppearanceSettings['windowFrame']>('customShadow')
+  const [windowRadius, setWindowRadius] = useState(8)
   /** 正在扫描本机已装的 P 社游戏；ref 双胞胎挡住并发重入（state 更新有一步延迟） */
   const [scanning, setScanning] = useState(false)
   const scanningRef = useRef(false)
@@ -828,6 +830,8 @@ function LauncherApp() {
   /** 把宿主外观事件或首次拉取结果同步到现有 setter；只做增量，不重写主题系统。 */
   const applyAppearance = useCallback((appearance: AppearanceSettings) => {
     hostAppearanceRef.current = appearance
+    setWindowFrame(appearance.windowFrame)
+    setWindowRadius(appearance.windowRadius)
     const events = latestLaunches(appearance.launches.filter(isLaunchEvent))
     setLaunches(events)
     cacheLaunches(events)
@@ -861,6 +865,14 @@ function LauncherApp() {
       const next: AppearanceSettings = { ...base, ...patch }
       hostAppearanceRef.current = next
       void saveAppearance(next).catch((error: unknown) => {
+        if (
+          hostAppearanceRef.current === next &&
+          ('windowFrame' in patch || 'windowRadius' in patch)
+        ) {
+          hostAppearanceRef.current = base
+          setWindowFrame(base.windowFrame)
+          setWindowRadius(base.windowRadius)
+        }
         notify(t('error.actionFailed'), { dismissible: true })
         console.warn('外观设置写入宿主失败', error)
       })
@@ -1454,6 +1466,8 @@ function LauncherApp() {
       )}
 
       <TitleBar
+        systemFrame={windowFrame === 'system'}
+        radius={windowFrame === 'custom' ? windowRadius : 0}
         accountLabel={accountLabel}
         accountTip={accountTip}
         accountAvailable={accountUnavailable === null}
@@ -1511,6 +1525,14 @@ function LauncherApp() {
                 onSelectSection={setSettingsSection}
                 theme={theme}
                 material={material}
+                windowFrame={windowFrame}
+                windowRadius={windowRadius}
+                onUpdateFrame={(value) => {
+                  setWindowFrame(value)
+                  persistAppearance({ windowFrame: value })
+                }}
+                onPreviewRadius={setWindowRadius}
+                onSaveRadius={(value) => persistAppearance({ windowRadius: value })}
                 accent={accent}
                 background={background}
                 wallpaperUrl={wallpaperUrl}
@@ -1601,6 +1623,7 @@ function LauncherApp() {
                     }
                     apps={apps}
                     selected={selected}
+                    lastPlayed={recentGames[0]?.app.name}
                   />
                 )}
                 {showHomeTip && (
@@ -1919,14 +1942,22 @@ function readNewsHistory(): string[] {
   return []
 }
 
-function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: LauncherApp | null }) {
+function SteamNews({
+  apps,
+  selected,
+  lastPlayed,
+}: {
+  apps: LauncherApp[]
+  selected: LauncherApp | null
+  lastPlayed: string | undefined
+}) {
   const { t } = useLocale()
   const [byGame, setByGame] = useState<Map<string, NewsItem[]>>(() => new Map())
   const [pendingNews, setPendingNews] = useState(true)
   const [expanded, setExpanded] = useState(false)
   const [hidden, attachNews] = useForceMountPresence(expanded, 'disclosure')
   const toggleLabel = t(expanded ? 'home.collapseNews' : 'home.expandNews')
-  const [chosen, choose] = useState('')
+  const [chosen, choose] = useState<string>()
   const [readIds, setReadIds] = useState(readNewsHistory)
   function markRead(gid: string) {
     if (readIds.includes(gid)) return
@@ -1941,11 +1972,13 @@ function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: Launcher
   const [now, setNow] = useState(Date.now)
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const swiped = useRef(false)
-  const wheelTime = useRef(0)
+  const wheelTime = useRef(-Infinity)
   useEffect(() => {
     let stale = false
     let timer: number
-    const games = selected ? [selected] : apps
+    const games = selected ? [selected] : [...apps]
+    const preferred = games.findIndex((game) => game.name === lastPlayed)
+    if (preferred > 0) games.unshift(...games.splice(preferred, 1))
     async function refresh() {
       setPendingNews(true)
       const pending = games.values()
@@ -1977,7 +2010,7 @@ function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: Launcher
       stale = true
       window.clearTimeout(timer)
     }
-  }, [apps, selected])
+  }, [apps, selected, lastPlayed])
   const groups = [...byGame]
     .filter(
       ([name, items]) =>
@@ -1986,7 +2019,7 @@ function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: Launcher
     .sort((a, b) => b[1][0].date - a[1][0].date)
   const index = Math.max(
     0,
-    groups.findIndex(([name]) => name === chosen),
+    groups.findIndex(([name]) => name === (chosen ?? lastPlayed)),
   )
   const start = Math.max(0, Math.min(Math.floor(index / 7) * 7, groups.length - 7))
   const { cardRef, previous, begin, cancel } = useNewsTurn(expanded, index - start)
@@ -2037,7 +2070,7 @@ function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: Launcher
       }}
       onWheel={(event) => {
         const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
-        if (!expanded || groups.length < 2 || Math.abs(delta) < 1) return
+        if (groups.length < 2 || Math.abs(delta) < 1) return
         const now = event.timeStamp
         if (now - wheelTime.current > 300) turn(Math.sign(delta))
         wheelTime.current = now
@@ -2096,8 +2129,17 @@ function SteamNews({ apps, selected }: { apps: LauncherApp[]; selected: Launcher
           </div>
           <div className="news-caption">
             <div className="news-track">
-              <span title={items[0].title} inert={expanded}>
-                {items[0].title}
+              <span className="news-headline" inert={expanded}>
+                {pages.map(([game, articles]) => (
+                  <span
+                    key={game}
+                    data-news-motion="page"
+                    inert={game !== name}
+                    title={articles[0].title}
+                  >
+                    {articles[0].title}
+                  </span>
+                ))}
               </span>
               <div className="news-name" inert={!expanded}>
                 {pages.map(([game]) => (
@@ -2157,8 +2199,6 @@ function NewsIndicator({ item, now }: { item: NewsItem; now: number }) {
 
 function NewsPanel({ items, onRead }: { items: NewsItem[]; onRead: (gid: string) => void }) {
   const { t, locale } = useLocale()
-  const [loadedImage, setLoadedImage] = useState<string>()
-  const banner = items[0]
   async function read(gid: string) {
     try {
       await openNews(gid)
@@ -2174,60 +2214,42 @@ function NewsPanel({ items, onRead }: { items: NewsItem[]; onRead: (gid: string)
       )
     }
   }
+  return items.map((item) => (
+    <button
+      key={item.gid}
+      type="button"
+      className="news-line"
+      title={item.title}
+      onClick={() => void read(item.gid)}
+    >
+      {item.image && <NewsBanner key={item.image} image={item.image} />}
+      <span className="news-details">
+        <span>{item.title}</span>
+        <time>
+          {new Date(item.date * 1000).toLocaleDateString(locale, {
+            month: '2-digit',
+            day: '2-digit',
+          })}
+        </time>
+      </span>
+    </button>
+  ))
+}
+
+function NewsBanner({ image }: { image: string }) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
+  if (status === 'failed') return null
   return (
-    <>
-      {banner?.image && (
-        <button
-          type="button"
-          key={banner.gid}
-          className="news-banner"
-          title={banner.title}
-          onClick={() => void read(banner.gid)}
-        >
-          {loadedImage !== banner.image && (
-            <Skeleton shape="block" className="news-image-loading" />
-          )}
-          <img
-            onLoad={() => setLoadedImage(banner.image ?? undefined)}
-            draggable={false}
-            alt={banner.title}
-            src={banner.image}
-            onError={(e) => {
-              e.currentTarget.parentElement!.hidden = true
-            }}
-          />
-        </button>
-      )}
-      {items.map((item, index) => (
-        <button
-          type="button"
-          className={index === 0 ? 'news-line news-lead' : 'news-line'}
-          title={item.title}
-          key={item.gid}
-          onClick={() => void read(item.gid)}
-        >
-          {index > 0 && item.image && (
-            <img
-              key={item.image}
-              className="news-thumb"
-              src={item.image}
-              alt=""
-              draggable={false}
-              onError={(event) => {
-                event.currentTarget.hidden = true
-              }}
-            />
-          )}
-          <span>{item.title}</span>
-          <time>
-            {new Date(item.date * 1000).toLocaleDateString(locale, {
-              month: '2-digit',
-              day: '2-digit',
-            })}
-          </time>
-        </button>
-      ))}
-    </>
+    <span className="news-banner">
+      {status === 'loading' && <Skeleton shape="block" className="news-image-loading" />}
+      <img
+        onLoad={() => setStatus('ready')}
+        draggable={false}
+        alt=""
+        src={image}
+        onError={() => setStatus('failed')}
+      />
+    </span>
   )
 }
 

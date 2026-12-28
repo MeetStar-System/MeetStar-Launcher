@@ -45,6 +45,8 @@ const APPEARANCE: AppearanceSettings = {
   surface: 'transparent',
   accent: 'default',
   backgroundKind: 'grid',
+  windowFrame: 'customShadow',
+  windowRadius: 8,
   backgroundOpacity: 0,
   showGameArtworkInTransparent: false,
   showGameArtworkInGrid: false,

@@ -41,6 +41,25 @@ pub fn save_appearance(
         // 前端壁纸也可存在 IndexedDB，路径与背景档位各自保存。
         next.wallpaper_path = next.wallpaper_path.trim().to_string();
 
+        normalize::window(&mut next, &current.window_frame);
+        let change_mode = current.window_frame != next.window_frame;
+        let change_frame = change_mode || current.window_radius != next.window_radius;
+        let save = || {
+            if change_frame {
+                crate::domain::window_effects::apply_frame(&app, &next, change_mode)?;
+            }
+            config::save_appearance(&next)
+        };
+        if let Err(error) = save() {
+            if change_frame {
+                if let Err(restore_error) =
+                    crate::domain::window_effects::apply_frame(&app, &current, change_mode)
+                {
+                    crate::logging::warn("appearance", &restore_error);
+                }
+            }
+            return Err(error);
+        }
         lib.appearance = next;
         // 阈值立即生效：设置页改完就该看到新级别，不必等下次启动
         if let Some(level) = crate::logging::LogLevel::parse(&lib.appearance.log_level) {
@@ -52,7 +71,7 @@ pub fn save_appearance(
             let kind = lib.appearance.background_kind.clone();
             crate::domain::window_effects::apply(&app, &kind);
         }
-        config::save_appearance(&lib.appearance)
+        Ok(())
     })
 }
 

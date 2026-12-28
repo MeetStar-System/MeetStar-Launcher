@@ -9,7 +9,7 @@
 
 Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切回正常目标，后台任务继续运行。
 
-品牌首页和游戏主页的 Steam 公告默认收起，显示游戏图标和最新标题。点击右侧加号展开，点击减号收起，展开后点击配图或公告标题打开原文。品牌首页按游戏汇总 Steam 官方公告，按最新公告时间排序，支持横滑、滚轮、左右按钮、底部分页和方向键翻阅。最新公告在七天内发布且未打开时显示圆点。打开原文成功后，前端在 localStorage 的 meetstar.readNews 中保留最近 100 条不同公告的 gid。游戏主页只展示当前游戏的公告。宿主从游戏库匹配可执行路径，在库锁外解析 Steam 清单、请求公告和下载图片。按 AppID 在内存缓存 30 分钟，刷新失败时沿用旧内容。前端切换游戏后丢弃旧响应，资讯加载独立于游戏启动。品牌首页的最近游玩卡片从成功启动记录中筛选仍在游戏库的条目，展开后可直接启动。
+品牌首页和游戏主页的 Steam 公告默认收起，显示游戏图标和最新标题。点击右侧加号展开，点击减号收起，展开后点击配图或公告标题打开原文。品牌首页按游戏汇总 Steam 官方公告，按最新公告时间排序，默认显示最近成功启动且仍在库中的游戏。该游戏无公告或没有启动记录时显示最新公告。收起和展开时均可用滚轮切换游戏，展开后还支持横滑、左右按钮、底部分页和方向键翻阅。最新公告在七天内发布且未打开时显示圆点。打开原文成功后，前端在 localStorage 的 meetstar.readNews 中保留最近 100 条不同公告的 gid。游戏主页只展示当前游戏的公告。宿主从游戏库匹配可执行路径，在库锁外解析 Steam 清单、请求公告和下载图片。按 AppID 在内存缓存 30 分钟，刷新失败时沿用旧内容。前端切换游戏后丢弃旧响应，资讯加载独立于游戏启动。品牌首页的最近游玩卡片从成功启动记录中筛选仍在游戏库的条目，展开后可直接启动。
 
 本次会话的游戏运行状态由宿主 `domain/launcher.rs` 按可执行文件规范路径和 PID 维护。库锁内先检查运行状态再应用整合包或启动游戏，进程退出后由等待线程移除记录。关闭启动器保留游戏进程。外部启动及上次会话的进程不在跟踪范围内。
 
@@ -163,14 +163,18 @@ MeetStar-Launcher/
 
 前端目录职责：`src/api/` IPC 桥接与数据获取；`src/pages/` 页面视图（按业务域分目录：`library/`、`mods/`、`downloads/`、`settings/`、`account/`，页面样式与内嵌子视图同目录）；`src/components/` 跨页面业务组件；`src/components/ui/` 跨视图公共组件；`src/i18n/` 语言包；`src/styles/` 样式；`src/motion.ts` 动效。结构与文件的同步义务见 `AGENTS.md` 第 5 节。
 
+重复启动时，已有实例弹出激活确认框。确认后恢复最小化的主窗口并请求焦点，取消时保持原窗口状态。连续请求共用同一个确认框，插件包路径独立入队。
+
 ## 配置存储
+
+启动时按 `AppearanceSettings::default()` 补齐 `appearance.json` 缺少的顶层字段。字段齐全时跳过写入。用户修改设置时保留未知顶层字段。文件读取或解析失败时记录日志并使用默认设置启动。
 
 数据目录：Windows 为 `%LOCALAPPDATA%\MeetStar-Launcher\`，macOS 为 `~/Library/Application Support/MeetStar-Launcher/`。
 
 | 文件 | 内容 |
 |---|---|
 | `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`；首次运行自动创建空数组 |
-| `appearance.json` | `AppearanceSettings`：主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 50）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
+| `appearance.json` | `AppearanceSettings`：窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 50）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
 | `modpacks/<gameId>.workshop.json` | 本机按游戏保留主动订阅和退订的工坊编号、标题，供文件移除后再次订阅。当前账号订阅状态以 Steam 为准。 |
 | `modpacks/cities_skylines.json` | 都市天际线整合包，引用 builtin、local 和 steam，快照保留历史，游戏读取本机插件 |
 | `modpacks/hoi4.json`、`modpacks/eu4.json`、`modpacks/stellaris.json` | HOI4、EU4 与 Stellaris 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |
