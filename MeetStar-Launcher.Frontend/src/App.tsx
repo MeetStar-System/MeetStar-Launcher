@@ -788,9 +788,7 @@ function LauncherApp() {
 
   /** 透明档叠回窗口的画布浓度：0 完全透出桌面，100 只剩窗口底色。 */
   const surfaceVeil =
-    background.kind === 'none' &&
-    (isHome || displayedView === 'settings') &&
-    !showTransparentArtwork
+    background.kind === 'none' && (isHome || displayedView !== 'library') && !showTransparentArtwork
       ? background.opacity / 100
       : 0
 

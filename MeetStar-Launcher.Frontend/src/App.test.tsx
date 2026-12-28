@@ -238,7 +238,7 @@ it('纯自绘保留圆角，切换系统标题栏时保留账户和主题入口'
   }
 })
 
-it('透明模式下设置页底色跟随浓度滑杆，切换背景后移除底色', async () => {
+it('透明模式下设置、游戏库和任务中心底色跟随浓度滑杆，切换背景后移除底色', async () => {
   installMockHost()
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -251,8 +251,8 @@ it('透明模式下设置页底色跟随浓度滑杆，切换背景后移除底�
     await click('.sb-settings')
     await click('.settings button[value="none"]')
     const veil = container.querySelector<HTMLElement>('.surface-veil')!
-    const slider = container.querySelector<HTMLInputElement>('.wallpaper .set-range input')!
     for (const value of [0, 50, 100]) {
+      const slider = container.querySelector<HTMLInputElement>('.wallpaper .set-range input')!
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
           slider,
@@ -261,9 +261,23 @@ it('透明模式下设置页底色跟随浓度滑杆，切换背景后移除底�
         slider.dispatchEvent(new Event('input', { bubbles: true }))
       })
       expect(veil.style.opacity).toBe(String(value / 100))
+      await click('.sb-collection')
+      expect(container.querySelector('.collection')).not.toBeNull()
+      expect(veil.style.opacity).toBe(String(value / 100))
+      await click('.sb-settings-slot button:nth-child(2)')
+      expect(container.querySelector('.task-center')).not.toBeNull()
+      expect(veil.style.opacity).toBe(String(value / 100))
+      await click('.sb-settings')
     }
     await click('.settings button[value="grid"]')
-    expect(veil.style.opacity).toBe('0')
+    for (const selector of [
+      '.sb-settings',
+      '.sb-collection',
+      '.sb-settings-slot button:nth-child(2)',
+    ]) {
+      await click(selector)
+      expect(veil.style.opacity).toBe('0')
+    }
   } finally {
     await act(async () => root.unmount())
     container.remove()
