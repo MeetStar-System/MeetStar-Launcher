@@ -257,15 +257,13 @@ svg {
   z-index: 0;
   pointer-events: none;
   background-color: var(--canvas);
-}
-
-.is-home-transparent > .surface-veil {
+  /* 侧栏单独响应底色浓度，避免同一区域叠两次底色。 */
   inset-inline-start: var(--sb-cover-width, var(--sb-rail));
 }
 
 .window.has-page-surfaces .sidebar,
-.window.is-home:not(.is-home-transparent):has(.home-game) .sidebar:not(.collapsed) {
-  background-color: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 50%), transparent);
+.window.is-home:not(.is-home-transparent) .sidebar:not(.collapsed) {
+  background-color: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 60%), transparent);
 }
 
 /* 透明边框让背景和模糊铺到顶边，滚动区从窗口按钮下方开始。设置页自带固定标题。 */
@@ -437,7 +435,7 @@ svg {
 }
 
 .window.is-home-transparent .sidebar {
-  background-color: color-mix(in srgb, var(--canvas) var(--chrome-opacity, 50%), transparent);
+  background-color: color-mix(in srgb, var(--canvas) var(--chrome-opacity, 60%), transparent);
 }
 
 .window.is-home .sidebar {
@@ -458,20 +456,15 @@ svg {
   border-right: 1px solid var(--line);
 }
 
+.main:has(> .view-stage > :is(.home, .collection, .task-center, .startup-skeleton)) {
+  /* 滚动区沿侧栏右缘裁切，舞台反向补偿，避免内容重排或隔断卡片对背景的采样。 */
+  --sidebar-overlap: max(0px, calc(var(--sb-cover-width, var(--sb-rail)) - var(--sb-rail)));
+  margin-inline-start: var(--sidebar-overlap);
+}
+
 .main:has(.home-game) {
-  /* 用滚动区边界裁切侧栏覆盖的部分，避免 clip-path 隔断资讯卡片对背景的采样。 */
-  --game-overlap: max(0px, calc(var(--sb-cover-width, var(--sb-rail)) - var(--sb-rail)));
-  margin-inline-start: var(--game-overlap);
   padding: calc(var(--h-titlebar) + 12px) 38px 38px;
   scrollbar-gutter: auto;
-}
-
-.view-stage:has(> .home-game) {
-  margin-inline-start: calc(-1 * var(--game-overlap));
-}
-
-.window.is-home:not(:has(.home-game)) .body .sb-scrim {
-  opacity: 0;
 }
 
 .window.is-home .title-account,
@@ -554,6 +547,7 @@ svg {
    舞台与 .main 分开，后者的 transform 由 resize-jelly.ts 独占。 */
 .view-stage {
   min-height: 100%;
+  margin-inline-start: calc(-1 * var(--sidebar-overlap, 0px));
 }
 
 .view-stage.is-leaving {
@@ -1176,7 +1170,7 @@ svg {
   width: min(326px, calc(100% - var(--sb-rail) - 350px));
 }
 .is-home-transparent :is(.steam-news, .home-recent) {
-  background: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 50%), transparent);
+  background: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 60%), transparent);
 }
 .steam-news header {
   display: flex;

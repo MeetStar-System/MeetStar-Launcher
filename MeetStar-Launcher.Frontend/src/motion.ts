@@ -222,14 +222,70 @@ function dealNewsCover(
   })
 }
 
+type DialogMorph = { origin: HTMLElement }
+
+// 中途按 Esc 时沿用上一帧的进度，反向收回到按钮。
+const morphProgress = new WeakMap<HTMLElement, { value: number }>()
+
+function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, done?: () => void) {
+  const progress = morphProgress.get(el) ?? { value: opening ? 0 : 1 }
+  const button = origin.getBoundingClientRect()
+  // 移除上次补间的缩放后再测量，保留 CSS translate 的居中偏移。
+  el.style.transform = ''
+  el.style.borderRadius = ''
+  const card = el.getBoundingClientRect()
+  const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0
+  const dx = button.left + button.width / 2 - (card.left + card.width / 2)
+  const dy = button.top + button.height / 2 - (card.top + card.height / 2)
+  const body = el.querySelector<HTMLElement>('.dialog-body')
+  const canMorph =
+    button.width && button.height && card.width && card.height && !prefersReducedMotion()
+
+  function draw() {
+    const remaining = 1 - progress.value
+    const sx = 1 + (button.width / card.width - 1) * remaining
+    const sy = 1 + (button.height / card.height - 1) * remaining
+    const r = radius + (button.height / 2 - radius) * remaining
+    el.style.transform = `translate(${dx * remaining}px, ${dy * remaining}px) scale(${sx}, ${sy})`
+    el.style.borderRadius = `${r / sx}px / ${r / sy}px`
+  }
+
+  if (canMorph) {
+    morphProgress.set(el, progress)
+    el.dataset.morphing = ''
+    if (body) body.inert = true
+    draw()
+  }
+  return gsap.to(progress, {
+    value: opening ? 1 : 0,
+    duration: canMorph
+      ? seconds(durations().layout) * (opening ? 1 - progress.value : progress.value)
+      : 0,
+    ease: easeOf('--ease-swift'),
+    onUpdate: canMorph ? draw : undefined,
+    onComplete: () => {
+      morphProgress.delete(el)
+      if (opening) {
+        delete el.dataset.morphing
+        if (body) body.inert = false
+        el.style.transform = ''
+        el.style.borderRadius = ''
+      }
+      done?.()
+    },
+  })
+}
+
 /**
  * 挂载时淡入或向上滑入，播完清内联样式让 CSS hover 态接管。
  */
 export function playEnter(
   el: HTMLElement,
-  variant: EnterVariant | NewsMotion | 'disclosure' = 'rise',
+  variant: EnterVariant | 'materialSheet' | DialogMorph | NewsMotion | 'disclosure' = 'rise',
   options: { delay?: number; offsetY?: number; direction?: number } = {},
 ): gsap.core.Tween {
+  if (variant === 'materialSheet') return expandMaterialSheet(el)
+  if (typeof variant === 'object') return morphDialog(el, variant.origin, true)
   if (variant === 'newsCover') return dealNewsCover(el, true, options.direction ?? 1)
   if (variant === 'newsPage') {
     gsap.set(el, { xPercent: (options.direction ?? 1) * 100, opacity: 0 })
@@ -276,10 +332,11 @@ type ExitVariant = 'drawer' | 'fade' | 'rise' | 'pop' | 'menu'
  */
 export function playExit(
   el: HTMLElement,
-  variant: ExitVariant | NewsMotion | 'disclosure' = 'pop',
+  variant: ExitVariant | DialogMorph | NewsMotion | 'disclosure' = 'pop',
   options: { onDone?: () => void; offsetY?: number; direction?: number } = {},
 ): gsap.core.Tween {
   const duration = durations()
+  if (typeof variant === 'object') return morphDialog(el, variant.origin, false, options.onDone)
   if (variant === 'newsCover')
     return dealNewsCover(el, false, options.direction ?? 1, options.onDone)
   if (variant === 'newsPage') {
@@ -346,6 +403,7 @@ export function useEnter<E extends HTMLElement>(
 export function useForceMountPresence(
   visible: boolean,
   enter: 'pop' | 'scrim' | 'drawer' | 'disclosure',
+  originRef?: React.RefObject<HTMLElement | null>,
 ): [hidden: boolean, elementRef: React.RefCallback<HTMLDivElement>] {
   const [hidden, setHidden] = useState(!visible)
   const [prevVisible, setPrevVisible] = useState(visible)
@@ -361,21 +419,25 @@ export function useForceMountPresence(
     (el: HTMLDivElement | null) => {
       elementRef.current = el
       if (!el || !visible) return
-      const tween = playEnter(el, enter)
+      const origin = originRef?.current
+      const tween = playEnter(el, origin ? { origin } : enter)
       return () => {
         tween.kill()
         elementRef.current = null
       }
     },
-    [visible, enter],
+    [visible, enter, originRef],
   )
 
   // 出场：补间结束才置 hidden
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (visible || hidden) return
     const el = elementRef.current
-    if (el && enter === 'disclosure') {
-      const tween = playExit(el, enter, { onDone: () => setHidden(true) })
+    const origin = originRef?.current
+    if (el && (origin || enter === 'disclosure')) {
+      const tween = playExit(el, origin ? { origin } : 'disclosure', {
+        onDone: () => setHidden(true),
+      })
       return () => {
         tween.kill()
       }
@@ -388,7 +450,7 @@ export function useForceMountPresence(
       tween?.kill()
       window.clearTimeout(timer)
     }
-  }, [visible, hidden, enter])
+  }, [visible, hidden, enter, originRef])
 
   return [hidden, attachElement]
 }
@@ -894,15 +956,127 @@ export function useHomeEntrance(
 
 // ---------- 外观切换 ----------
 
-const appearanceRevealSequence = { theme: 0, material: 0 }
+let materialTween: gsap.core.Tween | null = null
 
-/** 从触发控件位置展开新主题或材质，系统减少动效或 WebView 缺少视图过渡时立即更新。 */
+function expandMaterialSheet(origin: HTMLElement): gsap.core.Tween {
+  const rect = origin.getBoundingClientRect()
+  const style = getComputedStyle(origin)
+  const panel = origin.closest('.settings-panel')!
+  const cards = Array.from(panel.querySelectorAll<HTMLElement>(':scope > .set-group'))
+  const boxes = cards.map((card) => card.getBoundingClientRect())
+  const bounds = boxes[0]
+  const viewport = panel.closest('.settings-content')?.getBoundingClientRect()
+  const top = Math.max(bounds.top, viewport?.top ?? 0)
+  const bottom = Math.min(boxes[boxes.length - 1].bottom, viewport?.bottom ?? innerHeight)
+  // 各卡片按同一个坐标系显示玻璃的局部，滚动裁切、圆角和卡片间隙由原布局保留。
+  const sheets = cards.map((card, index) => {
+    const box = boxes[index]
+    const clip = document.createElement('div')
+    clip.className = 'material-clip'
+    clip.setAttribute('aria-hidden', 'true')
+    const sheet = document.createElement('span')
+    sheet.className = 'material-sheet'
+    sheet.style.marginLeft = -(box.left + card.clientLeft) + 'px'
+    sheet.style.marginTop = -(box.top + card.clientTop) + 'px'
+    sheet.style.backgroundColor = style.backgroundColor
+    sheet.style.backdropFilter = style.backdropFilter
+    sheet.style.borderRadius = style.borderRadius
+    clip.append(sheet)
+    card.append(clip)
+    return sheet
+  })
+  // 预览本身有不透明底色。起飞时前景副本越过预览边框，展开时交给文字下方的玻璃。
+  const source = sheets[cards.findIndex((card) => card.contains(origin))]
+  const lift = document.createElement('div')
+  lift.className = 'material-clip material-lift'
+  lift.setAttribute('aria-hidden', 'true')
+  const front = source.cloneNode(false) as HTMLElement
+  const liftedWidth = rect.width * 1.16
+  const liftedLeft = Math.max(bounds.left, rect.right - liftedWidth - rect.width * 0.32)
+  // 玻璃下沿移出预览区前完成交接，避免遮住材质名称。
+  const liftedHeight = rect.height * 1.16
+  const liftedTop = rect.top - rect.height * 0.32
+  const liftedBottom = liftedTop + liftedHeight
+  const fadeUntil = (rect.bottom - liftedBottom) / Math.max(1, bottom - liftedBottom)
+  lift.append(front)
+  source.parentElement!.after(lift)
+  origin.style.visibility = 'hidden'
+  const layers = [...sheets, front]
+  gsap.set(layers, { left: rect.left, top: rect.top, width: rect.width, height: rect.height })
+
+  function restore() {
+    lift.remove()
+    for (const sheet of sheets) sheet.parentElement?.remove()
+    origin.style.removeProperty('visibility')
+    origin.style.removeProperty('transform')
+    materialTween = null
+  }
+
+  const duration = durations()
+  // 先移开玻璃露出被遮住的圆，再铺满卡片，最后让真实材质接替临时玻璃。
+  return gsap.to(layers, {
+    ease: 'none',
+    keyframes: [
+      {
+        left: liftedLeft,
+        top: liftedTop,
+        width: liftedWidth,
+        height: liftedHeight,
+        borderRadius: 10,
+        duration: seconds(duration.base),
+        ease: easeOf('--ease-out'),
+      },
+      {
+        left: bounds.left,
+        top,
+        width: bounds.width,
+        height: bottom - top,
+        borderRadius: 10,
+        duration: seconds(duration.layout),
+        ease: easeOf('--ease-swift'),
+        onUpdate(this: gsap.core.Tween) {
+          lift.style.opacity = String(Math.max(0, 1 - this.ratio / fadeUntil))
+        },
+      },
+      {
+        borderRadius: 0,
+        opacity: 0,
+        duration: seconds(duration.base),
+        ease: easeOf('--ease'),
+      },
+      {
+        duration: seconds(duration.layout),
+        ease: easeOf('--ease-swift'),
+        onUpdate(this: gsap.core.Tween) {
+          // 借预览框自身的裁切，从右下角滑入，和展开共用中断清理。
+          const offset = 100 * (1 - this.ratio)
+          origin.style.transform = `translate(${offset}%, ${offset}%)`
+          origin.style.removeProperty('visibility')
+        },
+      },
+    ],
+    onComplete: restore,
+    onInterrupt: restore,
+  })
+}
+
+let themeRevealSequence = 0
+
+/** 从触发控件位置展开新主题或材质，系统减少动效时立即更新。 */
 export function revealAppearance(
   kind: 'theme' | 'material',
   origin: HTMLElement,
   update: () => void,
 ): void {
-  const sequence = ++appearanceRevealSequence[kind]
+  materialTween?.kill()
+  if (kind === 'material') {
+    if (!prefersReducedMotion() && origin.closest('.settings-panel > .set-group')) {
+      materialTween = playEnter(origin, 'materialSheet')
+    }
+    update()
+    return
+  }
+  const sequence = ++themeRevealSequence
   if (
     prefersReducedMotion() ||
     !document.startViewTransition ||
@@ -917,27 +1091,21 @@ export function revealAppearance(
   const y = bounds.top + bounds.height / 2
   const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
   // 只展开新快照的可见范围，避免连同卡片里的文字和控件一起拉伸。
-  const clipPath =
-    kind === 'material'
-      ? [
-          `inset(${bounds.top}px ${innerWidth - bounds.right}px ${innerHeight - bounds.bottom}px ${bounds.left}px round ${getComputedStyle(origin).borderRadius})`,
-          'inset(0px round 0px)',
-        ]
-      : [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`]
+  const clipPath = [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`]
   const transition = document.startViewTransition({
     types: ['appearance'],
     update: () => {
-      if (sequence === appearanceRevealSequence[kind]) flushSync(update)
+      if (sequence === themeRevealSequence) flushSync(update)
     },
   })
   void transition.ready.then(
     () => {
-      if (sequence !== appearanceRevealSequence[kind]) return
+      if (sequence !== themeRevealSequence) return
       // 视图快照是浏览器伪元素，补间需要通过 Web Animations 指定目标。
       document.documentElement.animate(
         { clipPath },
         {
-          duration: kind === 'material' ? durations().drawer : durations().layout,
+          duration: durations().layout,
           easing:
             getComputedStyle(document.documentElement).getPropertyValue('--ease-swift').trim() ||
             EASE_FALLBACK['--ease-swift'],

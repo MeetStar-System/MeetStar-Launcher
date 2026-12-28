@@ -238,6 +238,39 @@ it('纯自绘保留圆角，切换系统标题栏时保留账户和主题入口'
   }
 })
 
+it('透明模式下设置页底色跟随浓度滑杆，切换背景后移除底色', async () => {
+  installMockHost()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const click = async (selector: string) => {
+    await act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
+  }
+  try {
+    await act(async () => root.render(<App />))
+    await click('.sb-settings')
+    await click('.settings button[value="none"]')
+    const veil = container.querySelector<HTMLElement>('.surface-veil')!
+    const slider = container.querySelector<HTMLInputElement>('.wallpaper .set-range input')!
+    for (const value of [0, 50, 100]) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+          slider,
+          value,
+        )
+        slider.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      expect(veil.style.opacity).toBe(String(value / 100))
+    }
+    await click('.settings button[value="grid"]')
+    expect(veil.style.opacity).toBe('0')
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
 it('设置分区更新内容、滚动位置并记住最后一次手动选择', async () => {
   installMockHost()
   const container = document.createElement('div')

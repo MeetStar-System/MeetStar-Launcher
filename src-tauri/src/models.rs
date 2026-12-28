@@ -54,7 +54,7 @@ pub struct AppearanceSettings {
     pub accent: String,
     /// "none" / "grid" / "image"
     pub background_kind: String,
-    /// 透明档叠多少窗口底色（0–100），默认 50；0 表示完全透出桌面。
+    /// 透明档叠多少窗口底色（0–100），默认 60；0 表示完全透出桌面。
     pub background_opacity: i32,
     /// 在透明档的游戏页显示半透明游戏背景图。
     #[serde(default)]
@@ -114,7 +114,7 @@ impl Default for AppearanceSettings {
             surface: "transparent".into(),
             accent: "default".into(),
             background_kind: "grid".into(),
-            background_opacity: 50,
+            background_opacity: 60,
             show_game_artwork_in_transparent: false,
             show_game_artwork_in_grid: false,
             background_dim: 35,

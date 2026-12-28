@@ -39,7 +39,7 @@ Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切�
 
 背景档位使用 `none`、`grid` 和 `image`，分别对应「透明」、「无」和「图片」。为兼容已保存的配置，「无」继续使用 `grid`，显示主题底色。前端壁纸文件存入本机 IndexedDB，`wallpaperPath` 为空也可使用图片档。材质仅作用于应用内背景和界面面板，壁纸模糊滑块在材质自带的模糊量上累加。图片档的自定义壁纸在应用页面间持续显示。
 
-设置、游戏库和任务中心的标题栏与侧栏底色读取 `backgroundOpacity`，默认 50%。「透明」档隐藏所有页面主内容区的固定遮罩。「无」和「图片」档下，这三个页面叠加 80% 的画布底色，模组页叠加 70% 的面板底色。游戏库封面使用 90% 不透明度。亚克力和毛玻璃材质下，设置卡片底色不透明度分别为 12% 和 18%，背景模糊半径取材质默认值的四分之一。账户抽屉底色不透明度分别为 48% 和 58%。实体材质保留不透明卡片和抽屉。任务中心使用分隔线区分任务行。窗口顶部保留透明拖动区和右上角按钮，首页一言位于按钮区下方。
+设置、游戏库和任务中心的标题栏与侧栏底色读取 `backgroundOpacity`，默认 60%。「透明」档隐藏所有页面主内容区的固定遮罩。「无」和「图片」档下，这三个页面叠加 80% 的画布底色，模组页叠加 70% 的面板底色。游戏库封面使用 90% 不透明度。亚克力和毛玻璃材质下，设置卡片底色不透明度分别为 12% 和 18%，背景模糊半径取材质默认值的四分之一。账户抽屉底色不透明度分别为 48% 和 58%。实体材质保留不透明卡片和抽屉。任务中心使用分隔线区分任务行。窗口顶部保留透明拖动区和右上角按钮，首页一言位于按钮区下方。
 
 透明档的 `showGameArtworkInTransparent` 默认关闭。开启后，选中游戏时用 `backgroundOpacity` 控制背景图与黑色遮罩所在图层的不透明度。图片范围限于主内容区，随侧栏宽度裁切。欢迎页或缺图时仍由该数值控制画布底色。旧配置缺少此字段时按关闭处理。
 
@@ -174,7 +174,7 @@ MeetStar-Launcher/
 | 文件 | 内容 |
 |---|---|
 | `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`；首次运行自动创建空数组 |
-| `appearance.json` | `AppearanceSettings`：窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 50）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
+| `appearance.json` | `AppearanceSettings`：窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
 | `modpacks/<gameId>.workshop.json` | 本机按游戏保留主动订阅和退订的工坊编号、标题，供文件移除后再次订阅。当前账号订阅状态以 Steam 为准。 |
 | `modpacks/cities_skylines.json` | 都市天际线整合包，引用 builtin、local 和 steam，快照保留历史，游戏读取本机插件 |
 | `modpacks/hoi4.json`、`modpacks/eu4.json`、`modpacks/stellaris.json` | HOI4、EU4 与 Stellaris 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |

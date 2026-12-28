@@ -10,6 +10,7 @@ import gsap from 'gsap'
 import {
   easeOf,
   playEnter,
+  playExit,
   playSkeletonPulse,
   playStaggerEnter,
   useNewsTurn,
@@ -63,6 +64,91 @@ describe('动效运行时冒烟', () => {
     root = null
     host = null
     gsap.globalTimeline.clear()
+  })
+
+  it('材质玻璃移出预览后保留模糊，打断或完成时恢复原卡片', () => {
+    const panel = mount(
+      <div className="settings-panel">
+        <div className="set-group">
+          <span style={{ backdropFilter: 'blur(9px)' }} />
+        </div>
+        <div className="set-group" />
+      </div>,
+    ).querySelector('.settings-panel')!
+    panel.children[0].getBoundingClientRect = () => new DOMRect(100, 80, 600, 180)
+    panel.children[1].getBoundingClientRect = () => new DOMRect(100, 280, 600, 280)
+    const pane = panel.querySelector('span')!
+    pane.getBoundingClientRect = () => new DOMRect(300, 120, 80, 48)
+    const first = playEnter(pane, 'materialSheet')
+    first.progress(0.12)
+    const lift = panel.querySelector<HTMLElement>('.material-lift')!
+    const front = lift.querySelector<HTMLElement>('.material-sheet')!
+    expect(parseFloat(front.style.left)).toBeLessThan(300)
+    expect(parseFloat(front.style.top)).toBeLessThan(120)
+    expect(lift.style.opacity).not.toBe('0')
+    first.progress(0.4)
+    expect(lift.style.opacity).toBe('0')
+    const sheet = document.querySelector<HTMLElement>('.material-sheet')!
+    expect(panel.querySelectorAll('.set-group > .material-clip:not(.material-lift)')).toHaveLength(
+      2,
+    )
+    expect(sheet.style.backdropFilter).toBe('blur(9px)')
+    expect(parseFloat(sheet.style.width)).toBeGreaterThan(80)
+    expect(pane.style.visibility).toBe('hidden')
+    first.kill()
+    expect(sheet.isConnected).toBe(false)
+    expect(lift.isConnected).toBe(false)
+    expect(pane.style.visibility).toBe('')
+    pane.getBoundingClientRect = () => new DOMRect(600, 120, 80, 48)
+    const returning = playEnter(pane, 'materialSheet')
+    returning.progress(0.12)
+    const edge = panel.querySelector<HTMLElement>('.material-lift .material-sheet')!
+    expect(parseFloat(edge.style.left)).toBeLessThan(600)
+    expect(parseFloat(edge.style.left) + parseFloat(edge.style.width)).toBeLessThan(700)
+    returning.progress(0.75)
+    expect(pane.style.visibility).toBe('')
+    const offset = parseFloat(pane.style.transform.slice('translate('.length))
+    expect(offset).toBeGreaterThan(0)
+    expect(offset).toBeLessThan(100)
+    expect(pane.style.transform).toBe(`translate(${offset}%, ${offset}%)`)
+    returning.kill()
+    expect(pane.style.transform).toBe('')
+    playEnter(pane, 'materialSheet').progress(1)
+    expect(pane.style.transform).toBe('')
+    expect(document.querySelector('.material-sheet')).toBeNull()
+    expect(pane.style.visibility).toBe('')
+  })
+
+  it('强调色弹窗展开完成后解除骨架，中途关闭时从当前尺寸收回', () => {
+    const origin = document.createElement('button')
+    const card = document.createElement('div')
+    const body = document.createElement('div')
+    body.className = 'dialog-body'
+    card.append(body)
+    origin.getBoundingClientRect = () => new DOMRect(400, 300, 80, 30)
+    card.getBoundingClientRect = () => new DOMRect(100, 100, 320, 300)
+
+    const enter = playEnter(card, { origin })
+    expect(body.inert).toBe(true)
+    expect(card.hasAttribute('data-morphing')).toBe(true)
+    const start = card.style.transform
+    expect(start).toContain('translate(180px, 65px)')
+    enter.progress(0.4)
+    const midway = card.style.transform
+    expect(midway).not.toBe(start)
+    enter.kill()
+    const done = vi.fn()
+    const exit = playExit(card, { origin }, { onDone: done })
+    expect(card.style.transform).toBe(midway)
+    exit.progress(1)
+    expect(card.style.transform).toBe(start)
+    expect(done).toHaveBeenCalledOnce()
+
+    playEnter(card, { origin }).progress(1)
+    expect(body.inert).toBe(false)
+    expect(card.hasAttribute('data-morphing')).toBe(false)
+    expect(card.style.transform).toBe('')
+    expect(card.style.borderRadius).toBe('')
   })
 
   it.each([1, -1])('收起资讯按方向 %i 翻牌并在滑动结束后移除旧标题', (direction) => {

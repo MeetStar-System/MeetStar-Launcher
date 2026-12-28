@@ -9,6 +9,7 @@ interface ModalDialogProps {
   open: boolean
   title: string
   width?: number
+  originRef?: React.RefObject<HTMLElement | null>
   onClose: () => void
   children: ReactNode
   /** 底部操作条（按钮组）；不传则不渲染 footer */
@@ -26,6 +27,7 @@ export default function ModalDialog({
   open,
   title,
   width,
+  originRef,
   onClose,
   children,
   footer,
@@ -39,7 +41,7 @@ export default function ModalDialog({
     closeRef.current = onClose
   }, [onClose])
 
-  const [contentHidden, contentRef] = useForceMountPresence(open, 'pop')
+  const [contentHidden, contentRef] = useForceMountPresence(open, 'pop', originRef)
   const [overlayHidden, overlayRef] = useForceMountPresence(open, 'scrim')
 
   if (!open && contentHidden && overlayHidden) return null

@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_BACKGROUND, normalizeBackground } from './wallpaper'
 
 describe('normalizeBackground', () => {
+  it('透明档缺少底色浓度时默认使用 60%，保留已保存的 50%', () => {
+    expect(normalizeBackground({ kind: 'none' }).opacity).toBe(60)
+    expect(normalizeBackground({ kind: 'none', opacity: 50 }).opacity).toBe(50)
+  })
+
   it('透明档保留再次启用壁纸时使用的调节值', () => {
     expect(normalizeBackground({ kind: 'none', opacity: 60, dim: 55, blur: 8 })).toEqual({
       kind: 'none',

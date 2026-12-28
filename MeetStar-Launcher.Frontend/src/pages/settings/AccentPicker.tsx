@@ -83,6 +83,7 @@ export default function AccentPicker({ color, active, onChange }: AccentPickerPr
       </button>
       <ModalDialog
         open={open}
+        originRef={trigger}
         title={title}
         width={356}
         onClose={() => {

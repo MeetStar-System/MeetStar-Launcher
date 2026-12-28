@@ -309,6 +309,34 @@ html[data-material='frosted'] .settings {
   backdrop-filter: blur(9px);
 }
 
+.set-group:has(> .material-clip) {
+  position: relative;
+  /* 限制负层级，让玻璃始终位于卡片底色之上、文字和控件之下。 */
+  isolation: isolate;
+}
+
+.material-clip {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.material-clip.material-lift {
+  z-index: 1;
+}
+
+.material-sheet {
+  position: absolute;
+  border: 1px solid color-mix(in srgb, var(--ink) 40%, transparent);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 32%),
+    0 3px 8px rgb(0 0 0 / 16%),
+    0 10px 28px rgb(0 0 0 / 24%);
+}
+
 @container (max-width: 940px) {
   .appearance-previews {
     grid-template-columns: minmax(0, 1fr);
@@ -434,6 +462,56 @@ html[data-material='frosted'] .settings {
 .accent-custom:focus-within {
   outline: 2px solid var(--accent-soft);
   outline-offset: 2px;
+}
+
+body:has(.dialog .accent-palette) .accent-custom {
+  opacity: 0;
+}
+
+/* 保留控件的排版尺寸，切换骨架时卡片无需重新计算高度。 */
+.dialog[data-morphing]:has(.accent-palette) {
+  overflow: hidden;
+
+  & .dialog-head h2,
+  & .dialog-head .icon-btn,
+  & .accent-palette button,
+  & .accent-channels label,
+  & .accent-hex {
+    background: var(--face-sunken);
+    border: 1px solid var(--line);
+    border-radius: var(--r-control);
+    color: transparent;
+  }
+
+  & .dialog-head h2,
+  & .accent-channels label {
+    border: 0;
+  }
+
+  & .dialog-head .icon-btn {
+    outline: none;
+  }
+
+  & .accent-palette button {
+    background: var(--face-sunken) !important;
+    outline: none;
+  }
+
+  & .accent-hex {
+    border-width: 1px 0 0;
+    background: transparent;
+  }
+
+  & .accent-hex span,
+  & .accent-hex .input {
+    background: var(--face-sunken) !important;
+    color: transparent;
+  }
+
+  & svg,
+  & .accent-channels input {
+    visibility: hidden;
+  }
 }
 
 .accent-palette {

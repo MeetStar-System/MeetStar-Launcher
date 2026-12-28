@@ -15,7 +15,7 @@ export interface BackgroundSettings {
 
 export const DEFAULT_BACKGROUND: BackgroundSettings = {
   kind: 'grid',
-  opacity: 50,
+  opacity: 60,
   showGameArtworkInTransparent: false,
   showGameArtworkInGrid: false,
   dim: 35,
