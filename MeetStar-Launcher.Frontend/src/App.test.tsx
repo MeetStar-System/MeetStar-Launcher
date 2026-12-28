@@ -19,7 +19,11 @@ vi.mock('./releaseChannel', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./releaseChannel')>()),
   requiresStartupNotice: () => false,
 }))
-vi.mock('./components/ui/Icon', () => ({ default: () => null }))
+vi.mock('./components/ui/Icon', () => ({
+  default: ({ name, className }: { name: string; className?: string }) => (
+    <span data-icon={name} className={className} aria-hidden="true" />
+  ),
+}))
 vi.mock('./wallpaper', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./wallpaper')>()),
   loadWallpaper: async () => null,
@@ -281,6 +285,37 @@ it('透明模式下设置、游戏库和任务中心底色跟随浓度滑杆，�
   } finally {
     await act(async () => root.unmount())
     container.remove()
+    localStorage.clear()
+  }
+})
+
+it('主题切换记录来源主题并由 CSS 在揭示结束后换图标', async () => {
+  installMockHost()
+  localStorage.setItem('meetstar.theme', 'light')
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    const button = container.querySelector<HTMLButtonElement>('.title-theme')!
+    expect(button.querySelector('.title-theme-icon-moon')?.getAttribute('data-icon')).toBe(
+      'moon-filled',
+    )
+    expect(button.querySelector('.title-theme-icon-sun')?.getAttribute('data-icon')).toBe(
+      'sun-filled',
+    )
+    const label = button.getAttribute('aria-label')
+
+    await act(async () => button.click())
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(document.documentElement.dataset.themeFrom).toBe('light')
+    expect(button.getAttribute('aria-label')).not.toBe(label)
+    // 两个图标同时留在 DOM 里，由根主题与 data-theme-from 决定显示哪一个
+    expect(button.querySelectorAll('.title-theme-icon')).toHaveLength(2)
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    delete document.documentElement.dataset.themeFrom
     localStorage.clear()
   }
 })

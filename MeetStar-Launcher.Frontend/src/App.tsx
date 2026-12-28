@@ -1301,6 +1301,8 @@ function LauncherApp() {
 
   function setThemeFromControl(value: Theme, origin: HTMLElement) {
     if (value === theme) return
+    // 揭示期间标题栏继续显示发起时的主题图标，传给 CSS 选择器。
+    document.documentElement.dataset.themeFrom = theme
     revealAppearance('theme', origin, () => setTheme(value))
   }
 

@@ -61,3 +61,21 @@
 .title-theme:active {
   background: var(--face-active);
 }
+
+/*
+ * 图标由根主题决定；外观揭示期间沿用来时主题的图标（data-theme-from）。
+ * 新快照会画出实时 DOM 的当前状态，揭示一开始换图标会跟起点一起先出现；等过渡结束后再交给正常规则。
+ */
+.title-theme-icon {
+  display: none;
+}
+
+:root[data-theme='light']:not(:active-view-transition-type(appearance)) .title-theme-icon-moon,
+:root:active-view-transition-type(appearance)[data-theme-from='light'] .title-theme-icon-moon {
+  display: block;
+}
+
+:root[data-theme='dark']:not(:active-view-transition-type(appearance)) .title-theme-icon-sun,
+:root:active-view-transition-type(appearance)[data-theme-from='dark'] .title-theme-icon-sun {
+  display: block;
+}

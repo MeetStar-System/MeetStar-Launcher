@@ -139,7 +139,8 @@ export default function TitleBar({
             }
             onClick={(event) => onToggleTheme(event.currentTarget)}
           >
-            <Icon name={theme === 'light' ? 'moon-filled' : 'sun-filled'} size={13} />
+            <Icon name="moon-filled" size={13} className="title-theme-icon title-theme-icon-moon" />
+            <Icon name="sun-filled" size={13} className="title-theme-icon title-theme-icon-sun" />
           </button>
         </Tooltip>
 
