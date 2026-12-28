@@ -9,7 +9,7 @@
 
 Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切回正常目标，后台任务继续运行。
 
-品牌首页按游戏汇总 Steam 官方公告，按最新公告时间排序，支持滚轮、上下按钮和方向键翻阅。游戏主页只展示当前游戏的公告。宿主从游戏库匹配可执行路径，在库锁外解析 Steam 清单、请求公告和下载图片。按 AppID 在内存缓存 30 分钟，刷新失败时沿用旧内容。前端切换游戏后丢弃旧响应，资讯加载独立于游戏启动。品牌首页的最近游玩卡片从成功启动记录中筛选仍在游戏库的条目，展开后可直接启动。
+品牌首页和游戏主页的 Steam 公告默认收起，显示游戏图标和最新标题。点击右侧加号展开，点击减号收起，展开后点击配图或公告标题打开原文。品牌首页按游戏汇总 Steam 官方公告，按最新公告时间排序，支持横滑、滚轮、左右按钮、底部分页和方向键翻阅。最新公告在七天内发布且未打开时显示圆点。打开原文成功后，前端在 localStorage 的 meetstar.readNews 中保留最近 100 条不同公告的 gid。游戏主页只展示当前游戏的公告。宿主从游戏库匹配可执行路径，在库锁外解析 Steam 清单、请求公告和下载图片。按 AppID 在内存缓存 30 分钟，刷新失败时沿用旧内容。前端切换游戏后丢弃旧响应，资讯加载独立于游戏启动。品牌首页的最近游玩卡片从成功启动记录中筛选仍在游戏库的条目，展开后可直接启动。
 
 本次会话的游戏运行状态由宿主 `domain/launcher.rs` 按可执行文件规范路径和 PID 维护。库锁内先检查运行状态再应用整合包或启动游戏，进程退出后由等待线程移除记录。关闭启动器保留游戏进程。外部启动及上次会话的进程不在跟踪范围内。
 
@@ -226,7 +226,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。缺少适配或文件返回 null。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
 - 项目链接：`project_open(issues)` 只允许打开本仓库主页或问题列表，失败返回 `PROJECT_OPEN_FAILED:`，页面显示错误提示。
 - 游戏资讯：`steam_news(name)` 返回最多两条官方公告（`gid` 字符串、`title`、`date` Unix 秒、可选 `image` 数据地址）。未匹配 Steam 清单或公告为空时返回空列表。图片不可用时保留标题。`steam_news_open(gid)` 仅打开缓存中的公告。条目消失返回 `APP_NOT_FOUND:`，请求失败且没有缓存返回 `STEAM_NEWS_UNAVAILABLE:`，前端隐藏资讯。打开失败返回 `STEAM_NEWS_OPEN_FAILED:`，前端显示提示。
-- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 可传 `logo: true`，中文界面优先读取 Steam 库缓存的 `logo_schinese.png`，然后尝试 `logo.png` 和官方启动器标题图。缺图或解码失败时，游戏页显示文字标题。省略 `logo` 时优先取官方启动器背景，缺图时回落 Steam 横幅，再回落游戏封面。官方启动器素材先按安装目录中 `launcher-settings.json` 引用的主题文件查找，图片路径相对主题文件解析，且文件必须位于游戏安装目录内。主题缺失或图片无效时尝试 `LauncherAssets`、`assets`、`launcher-assets` 内的标准 PNG 文件名。自定义壁纸和透明背景遵循背景档位设置。
+- 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 传 `icon: true` 时优先按库内游戏的可执行路径解析 Steam AppID，读取本机 `appcache/librarycache/<AppID>/` 中以 40 位十六进制字符命名的 JPEG 小图标，上限 64 KiB。侧栏、最近游玩和公告共享图标，缺图或解码失败时沿用游戏封面。未请求小图标时可传 `logo: true`，中文界面优先读取 Steam 库缓存的 `logo_schinese.png`，然后尝试 `logo.png` 和官方启动器标题图。缺图或解码失败时，游戏页显示文字标题。省略 `icon` 和 `logo` 时优先取官方启动器背景，缺图时回落 Steam 横幅，再回落游戏封面。官方启动器素材先按安装目录中 `launcher-settings.json` 引用的主题文件查找，图片路径相对主题文件解析，且文件必须位于游戏安装目录内。主题缺失或图片无效时尝试 `LauncherAssets`、`assets`、`launcher-assets` 内的标准 PNG 文件名。自定义壁纸和透明背景遵循背景档位设置。
 - 对话框：`dialog_pick_executable`、`dialog_pick_folder`、`dialog_pick_image`、`dialog_pick_wallpaper`、`dialog_pick_plugin`
 - 模块与账户：`modules_list`、`account_invoke`
 - 下载器：`downloader_invoke`

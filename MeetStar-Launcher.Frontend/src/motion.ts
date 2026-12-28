@@ -187,14 +187,68 @@ function settleVars(from: gsap.TweenVars): gsap.TweenVars {
   return to
 }
 
+type NewsMotion = 'newsPage' | 'newsCover'
+
+// 两张封面在错开最远时交换层级，避免重叠处突然换图。
+function dealNewsCover(
+  el: HTMLElement,
+  entering: boolean,
+  direction: number,
+  onDone?: () => void,
+): gsap.core.Tween {
+  const duration = seconds(durations().layout)
+  const front = { x: 0, y: 0, rotation: 0, scale: 1, opacity: 1 }
+  const back = { x: 0, y: -2, rotation: 0, scale: 0.82, opacity: 1 }
+  gsap.set(el, { ...(entering ? back : front), zIndex: entering ? 1 : 2 })
+  const offset = entering
+    ? { x: direction * 9, y: -21, rotation: direction * 14, scale: 0.92 }
+    : { x: -direction * 8, y: 7, rotation: -direction * 11, scale: 0.88 }
+  return gsap.to(el, {
+    ease: 'none',
+    keyframes: [
+      { ...offset, duration: duration * 0.45, ease: easeOf('--ease-swift') },
+      { zIndex: entering ? 2 : 1, duration: 0 },
+      {
+        ...(entering ? front : { ...back, opacity: 0 }),
+        duration: duration * 0.55,
+        ease: easeOf('--ease'),
+      },
+    ],
+    onComplete: onDone,
+  })
+}
+
 /**
  * 挂载时淡入或向上滑入，播完清内联样式让 CSS hover 态接管。
  */
 export function playEnter(
   el: HTMLElement,
-  variant: EnterVariant = 'rise',
-  options: { delay?: number; offsetY?: number } = {},
+  variant: EnterVariant | NewsMotion | 'disclosure' = 'rise',
+  options: { delay?: number; offsetY?: number; direction?: number } = {},
 ): gsap.core.Tween {
+  if (variant === 'newsCover') return dealNewsCover(el, true, options.direction ?? 1)
+  if (variant === 'newsPage') {
+    gsap.set(el, { xPercent: (options.direction ?? 1) * 100, opacity: 0 })
+    return gsap.to(el, {
+      xPercent: 0,
+      opacity: 1,
+      duration: seconds(durations().layout),
+      ease: easeOf('--ease-swift'),
+      clearProps: 'opacity,transform',
+    })
+  }
+  if (variant === 'disclosure') {
+    // 中途反向时沿用当前高度，结束后交还内容自适应布局。
+    if (!el.style.height) gsap.set(el, { height: 0, opacity: 0 })
+    return gsap.to(el, {
+      height: 'auto',
+      opacity: 1,
+      duration: seconds(durations().layout),
+      ease: easeOf('--ease-swift'),
+      clearProps: 'height,opacity',
+      overwrite: 'auto',
+    })
+  }
   const preset = enterPreset(variant, durations())
   const from = options.offsetY === undefined ? preset.from : { ...preset.from, y: options.offsetY }
   gsap.set(el, { ...from })
@@ -218,10 +272,30 @@ type ExitVariant = 'drawer' | 'fade' | 'rise' | 'pop' | 'menu'
  */
 export function playExit(
   el: HTMLElement,
-  variant: ExitVariant = 'pop',
-  options: { onDone?: () => void; offsetY?: number } = {},
+  variant: ExitVariant | NewsMotion | 'disclosure' = 'pop',
+  options: { onDone?: () => void; offsetY?: number; direction?: number } = {},
 ): gsap.core.Tween {
   const duration = durations()
+  if (variant === 'newsCover')
+    return dealNewsCover(el, false, options.direction ?? 1, options.onDone)
+  if (variant === 'newsPage') {
+    return gsap.to(el, {
+      xPercent: -(options.direction ?? 1) * 100,
+      opacity: 0,
+      duration: seconds(duration.layout),
+      ease: easeOf('--ease-swift'),
+      onComplete: options.onDone,
+    })
+  }
+  if (variant === 'disclosure') {
+    return gsap.to(el, {
+      height: 0,
+      opacity: 0,
+      duration: seconds(duration.layout),
+      ease: easeOf('--ease-swift'),
+      onComplete: options.onDone,
+    })
+  }
   const to: gsap.TweenVars = {
     drawer: { xPercent: 100 },
     fade: { opacity: 0 },
@@ -267,7 +341,7 @@ export function useEnter<E extends HTMLElement>(
  */
 export function useForceMountPresence(
   visible: boolean,
-  enter: 'pop' | 'scrim' | 'drawer',
+  enter: 'pop' | 'scrim' | 'drawer' | 'disclosure',
 ): [hidden: boolean, elementRef: React.RefCallback<HTMLDivElement>] {
   const [hidden, setHidden] = useState(!visible)
   const [prevVisible, setPrevVisible] = useState(visible)
@@ -296,6 +370,12 @@ export function useForceMountPresence(
   useEffect(() => {
     if (visible || hidden) return
     const el = elementRef.current
+    if (el && enter === 'disclosure') {
+      const tween = playExit(el, enter, { onDone: () => setHidden(true) })
+      return () => {
+        tween.kill()
+      }
+    }
     const duration = durations()
     const wait = prefersReducedMotion() ? 0 : duration.fast
     const tween = el ? playExit(el, enter === 'scrim' ? 'fade' : enter) : null
@@ -939,6 +1019,89 @@ export function useViewPresence<T extends string | object>(
   }, [target, displayed, directionFor, hasCustomEntrance])
 
   return [displayed, displayed !== target, stageRef]
+}
+
+/** 翻页期间保留上一款游戏，连点时从当前可见高度接续。减少动态效果时直接替换。 */
+export function useNewsTurn(expanded: boolean, page: number) {
+  const cardRef = useRef<HTMLElement | null>(null)
+  const [turn, setTurn] = useState<{ name: string; direction: number; height: number } | null>(null)
+  function begin(name: string, step: number): void {
+    const content = cardRef.current?.querySelector<HTMLElement>('.news-content')
+    if (!content || prefersReducedMotion()) return
+    setTurn({ name, direction: Math.sign(step), height: content.getBoundingClientRect().height })
+  }
+
+  // 两段文字共用一条轨道，反向时保留位移和字重，翻页补间只操作内层标题。
+  useLayoutEffect(() => {
+    const track = cardRef.current?.querySelector<HTMLElement>('.news-track')
+    const name = track?.querySelector<HTMLElement>('.news-name')
+    const headline = track?.querySelector('span')
+    if (!track || !name || !headline) return
+    const timing = durations()
+    const duration = seconds(timing.layout)
+    const slide = gsap.to(track, {
+      xPercent: expanded ? -100 : 0,
+      duration,
+      ease: easeOf('--ease-swift'),
+    })
+    const fade = gsap.to(headline, {
+      opacity: expanded ? 0 : 1,
+      duration,
+      ease: easeOf('--ease-swift'),
+    })
+    const delay = expanded ? Math.min(seconds(timing.fast), duration) : 0
+    const weight = gsap.to(name, {
+      fontWeight: expanded ? 700 : 500,
+      delay,
+      duration: duration - delay,
+      ease: easeOf('--ease-swift'),
+    })
+    return () => {
+      slide.kill()
+      fade.kill()
+      weight.kill()
+    }
+  }, [expanded])
+
+  useLayoutEffect(() => {
+    const marker = cardRef.current?.querySelector<HTMLElement>('.news-marker')
+    if (!expanded || !marker) return
+    const tween = gsap.to(marker, {
+      xPercent: page * 100,
+      duration: turn ? seconds(durations().layout) : 0,
+      ease: easeOf('--ease-swift'),
+    })
+    return () => {
+      tween.kill()
+    }
+  }, [expanded, page, turn])
+
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    const content = card?.querySelector<HTMLElement>('.news-content')
+    if (!turn || !content || !card || !expanded) return
+    const options = { direction: turn.direction }
+    const parts = card.querySelectorAll<HTMLElement>('[data-news-motion]')
+    const tweens = Array.from(parts, (el) => {
+      const variant = el.dataset.newsMotion === 'cover' ? 'newsCover' : 'newsPage'
+      return el.hasAttribute('inert')
+        ? playExit(el, variant, options)
+        : playEnter(el, variant, options)
+    })
+    // 展开和翻页只改变同一层的高度。中途收起时保留当前值，让出场从这一帧继续。
+    gsap.killTweensOf(content)
+    gsap.set(content, { height: turn.height })
+    const resize = playEnter(content, 'disclosure')
+    resize.eventCallback('onComplete', () => setTurn(null))
+    tweens.push(resize)
+    return () => {
+      tweens.forEach((tween) => tween.kill())
+      // 收起会复用当前封面，打断换牌时须清除位移和临时层级。
+      gsap.set(parts, { clearProps: 'transform,opacity,zIndex' })
+    }
+  }, [turn, expanded])
+
+  return { cardRef, previous: turn?.name, begin, cancel: () => setTurn(null) }
 }
 
 // ---------- 首页标题与副标题切换 ----------

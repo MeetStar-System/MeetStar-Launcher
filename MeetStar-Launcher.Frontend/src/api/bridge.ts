@@ -60,6 +60,31 @@ export async function loadArtwork(executablePath: string, locale: string): Promi
   return URL.createObjectURL(image)
 }
 
+const iconRequests = new Map<string, Promise<string | null>>()
+
+/** 同一安装路径共用图标请求。缺图返回 null，读取失败交给组件回退到封面。 */
+export function loadGameIcon(executablePath: string): Promise<string | null> {
+  if (!hasHost() || !executablePath) return Promise.resolve(null)
+  const cached = iconRequests.get(executablePath)
+  if (cached) return cached
+  const request = invokeCommand<number[] | null>('artwork_get', { executablePath, icon: true })
+    .then((bytes) => {
+      if (!bytes?.length) {
+        iconRequests.delete(executablePath)
+        return null
+      }
+      return (
+        'data:image/jpeg;base64,' + btoa(bytes.map((byte) => String.fromCharCode(byte)).join(''))
+      )
+    })
+    .catch((error) => {
+      iconRequests.delete(executablePath)
+      throw error
+    })
+  iconRequests.set(executablePath, request)
+  return request
+}
+
 /** 读取对应界面语言的游戏标题图；缺失时返回 null。 */
 export async function loadGameLogo(executablePath: string, locale: string): Promise<Blob | null> {
   if (!hasHost()) return null

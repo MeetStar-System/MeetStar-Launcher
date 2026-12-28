@@ -349,6 +349,112 @@ it('启动期显示骨架占位，就绪后切换为真实视图，侧栏最近�
   }
 })
 
+it('三个小图标位置共用 Steam 图标，解码失败时沿用封面', async () => {
+  installMockHost()
+  writeSelectedGame(null)
+  const name = 'Hearts of Iron IV'
+  localStorage.setItem('meetstar.launches', JSON.stringify([{ name, at: Date.now() }]))
+  const news = await import('./api/news')
+  const bridge = await import('./api/bridge')
+  const icon = 'data:image/jpeg;base64,/9j/'
+  const load = vi.spyOn(bridge, 'loadGameIcon').mockResolvedValue(icon)
+  const articles = vi
+    .spyOn(news, 'loadNews')
+    .mockImplementation(async (game) =>
+      game === name ? [{ gid: 'test', title: '更新', date: 1, image: null }] : [],
+    )
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    const images = container.querySelectorAll<HTMLImageElement>(
+      '.news-cover img, .sb-recent-emblem img, .home-recent > .recent-row img',
+    )
+    expect(images.length).toBe(3)
+    for (const img of images) expect(img.src).toBe(icon)
+    await act(async () => images[0].dispatchEvent(new Event('error')))
+    expect(images[0].src).toContain('hearts-of-iron-iv.jpg')
+  } finally {
+    articles.mockRestore()
+    load.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('首页资讯默认收起，展开后可翻页和打开公告，收起后保留当前游戏', async () => {
+  installMockHost()
+  writeSelectedGame(null)
+  const news = await import('./api/news')
+  const load = vi
+    .spyOn(news, 'loadNews')
+    .mockImplementation(async (name) => [
+      { gid: name, title: name + ' 更新', date: Math.floor(Date.now() / 1000) - 60, image: null },
+    ])
+  const open = vi.spyOn(news, 'openNews').mockResolvedValue()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    const toggle = container.querySelector<HTMLButtonElement>('.news-toggle')!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(container.querySelector('.news-line')).toBeNull()
+    expect(container.querySelector('.news-dot')).not.toBeNull()
+    const first = container.querySelector('.news-summary span')!.textContent
+    await act(async () => toggle.click())
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelector('.news-track > span')!.hasAttribute('inert')).toBe(true)
+    expect(container.querySelector('.news-name')!.hasAttribute('inert')).toBe(false)
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.news-turn + .news-turn')!.click(),
+    )
+    const line = container.querySelector<HTMLButtonElement>('.news-line')!
+    expect(line.title).not.toBe(first)
+    const card = container.querySelector<HTMLElement>('.steam-news')!
+    card.setPointerCapture = vi.fn()
+    async function swipe(from: number, to: number) {
+      await act(async () => {
+        for (const [type, clientX] of [
+          ['pointerdown', from],
+          ['pointerup', to],
+        ] as const) {
+          card.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, clientX }))
+        }
+      })
+    }
+    await swipe(240, 120)
+    expect(container.querySelector<HTMLButtonElement>('.news-line')!.title).not.toBe(line.title)
+    await act(async () => {
+      container
+        .querySelector('.news-line')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    })
+    expect(open).not.toHaveBeenCalled()
+    await swipe(120, 240)
+    expect(container.querySelector('.news-pages [aria-current]')?.getAttribute('title')).toBe(
+      container.querySelector('.news-summary strong')!.textContent,
+    )
+    await act(async () => container.querySelector<HTMLButtonElement>('.news-line')!.click())
+    expect(open).toHaveBeenCalledWith(container.querySelector('.news-summary strong')!.textContent)
+    expect(container.querySelector('.news-dot')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('meetstar.readNews')!)).toEqual([open.mock.calls[0][0]])
+    await act(async () => toggle.click())
+    expect(container.querySelector('.news-name')!.hasAttribute('inert')).toBe(true)
+    expect(container.querySelector('.news-track > span')!.hasAttribute('inert')).toBe(false)
+    expect(container.querySelector('.news-summary span')!.textContent).toBe(line.title)
+    expect(container.querySelector('.news-turn, .news-line')).toBeNull()
+  } finally {
+    load.mockRestore()
+    open.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
 it('资讯未返回时保留占位，空列表返回后移除', async () => {
   installMockHost()
   writeSelectedGame('Hearts of Iron IV')

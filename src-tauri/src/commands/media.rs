@@ -29,13 +29,39 @@ pub fn steam_news_open(gid: String) -> Result<(), String> {
     crate::domain::news::open(&gid).map_err(|e| format!("STEAM_NEWS_OPEN_FAILED: {e}"))
 }
 
-/// 读取游戏背景图或 Steam PNG 标题图；缺图时前端回退到封面或文字标题。
+/// 读取游戏背景、标题图或库内游戏的小图标。缺图时前端回退到封面或文字标题。
 #[tauri::command]
-pub fn artwork_get(
+pub async fn artwork_get(
+    app: tauri::AppHandle,
     executable_path: String,
     locale: Option<String>,
     logo: Option<bool>,
+    icon: Option<bool>,
 ) -> Option<Vec<u8>> {
+    if icon.unwrap_or(false) {
+        use tauri::Manager;
+        let in_library = super::with_library(&app.state(), |lib| {
+            Ok(lib
+                .items
+                .iter()
+                .any(|item| item.executable_path == executable_path))
+        })
+        .unwrap_or_else(|error| {
+            log::warn!("读取游戏图标时访问游戏库失败：{error}");
+            false
+        });
+        if !in_library {
+            return None;
+        }
+        return tauri::async_runtime::spawn_blocking(move || {
+            crate::domain::artwork::get_icon(&executable_path)
+        })
+        .await
+        .unwrap_or_else(|error| {
+            log::warn!("游戏图标读取任务失败：{error}");
+            None
+        });
+    }
     if logo.unwrap_or(false) {
         crate::domain::artwork::get_logo(&executable_path, locale.as_deref())
     } else {

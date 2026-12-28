@@ -1,4 +1,5 @@
 //! 优先读取游戏安装目录的 Paradox 启动器背景，再按 App ID 查找 Steam 客户端素材。
+//! 游戏小图标只读取 Steam 缓存，缺图时由前端沿用原封面。
 //! 优先读取游戏主题声明的素材，解析后的路径必须位于游戏安装目录内。
 
 use std::collections::HashMap;
@@ -97,6 +98,46 @@ fn now_secs() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|since_epoch| since_epoch.as_secs())
         .unwrap_or(0)
+}
+
+/// 从已安装游戏的 Steam 缓存读取小图标。找不到清单或图标时返回 None，界面回退到封面。
+pub fn get_icon(executable_path: &str) -> Option<Vec<u8>> {
+    if !Path::new(executable_path).is_absolute() {
+        return None;
+    }
+    let app_id = steam::resolve_app_id(executable_path);
+    if app_id == 0 {
+        return None;
+    }
+    steam::libraries().into_iter().find_map(|library| {
+        let cache_dir = library.join("appcache").join("librarycache");
+        load_cached_icon(&cache_dir, app_id)
+    })
+}
+
+fn load_cached_icon(cache_dir: &Path, app_id: u32) -> Option<Vec<u8>> {
+    let cache_dir = cache_dir.canonicalize().ok()?;
+    let app_dir = cache_dir.join(app_id.to_string());
+    if !app_dir.symlink_metadata().ok()?.is_dir() {
+        return None;
+    }
+    // 同目录的横幅和封面使用固定文件名，列表图标使用 40 位十六进制文件名。
+    std::fs::read_dir(&app_dir)
+        .ok()?
+        .flatten()
+        .find_map(|entry| {
+            let icon_path = entry.path();
+            let stem = icon_path.file_stem()?.to_str()?;
+            if stem.len() != 40
+                || !stem.bytes().all(|b| b.is_ascii_hexdigit())
+                || icon_path.extension()?.to_str()? != "jpg"
+                || !entry.file_type().ok()?.is_file()
+            {
+                return None;
+            }
+            let bytes = read_limited(&file_inside(&app_dir, &icon_path)?, 64 * 1024)?;
+            bytes.starts_with(b"\xff\xd8\xff").then_some(bytes)
+        })
 }
 
 /// 中文界面优先读取 Steam 中文标题图，其次读取 Steam 默认图和官方启动器素材。
@@ -255,6 +296,26 @@ fn read_limited(path: &Path, limit: u64) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn steam_icon_ignores_other_artwork_and_invalid_files() {
+        let cache = tempfile::tempdir().unwrap();
+        let app_dir = cache.path().join("480");
+        std::fs::create_dir(&app_dir).unwrap();
+        let jpeg = b"\xff\xd8\xff\xe0";
+        std::fs::write(app_dir.join("library_header.jpg"), jpeg).unwrap();
+        let icon_path = app_dir.join(format!("{}.jpg", "a".repeat(40)));
+        std::fs::write(&icon_path, b"broken").unwrap();
+        assert!(load_cached_icon(cache.path(), 480).is_none());
+        std::fs::write(&icon_path, vec![0xff; 65537]).unwrap();
+        assert!(load_cached_icon(cache.path(), 480).is_none());
+        std::fs::write(&icon_path, jpeg).unwrap();
+        assert_eq!(
+            load_cached_icon(cache.path(), 480).as_deref(),
+            Some(&jpeg[..])
+        );
+        assert!(load_cached_icon(cache.path(), 481).is_none());
+    }
 
     #[test]
     fn configured_theme_uses_assets_relative_to_theme_file() {

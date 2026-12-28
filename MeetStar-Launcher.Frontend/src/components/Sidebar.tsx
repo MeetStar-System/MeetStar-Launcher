@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { useLocale } from '../i18n/react'
-import { coverFor } from '../game-covers'
+import GameIcon from './GameIcon'
 import type { LauncherApp } from '../types'
 import Icon from './ui/Icon'
 import { Skeleton } from './ui/Skeleton'
@@ -286,7 +286,6 @@ export default function Sidebar({
 
         {!loading &&
           recentGames.map((app) => {
-            const cover = coverFor(app.name)
             return (
               <button
                 key={app.name}
@@ -299,11 +298,7 @@ export default function Sidebar({
                 onClick={() => onSelectGame(app.name)}
               >
                 <span className="row-emblem sb-recent-emblem" aria-hidden="true">
-                  {cover ? (
-                    <img src={cover} alt="" />
-                  ) : (
-                    app.name.trim().charAt(0).toUpperCase() || '?'
-                  )}
+                  <GameIcon app={app}>{app.name.trim().charAt(0).toUpperCase() || '?'}</GameIcon>
                 </span>
                 <span className="row-body">
                   <span className="row-name">{app.name}</span>
