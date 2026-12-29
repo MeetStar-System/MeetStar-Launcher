@@ -1,22 +1,25 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import {
   playFadeIn,
-  playStaggerEnter,
+  playSettingsIcon,
+  playEnter,
   useChangeTween,
   useCountUp,
   useLayoutMotion,
-  useViewPresence,
 } from '../../motion'
 import { persistLocale, SUPPORTED_LOCALES, isAppLocale, translate } from '../../i18n'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { projectOpen, teamLogins, type TeamLogin } from '../../api/gamePreferences'
+import { Skeleton } from '../../components/ui/Skeleton'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import Input from '../../components/ui/Input'
 import Segmented from '../../components/ui/Segmented'
 import Switch from '../../components/ui/Switch'
 import AccentPicker from './AccentPicker'
-import LogView from './LogView'
+import AboutMascots from './AboutMascots'
+import LogManagement from './LogManagement'
 import PluginsView from './PluginsView'
 import {
   ACCENT_PRESETS,
@@ -57,6 +60,8 @@ interface SettingsViewProps {
   gameCount: number
   scanOnStart: boolean
   /** 日志落盘阈值：'debug' / 'info' / 'warn' / 'error' */
+  logRetentionDays: number
+  onRetentionChange: (days: number) => void
   logLevel: string
   /** 首次拉取未结束：数量与配置路径显示骨架 */
   onUpdateTheme: (value: 'light' | 'dark', origin: HTMLButtonElement) => void
@@ -189,16 +194,89 @@ const settingsEntranceBlocks = [
   '.log-toolbar',
   '.log-lines',
 ].join(', ')
-const settingsLayoutBlocks = `${settingsEntranceBlocks}, .set-group, .settings-card, .set-control, .wallpaper-preview, .wallpaper-side, .about-tech-group`
+const settingsLayoutBlocks = `${settingsEntranceBlocks}, .set-group, .settings-card, .set-control, .wallpaper-side, .about-tech-group`
 
-const sections: { id: SettingsSection; icon: string; label: string }[] = [
-  { id: 'theme', icon: 'palette', label: 'settings.nav.theme' },
-  { id: 'launcher', icon: 'rocket', label: 'settings.nav.launcher' },
-  { id: 'games', icon: 'device-gamepad-2', label: 'settings.nav.games' },
-  { id: 'plugins', icon: 'puzzle', label: 'plugins.title' },
-  { id: 'logs', icon: 'file-text', label: 'logView.title' },
-  { id: 'about', icon: 'info-circle', label: 'settings.nav.about' },
+const sections: { id: SettingsSection; label: string }[] = [
+  { id: 'theme', label: 'settings.nav.theme' },
+  { id: 'launcher', label: 'settings.nav.launcher' },
+  { id: 'games', label: 'settings.nav.games' },
+  { id: 'plugins', label: 'plugins.title' },
+  { id: 'logs', label: 'logView.title' },
+  { id: 'about', label: 'settings.nav.about' },
 ]
+
+function SettingsIcon({ section }: { section: SettingsSection }) {
+  return (
+    <svg
+      className="settings-nav-icon"
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {section === 'theme' && (
+        <>
+          <ellipse data-part="ink" cx="6" cy="21" rx="4" ry="1" fill="currentColor" stroke="none" />
+          <path
+            data-part="stroke"
+            d="M4 21q4 0 8-4"
+            pathLength="1"
+            strokeDasharray="1"
+            opacity="0"
+          />
+          <g data-part="brush">
+            <path d="M9 12 18.5 3a1.8 1.8 0 0 1 2.5 2.5L12 15Z" />
+            <path d="M9 12c-5 0-3 4-6 6 5 1 9 0 9-3" />
+          </g>
+        </>
+      )}
+      {section === 'launcher' && (
+        <g data-part="rocket">
+          <Icon name="rocket" size={24} />
+          <path data-part="exhaust" d="M2 16l-3 3m6 3-3 3" strokeWidth="1.5" opacity="0" />
+        </g>
+      )}
+      {section === 'games' && (
+        <>
+          <Icon name="device-gamepad-2" size={24} />
+          <g fill="currentColor" stroke="none">
+            <circle data-part="key" cx="8" cy="10" r="2.5" opacity="0" />
+            <circle data-part="key" cx="15" cy="10" r="2.5" opacity="0" />
+          </g>
+        </>
+      )}
+      {section === 'plugins' && (
+        <>
+          <path d="M12 7h-1V5a2 2 0 0 0-4 0v2H4a1 1 0 0 0-1 1v4h2a2 2 0 0 1 0 4H3v4a1 1 0 0 0 1 1h8v-5h1a2 2 0 0 0 0-4h-1Z" />
+          <path
+            data-part="right"
+            d="M12 7h5a1 1 0 0 1 1 1v4h1a2 2 0 0 1 0 4h-1v4a1 1 0 0 1-1 1h-5v-5h1a2 2 0 0 0 0-4h-1Z"
+          />
+        </>
+      )}
+      {section === 'logs' && (
+        <>
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5v5h5" />
+          <path data-part="line" d="M9 9h1" />
+          <path data-part="line" d="M9 13h6" />
+          <path data-part="line" d="M9 17h6" />
+        </>
+      )}
+      {section === 'about' && (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path data-part="stem" d="M12 16v-4" />
+          <circle data-part="dot" cx="12" cy="8" r="1.2" fill="currentColor" stroke="none" />
+        </>
+      )}
+    </svg>
+  )
+}
 
 function settingsSectionDirection(from: SettingsSection, to: SettingsSection): 1 | -1 {
   return sections.findIndex(({ id }) => id === to) > sections.findIndex(({ id }) => id === from)
@@ -219,11 +297,7 @@ export function readSettingsSection(): SettingsSection {
 
 export default function SettingsView(props: SettingsViewProps) {
   const { t, locale } = useLocale()
-  const { section: requestedSection, onSelectSection, scrollRef } = props
-  const [section, sectionLeaving, sectionStageRef] = useViewPresence(
-    requestedSection,
-    settingsSectionDirection,
-  )
+  const { section, onSelectSection, scrollRef } = props
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   function selectSection(value: SettingsSection) {
@@ -343,35 +417,27 @@ export default function SettingsView(props: SettingsViewProps) {
     observer.observe(nav)
     for (const button of nav.querySelectorAll('button')) observer.observe(button)
     return () => observer.disconnect()
-  }, [requestedSection])
+  }, [section])
 
   const widePanel = section === 'plugins' || section === 'logs'
   const panelRef = useLayoutMotion(true, settingsLayoutBlocks)
-  const bindPanel = useCallback(
-    (panel: HTMLDivElement | null) => {
-      panelRef.current = panel
-      sectionStageRef.current = panel
-    },
-    [panelRef, sectionStageRef],
-  )
   const previousSection = useRef(section)
   useLayoutEffect(() => {
     const panel = panelRef.current
     if (!panel) return
-    const sectionChanged = previousSection.current !== section
+    if (previousSection.current === section) return
+    const direction = settingsSectionDirection(previousSection.current, section)
     previousSection.current = section
-    if (sectionChanged && scrollRef.current) scrollRef.current.scrollTop = 0
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
 
-    // 主视图入场时已有整体位移，卡片淡入即可。分区切换再补间清晰度。
-    const entrance = sectionChanged ? 'soft-reveal' : 'fade'
-    const tweens = playStaggerEnter(panel, settingsEntranceBlocks, entrance, 4)
-    return () => tweens.forEach((tween) => tween.progress(1).kill())
+    // 父层透明度和滤镜会隔断卡片对壁纸的采样，分区切换只移动面板。
+    const tween = playEnter(panel, 'settingsSlide', { offsetY: direction * 10 })
+    return () => {
+      tween.progress(1).kill()
+    }
   }, [panelRef, section, scrollRef])
 
   /** 壁纸图换源后淡入；空 → 图、图 → 替换图都算一次变化 */
-  const wallpaperRef = useChangeTween<HTMLImageElement>(props.wallpaperUrl, (el) =>
-    playFadeIn(el, 0),
-  )
   const wallpaperOptionsRef = useChangeTween<HTMLDivElement>(props.background.kind, (element) =>
     playFadeIn(element),
   )
@@ -392,10 +458,17 @@ export default function SettingsView(props: SettingsViewProps) {
               key={item.id}
               type="button"
               aria-controls="settings-panel"
-              aria-current={requestedSection === item.id ? 'page' : undefined}
-              onClick={() => selectSection(item.id)}
+              aria-current={section === item.id ? 'page' : undefined}
+              onPointerEnter={(event) => {
+                if (event.pointerType === 'mouse') playSettingsIcon(event.currentTarget)
+              }}
+              onClick={(event) => {
+                playSettingsIcon(event.currentTarget, event.detail > 0)
+                selectSection(item.id)
+              }}
+              data-section={item.id}
             >
-              <Icon name={item.icon} size={17} className="settings-nav-icon" />
+              <SettingsIcon section={item.id} />
               <span>{t(item.label)}</span>
             </button>
           ))}
@@ -403,8 +476,7 @@ export default function SettingsView(props: SettingsViewProps) {
 
         <div className="settings-content" ref={scrollRef} id="settings-panel">
           <div
-            ref={bindPanel}
-            inert={sectionLeaving}
+            ref={panelRef}
             className={`settings-panel${widePanel ? ' settings-panel-wide' : ''}`}
           >
             {!widePanel && <h2 className="settings-section-title">{t(sectionLabel)}</h2>}
@@ -557,47 +629,6 @@ export default function SettingsView(props: SettingsViewProps) {
                     </div>
 
                     <div className="wallpaper">
-                      <button
-                        type="button"
-                        className="wallpaper-preview"
-                        aria-label={t('settings.background.pick')}
-                        onClick={pickFile}
-                      >
-                        <span className="preview-scene" aria-hidden="true">
-                          {props.background.kind === 'image' && props.wallpaperUrl ? (
-                            <>
-                              <img
-                                ref={wallpaperRef}
-                                src={props.wallpaperUrl}
-                                alt=""
-                                style={{ filter: `blur(${props.background.blur / 4}px)` }}
-                              />
-                              <span
-                                className="preview-shade"
-                                style={{ opacity: props.background.dim / 100 }}
-                              />
-                            </>
-                          ) : (
-                            <span
-                              className="preview-canvas"
-                              style={{ opacity: props.background.opacity / 100 }}
-                            />
-                          )}
-                          <span className="preview-bar">
-                            <Icon name="x" size={9} />
-                          </span>
-                          <span className="preview-rail">
-                            <Icon name="home" size={11} />
-                            <Icon name="settings" size={10} />
-                          </span>
-                          <span className="preview-copy">
-                            <span className="about-star" />
-                            <strong>{props.homeTitle.trim() || t('home.title')}</strong>
-                            <span>{props.homeTagline.trim() || t('home.tagline')}</span>
-                          </span>
-                        </span>
-                      </button>
-
                       <div className="wallpaper-side">
                         <div className="wallpaper-actions">
                           <Btn size="sm" onClick={pickFile}>
@@ -649,15 +680,6 @@ export default function SettingsView(props: SettingsViewProps) {
                                 }
                               />
                             </div>
-                            {/* 「无」档的 opacity 只控制底色浓度，游戏图裁切走固定遮罩，标签不随开关切换 */}
-                            <BackgroundSlider
-                              label={t('settings.background.opacity')}
-                              value={props.background.opacity}
-                              max={100}
-                              step={5}
-                              unit="%"
-                              onChange={(value) => setBackground({ opacity: value })}
-                            />
                           </div>
                         )}
 
@@ -743,17 +765,19 @@ export default function SettingsView(props: SettingsViewProps) {
                   </div>
                   <LanguageSelector />
                 </div>
-                <div className="set-row">
-                  <div className="set-copy">
-                    <h3>{t('settings.logLevel.title')}</h3>
+                {props.developerMode && (
+                  <div className="set-row">
+                    <div className="set-copy">
+                      <h3>{t('settings.logLevel.title')}</h3>
+                    </div>
+                    <Segmented
+                      label={t('settings.logLevel.title')}
+                      value={props.logLevel}
+                      options={logLevelOptions}
+                      onChange={props.onUpdateLogLevel}
+                    />
                   </div>
-                  <Segmented
-                    label={t('settings.logLevel.title')}
-                    value={props.logLevel}
-                    options={logLevelOptions}
-                    onChange={props.onUpdateLogLevel}
-                  />
-                </div>
+                )}
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.config.title')}</h3>
@@ -829,7 +853,15 @@ export default function SettingsView(props: SettingsViewProps) {
 
             {section === 'plugins' && <PluginsView />}
 
-            {section === 'logs' && <LogView />}
+            {section === 'logs' && (
+              <LogManagement
+                key={String(props.developerMode)}
+                desktop={props.desktop}
+                developerMode={props.developerMode}
+                days={props.logRetentionDays}
+                onDays={props.onRetentionChange}
+              />
+            )}
 
             {section === 'about' && <AboutSection />}
           </div>
@@ -844,6 +876,91 @@ const aboutTechnologyGroups = [
   { id: 'frontend', entries: ['react', 'typescript', 'radix', 'gsap'] },
   { id: 'tooling', entries: ['vite', 'vitest'] },
 ]
+
+// 只保留固定成员成功加载的图片，返回关于页时直接复用已解码的节点。
+const teamAvatars = new Map<TeamLogin, HTMLImageElement>()
+
+function TeamMember({ login, onOpen }: { login: TeamLogin; onOpen: () => void }) {
+  const [loaded, setLoaded] = useState(() => teamAvatars.has(login))
+  const host = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const cached = teamAvatars.get(login)
+    const image = cached ?? new Image()
+    if (!cached) {
+      image.alt = ''
+      image.hidden = true
+      image.referrerPolicy = 'no-referrer'
+      image.onload = () => {
+        teamAvatars.set(login, image)
+        image.hidden = false
+        setLoaded(true)
+      }
+      image.src = `https://github.com/${login}.png?size=96`
+    }
+    host.current?.append(image)
+    return () => {
+      image.onload = null
+      image.remove()
+    }
+  }, [login])
+  return (
+    <li>
+      <button
+        type="button"
+        className="team-member"
+        onClick={onOpen}
+        aria-label={login + ' · GitHub'}
+      >
+        <span className="team-avatar" aria-hidden="true">
+          {!loaded && <Skeleton shape="circle" width="100%" height="100%" />}
+          <span ref={host} />
+        </span>
+        {login}
+      </button>
+    </li>
+  )
+}
+
+function TeamCard() {
+  const { t } = useLocale()
+  const [failed, setFailed] = useState(false)
+  function open(target: TeamLogin | 'bilibili' | 'organization') {
+    setFailed(false)
+    void projectOpen(target).catch(() => setFailed(true))
+  }
+  return (
+    <section className="settings-card about-card about-team" aria-labelledby="about-team">
+      <h3 id="about-team">{t('settings.about.team')}</h3>
+      <div className="team-links">
+        <button
+          type="button"
+          className="icon-btn"
+          title={t('settings.about.github')}
+          aria-label={t('settings.about.github')}
+          onClick={() => open('organization')}
+        >
+          <Icon name="brand-github" size={19} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          title={t('settings.about.bilibili')}
+          aria-label={t('settings.about.bilibili')}
+          onClick={() => open('bilibili')}
+        >
+          <Icon name="brand-bilibili" size={19} />
+        </button>
+      </div>
+      {failed && <p role="alert">{t('error.linkError')}</p>}
+      <p>{t('settings.about.teamIntro')}</p>
+      <ul>
+        {teamLogins.map((login) => (
+          <TeamMember key={login} login={login} onOpen={() => open(login)} />
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 function AboutSection() {
   const { t, locale } = useLocale()
@@ -863,8 +980,8 @@ function AboutSection() {
   })()
 
   return (
-    <div className="settings-card about-page">
-      <section className="about-card" aria-labelledby="about-product-name">
+    <div className="about-page">
+      <section className="settings-card about-card" aria-labelledby="about-product-name">
         <div className="about-product">
           <div className="about-emblem" aria-hidden="true">
             <span className="about-star" />
@@ -882,6 +999,7 @@ function AboutSection() {
             </div>
             <p>{t('settings.about.description')}</p>
           </div>
+          <AboutMascots />
         </div>
         <dl className="about-facts">
           <div>
@@ -911,7 +1029,9 @@ function AboutSection() {
         </dl>
       </section>
 
-      <section className="about-card" aria-labelledby="about-technology">
+      <TeamCard />
+
+      <section className="settings-card about-card" aria-labelledby="about-technology">
         <h3 id="about-technology">{t('settings.about.stack')}</h3>
         <div className="about-tech-groups">
           {aboutTechnologyGroups.map(({ id, entries }) => (

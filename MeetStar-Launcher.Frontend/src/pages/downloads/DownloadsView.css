@@ -178,7 +178,8 @@
 .task-progress-track {
   height: 5px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--r-track);
+  corner-shape: round;
   background: var(--face-sunken);
 }
 

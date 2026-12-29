@@ -60,3 +60,32 @@ export function logLevelOf(line: string): ParsedLogLevel {
     ? level
     : 'UNKNOWN'
 }
+
+/** 文件操作使用宿主清单中的标识，文件名只用于显示。 */
+export interface LogInventory {
+  today: string
+  failed: boolean
+  files: {
+    id: string
+    name: string
+    day: string
+    kind: 'current' | 'part' | 'archive'
+    size: number
+  }[]
+}
+/** 清单失败时由管理页提示重试。 */
+export function logInventory(): Promise<LogInventory> {
+  return invokeCommand<LogInventory>('log_inventory')
+}
+/** 只删除已确认的历史归档，失败后刷新清单。 */
+export function deleteLogs(ids: string[]): Promise<void> {
+  return invokeCommand<void>('log_delete', { ids })
+}
+/** 用户取消保存时返回 false。 */
+export function exportLog(id: string): Promise<boolean> {
+  return invokeCommand<boolean>('log_export', { id })
+}
+/** 打开系统文件管理器，失败时提示用户。 */
+export function openLogs(): Promise<void> {
+  return invokeCommand<void>('log_open_folder')
+}

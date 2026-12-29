@@ -14,6 +14,8 @@ import {
   playSkeletonPulse,
   playStaggerEnter,
   useNewsTurn,
+  useBackdropLayers,
+  useGameActions,
   useTaglineChars,
   useTitleChars,
   useViewPresence,
@@ -64,6 +66,50 @@ describe('动效运行时冒烟', () => {
     root = null
     host = null
     gsap.globalTimeline.clear()
+  })
+
+  it('背景交叉淡入时保留旧图，连切完成后只留最后一张', () => {
+    function Backdrop({ url }: { url: string }) {
+      const ref = useBackdropLayers(url, 0)
+      return <div ref={ref} />
+    }
+    const stack = mount(<Backdrop url="first.jpg" />).firstElementChild!
+    const latest = () => gsap.getTweensOf(stack.lastElementChild!)[0]
+    latest().progress(1)
+    act(() => root!.render(<Backdrop url="second.jpg" />))
+    latest().progress(0.25)
+    const opacity = Number((stack.lastElementChild as HTMLElement).style.opacity)
+    expect(opacity).toBeGreaterThan(0)
+    expect(opacity).toBeLessThan(1)
+    expect(stack.children).toHaveLength(2)
+    act(() => root!.render(<Backdrop url="third.jpg" />))
+    expect(Number((stack.children[1] as HTMLElement).style.opacity)).toBe(opacity)
+    latest().progress(1)
+    expect(stack.children).toHaveLength(1)
+    expect((stack.firstElementChild as HTMLElement).style.backgroundImage).toContain('third.jpg')
+  })
+
+  it('资讯和开始游戏使用相同的入场曲线、位移与缩放', () => {
+    function Actions() {
+      const ref = useGameActions('Stellaris', false)
+      const { cardRef } = useNewsTurn(false, 0, true)
+      return (
+        <div ref={ref}>
+          <button className="btn" />
+          <section ref={cardRef} />
+        </div>
+      )
+    }
+    const group = mount(<Actions />)
+    const targets = [group.querySelector('button')!, group.querySelector('section')!]
+    const [launch, news] = targets.map((target) => gsap.getTweensOf(target)[0])
+    expect(news.duration()).toBe(launch.duration())
+    for (const progress of [0, 0.35, 0.8, 1]) {
+      launch.progress(progress)
+      news.progress(progress)
+      expect(targets[1].style.transform).toBe(targets[0].style.transform)
+      expect(targets[1].style.opacity).toBe(targets[0].style.opacity)
+    }
   })
 
   it('材质玻璃移出预览后保留模糊，打断或完成时恢复原卡片', () => {

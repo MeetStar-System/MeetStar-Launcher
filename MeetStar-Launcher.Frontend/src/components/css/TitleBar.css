@@ -5,7 +5,7 @@
   height: 26px;
   max-width: 200px;
   padding: 0 8px 0 4px;
-  border-radius: 999px;
+  border-radius: var(--r-control);
   color: var(--ink-2);
   transition:
     background var(--dur-fast) var(--ease),
@@ -46,7 +46,7 @@
   width: 26px;
   height: 26px;
   margin-left: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-control);
   color: var(--ink-2);
   transition:
     background var(--dur-fast) var(--ease),

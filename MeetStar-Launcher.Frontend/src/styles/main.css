@@ -8,6 +8,7 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  corner-shape: squircle;
   margin: 0;
   padding: 0;
 }
@@ -24,6 +25,7 @@ html {
 }
 
 body {
+  border-radius: var(--window-radius, 0px);
   font-family: var(--font-ui);
   font-size: var(--fs-body);
   color: var(--ink);
@@ -98,7 +100,8 @@ svg {
 
 ::-webkit-scrollbar-thumb {
   background: var(--line-strong);
-  border-radius: 3px;
+  border-radius: var(--r-track);
+  corner-shape: round;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -127,6 +130,15 @@ svg {
     transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* 主题切换快照和原生对话框遮罩位于普通内容裁剪层之外。 */
+:root::view-transition,
+:root::view-transition-group(root),
+::backdrop {
+  border-radius: var(--window-radius, 0px);
+  corner-shape: squircle;
+  overflow: hidden;
 }
 
 /* 快照直接采集目标材质，避免圆形揭示结束后再播放局部过渡。 */
@@ -161,9 +173,15 @@ svg {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  border-radius: var(--window-radius, 0px);
   background: transparent;
   isolation: isolate;
   transition: box-shadow var(--dur-base) var(--ease);
+}
+
+/* 不透明背景先铺满窗口，图片解码或原生材质切换时保留画布。 */
+.window:is([data-background-kind='grid'], [data-background-kind='image']) {
+  background-color: var(--canvas);
 }
 
 /* 失焦时只加一圈很浅的内描边，作为「窗口不在前台」的提示 */
@@ -230,12 +248,11 @@ svg {
   background-color: var(--canvas);
 }
 
-/* 背景图单层铺满窗口，负 inset 把绘制区域放大到模糊半径之外，
+/* 每张背景图铺满窗口，负 inset 把绘制区域放大到模糊半径之外，
    避免图片边缘被虚化后透出底色。 */
 .backdrop-wallpaper {
   position: absolute;
   inset: calc(var(--wallpaper-blur, 0px) * -2);
-  background-image: var(--wallpaper-image, none);
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
@@ -259,6 +276,8 @@ svg {
   background-color: var(--canvas);
   /* 侧栏单独响应底色浓度，避免同一区域叠两次底色。 */
   inset-inline-start: var(--sb-cover-width, var(--sb-rail));
+  border-start-end-radius: inherit;
+  border-end-end-radius: inherit;
 }
 
 .window.has-page-surfaces .sidebar,
@@ -347,6 +366,10 @@ svg {
   opacity: 0.5;
 }
 
+.titlebar[data-system-frame] {
+  padding-inline-end: 16px;
+}
+
 .titlebar-right {
   margin-left: auto;
   display: flex;
@@ -369,6 +392,7 @@ svg {
 }
 
 .win-btn {
+  border-radius: var(--r-control);
   width: 44px;
   height: var(--h-titlebar);
   display: grid;
@@ -388,6 +412,10 @@ svg {
   background: var(--face-active);
 }
 
+.win-btn.close {
+  border-start-end-radius: var(--window-radius, var(--r-control));
+}
+
 .win-btn.close:hover {
   background: var(--win-close);
   color: #fff;
@@ -402,6 +430,8 @@ svg {
    侧栏：库
    ───────────────────────────────────────────────────────────── */
 .sidebar {
+  border-start-start-radius: var(--window-radius, 0px);
+  border-end-start-radius: var(--window-radius, 0px);
   /* 浮在内容之上：展开只改自己的宽度，主区不再被挤开（.body 的 padding 留出收缩态轨道） */
   position: absolute;
   inset: 0 auto 0 0;
@@ -411,18 +441,18 @@ svg {
   border-right: 1px solid var(--line);
 }
 
-/* 首页的窗口控件直接叠在壁纸上，随各自背后的区域切换前景色。 */
-.window.is-home {
+/* 侧栏与首页窗口控件按各自背后的区域切换前景色。 */
+.window {
   --chrome-ink: var(--ink);
   --chrome-shadow: transparent;
 }
 
-.window.is-home [data-chrome-ink='light'] {
+.window [data-chrome-ink='light'] {
   --chrome-ink: #fff;
   --chrome-shadow: rgb(0 0 0 / 48%);
 }
 
-.window.is-home [data-chrome-ink='dark'] {
+.window [data-chrome-ink='dark'] {
   --chrome-ink: #000;
   --chrome-shadow: rgb(255 255 255 / 42%);
 }
@@ -462,8 +492,9 @@ svg {
   margin-inline-start: var(--sidebar-overlap);
 }
 
-.main:has(.home-game) {
-  padding: calc(var(--h-titlebar) + 12px) 38px 38px;
+.main:has(> .view-stage > .home) {
+  --home-gutter: 26px;
+  padding: 22px var(--home-gutter) var(--home-gutter);
   scrollbar-gutter: auto;
 }
 
@@ -480,21 +511,21 @@ svg {
 }
 
 .window.is-home .account-text,
-.window.is-home .row-name {
+.window .sidebar .row-name {
   text-shadow: 0 0 3px var(--chrome-shadow);
 }
 
 .window.is-home .titlebar svg,
-.window.is-home .sidebar svg {
+.window .sidebar svg {
   filter: drop-shadow(0 0 1px var(--chrome-shadow));
 }
 
-.window.is-home .sb-pill {
+.window .sb-pill {
   background: color-mix(in srgb, var(--chrome-ink) 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrome-ink) 42%, transparent);
 }
 
-.window.is-home .sidebar .game-row {
+.window .sidebar .game-row {
   --row-ink: var(--chrome-ink);
   --row-emblem-ink: var(--chrome-ink);
 }
@@ -504,7 +535,7 @@ svg {
   background: transparent;
 }
 
-.window.is-home .sidebar .game-row:hover,
+.window .sidebar .game-row:hover,
 .window.is-home .title-account:hover,
 .window.is-home .title-theme:hover,
 .window.is-home .win-btn:not(.close):hover {
@@ -709,6 +740,7 @@ svg {
   height: 3px;
   flex: none;
   border-radius: 50%;
+  corner-shape: round;
   background: currentColor;
   opacity: 0.6;
 }
@@ -895,7 +927,7 @@ svg {
   place-items: start;
   gap: 20px;
   margin-left: 0;
-  padding-block: 0 116px;
+  padding-block: var(--h-titlebar) 116px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -968,13 +1000,14 @@ svg {
   letter-spacing: 0.14em;
   line-height: 1.6;
   overflow-wrap: anywhere;
-  color: var(--ink-3);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .home-welcome,
 .home-recent {
   position: absolute;
-  left: calc(var(--sb-rail) + 8px);
+  left: var(--sb-rail);
   color: var(--ink);
   max-width: calc(60% - var(--sb-rail));
 }
@@ -1001,13 +1034,19 @@ svg {
   color: var(--ink-2);
 }
 
+html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip, .home-launch-btn) {
+  --pane-solid: #303944;
+  --pane-fill: color-mix(in srgb, var(--pane-solid) var(--pane-opacity), transparent);
+}
+
 .home-recent,
 .recent-popup,
+.home-launch .home-launch-btn,
 .steam-news {
   background: var(--pane-fill);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--r-card);
   box-shadow: var(--shadow-card);
   color: var(--ink);
 }
@@ -1034,7 +1073,7 @@ svg {
   cursor: pointer;
   font: inherit;
   text-align: left;
-  border-radius: 11px;
+  border-radius: calc(var(--r-card) - 6px);
   transition:
     background var(--dur-base) var(--ease),
     color var(--dur-base) var(--ease);
@@ -1071,14 +1110,14 @@ svg {
 .recent-row img {
   width: 42px;
   height: 42px;
-  border-radius: 10px;
+  border-radius: var(--r-emblem);
   object-fit: cover;
 }
 .recent-play {
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--r-control);
   background: var(--accent-soft);
   color: var(--accent-text);
 }
@@ -1141,7 +1180,7 @@ svg {
 .recent-list img {
   width: 34px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--r-emblem);
 }
 .recent-list span {
   display: flex;
@@ -1169,9 +1208,15 @@ svg {
   left: var(--sb-rail);
   width: min(326px, calc(100% - var(--sb-rail) - 350px));
 }
-.is-home-transparent :is(.steam-news, .home-recent) {
+/* 纯色画布缺少透出的纹理，降低亚克力填充浓度。 */
+html[data-material='acrylic'] .window[data-background-kind='grid'] .home:not(.on-backdrop)
+  :is(.steam-news, .home-recent, .home-tip, .home-launch-btn) {
+  background: color-mix(in srgb, var(--pane-solid) 45%, transparent);
+}
+.is-home-transparent :is(.steam-news, .home-recent, .home-tip, .home-launch-btn) {
   background: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 60%), transparent);
 }
+
 .steam-news header {
   display: flex;
   align-items: center;
@@ -1231,7 +1276,7 @@ svg {
   display: grid;
   place-items: center;
   height: 100%;
-  border-radius: 9px;
+  border-radius: var(--r-emblem);
 }
 .news-cover:has([inert]) > div {
   background: var(--pane-solid);
@@ -1254,7 +1299,7 @@ svg {
 .news-summary img {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--r-emblem);
   object-fit: cover;
 }
 .news-summary :is(img, svg, .news-dot) {
@@ -1273,6 +1318,7 @@ svg {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
@@ -1296,7 +1342,8 @@ svg {
   content: '';
   width: 12px;
   height: 3px;
-  border-radius: 3px;
+  border-radius: var(--r-track);
+  corner-shape: round;
   background: color-mix(in srgb, var(--ink-2) 35%, transparent);
 }
 .news-marker {
@@ -1313,7 +1360,8 @@ svg {
 .news-marker::before {
   content: '';
   height: 3px;
-  border-radius: 3px;
+  border-radius: var(--r-track);
+  corner-shape: round;
   width: 21px;
   background: var(--accent);
 }
@@ -1326,7 +1374,7 @@ svg {
   margin-right: 3px;
   padding: 0;
   background: var(--line);
-  border-radius: 50%;
+  border-radius: var(--r-control);
 }
 .news-toggle::before,
 .news-toggle::after {
@@ -1334,7 +1382,8 @@ svg {
   grid-area: 1 / 1;
   width: 14px;
   height: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-track);
+  corner-shape: round;
   background: currentColor;
 }
 .news-toggle[aria-expanded='false']::after {
@@ -1346,14 +1395,14 @@ svg {
   width: 26px;
   height: 26px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: var(--r-control);
 }
 .news-turn:first-of-type svg {
   transform: rotate(180deg);
 }
 .news-banner {
   display: block;
-  border-radius: 10px;
+  border-radius: var(--r-control);
   max-height: calc(50vh - 310px);
   width: 100%;
   overflow: hidden;
@@ -1372,7 +1421,7 @@ svg {
   gap: 8px;
   width: 100%;
   padding: 6px 5px;
-  border-radius: 0;
+  border-radius: var(--r-control);
   font-size: 14px;
   font-weight: 500;
   line-height: 1.45;
@@ -1450,7 +1499,7 @@ svg {
 .home-links .icon-btn {
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--r-control);
   color: var(--ink-2);
 }
 .on-backdrop .home-links .icon-btn {
@@ -1496,7 +1545,7 @@ svg {
   width: 54%;
   height: 34px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   border: 1px solid var(--line);
   background: var(--pane-solid);
   color: var(--ink);
@@ -1533,19 +1582,8 @@ svg {
   text-wrap: wrap;
 }
 
-.home-game .home-game-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.home-game-title-text,
 .home-game-logo-heading {
-  grid-area: 1 / 1;
-  justify-self: start;
-  max-width: 100%;
-}
-
-.home-game-logo-heading {
+  display: block;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 70%));
 }
 
@@ -1583,7 +1621,14 @@ svg {
   text-shadow: var(--text-shadow-edge);
 }
 
-.home.on-backdrop :is(.home-tagline, .home-quote) {
+.home.on-backdrop .home-tagline {
+  color: var(--text-on-backdrop);
+  text-shadow:
+    0 1px 3px rgb(0 0 0 / 95%),
+    0 0 8px rgb(0 0 0 / 80%);
+}
+
+.home.on-backdrop .home-quote {
   color: color-mix(in srgb, var(--text-on-backdrop) 92%, transparent);
   text-shadow: var(--text-shadow-edge-soft);
 }
@@ -1592,7 +1637,7 @@ svg {
   max-width: min(260px, 60vw);
   padding: 3px 7px;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: var(--r-emblem);
   background: color-mix(in srgb, var(--pane-solid) 55%, transparent);
   color: var(--ink-3);
   font-family: var(--font-mono);
@@ -1609,11 +1654,11 @@ svg {
   z-index: 5;
   max-width: min(300px, 100%);
   padding: 8px 11px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pane-solid) 55%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: var(--ink-2);
+  border-radius: var(--r-card);
+  background: var(--pane-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  color: var(--ink);
   font-size: var(--fs-sm);
   line-height: 1.55;
   transition: opacity var(--dur-base) var(--ease);
@@ -1627,17 +1672,24 @@ svg {
 }
 
 /* 手动换下一条：hover 提亮走 .icon-btn 既有规则，尺寸随卡片收小 */
-.home-tip-next {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
+.home-tip .home-tip-next {
+  width: 24px;
+  height: 24px;
+  color: var(--ink);
+  background: var(--face-sunken);
+  border-radius: var(--r-emblem);
+}
+
+.home-tip .home-tip-next:hover {
+  background: var(--face-hover);
 }
 
 .home-tip-label {
   display: block;
-  color: var(--ink-3);
+  color: var(--ink);
+  font-weight: 700;
   font-family: var(--font-mono);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-sm);
   letter-spacing: 0.22em;
 }
 
@@ -1659,7 +1711,8 @@ svg {
   right: 11px;
   bottom: 4px;
   height: 2px;
-  border-radius: 1px;
+  border-radius: var(--r-track);
+  corner-shape: round;
   background: color-mix(in srgb, var(--accent) 45%, transparent);
   transform-origin: left center;
   animation: tip-progress 10s linear forwards;
@@ -1718,7 +1771,7 @@ svg {
   border: 0;
   box-shadow: none;
   color: var(--ink-2);
-  border-radius: 50%;
+  border-radius: var(--r-control);
 }
 .on-backdrop .home-launch .home-mods-btn {
   color: var(--text-on-backdrop);
@@ -1729,33 +1782,42 @@ svg {
   color: var(--accent-text);
 }
 .home-launch .home-launch-btn {
+  position: relative;
+  transition-property: translate, scale;
+  transition-duration: var(--dur-base), var(--dur-press);
+  transition-timing-function: var(--ease-out), var(--ease);
   height: 50px;
   min-width: 164px;
   gap: 11px;
   margin-left: 8px;
-  padding: 0 28px;
-  border: 0;
-  border-radius: 25px;
+  /* 抵消播放三角形左侧的视觉留白，图文整体左移 3px。 */
+  padding: 0 30px 0 24px;
   font-size: 16px;
   font-weight: 600;
-  box-shadow: 0 5px 16px color-mix(in srgb, var(--accent-solid) 30%, transparent);
 }
-.home-launch .home-launch-btn:disabled {
-  background: var(--pane-fill);
-  color: var(--ink-2);
-  border-color: var(--line);
-  opacity: 1;
-  box-shadow: none;
-}
-.home-launch-btn > svg {
-  transition: transform var(--dur-base) var(--ease-out);
+
+.home-launch-btn:enabled > svg {
+  color: #000;
+  transition: color var(--dur-fast) var(--ease);
 }
 
 .home-launch-btn:enabled:is(:hover, :focus-visible) > svg {
-  transform: translateX(2px);
+  color: var(--accent-solid);
 }
 
-.home-launch .btn:enabled:hover {
+.home-launch .home-launch-btn:disabled {
+  color: var(--ink-2);
+  opacity: 1;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-launch-btn:enabled:is(:hover, :focus-visible) > svg {
+    animation: spin var(--dur-enter) var(--ease-swift);
+  }
+}
+
+.home-launch .home-mods-btn:enabled:hover {
   translate: 0 -1px;
 }
 
@@ -1765,9 +1827,13 @@ svg {
   scale: 0.985;
 }
 
-.home-launch .btn:focus-visible {
+.home-launch .home-mods-btn:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 3px;
+}
+
+.home-launch .home-launch-btn:focus-visible {
+  outline: 0;
 }
 
 .home-launch-text {
@@ -1796,7 +1862,6 @@ svg {
   background: var(--accent-soft);
 }
 
-.window:not(.is-home) .sb-pill::before,
 .settings-nav-indicator::before {
   content: '';
   position: absolute;
@@ -1805,7 +1870,8 @@ svg {
   translate: 0 -50%;
   width: 3px;
   height: 18px;
-  border-radius: 2px;
+  border-radius: var(--r-track);
+  corner-shape: round;
   background: var(--accent-text);
 }
 

@@ -1,7 +1,7 @@
 //! 日志系统：分级落盘、轮转、`log` crate 桥接与前端读取入口。
 //!
 //! 统一写入 `{数据目录}/logs/host.log`，格式 `时间 [级别] [标签] 消息`。
-//! 单文件达 5 MiB 轮转为 `host.<时间戳>.log`，保留最近 10 份。
+//! 单文件达 5 MiB 轮转为 `host.<时间戳>.log`，次日压缩为 ZIP。
 //! `log` crate 的全局 backend 在 `init()` 注册，让依赖库错误一并入盘。
 //!
 //! 落盘阈值由用户设置（`appearance.json` 的 `logLevel`）决定，默认 `info`：
@@ -9,6 +9,7 @@
 //! 阈值在 `appender` 里判一次，低于阈值的行既不落盘、也不推 `log.written`。
 
 pub mod appender;
+pub(crate) mod archive;
 pub mod bridge;
 
 pub use appender::LogLevel;

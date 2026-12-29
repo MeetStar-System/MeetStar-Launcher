@@ -60,6 +60,35 @@ it('首页一言同日重开保持一致，本地午夜自动更换', async () =
   }
 })
 
+it('等待标题图时不闪现文字，切换游戏后忽略迟到的旧标题图', async () => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  localStorage.setItem('meetstar.launches', JSON.stringify([{ name: 'Stellaris', at: 1 }]))
+  const bridge = await import('./api/bridge')
+  let finish!: (blob: Blob) => void
+  const pending = new Promise<Blob>((resolve) => {
+    finish = resolve
+  })
+  const logo = vi.spyOn(bridge, 'loadGameLogo').mockReturnValueOnce(pending).mockResolvedValue(null)
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    expect(container.querySelector('.home-mark[aria-busy="true"]')).not.toBeNull()
+    expect(container.querySelector('.home-mark h1')).toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('.sb-recent-game')!.click())
+    expect(container.querySelector('.home-mark h1')?.textContent).toBe('Stellaris')
+    await act(async () => finish(new Blob()))
+    expect(container.querySelector('.home-mark h1')?.textContent).toBe('Stellaris')
+  } finally {
+    logo.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
 it('「无」档默认不显示游戏背景，开启开关后游戏页恢复显示', async () => {
   installMockHost()
   writeSelectedGame('Hearts of Iron IV')
@@ -206,8 +235,75 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
   }
 })
 
+it('关于页独立展示团队和 B 站入口，头像缺失时保留骨架', async () => {
+  installMockHost()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => container.querySelector<HTMLButtonElement>('.sb-settings')!.click())
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.settings-nav button:last-child')!.click(),
+    )
+    const card = container.querySelector('.about-page > .settings-card.about-team')!
+    expect(Array.from(card.querySelectorAll('li'), (item) => item.textContent)).toEqual([
+      'kojo-joly',
+      'Wuchang325',
+    ])
+    expect(card.querySelectorAll('.skeleton--circle')).toHaveLength(2)
+    const [first, second] = card.querySelectorAll('img')
+    expect(first.src).toContain('github.com/kojo-joly.png')
+    await act(async () => {
+      first.dispatchEvent(new Event('load'))
+      second.dispatchEvent(new Event('error'))
+    })
+    expect(first.hidden).toBe(false)
+    expect(second.hidden).toBe(true)
+    expect(card.querySelectorAll('.skeleton--circle')).toHaveLength(1)
+    await act(async () => first.click())
+    expect(open).toHaveBeenLastCalledWith(
+      'https://github.com/kojo-joly',
+      '_blank',
+      'noopener,noreferrer',
+    )
+    await act(async () => second.closest('button')!.click())
+    expect(open).toHaveBeenLastCalledWith(
+      'https://github.com/Wuchang325',
+      '_blank',
+      'noopener,noreferrer',
+    )
+    const link = (name: string) =>
+      card.querySelector<HTMLButtonElement>(`.team-links button[aria-label="${name}"]`)!
+    expect(link('GitHub').textContent).toBe('')
+    expect(link('GitHub').title).toBe('GitHub')
+    await act(async () => link('GitHub').click())
+    expect(open).toHaveBeenLastCalledWith(
+      'https://github.com/MeetStar-System',
+      '_blank',
+      'noopener,noreferrer',
+    )
+    await act(async () => link('Bilibili').click())
+    expect(open).toHaveBeenCalledWith('https://b23.tv/syUbsyQ', '_blank', 'noopener,noreferrer')
+    const tabs = container.querySelectorAll<HTMLButtonElement>('.settings-nav button')
+    await act(async () => tabs[0].click())
+    await act(async () => tabs[tabs.length - 1].click())
+    const avatars = container.querySelectorAll('.team-avatar img')
+    expect(avatars[0]).toBe(first)
+    expect(avatars[1]).not.toBe(second)
+    expect(container.querySelectorAll('.team-avatar .skeleton--circle')).toHaveLength(1)
+  } finally {
+    open.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
 it('纯自绘保留圆角，切换系统标题栏时保留账户和主题入口', async () => {
   installMockHost()
+  const preview = vi.spyOn(await import('./api/windowApi'), 'previewWindowRadius')
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -225,17 +321,25 @@ it('纯自绘保留圆角，切换系统标题栏时保留账户和主题入口'
       slider.dispatchEvent(new Event('input', { bubbles: true }))
       slider.dispatchEvent(new Event('pointerup', { bubbles: true }))
     })
-    expect(document.body.style.clipPath).toContain('22px')
+    expect(preview).toHaveBeenCalledWith(22)
+    expect(document.body.style.clipPath).toBe('border-box')
+    expect(document.documentElement.style.getPropertyValue('--window-radius')).toBe('22px')
     for (const mode of ['system', 'customShadow']) {
       await click(`.window-settings [value="${mode}"]`)
       expect(container.querySelector('.window-settings input')).toBeNull()
       expect(document.body.style.clipPath).toBe('')
+      expect(document.documentElement.style.getPropertyValue('--window-radius')).toBe('')
+      expect(container.querySelector('.titlebar')?.hasAttribute('data-system-frame')).toBe(
+        mode === 'system',
+      )
       expect(container.querySelector('.title-account')).not.toBeNull()
       expect(container.querySelector('.title-theme')).not.toBeNull()
     }
     await click('.window-settings [value="custom"]')
-    expect(document.body.style.clipPath).toContain('22px')
+    expect(document.body.style.clipPath).toBe('border-box')
+    expect(document.documentElement.style.getPropertyValue('--window-radius')).toBe('22px')
   } finally {
+    preview.mockRestore()
     await act(async () => root.unmount())
     container.remove()
     localStorage.clear()
@@ -274,6 +378,12 @@ it('透明模式下设置、游戏库和任务中心底色跟随浓度滑杆，�
       await click('.sb-settings')
     }
     await click('.settings button[value="grid"]')
+    expect(container.querySelector('.wallpaper .set-range input')).toBeNull()
+    expect(container.querySelector('.wallpaper-option [role="switch"]')).not.toBeNull()
+    expect(
+      container.querySelector<HTMLElement>('.window')?.style.getPropertyValue('--chrome-opacity'),
+    ).toBe('60%')
+    expect(container.querySelector('.wallpaper-preview')).toBeNull()
     for (const selector of [
       '.sb-settings',
       '.sb-collection',
@@ -281,7 +391,14 @@ it('透明模式下设置、游戏库和任务中心底色跟随浓度滑杆，�
     ]) {
       await click(selector)
       expect(veil.style.opacity).toBe('0')
+      expect(
+        container.querySelector<HTMLElement>('.window')?.style.getPropertyValue('--chrome-opacity'),
+      ).toBe('60%')
     }
+    await click('.sb-settings')
+    await click('.settings button[value="none"]')
+    expect(container.querySelector<HTMLInputElement>('.wallpaper .set-range input')?.value).toBe('100')
+    expect(veil.style.opacity).toBe('1')
   } finally {
     await act(async () => root.unmount())
     container.remove()
@@ -340,7 +457,8 @@ it('设置分区更新内容、滚动位置并记住最后一次手动选择', a
       expect(option.getAttribute('aria-checked')).toBe('true')
       expect(option.parentElement?.querySelectorAll('[aria-checked="true"]')).toHaveLength(1)
     }
-    expect(content.querySelector('.preview-copy strong')?.textContent).toBeTruthy()
+    expect(content.querySelector('.wallpaper-preview')).toBeNull()
+    expect(content.querySelector('.wallpaper-actions button')).not.toBeNull()
 
     content.scrollTop = 120
     await act(async () => {
@@ -655,6 +773,74 @@ it('资讯未返回时保留占位，空列表返回后移除', async () => {
   } finally {
     spy.mockRestore()
     await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it.each(['grid', 'image'] as const)('离开透明档到 %s 时先绘制底色再保存宿主外观', async (kind) => {
+  installMockHost()
+  const bridge = await import('./api/bridge')
+  const wallpaper = await import('./wallpaper')
+  const desktop = vi.spyOn(bridge, 'isDesktop').mockReturnValue(true)
+  const load = vi.spyOn(bridge, 'loadAppearance').mockResolvedValue({
+    theme: 'light',
+    material: 'acrylic',
+    surface: 'transparent',
+    accent: 'default',
+    windowFrame: 'customShadow',
+    windowRadius: 8,
+    backgroundKind: 'none',
+    backgroundOpacity: 50,
+    showGameArtworkInTransparent: false,
+    showGameArtworkInGrid: false,
+    backgroundDim: 35,
+    backgroundBlur: 0,
+    wallpaperPath: '',
+    homeArt: true,
+    homeTitle: '',
+    homeTagline: '',
+    scanOnStart: false,
+    locale: 'zh-CN',
+    selectedGame: '',
+    sidebarExpanded: false,
+    sidebarWidth: 264,
+    settingsSection: 'theme',
+    logLevel: 'info',
+    launches: [],
+  })
+  const save = vi.spyOn(bridge, 'saveAppearance').mockResolvedValue()
+  const image = vi.spyOn(wallpaper, 'loadWallpaper').mockResolvedValue(new Blob(['image']))
+  const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:wallpaper-test')
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => container.querySelector<HTMLButtonElement>('.sb-settings')!.click())
+    const frame = container.querySelector<HTMLElement>('.window')!
+    expect(frame.dataset.backgroundKind).toBe('none')
+    save.mockClear()
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>(`.settings button[value="${kind}"]`)!.click(),
+    )
+    expect(frame.dataset.backgroundKind).toBe(kind)
+    expect(save).not.toHaveBeenCalled()
+    await act(async () => vi.advanceTimersByTime(16))
+    expect(save).not.toHaveBeenCalled()
+    await act(async () => vi.advanceTimersByTime(32))
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ backgroundKind: kind, backgroundOpacity: 50 }),
+    )
+  } finally {
+    await act(async () => root.unmount())
+    vi.useRealTimers()
+    desktop.mockRestore()
+    load.mockRestore()
+    save.mockRestore()
+    image.mockRestore()
+    url.mockRestore()
     container.remove()
     localStorage.clear()
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cravatarUrl } from './avatar'
+import { avatarEmail, cravatarUrl } from './avatar'
 
 describe('cravatarUrl', () => {
   it('按 Cravatar 的三步规范算什么：去空格 → 小写 → MD5', () => {
@@ -33,5 +33,15 @@ describe('cravatarUrl', () => {
 
   it('固定带 d=404：不传 d 时 Cravatar 会给随机几何图', () => {
     expect(cravatarUrl('a@b.c', 20)).toContain('d=404')
+  })
+})
+
+describe('avatarEmail', () => {
+  it('完整资料优先，打码或空白资料回退到登录记录', () => {
+    expect(avatarEmail('new@example.com', 'old@example.com')).toBe('new@example.com')
+    expect(avatarEmail('t***@example.com', 'test@example.com')).toBe('test@example.com')
+    expect(avatarEmail(' ', 'test@example.com')).toBe('test@example.com')
+    expect(avatarEmail('t***@example.com', null)).toBeNull()
+    expect(avatarEmail(null, 't***@example.com')).toBeNull()
   })
 })

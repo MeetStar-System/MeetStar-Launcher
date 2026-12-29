@@ -5,13 +5,34 @@
 //! 在其他目标 `compile_error!`。
 
 use crate::commands::{normalize, with_library, LibState};
-use crate::domain::config;
+use crate::domain::{config, window_effects};
 use crate::models::AppearanceSettings;
+use tauri::Manager;
 
 /// 整份外观设置拉取（页面启动时初始化用）。
 #[tauri::command]
 pub fn get_appearance(state: LibState<'_>) -> Result<AppearanceSettings, String> {
     with_library(&state, |lib| Ok(lib.appearance.clone()))
+}
+
+/// 预览只修改主窗口轮廓，拖动结束后由 save_appearance 保存最终半径。
+#[tauri::command]
+pub fn window_radius_preview(
+    window: tauri::Window,
+    state: LibState<'_>,
+    radius: i32,
+) -> Result<(), String> {
+    if window.label() != crate::startup::MAIN_LABEL || !(0..=32).contains(&radius) {
+        return Err("无效的窗口圆角预览".into());
+    }
+    with_library(&state, |lib| {
+        if lib.appearance.window_frame == "custom" {
+            let mut preview = lib.appearance.clone();
+            preview.window_radius = radius;
+            window_effects::apply_frame(window.app_handle(), &preview, false)?;
+        }
+        Ok(())
+    })
 }
 
 /// 整份外观设置保存：逐字段过归一化入口后落盘。
@@ -36,6 +57,8 @@ pub fn save_appearance(
         next.home_title = normalize::line(Some(&next.home_title), 36);
         next.home_tagline = normalize::line(Some(&next.home_tagline), 64);
         next.sidebar_width = normalize::clamp_i32(next.sidebar_width, 208, 380);
+        next.log_retention_days =
+            normalize::log_retention(next.log_retention_days, current.log_retention_days);
         next.log_level = normalize::log_level(&next.log_level, &current.log_level);
 
         // 前端壁纸也可存在 IndexedDB，路径与背景档位各自保存。
@@ -46,14 +69,13 @@ pub fn save_appearance(
         let change_frame = change_mode || current.window_radius != next.window_radius;
         let save = || {
             if change_frame {
-                crate::domain::window_effects::apply_frame(&app, &next, change_mode)?;
+                window_effects::apply_frame(&app, &next, change_mode)?;
             }
             config::save_appearance(&next)
         };
         if let Err(error) = save() {
             if change_frame {
-                if let Err(restore_error) =
-                    crate::domain::window_effects::apply_frame(&app, &current, change_mode)
+                if let Err(restore_error) = window_effects::apply_frame(&app, &current, change_mode)
                 {
                     crate::logging::warn("appearance", &restore_error);
                 }
@@ -61,15 +83,18 @@ pub fn save_appearance(
             return Err(error);
         }
         lib.appearance = next;
+        if lib.appearance.log_retention_days != current.log_retention_days {
+            crate::logging::archive::configure(lib.appearance.log_retention_days);
+        }
         // 阈值立即生效：设置页改完就该看到新级别，不必等下次启动
         if let Some(level) = crate::logging::LogLevel::parse(&lib.appearance.log_level) {
             crate::logging::set_level(level);
         }
-        // 透明档由系统合成器绘制模糊：档位变化时同步窗口材质，避免同档位
-        // 保存（拖滑杆时高频落盘）反复套用导致模糊层闪烁
-        if lib.appearance.background_kind != current.background_kind {
-            let kind = lib.appearance.background_kind.clone();
-            crate::domain::window_effects::apply(&app, &kind);
+        // 只在跨过系统模糊的启用边界时重设材质，避免拖动圆角时闪烁。
+        if window_effects::uses_system_blur(&lib.appearance)
+            != window_effects::uses_system_blur(&current)
+        {
+            window_effects::apply(&app, &lib.appearance);
         }
         Ok(())
     })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { useLocale } from '../i18n/react'
 import Avatar from './ui/Avatar'
 import Icon from './ui/Icon'
@@ -16,7 +16,7 @@ import './css/TitleBar.css'
 interface TitleBarProps {
   /** 未登录/模块不可用时的按钮文案；登录后不渲染成文字 */
   systemFrame: boolean
-  radius: number
+  radius: number | null
   accountLabel: string
   /** 悬停提示与无障碍名称，登录后是头像按钮唯一的文字出口 */
   accountTip: string
@@ -49,11 +49,19 @@ export default function TitleBar({
   const [maximized, setMaximized] = useState(false)
   const desktop = isDesktop()
   const [fullscreen, setFullscreen] = useState(false)
-  useEffect(() => {
-    if (radius && !maximized && !fullscreen) {
-      document.body.style.clipPath = `inset(0 round ${radius}px)`
+  useLayoutEffect(() => {
+    if (radius === null) return
+    const effectiveRadius = maximized || fullscreen ? 0 : radius
+    const root = document.documentElement
+    root.style.setProperty('--window-radius', `${effectiveRadius}px`)
+    // border-box 沿用连续曲线，inset(round) 会把超椭圆再次裁成圆弧。
+    if (effectiveRadius) {
+      document.body.style.clipPath = globalThis.CSS?.supports?.('corner-shape', 'squircle')
+        ? 'border-box'
+        : `inset(0 round ${effectiveRadius}px)`
     }
     return () => {
+      root.style.removeProperty('--window-radius')
       document.body.style.removeProperty('clip-path')
     }
   }, [radius, maximized, fullscreen])
@@ -96,6 +104,7 @@ export default function TitleBar({
   return (
     <header
       className="titlebar"
+      data-system-frame={systemFrame || undefined}
       onMouseDown={systemFrame ? undefined : onTitlebarMouseDown}
       onDoubleClick={(event) => {
         if (systemFrame) return

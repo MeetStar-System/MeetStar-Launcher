@@ -1,7 +1,9 @@
 import { useEffect, type RefObject } from 'react'
 import { contrastRatio } from './theme'
 
-const CONTROLS = '.sidebar, .title-account, .title-theme, .win-btn, .sidebar .game-row'
+// 底部三个入口共用所在区域的前景色，避免壁纸局部明暗让单个图标反色。
+const SIDEBAR_CONTROLS = '.sidebar, .sb-settings-slot, .sidebar .game-row:not(.sb-settings-slot *)'
+const CONTROLS = SIDEBAR_CONTROLS + ', .title-account, .title-theme, .win-btn'
 const SAMPLE_SIZE = 160
 
 function sampleInk(image: ImageData, bounds: DOMRect, frame: DOMRect): 'light' | 'dark' {
@@ -35,7 +37,7 @@ function sampleInk(image: ImageData, bounds: DOMRect, frame: DOMRect): 'light' |
   return contrastRatio('#ffffff', color) > contrastRatio('#000000', color) ? 'light' : 'dark'
 }
 
-/** 仅在首页有背景图时为透明控件选色。图片解码失败时沿用主题前景色。 */
+/** 为首页窗口控件和各页侧栏按壁纸选色。图片解码失败时沿用主题前景色。 */
 export function useHomeChrome(
   frameRef: RefObject<HTMLDivElement | null>,
   imageUrl: string | null,
@@ -43,6 +45,7 @@ export function useHomeChrome(
   blur: number,
   saturation: number,
   theme: 'light' | 'dark',
+  sidebarOpacity: number | null = null,
 ): void {
   useEffect(() => {
     const frame = frameRef.current
@@ -101,6 +104,13 @@ export function useHomeChrome(
         context.fillStyle = shade ? getComputedStyle(shade).backgroundColor : canvasColor
         context.fillRect(0, 0, width, height)
 
+        // 非首页只采样侧栏，先叠加用户设置的侧栏底色。
+        if (sidebarOpacity !== null) {
+          context.globalAlpha = sidebarOpacity
+          context.fillStyle = style.getPropertyValue('--pane-solid').trim()
+          context.fillRect(0, 0, width, height)
+        }
+
         try {
           pixels = context.getImageData(0, 0, width, height)
         } catch {
@@ -113,8 +123,11 @@ export function useHomeChrome(
 
       const current = pixels
       if (!current) return
-      frame.querySelectorAll(CONTROLS).forEach((control) => {
-        const target = control.querySelector('.row-emblem') ?? control
+      const controls = sidebarOpacity === null ? CONTROLS : SIDEBAR_CONTROLS
+      frame.querySelectorAll(controls).forEach((control) => {
+        const target = control.matches('.game-row')
+          ? (control.querySelector('.row-emblem') ?? control)
+          : control
         control.setAttribute(
           'data-chrome-ink',
           sampleInk(current, target.getBoundingClientRect(), bounds),
@@ -145,5 +158,5 @@ export function useHomeChrome(
       mutation.disconnect()
       clearInk()
     }
-  }, [frameRef, imageUrl, dim, blur, saturation, theme])
+  }, [frameRef, imageUrl, dim, blur, saturation, theme, sidebarOpacity])
 }

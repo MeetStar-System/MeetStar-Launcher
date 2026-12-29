@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { resolveReleaseChannel } from './src/releaseChannel.ts'
 
-// 有版本戳时采用其中的构建版本。缺少版本戳时，打包使用 Tauri 版本，开发服务使用占位值。
+// 版本戳优先。没有版本戳时使用 Tauri 版本，开发渠道追加 -dev。
 interface VersionStamp {
   version?: string
   commit?: string
@@ -47,32 +47,33 @@ const appCommit = checkout.commit?.slice(0, 7) ?? stamp.commit ?? 'unknown'
 const appCommitDate = checkout.commitDate ?? stamp.commitDate ?? ''
 const appDirty = checkout.dirty ?? stamp.dirty ?? true
 
-export default defineConfig(({ command }) => ({
-  plugins: [react(), tailwindcss()],
-  define: {
-    __APP_VERSION__: JSON.stringify(
-      versionStamp ?? (command === 'build' ? packageVersion : '0.0.0-dev'),
-    ),
-    __APP_COMMIT__: JSON.stringify(appCommit),
-    __APP_COMMIT_DATE__: JSON.stringify(appCommitDate),
-    __APP_DIRTY__: JSON.stringify(appDirty),
-    __APP_RELEASE_CHANNEL__: JSON.stringify(
-      resolveReleaseChannel(process.env.MSL_RELEASE_CHANNEL, command === 'serve'),
-    ),
-    // 打包时刻，用来看「这个 exe 是什么时候构建的」，与 commit 日期区分
-    __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
-  },
-  server: {
-    // 与 Tauri 宿主的开发模式导航地址保持一致
-    port: 5173,
-    strictPort: true,
-  },
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-  },
-  test: {
-    environment: 'jsdom',
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-  },
-}))
+export default defineConfig(({ command }) => {
+  const channel = resolveReleaseChannel(process.env.MSL_RELEASE_CHANNEL, command === 'serve')
+  const version =
+    versionStamp ?? (channel === 'development' ? `${packageVersion}-dev` : packageVersion)
+  return {
+    plugins: [react(), tailwindcss()],
+    define: {
+      __APP_VERSION__: JSON.stringify(version),
+      __APP_COMMIT__: JSON.stringify(appCommit),
+      __APP_COMMIT_DATE__: JSON.stringify(appCommitDate),
+      __APP_DIRTY__: JSON.stringify(appDirty),
+      __APP_RELEASE_CHANNEL__: JSON.stringify(channel),
+      // 打包时刻，用来看「这个 exe 是什么时候构建的」，与 commit 日期区分
+      __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+    },
+    server: {
+      // 与 Tauri 宿主的开发模式导航地址保持一致
+      port: 5173,
+      strictPort: true,
+    },
+    build: {
+      outDir: 'dist',
+      emptyOutDir: true,
+    },
+    test: {
+      environment: 'jsdom',
+      include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    },
+  }
+})

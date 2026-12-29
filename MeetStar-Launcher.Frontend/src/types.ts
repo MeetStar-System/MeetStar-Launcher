@@ -155,6 +155,7 @@ export interface AppearanceSettings {
   /** 设置页上次停留的分区 */
   settingsSection: string
   /** 日志落盘阈值："debug" / "info" / "warn" / "error" */
+  logRetentionDays?: number
   logLevel: string
   /** 最近一次启动记录，最新的在前 */
   launches: LaunchRecord[]

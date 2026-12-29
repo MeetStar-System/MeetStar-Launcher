@@ -4,6 +4,7 @@
   place-items: center;
   overflow: hidden;
   border-radius: 50%;
+  corner-shape: round;
   font-weight: 600;
   background: var(--accent-soft);
   color: var(--accent-text);

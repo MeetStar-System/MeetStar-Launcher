@@ -185,7 +185,7 @@ pub fn start(app: &AppHandle) {
         if let Err(error) = crate::domain::window_effects::apply_frame(&app, &appearance, true) {
             crate::logging::warn("appearance", &error);
         }
-        crate::domain::window_effects::apply(&app, &appearance.background_kind);
+        crate::domain::window_effects::apply(&app, &appearance);
     });
 }
 

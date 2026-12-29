@@ -10,7 +10,7 @@
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   border: 1px solid var(--line);
   background: var(--face-sunken);
   color: var(--ink-2);

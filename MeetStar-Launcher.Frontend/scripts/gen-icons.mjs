@@ -17,6 +17,7 @@ const ICONS = [
   'eye-off',
   'brand-steam',
   'brand-github',
+  'brand-bilibili',
   'message-report',
   'adjustments-horizontal',
   'logout',

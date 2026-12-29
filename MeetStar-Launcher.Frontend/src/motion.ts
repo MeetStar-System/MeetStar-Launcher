@@ -84,6 +84,178 @@ const EASE_FALLBACK: Record<string, string> = {
   '--ease-swift': 'cubic-bezier(0.45, 0, 0.15, 1)',
 }
 
+/** 悬停时提示侧栏的切换方向，点击后的实际位置由展开状态决定。 */
+export function previewSidebarToggle(button: HTMLButtonElement): Animation | undefined {
+  const divider = button.querySelector<SVGPathElement>('.sb-divider')
+  if (!divider?.animate || prefersReducedMotion()) return
+  const offset = button.getAttribute('aria-expanded') === 'true' ? '-2.5px' : '2.5px'
+  const easing =
+    getComputedStyle(divider).getPropertyValue('--ease-swift').trim() ||
+    EASE_FALLBACK['--ease-swift']
+  return divider.animate(
+    [{ translate: '0px', easing }, { translate: offset, easing }, { translate: '0px' }],
+    { duration: durations().drawer + durations().enter },
+  )
+}
+
+/** 首页门扇绕左侧打开再合上，悬停后立即点击时接续已有动作。 */
+export function playHomeDoor(button: HTMLButtonElement, keepPlaying = false): void {
+  const door = button.querySelector<SVGPathElement>('.sb-door')
+  if (!door?.animate || prefersReducedMotion()) return
+  const animations = door.getAnimations()
+  if (keepPlaying && animations.some((animation) => animation.playState === 'running')) return
+  for (const animation of animations) animation.cancel()
+  const easing =
+    getComputedStyle(door).getPropertyValue('--ease-swift').trim() || EASE_FALLBACK['--ease-swift']
+  door.animate(
+    [
+      { transform: 'none', easing },
+      { transform: 'skewY(24deg) scaleX(0.18)', offset: 0.42 },
+      { transform: 'skewY(24deg) scaleX(0.18)', offset: 0.6, easing },
+      { transform: 'none' },
+    ],
+    { duration: durations().drawer + durations().enter },
+  )
+}
+
+/** 换提示时只移动正文，保留卡片和进度条的位置。 */
+export function playTipChange(card: HTMLElement): gsap.core.Tween | null {
+  const text = card.querySelector<HTMLElement>('.home-tip-text')
+  if (!text || prefersReducedMotion()) return null
+  card
+    .querySelector('button svg')
+    ?.animate?.([{ transform: 'rotate(-180deg)' }, { transform: 'rotate(0)' }], {
+      duration: durations().drawer,
+      easing: getComputedStyle(card).getPropertyValue('--ease').trim() || EASE_FALLBACK['--ease'],
+    })
+  return playEnter(text, 'rise', { offsetY: 5 })
+}
+
+/** 设置分区悬停或点击时播放图标动作。系统减少动效或图标尚未挂载时跳过。 */
+export function playSettingsIcon(button: HTMLButtonElement, keepPlaying = false): void {
+  const icon = button.querySelector<SVGSVGElement>('.settings-nav-icon')
+  if (!icon || prefersReducedMotion() || !icon.animate) return
+  const animations = icon.getAnimations({ subtree: true })
+  if (keepPlaying && animations.some((animation) => animation.playState === 'running')) return
+  for (const animation of animations) animation.cancel()
+  const style = getComputedStyle(icon)
+  const duration =
+    Number.parseFloat(style.getPropertyValue('--dur-settings-icon')) || durations().drawer
+  const easing = style.getPropertyValue('--ease-swift').trim() || EASE_FALLBACK['--ease-swift']
+  const play = (part: string, frames: Keyframe[], start = 0, length = 1, stagger = 0) => {
+    const targets = part === 'icon' ? [icon] : icon.querySelectorAll('[data-part="' + part + '"]')
+    targets.forEach((target, index) => {
+      target.animate(
+        frames.map((frame) => ({ easing, ...frame })),
+        {
+          duration: duration * length,
+          delay: duration * (start + stagger * index),
+          fill: 'backwards',
+        },
+      )
+    })
+  }
+  switch (button.dataset.section) {
+    case 'theme':
+      play('brush', [
+        { transform: 'none' },
+        { transform: 'translate(1px, 2px) rotate(-7deg)', offset: 0.3 },
+        { transform: 'translate(7px, -2px) rotate(5deg)', offset: 0.68 },
+        { transform: 'none' },
+      ])
+      play(
+        'ink',
+        [{ transform: 'none' }, { transform: 'scaleX(1.4)' }, { transform: 'none' }],
+        0.12,
+        0.4,
+      )
+      play(
+        'stroke',
+        [
+          { strokeDashoffset: 1, opacity: 0 },
+          { strokeDashoffset: 0, opacity: 1, offset: 0.65 },
+          { strokeDashoffset: 0, opacity: 0 },
+        ],
+        0.3,
+        0.6,
+      )
+      break
+    case 'launcher':
+      // 在完全透明的两帧之间换边，避免火箭倒飞穿过图标。
+      play('rocket', [
+        { transform: 'none', opacity: 1 },
+        { transform: 'translate(-2px, 2px)', opacity: 1, offset: 0.2, easing: 'linear' },
+        { transform: 'translate(5px, -5px)', opacity: 1, offset: 0.38, easing: 'linear' },
+        { transform: 'translate(13px, -13px)', opacity: 0, offset: 0.5 },
+        { transform: 'translate(-11px, 11px)', opacity: 0, offset: 0.51 },
+        { transform: 'none', opacity: 1 },
+      ])
+      play('exhaust', [{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }], 0.12, 0.38)
+      break
+    case 'games':
+      // 先提交无动画样式，当前分区再次点击也能重播游戏库的摇摆。
+      icon.classList.remove('is-rocking')
+      void getComputedStyle(icon).animationName
+      icon.classList.add('is-rocking')
+      play(
+        'key',
+        [
+          { transform: 'scale(0.5)', opacity: 0 },
+          { transform: 'scale(1.35)', opacity: 0.55 },
+          { transform: 'scale(1)', opacity: 0 },
+        ],
+        0.06,
+        0.46,
+        0.33,
+      )
+      break
+    case 'plugins':
+      play(
+        'right',
+        [
+          { transform: 'none' },
+          { transform: 'translate(6px, -5px) rotate(22deg)' },
+          { transform: 'none' },
+        ],
+        0,
+        0.72,
+      )
+      play(
+        'icon',
+        [{ transform: 'none' }, { transform: 'scale(1.1)' }, { transform: 'none' }],
+        0.68,
+        0.29,
+      )
+      break
+    case 'logs':
+      play(
+        'line',
+        [
+          { transform: 'scaleX(0)', opacity: 0 },
+          { transform: 'none', opacity: 1 },
+        ],
+        0,
+        0.38,
+        0.3,
+      )
+      break
+    case 'about':
+      play('stem', [{ transform: 'scaleY(0)' }, { transform: 'none' }], 0, 0.48)
+      play(
+        'dot',
+        [
+          { transform: 'translateY(-5px)', opacity: 0 },
+          { transform: 'translateY(0) scale(1.2)', opacity: 1, offset: 0.52 },
+          { transform: 'translateY(-1.5px)', opacity: 1, offset: 0.76 },
+          { transform: 'none', opacity: 1 },
+        ],
+        0.48,
+        0.5,
+      )
+      break
+  }
+}
+
 /** 把 cubic-bezier(x1,y1,x2,y2) 解析成 CustomEase 接受的 SVG path */
 export function cubicBezierToPath(value: string): string | null {
   const match =
@@ -133,7 +305,17 @@ export function easeOf(token: string): string {
 
 /** 入场变体的时长与缓动由 tokens.css 提供。 */
 type EnterVariant =
-  'rise' | 'page' | 'view' | 'deal' | 'pop' | 'menu' | 'toast' | 'scrim' | 'drawer'
+  | 'rise'
+  | 'page'
+  | 'homeAction'
+  | 'settingsSlide'
+  | 'view'
+  | 'deal'
+  | 'pop'
+  | 'menu'
+  | 'toast'
+  | 'scrim'
+  | 'drawer'
 
 interface MotionPreset {
   from: gsap.TweenVars
@@ -150,6 +332,12 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
   const table: Record<EnterVariant, MotionPreset> = {
     rise: { ...slideUp, from: { opacity: 0, y: 6 } },
     page: slideUp,
+    settingsSlide: { ...slideUp, from: { y: 10 } },
+    homeAction: {
+      from: { opacity: 0, y: 14, scale: 0.96 },
+      duration: duration.layout,
+      ease: easeOf('--ease-swift'),
+    },
     view: {
       from: { opacity: 0, y: 16 },
       duration: duration.layout,
@@ -184,6 +372,7 @@ function settleVars(from: gsap.TweenVars): gsap.TweenVars {
   const to: gsap.TweenVars = { opacity: 1 }
   if (from.xPercent !== undefined) to.xPercent = 0
   if (from.y !== undefined) to.y = 0
+  if (from.scale !== undefined) to.scale = 1
   return to
 }
 
@@ -235,6 +424,7 @@ function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, don
   el.style.borderRadius = ''
   const card = el.getBoundingClientRect()
   const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0
+  const originRadius = parseFloat(getComputedStyle(origin).borderTopLeftRadius) || 0
   const dx = button.left + button.width / 2 - (card.left + card.width / 2)
   const dy = button.top + button.height / 2 - (card.top + card.height / 2)
   const body = el.querySelector<HTMLElement>('.dialog-body')
@@ -245,7 +435,7 @@ function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, don
     const remaining = 1 - progress.value
     const sx = 1 + (button.width / card.width - 1) * remaining
     const sy = 1 + (button.height / card.height - 1) * remaining
-    const r = radius + (button.height / 2 - radius) * remaining
+    const r = radius + (originRadius - radius) * remaining
     el.style.transform = `translate(${dx * remaining}px, ${dy * remaining}px) scale(${sx}, ${sy})`
     el.style.borderRadius = `${r / sx}px / ${r / sy}px`
   }
@@ -375,7 +565,7 @@ export function playExit(
 
 /** 入场 hook：元素挂载后播一次入场；依赖数组默认空（一次性） */
 export function useEnter<E extends HTMLElement>(
-  variant: 'rise' | 'page' | 'deal' | 'pop' = 'rise',
+  variant: 'rise' | 'page' | 'homeAction' | 'deal' | 'pop' = 'rise',
   options: { delay?: number } = {},
 ): React.RefObject<E | null> {
   const ref = useRef<E | null>(null)
@@ -674,6 +864,44 @@ export function playFadeIn(
   })
 }
 
+/** 新图覆盖旧图，遮罩只绘制一次。连切时保留当前混合画面，直到最后一层完全可见。 */
+export function useBackdropLayers(
+  url: string | null,
+  gameBlur: number | null,
+): React.RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const stack = ref.current
+    if (!stack || !url) return
+    const layer = document.createElement('div')
+    layer.className = 'backdrop-wallpaper'
+    layer.style.backgroundImage = `url("${url}")`
+    if (gameBlur !== null) layer.style.setProperty('--wallpaper-blur', gameBlur + 'px')
+    if (prefersReducedMotion()) {
+      stack.replaceChildren(layer)
+      return
+    }
+    stack.append(layer)
+    const tween = gsap.fromTo(
+      layer,
+      { opacity: 0 },
+      {
+        opacity: 1,
+        duration: seconds(gameBlur === null ? durations().base : durations().layout),
+        ease: easeOf('--ease-swift'),
+        clearProps: 'opacity',
+        onComplete: () => {
+          while (layer.previousElementSibling) layer.previousElementSibling.remove()
+        },
+      },
+    )
+    return () => {
+      tween.kill()
+    }
+  }, [url, gameBlur])
+  return ref
+}
+
 /**
  * 依赖值变化时对元素播一次补间；首次挂载与值未变化时都不播。
  * play 由调用方给出（playEnter / playFadeIn），返回 tween 供卸载时 kill。
@@ -831,7 +1059,7 @@ export function useCountUp(
 export function playStaggerEnter(
   container: HTMLElement,
   selector: string,
-  variant: 'rise' | 'deal' | 'fade' | 'soft-reveal' = 'deal',
+  variant: 'rise' | 'homeAction' | 'deal' | 'fade' | 'soft-reveal' = 'deal',
   maxDelaySteps = 9,
 ): gsap.core.Tween[] {
   const duration = durations()
@@ -869,21 +1097,8 @@ export function useGameActions(
   useLayoutEffect(() => {
     const group = ref.current
     if (!game || !group || prefersReducedMotion()) return
-    const timing = durations()
     const context = gsap.context(() => {
-      gsap.fromTo(
-        group.querySelectorAll('.btn'),
-        { opacity: 0, y: 14, scale: 0.96 },
-        {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          stagger: seconds(timing.stagger),
-          duration: seconds(timing.layout),
-          ease: easeOf('--ease-swift'),
-          clearProps: 'opacity,transform',
-        },
-      )
+      playStaggerEnter(group, '.btn', 'homeAction')
     }, group)
     return () => context.revert()
   }, [game, hasMods])
@@ -905,6 +1120,7 @@ export function transitionMods(update: () => void): void {
 export function useHomeEntrance(
   ref: React.RefObject<HTMLDivElement | null>,
   visible: boolean,
+  game: string | null,
 ): void {
   useLayoutEffect(() => {
     const home = ref.current
@@ -932,26 +1148,19 @@ export function useHomeEntrance(
         0,
       )
       reveal(
-        '.home-mark > h1',
+        '.home-mark > h1:not(.home-game-heading)',
         { y: 18, clipPath: 'inset(0 0 65% 0)' },
         { y: 0, clipPath: 'inset(0 0 0% 0)', clearProps: 'opacity,transform,clipPath' },
         step,
       )
-      reveal(
-        '.home-mark > :is(.home-tagline, .home-version), .home > :is(.home-quote, .home-welcome, .home-recent)',
-        { y: 12 },
-        { y: 0, stagger: step, clearProps: 'opacity,transform' },
-        step * 4,
-      )
-      reveal(
-        '.home-tip > :is(.home-tip-head, .home-tip-text)',
-        { x: 14 },
-        { x: 0, stagger: step, clearProps: 'opacity,transform' },
-        step * 5,
+      playStaggerEnter(
+        home,
+        '.home:not(.home-game) > .home-mark > .home-tagline, .home > .home-quote, .home-welcome > *, .home-links > .icon-btn, .home-recent, .home-tip > :is(.home-tip-head, .home-tip-text)',
+        'homeAction',
       )
     }, home)
     return () => context.revert()
-  }, [ref, visible])
+  }, [ref, visible, game])
 }
 
 // ---------- 外观切换 ----------
@@ -963,6 +1172,7 @@ function expandMaterialSheet(origin: HTMLElement): gsap.core.Tween {
   const style = getComputedStyle(origin)
   const panel = origin.closest('.settings-panel')!
   const cards = Array.from(panel.querySelectorAll<HTMLElement>(':scope > .set-group'))
+  const cardRadius = parseFloat(getComputedStyle(cards[0]).borderTopLeftRadius) || 0
   const boxes = cards.map((card) => card.getBoundingClientRect())
   const bounds = boxes[0]
   const viewport = panel.closest('.settings-content')?.getBoundingClientRect()
@@ -1022,7 +1232,7 @@ function expandMaterialSheet(origin: HTMLElement): gsap.core.Tween {
         top: liftedTop,
         width: liftedWidth,
         height: liftedHeight,
-        borderRadius: 10,
+        borderRadius: cardRadius,
         duration: seconds(duration.base),
         ease: easeOf('--ease-out'),
       },
@@ -1031,7 +1241,7 @@ function expandMaterialSheet(origin: HTMLElement): gsap.core.Tween {
         top,
         width: bounds.width,
         height: bottom - top,
-        borderRadius: 10,
+        borderRadius: cardRadius,
         duration: seconds(duration.layout),
         ease: easeOf('--ease-swift'),
         onUpdate(this: gsap.core.Tween) {
@@ -1194,8 +1404,17 @@ export function useViewPresence<T extends string | object>(
 }
 
 /** 翻页期间保留上一款游戏，连点时从当前可见高度接续。减少动态效果时直接替换。 */
-export function useNewsTurn(expanded: boolean, page: number) {
+export function useNewsTurn(expanded: boolean, page: number, ready = false) {
   const cardRef = useRef<HTMLElement | null>(null)
+  // 骨架和资讯共用一次进场，数据到达、翻页和定时刷新时不重播。
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    if (!ready || !card || prefersReducedMotion()) return
+    const context = gsap.context(() => {
+      playEnter(card, 'homeAction')
+    }, card)
+    return () => context.revert()
+  }, [ready])
   const [turn, setTurn] = useState<{ name: string; direction: number; height: number } | null>(null)
   function begin(name: string, step: number): void {
     if (prefersReducedMotion()) return

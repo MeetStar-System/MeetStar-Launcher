@@ -88,6 +88,9 @@ pub struct AppearanceSettings {
     pub settings_section: String,
     /// 日志落盘阈值："debug" / "info" / "warn" / "error"；低于它的行不落盘也不推前端。
     pub log_level: String,
+    /// 日志归档保留天数，0 表示永久保留。
+    #[serde(default = "default_log_retention_days")]
+    pub log_retention_days: u16,
     /// 最近一次启动记录，最新的在前。
     pub launches: Vec<LaunchRecord>,
 }
@@ -102,6 +105,10 @@ fn default_window_frame() -> String {
 
 fn default_window_radius() -> i32 {
     8
+}
+
+fn default_log_retention_days() -> u16 {
+    30
 }
 
 impl Default for AppearanceSettings {
@@ -130,6 +137,7 @@ impl Default for AppearanceSettings {
             sidebar_width: 264,
             settings_section: "theme".into(),
             log_level: "info".into(),
+            log_retention_days: default_log_retention_days(),
             launches: Vec::new(),
         }
     }

@@ -17,6 +17,14 @@ const AVATAR_ORIGIN = 'https://cravatar.com/avatar/'
 const MIN_SIZE = 1
 const MAX_SIZE = 2048
 
+/** 资料邮箱被打码时使用当前登录记录的完整邮箱，仅用于头像请求。 */
+export function avatarEmail(
+  profile: string | null | undefined,
+  remembered: string | null | undefined,
+): string | null {
+  return [profile, remembered].find((email) => email?.trim() && !email.includes('*')) ?? null
+}
+
 /**
  * 头像地址。邮箱为空（未登录、模块缺席、资料没拿到）时返回 null，
  * 调用方据此显示首字或图标，不发请求。

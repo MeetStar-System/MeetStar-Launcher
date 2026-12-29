@@ -67,7 +67,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 8px 8px;
+  --nav-inset: 8px;
+  padding: var(--nav-inset);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -77,8 +78,8 @@
 .sb-pill {
   position: absolute;
   top: 0;
-  left: 8px;
-  right: 8px;
+  left: var(--nav-inset);
+  right: var(--nav-inset);
   border-radius: var(--r-control);
   opacity: 0;
   pointer-events: none;
@@ -118,6 +119,15 @@
     transform var(--dur-press) var(--ease);
 }
 
+/* 最后一行与窗口左下角同心，移动中的选中层和悬停层也使用相同轮廓。 */
+.sb-settings,
+.sb-nav:has(.sb-settings[aria-selected='true']) .sb-pill {
+  border-end-start-radius: max(
+    0px,
+    calc(var(--window-radius, calc(var(--r-control) + var(--nav-inset))) - var(--nav-inset))
+  );
+}
+
 .game-row:hover {
   --row-surface: var(--face);
   --row-ink: var(--ink);
@@ -152,7 +162,7 @@
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 7px;
+  border-radius: var(--r-emblem);
   color: var(--row-emblem-ink);
 }
 
@@ -160,12 +170,30 @@
   transition: transform var(--dur-base) var(--ease-out);
 }
 
-.sb-nav > .game-row:enabled:is(:hover, :focus-visible) .row-emblem > svg {
+.sb-nav
+  > .game-row:not(.sb-home, .sb-toggle-row):enabled:is(:hover, :focus-visible)
+  .row-emblem
+  > svg {
   transform: translateY(-2px) rotate(-6deg);
 }
 
-.sb-nav > .game-row:enabled:active .row-emblem > svg {
+.sb-nav > .game-row:not(.sb-home, .sb-toggle-row):enabled:active .row-emblem > svg {
   transform: scale(0.88);
+}
+
+.sb-door {
+  transform-box: fill-box;
+  transform-origin: left;
+}
+
+.sb-toggle-row[aria-expanded='true'] .sb-divider {
+  transform: translateX(4px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sb-divider {
+    transition: transform var(--dur-layout) var(--ease-swift);
+  }
 }
 
 .sb-settings-slot .row-emblem {
@@ -217,7 +245,7 @@
 .sb-recent-emblem {
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: var(--r-card);
+  border-radius: var(--r-emblem);
   background: var(--face-sunken);
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -258,7 +286,7 @@
 
 .sb-skeleton-row .skeleton--circle {
   border: 1px solid var(--line);
-  border-radius: var(--r-card);
+  border-radius: var(--r-emblem);
 }
 
 .row-body {
@@ -329,7 +357,8 @@
   width: 6px;
   cursor: col-resize;
   z-index: 5;
-  border-radius: 3px;
+  border-radius: var(--r-track);
+  corner-shape: round;
   transition: background var(--dur-fast) var(--ease);
 }
 

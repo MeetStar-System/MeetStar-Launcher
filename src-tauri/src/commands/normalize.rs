@@ -120,6 +120,14 @@ pub fn clamp_i32(value: i32, min: i32, max: i32) -> i32 {
     value.clamp(min, max)
 }
 
+/// 拒绝未知保留期，避免无效输入触发提前清理。
+pub fn log_retention(days: u16, fallback: u16) -> u16 {
+    match days {
+        0 | 7 | 14 | 30 | 90 => days,
+        _ => fallback,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

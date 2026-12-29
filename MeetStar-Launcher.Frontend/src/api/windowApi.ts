@@ -7,10 +7,15 @@
  * 实机表现为标题栏按住后窗口不动。改由组件在主世界显式调用 startDragging。
  */
 
-import { hasHost } from './ipc'
+import { hasHost, invokeCommand } from './ipc'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 
 const currentWindow = () => getCurrentWebviewWindow()
+
+/** 滑动时只预览原生轮廓，松手时仍由外观保存命令落盘。 */
+export async function previewWindowRadius(radius: number): Promise<void> {
+  if (hasHost()) await invokeCommand('window_radius_preview', { radius })
+}
 
 /** 订阅原生加载窗向主窗口的交接，调用方应在通知首屏就绪前建立监听。 */
 export async function onStartupMainShown(handler: () => void): Promise<() => void> {

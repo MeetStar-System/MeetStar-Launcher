@@ -14,12 +14,25 @@ export function gamePreferences(
   return invokeCommand('game_preferences', { name, edit })
 }
 
-/** 浏览器预览打开新标签页，桌面端只由宿主打开固定项目地址。 */
-export async function projectOpen(issues: boolean): Promise<void> {
-  if (hasHost()) return invokeCommand('project_open', { issues })
-  window.open(
-    'https://github.com/MeetStar-System/MeetStar-Launcher' + (issues ? '/issues' : ''),
-    '_blank',
-    'noopener,noreferrer',
-  )
+export const teamLogins = ['kojo-joly', 'Wuchang325'] as const
+export type TeamLogin = (typeof teamLogins)[number]
+
+export async function projectOpen(
+  target: 'github' | 'issues' | 'bilibili' | 'organization' | TeamLogin,
+): Promise<void> {
+  const repo = 'https://github.com/MeetStar-System/MeetStar-Launcher'
+  const issues = target === 'issues'
+  if (target === 'github' || target === 'issues') {
+    if (hasHost()) return invokeCommand('project_open', { issues })
+    window.open(repo + (issues ? '/issues' : ''), '_blank', 'noopener,noreferrer')
+  } else if (target === 'organization') {
+    if (hasHost()) return invokeCommand('project_open', { issues, organization: true })
+    window.open('https://github.com/MeetStar-System', '_blank', 'noopener,noreferrer')
+  } else if (target === 'bilibili') {
+    if (hasHost()) return invokeCommand('project_open', { issues, bilibili: true })
+    window.open('https://b23.tv/syUbsyQ', '_blank', 'noopener,noreferrer')
+  } else {
+    if (hasHost()) return invokeCommand('project_open', { issues, member: target })
+    window.open(`https://github.com/${target}`, '_blank', 'noopener,noreferrer')
+  }
 }

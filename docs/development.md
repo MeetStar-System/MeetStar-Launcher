@@ -39,17 +39,19 @@ Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切�
 
 背景档位使用 `none`、`grid` 和 `image`，分别对应「透明」、「无」和「图片」。为兼容已保存的配置，「无」继续使用 `grid`，显示主题底色。前端壁纸文件存入本机 IndexedDB，`wallpaperPath` 为空也可使用图片档。材质仅作用于应用内背景和界面面板，壁纸模糊滑块在材质自带的模糊量上累加。图片档的自定义壁纸在应用页面间持续显示。
 
-设置、游戏库和任务中心的标题栏与侧栏底色读取 `backgroundOpacity`，默认 60%。「透明」档下，设置、游戏库和任务中心的主内容区画布底色也读取该值，模组页不叠加固定遮罩。「无」和「图片」档下，这三个页面叠加 80% 的画布底色，模组页叠加 70% 的面板底色。游戏库封面使用 90% 不透明度。亚克力和毛玻璃材质下，设置卡片底色不透明度分别为 12% 和 18%，背景模糊半径取材质默认值的四分之一。账户抽屉底色使用不透明的 `--pane-solid`，不随材质或背景浓度变化。实体材质保留不透明卡片。任务中心使用分隔线区分任务行。窗口顶部保留透明拖动区和右上角按钮，首页一言位于按钮区下方。
+设置、游戏库和任务中心的标题栏与侧栏底色默认 60%。「无」档固定使用该浓度，其他背景档读取 `backgroundOpacity`。「透明」档下，设置、游戏库和任务中心的主内容区画布底色也读取该值，模组页不叠加固定遮罩。「无」和「图片」档下，这三个页面叠加 80% 的画布底色，模组页叠加 70% 的面板底色。游戏库封面使用 90% 不透明度。亚克力和毛玻璃材质下，设置卡片底色不透明度分别为 12% 和 18%，背景模糊半径取材质默认值的四分之一。账户抽屉底色使用不透明的 `--pane-solid`，不随材质或背景浓度变化。实体材质保留不透明卡片。任务中心使用分隔线区分任务行。窗口顶部保留透明拖动区和右上角按钮，首页一言位于按钮区下方。
+
+从「透明」切换到「无」或「图片」时，窗口先绘制不透明画布，再保存设置并由宿主清除系统模糊。
 
 透明档的 `showGameArtworkInTransparent` 默认关闭。开启后，选中游戏时用 `backgroundOpacity` 控制背景图与黑色遮罩所在图层的不透明度。图片范围限于主内容区，随侧栏宽度裁切。欢迎页或缺图时仍由该数值控制画布底色。旧配置缺少此字段时按关闭处理。
 
-「无」档的 `showGameArtworkInGrid` 默认关闭。开启后，选中游戏时游戏页在主内容区显示游戏背景图，标题栏和侧栏区域保留主题底色，用 `backgroundOpacity` 控制背景图与遮罩所在图层的不透明度。设置、游戏库和任务中心三页只显示主题底色。
+「无」档的 `showGameArtworkInGrid` 默认关闭。开启后，选中游戏时游戏页在主内容区显示游戏背景图，标题栏和侧栏区域保留主题底色，游戏图使用固定遮罩。「无」档隐藏底色浓度滑杆，保留透明档已保存的设置值。设置、游戏库和任务中心三页只显示主题底色。
 
 侧栏常驻首页入口，点击后清除当前游戏选择并回到启动器欢迎页。最近游戏从宿主的成功启动记录派生。游戏背景图只在对应游戏主页显示。模组管理保留当前游戏选择和自定义壁纸，顶部栏与侧栏沿用普通页面的透明度，内容区使用半透明主题底色和轻度模糊。Esc 返回上一个页面并恢复该历史条目的滚动位置；新页面从顶部开始，进入首页重置导航历史。整合包只管理模组选择和加载顺序。「全部模组」合并游戏引用、本机模组与 Steam 订阅。「已启用」按游戏加载顺序列出当前条目。标题旁的组合菜单可直接应用整合包、保存当前组合或停用全部。详情抽屉提供来源、目录、添加到整合包和移除操作。添加到已有整合包先打开编辑草稿，由用户保存。主页「添加模组」只展示安装来源，编辑器内还可添加平台引用。「已启用」页签拖动排序或详情抽屉内调整顺序直接更新游戏配置，筛选期间和都市天际线禁用排序。保存当前组合生成独立草稿，启停与排序保留已保存的整合包。整合包页签按卡片列出方案，应用立即更新游戏配置，编辑器分栏显示可用模组和已选项。离开未保存的整合包编辑器前需确认。
 
 设置页承载外观、启动器、游戏、插件、运行日志和关于分区。右侧内容独立滚动，页标题和左侧导航不随内容移动；窗口高度不足时，左侧导航可独立滚动以访问全部分区。窄窗口下设置控件换行，插件和运行日志可使用内容区的完整宽度。切换分区时，左侧选中底色滑到新选项，右侧在新内容入场前滚回顶部。选择下方分区时，旧内容向上滑出，新内容从下方滑入。选择上方分区时，滑动方向相反。系统启用减少动效时直接显示。设置页恢复上次手动选择的分区。外部插件包打开事件由应用导航层引导至插件分区，插件组件负责安装队列与确认流程。
 
-设置页按功能分组，组内使用分隔线。外观分区通过预览图选择主题和窗口材质，下方依次是强调色、背景和首页文字。缩略预览直接使用当前外观参数、首页文案和本地壁纸 URL，不写入独立配置，也不改变其他页面的背景。验证时切换六个分区，检查深浅主题、窄窗口换行、图片与「无」切换、文字预览和滚动复位。
+设置页按功能分组，组内使用分隔线。外观分区通过预览图选择主题和窗口材质，下方依次是强调色、背景和首页文字。背景区直接提供图片操作和对应档位的控件。分区导航底色透明，当前选项使用强调色。验证时切换六个分区，检查深浅主题、窄窗口换行、图片与「无」切换和滚动复位。
 
 Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，adapters.rs 按可执行文件注册游戏标识、Steam 应用、用户目录和分析能力。cs.rs 负责都市天际线一代的 IUserMod 扫描和 CGSF 配置。启用状态取自 userGameState.cgs，内置插件、工坊插件与用户插件按集合匹配，停用全部包括内置插件。游戏运行时禁止写入，备份为 userGameState.cgs.msl.bak。仅显示已识别的工坊插件，以免将资产当成模组。paradox.rs 负责 HOI4、EU4 与 Stellaris 的描述文件和加载配置。游戏库入口按宿主返回的能力显示，宿主对每次操作重新识别游戏。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，Windows accounts 构建通过账户模块的 Steamworks 会话查询和订阅条目，下载由 Steam 负责。模组页按游戏将搜索、来源和工坊查询条件存入前端 localStorage。待安装清单只在前端会话内保留选择，整合包编辑器只提取明确缺失的 Steam 引用。确认批量操作后先同步账号订阅，再逐项调用现有订阅命令。停止操作保留未处理项，用户显式订阅后更新订阅状态，本机可用性仍取自扫描。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
 
@@ -142,6 +144,7 @@ MeetStar-Launcher/
       │  └─ bridge.rs                前端 emit 桥接
       ├─ logging/                    日志
       │  ├─ mod.rs                   初始化、宏、flush、单测
+      │  ├─ archive.rs               跨日归档、保留策略与日志文件管理
       │  ├─ appender.rs              落盘与轮转
       │  └─ bridge.rs                log crate 全局 backend
       └─ plugins/                    WASM 插件系统
@@ -174,7 +177,7 @@ MeetStar-Launcher/
 | 文件 | 内容 |
 |---|---|
 | `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`；首次运行自动创建空数组 |
-| `appearance.json` | `AppearanceSettings`：窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
+| `appearance.json` | `AppearanceSettings`：日志保留天数（`logRetentionDays`，7、14、30、90 或 0 永久，默认 30）、窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground，Windows 纯自绘且圆角大于 0 时仅使用网页叠色），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
 | `modpacks/<gameId>.workshop.json` | 本机按游戏保留主动订阅和退订的工坊编号、标题，供文件移除后再次订阅。当前账号订阅状态以 Steam 为准。 |
 | `modpacks/cities_skylines.json` | 都市天际线整合包，引用 builtin、local 和 steam，快照保留历史，游戏读取本机插件 |
 | `modpacks/hoi4.json`、`modpacks/eu4.json`、`modpacks/stellaris.json` | HOI4、EU4 与 Stellaris 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |
@@ -184,7 +187,7 @@ MeetStar-Launcher/
 | `appearance.json` 的 `logLevel` | 日志落盘阈值 `"debug"` / `"info"` / `"warn"` / `"error"`，默认 `"info"`；低于阈值的行既不落盘也不推 `log.written`，保存后立即生效 |
 | `appearance.json` 的 `showGameArtworkInTransparent` | 透明档游戏页是否显示游戏背景图，缺省为关闭 |
 | `appearance.json` 的 `showGameArtworkInGrid` | 「无」档游戏页是否显示游戏背景图，缺省为关闭 |
-| `logs/host.log` | 运行日志，格式 `时间 [级别] [标签] 消息`；超 5 MiB 轮转为 `logs/host.<时间戳>.log`，保留最近 10 份 |
+| `logs/host.log` | 运行日志，格式 `时间 [级别] [标签] 消息`；单片 5 MiB，按本地日期封存。logging 在后台校验并发布 host-YYYY-MM-DD.zip，迟到分片使用序号补包。命令层仅按清单标识操作文件 |
 | `plugins/{id}/` | 插件私有目录，含 `manifest.json`、`plugin.wasm`（入口）与可选 `assets/` |
 | `downloads/` | 下载任务数据：`<taskId>.part`（部分文件）与 `<taskId>.meta.json`（断点元数据）；完成时同盘原子改名到目标路径 |
 
@@ -226,15 +229,15 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 整合包交换：`modpack_import(game)` 返回已保存的新整合包（取消为 `null`）；`modpack_export(game, name, referencesOnly?)` 导出已保存的整合包（取消为 `false`），显式 `referencesOnly: true` 导出 v1 引用清单。文件格式见 [社区整合包规范](modpack-format.md)。
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
 - 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
-- 外观与配置：`get_appearance`、`save_appearance`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档套用、其他档位清除）
+- 外观与配置：`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
 - 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。缺少适配或文件返回 null。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
-- 项目链接：`project_open(issues)` 只允许打开本仓库主页或问题列表，失败返回 `PROJECT_OPEN_FAILED:`，页面显示错误提示。
+- 项目链接：`project_open(issues, bilibili?, member?, organization?)` 只允许打开本仓库主页、问题列表、组织主页、团队固定的哔哩哔哩链接或成员主页。提供 `member` 时只接受 kojo-joly 和 Wuchang325，其他值返回错误。未提供成员且 organization 为真时打开 GitHub 组织主页 https://github.com/MeetStar-System 。其余情况下，`bilibili` 为真时优先打开团队链接，省略时沿用原有逻辑，失败返回 `PROJECT_OPEN_FAILED:`，页面显示错误提示。
 - 游戏资讯：`steam_news(name)` 返回最多两条官方公告（`gid` 字符串、`title`、`date` Unix 秒、可选 `image` 数据地址）。未匹配 Steam 清单或公告为空时返回空列表。图片不可用时保留标题。`steam_news_open(gid)` 仅打开缓存中的公告。条目消失返回 `APP_NOT_FOUND:`，请求失败且没有缓存返回 `STEAM_NEWS_UNAVAILABLE:`，前端隐藏资讯。打开失败返回 `STEAM_NEWS_OPEN_FAILED:`，前端显示提示。
 - 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 传 `icon: true` 时优先按库内游戏的可执行路径解析 Steam AppID，读取本机 `appcache/librarycache/<AppID>/` 中以 40 位十六进制字符命名的 JPEG 小图标，上限 64 KiB。侧栏、最近游玩和公告共享图标，缺图或解码失败时沿用游戏封面。未请求小图标时可传 `logo: true`，中文界面优先读取 Steam 库缓存的 `logo_schinese.png`，然后尝试 `logo.png` 和官方启动器标题图。缺图或解码失败时，游戏页显示文字标题。省略 `icon` 和 `logo` 时优先取官方启动器背景，缺图时回落 Steam 横幅，再回落游戏封面。官方启动器素材先按安装目录中 `launcher-settings.json` 引用的主题文件查找，图片路径相对主题文件解析，且文件必须位于游戏安装目录内。主题缺失或图片无效时尝试 `LauncherAssets`、`assets`、`launcher-assets` 内的标准 PNG 文件名。自定义壁纸和透明背景遵循背景档位设置。
 - 对话框：`dialog_pick_executable`、`dialog_pick_folder`、`dialog_pick_image`、`dialog_pick_wallpaper`、`dialog_pick_plugin`
 - 模块与账户：`modules_list`、`account_invoke`
 - 下载器：`downloader_invoke`
-- 日志：`log_list`、`log_read`
+- 日志：`log_list`、`log_read` 保留原始文本读取。`log_inventory` 返回本地日期、文件标识、大小、状态与归档失败标志，`log_export` 按标识导出副本（取消返回 false），`log_delete` 批量删除已归档文件，`log_open_folder` 打开日志目录。管理失败返回 `LOG_MANAGEMENT_FAILED:`。
 - 插件：`plugin_install_prepare`、`plugin_install_confirm`、`plugin_install_reject`、`plugin_list`、`plugin_set_enabled`、`plugin_uninstall`、`plugin_invoke`、`plugin_take_pending_path`、`plugin_take_complete`
 
 `plugin_take_pending_path` 与 `plugin_take_complete` 是「外部打开插件包」的交接对：前者返回待处理路径的**全量快照而不清空**，前端逐条处理完调后者回执，宿主核对一致才移除。取出即清空会在界面尚未就绪时丢路径；只推事件不清理会重复安装同一个包。
@@ -303,6 +306,7 @@ command 返回带稳定码前缀的错误串，前端按码分支，不依赖文
 | `PLUGIN_DEPENDENCY_CYCLE` | 依赖图成环 |
 | `PLUGIN_LAUNCHER_VERSION` | 插件要求的宿主版本高于当前版本 |
 | `PLUGIN_WASM_FAILED` | WASM 实例化或导出调用失败 |
+| `LOG_MANAGEMENT_FAILED:` | 日志清单、导出、删除或打开目录失败，刷新清单后重试 |
 | `LOG_READ_DENIED` | 日志读取路径越出 `logs/` 目录 |
 | `DOWNLOADER_UNAVAILABLE` | 当前构建未包含下载器模块 |
 | `DOWNLOADER_INVALID_URL` | 下载 URL 格式非法 |
@@ -381,7 +385,7 @@ MSL_ACCOUNT_CLIENT_PARAMS_JSON='{"EPIC_CLIENT_ID":"example-id","EPIC_CLIENT_SECR
 
 前端打包时可以通过环境变量 `MSL_RELEASE_CHANNEL` 指定构建渠道。有效值为 `development`（开发版）、`beta`（测试版）、`preview`（预发布版）和 `stable`（正式版）。例如在 PowerShell 执行 `$env:MSL_RELEASE_CHANNEL = 'stable'` 后运行 `cargo tauri build`。未配置渠道的构建和 Vite 开发服务使用开发版标签。显式无效值会使前端构建报错。非正式渠道在冷启动入场后展示当前版本提示。开发版弹窗在同一窗口会话内只显示一次，刷新页面时跳过，重新启动后再次显示。关闭开发者模式时，主窗口全局禁用浏览器默认右键菜单，保留启动器自定义菜单。
 
-「设置 → 启动器」中的开发者模式默认关闭，通过本地前端偏好 `meetstar.developer-mode` 记录。启用后可复制构建信息、查看运行日志和预览首页入场。
+「设置 → 启动器」中的开发者模式默认关闭，通过本地前端偏好 `meetstar.developer-mode` 记录。运行日志默认提供管理页。启用开发者模式后可调整写入级别、查看实时日志、复制构建信息和预览首页入场。
 
 ### Steamworks DLL 供给
 

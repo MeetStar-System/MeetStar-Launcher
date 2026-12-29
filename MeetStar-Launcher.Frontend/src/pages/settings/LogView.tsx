@@ -87,7 +87,7 @@ export default function LogView() {
       try {
         const content = await readLog(activeFile)
         if (cancelled) return
-        setLines(splitLines(content.content))
+        setLines(splitLines(content.content).slice(-3000))
         setTruncated(content.truncated)
         setSettledRead({ key: requestKey, failed: false })
       } catch (error) {
@@ -110,7 +110,7 @@ export default function LogView() {
     void onLogWritten((event) => {
       if (cancelled) return
       const line = formatEventLine(event.level, event.tag, event.message, new Date())
-      setLines((current) => [...current, line])
+      setLines((current) => [...current.slice(-2999), line])
     }).then((fn) => {
       if (cancelled) fn()
       else unlisten = fn
@@ -153,7 +153,7 @@ export default function LogView() {
   return (
     <section className="log-view">
       <header className="settings-panel-heading">
-        <h2>{t('logView.title')}</h2>
+        <h3>{t('logView.live')}</h3>
         <Btn onClick={refresh}>
           <Icon name="refresh" size={13} />
           {t('logView.refresh')}

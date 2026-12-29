@@ -1,7 +1,7 @@
 //! 日志落盘与轮转。
 //!
 //! 全局文件句柄惰性打开，单行 `write` 后立即 `flush`，崩溃时已写行不丢。
-//! 轮转与保留策略是纯函数 `rotate_if_needed`，单测覆盖阈值与第 11 份删除。
+//! 切换日期和文件句柄共用写锁，归档线程只压缩已封存的分片。
 //! 落盘阈值由用户设置（`appearance.json` 的 `logLevel`）决定，见 [`set_min_level`]。
 
 use std::fs::{self, File, OpenOptions};
@@ -80,11 +80,10 @@ pub fn is_enabled(level: LogLevel) -> bool {
     level.index() >= MIN_LEVEL.load(Ordering::Relaxed)
 }
 
-/// 单文件上限 5 MiB，保留最近 10 份轮转产物。
+/// 分片阈值为 5 MiB，单条记录保持完整。
 pub const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
-pub const MAX_ROTATED_FILES: usize = 10;
 
-static LOG_FILE: Mutex<Option<File>> = Mutex::new(None);
+static LOG_FILE: Mutex<Option<Writer>> = Mutex::new(None);
 static LOG_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// 数据目录下的 `logs/`；目录解析缓存一次，避免每行重复环境变量读取。
@@ -112,105 +111,110 @@ pub fn append_line(level: LogLevel, tag: &str, message: &str) {
     if !is_enabled(level) {
         return;
     }
+
+    let mut guard = LOG_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let now = chrono::Local::now();
     let line = format!(
         "{} [{}] [{}] {}",
-        chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f"),
+        now.format("%Y-%m-%d %H:%M:%S%.3f"),
         level.as_str(),
         tag,
         message
     );
-    write_line(&line);
+    let result = write_line(
+        &mut guard,
+        &log_file_path(),
+        now.date_naive(),
+        Some(&line),
+        MAX_LOG_BYTES,
+    );
+    drop(guard);
+    if let Err(error) = result {
+        eprintln!("日志写入失败：{error}");
+    }
     eprintln!("{line}");
 }
 
-fn write_line(line: &str) {
-    let Ok(mut guard) = LOG_FILE.lock() else {
-        return;
-    };
-    if guard.is_none() {
-        let path = log_file_path();
-        *guard = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .ok();
-    }
-    if let Some(file) = guard.as_mut() {
-        if writeln!(file, "{line}").is_ok() {
-            let _ = file.flush();
+struct Writer {
+    file: File,
+    day: chrono::NaiveDate,
+    bytes: u64,
+}
+
+fn write_line(
+    slot: &mut Option<Writer>,
+    path: &Path,
+    today: chrono::NaiveDate,
+    line: Option<&str>,
+    limit: u64,
+) -> std::io::Result<()> {
+    if slot.is_none() {
+        if path.is_symlink() {
+            return Err(std::io::Error::other("日志路径为链接"));
         }
+        let file = OpenOptions::new().create(true).append(true).open(path)?;
+        let meta = file.metadata()?;
+        let day = chrono::DateTime::<chrono::Local>::from(meta.modified()?).date_naive();
+        *slot = Some(Writer {
+            file,
+            day,
+            bytes: meta.len(),
+        });
     }
-    drop(guard);
-    rotate_if_needed(&log_file_path(), MAX_LOG_BYTES, MAX_ROTATED_FILES);
+    let writer = slot.as_mut().unwrap();
+    let added = line.map_or(0, |l| l.len() as u64 + 1);
+    if writer.bytes > 0
+        && (writer.day != today
+            || writer.bytes.saturating_add(added) > limit
+            || writer.bytes >= limit)
+    {
+        writer.file.flush()?;
+        let day = writer.day;
+        *slot = None;
+        let stamp = chrono::Local::now().format("%H%M%S-%9f").to_string();
+        let next = path.with_file_name(format!("host.{}-{stamp}.log", day.format("%Y%m%d")));
+        if next.try_exists()? {
+            return Err(std::io::Error::other("日志分片重名"));
+        }
+        fs::rename(path, next)?;
+        *slot = Some(Writer {
+            file: OpenOptions::new()
+                .create_new(true)
+                .append(true)
+                .open(path)?,
+            day: today,
+            bytes: 0,
+        });
+    }
+    if let Some(line) = line {
+        let w = slot.as_mut().unwrap();
+        w.day = today;
+        writeln!(w.file, "{line}")?;
+        w.bytes += added;
+        w.file.flush()?;
+    }
+    Ok(())
 }
 
-/// 把 OS 缓存刷到磁盘；退出路径调用。
+/// 空闲时也切换跨日文件，失败时保留原文件供下一轮重试。
+pub(super) fn seal() -> std::io::Result<()> {
+    let mut guard = LOG_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    write_line(
+        &mut guard,
+        &log_file_path(),
+        chrono::Local::now().date_naive(),
+        None,
+        MAX_LOG_BYTES,
+    )
+}
+
+/// 退出前同步当前文件。
 pub fn flush() {
-    let Ok(mut guard) = LOG_FILE.lock() else {
-        return;
-    };
-    if let Some(file) = guard.as_mut() {
-        let _ = file.flush();
-        let _ = file.sync_all();
-    }
-}
-
-/// 轮转判定：当前文件达到阈值时带时间戳重命名，并删除超出保留数的旧文件。
-/// 纯文件操作，无输入参数之外的状态；单测用临时目录验证。
-pub fn rotate_if_needed(path: &Path, max_bytes: u64, keep: usize) {
-    let Ok(metadata) = fs::metadata(path) else {
-        return;
-    };
-    if metadata.len() < max_bytes {
-        return;
-    }
-    let Some(parent) = path.parent() else {
-        return;
-    };
-    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-        return;
-    };
-    let extension = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| format!(".{s}"))
-        .unwrap_or_default();
-    let timestamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%3f");
-    let rotated = parent.join(format!("{stem}.{timestamp}{extension}"));
-    if fs::rename(path, &rotated).is_err() {
-        return;
-    }
-    // 轮转后旧句柄仍指向被改名的文件，丢弃句柄，下次写重新打开 host.log
-    if let Ok(mut guard) = LOG_FILE.lock() {
-        *guard = None;
-    }
-    prune_rotated(parent, stem, extension.as_str(), keep);
-}
-
-fn prune_rotated(dir: &Path, stem: &str, extension: &str, keep: usize) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    let prefix = format!("{stem}.");
-    let suffix = extension;
-    let mut rotated: Vec<PathBuf> = entries
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .map(|name| {
-                    name.starts_with(&prefix)
-                        && name.ends_with(suffix)
-                        && name != format!("{stem}{suffix}")
-                })
-                .unwrap_or(false)
-        })
-        .collect();
-    rotated.sort();
-    let excess = rotated.len().saturating_sub(keep);
-    for path in rotated.iter().take(excess) {
-        let _ = fs::remove_file(path);
+    let mut guard = LOG_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(writer) = guard.as_mut() {
+        if let Err(error) = writer.file.sync_all() {
+            eprintln!("日志同步失败：{error}");
+        }
     }
 }
 
@@ -237,7 +241,7 @@ fn list_log_files_in(dir: &Path) -> Vec<String> {
                 continue;
             };
             // `host.log` 是当前文件，已在首位；只收 `host.<时间戳>.log`
-            if !name.starts_with("host.") || name == "host.log" {
+            if !super::archive::is_part(name) || path.is_symlink() {
                 continue;
             }
             let at = entry
@@ -258,6 +262,9 @@ fn list_log_files_in(dir: &Path) -> Vec<String> {
 /// 返回 `(内容, 是否被截断)`；路径越界返回 `LOG_READ_DENIED`。
 pub fn read_log_file(name: &str) -> Result<(String, bool), String> {
     let dir = log_dir();
+    if (name != "host.log" && !super::archive::is_part(name)) || dir.join(name).is_symlink() {
+        return Err("LOG_READ_DENIED: 非法日志文件名".into());
+    }
     let candidate = Path::new(name)
         .file_name()
         .map(|n| dir.join(n))
@@ -283,9 +290,11 @@ pub fn read_log_file(name: &str) -> Result<(String, bool), String> {
         let mut file = File::open(&canonical_file).map_err(|e| e.to_string())?;
         file.seek(SeekFrom::Start(start))
             .map_err(|e| e.to_string())?;
-        let mut text = String::new();
-        file.read_to_string(&mut text).map_err(|e| e.to_string())?;
-        Ok((text, true))
+        let mut bytes = Vec::new();
+        file.take(MAX_READ_BYTES)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        Ok((String::from_utf8_lossy(&bytes).into_owned(), true))
     } else {
         let text = fs::read_to_string(&canonical_file).map_err(|e| e.to_string())?;
         Ok((text, false))
@@ -295,7 +304,6 @@ pub fn read_log_file(name: &str) -> Result<(String, bool), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("msl-log-test-{name}"));
@@ -305,40 +313,25 @@ mod tests {
     }
 
     #[test]
-    fn no_rotation_below_threshold() {
-        let dir = temp_dir("below");
-        let path = dir.join("host.log");
-        fs::write(&path, b"short").unwrap();
-        rotate_if_needed(&path, 1024, 10);
-        assert!(path.exists());
-        assert_eq!(fs::read(&path).unwrap(), b"short");
-    }
-
-    #[test]
-    fn rotates_at_threshold() {
-        let dir = temp_dir("threshold");
-        let path = dir.join("host.log");
-        fs::write(&path, vec![b'x'; 64]).unwrap();
-        rotate_if_needed(&path, 64, 10);
-        assert!(!path.exists());
-        let rotated: Vec<_> = fs::read_dir(&dir)
-            .unwrap()
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().starts_with("host."))
-            .collect();
-        assert_eq!(rotated.len(), 1);
-    }
-
-    #[test]
-    fn keeps_only_recent_files() {
-        let dir = temp_dir("prune");
-        for index in 0..11 {
-            let mut file = File::create(dir.join(format!("host.2026-{index:02}.log"))).unwrap();
-            writeln!(file, "old").unwrap();
+    fn seals_size_and_day_without_losing_lines() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("host.log");
+        let mut writer = None;
+        let today = chrono::Local::now().date_naive();
+        for line in ["abc", "def"] {
+            write_line(&mut writer, &path, today, Some(line), 4).unwrap();
         }
-        prune_rotated(&dir, "host", ".log", 10);
-        let remaining = fs::read_dir(&dir).unwrap().count();
-        assert_eq!(remaining, 10);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "def\n");
+        write_line(
+            &mut writer,
+            &path,
+            today.succ_opt().unwrap(),
+            Some("new"),
+            4,
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(path).unwrap(), "new\n");
+        assert_eq!(list_log_files_in(dir.path()).len(), 3);
     }
 
     #[test]

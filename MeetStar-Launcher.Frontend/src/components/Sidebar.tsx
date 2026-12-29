@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { useLocale } from '../i18n/react'
+import { playHomeDoor, previewSidebarToggle } from '../motion'
 import GameIcon from './GameIcon'
 import type { LauncherApp } from '../types'
 import Icon from './ui/Icon'
@@ -97,6 +98,7 @@ export default function Sidebar({
   const listRef = useRef<HTMLElement>(null)
   const pillRef = useRef<HTMLDivElement>(null)
   const gripRef = useRef<HTMLDivElement>(null)
+  const togglePreview = useRef<Animation | undefined>(undefined)
   const pillPlaced = useRef(false)
   const dragStart = useRef({ x: 0, width: 0 })
 
@@ -210,6 +212,7 @@ export default function Sidebar({
   }
 
   function toggleCollapsed() {
+    togglePreview.current?.cancel()
     const next = { ...size, collapsed: !size.collapsed }
     setSize(next)
     persistSize(next)
@@ -245,10 +248,26 @@ export default function Sidebar({
           aria-label={size.collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           aria-expanded={!size.collapsed}
           title={size.collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+          onPointerEnter={(event) => {
+            if (event.pointerType !== 'mouse') return
+            togglePreview.current?.cancel()
+            togglePreview.current = previewSidebarToggle(event.currentTarget)
+          }}
           onClick={toggleCollapsed}
         >
           <span className="row-emblem">
-            <Icon name="layout-sidebar" size={20} />
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path className="sb-divider" d="M8 4v16" />
+            </svg>
           </span>
           <span className="row-body">
             <span className="row-name">{t('sidebar.collapse')}</span>
@@ -263,10 +282,30 @@ export default function Sidebar({
           aria-selected={homeActive && selectedName === null}
           title={size.collapsed ? t('sidebar.home') : undefined}
           disabled={loading}
-          onClick={onHome}
+          onPointerEnter={(event) => {
+            if (event.pointerType === 'mouse' && !loading) playHomeDoor(event.currentTarget)
+          }}
+          onClick={(event) => {
+            playHomeDoor(event.currentTarget, event.detail > 0)
+            onHome()
+          }}
         >
           <span className="row-emblem">
-            <Icon name="home" size={20} />
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M3 11 12 3l9 8M5 10v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V10" />
+              <path d="M9 20v-8h6v8" strokeOpacity=".32" />
+              <path className="sb-door" d="M9 12h6v8H9z" fill="currentColor" fillOpacity=".22" />
+            </svg>
           </span>
           <span className="row-body">
             <span className="row-name">{t('sidebar.home')}</span>

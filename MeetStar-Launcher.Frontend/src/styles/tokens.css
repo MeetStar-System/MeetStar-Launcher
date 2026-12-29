@@ -31,12 +31,15 @@
   --h-field: 48px;
   --w-drawer: 400px;
 
-  /* 圆角：控件 8 / 面 12 / 浮层 16 / 徽标 13 */
-  --r-control: 8px;
-  --r-card: 10px;
-  --r-panel: 10px;
-  --r-modal: 12px;
-  --r-emblem: 5px;
+  /* 相邻轮廓按内缩距离扣减半径，悬停和选中层沿用控件轮廓。 */
+  --r-control: 10px;
+  --r-card: 16px;
+  --r-panel: var(--r-card);
+  --r-modal: 20px;
+  --r-emblem: 6px;
+  --r-track: 999px;
+  --r-menu-item: calc(var(--r-panel) - 6px);
+  --r-segment: calc(var(--r-control) - var(--seg-inset, 3px));
 
   /* 间距六档 */
   --sp-1: 4px;
@@ -64,6 +67,7 @@
   --dur-enter: 210ms;
   --dur-layout: 360ms;
   --dur-drawer: 460ms;
+  --dur-settings-icon: 900ms;
   --stagger: 26ms;
   /* 骨架占位：呼吸周期与 opacity 两端。占位块用纯色 + opacity 呼吸，不用渐变扫光 */
   --dur-skeleton: 1100ms;
@@ -179,7 +183,8 @@ html[data-theme='dark'] {
 
 :root,
 html[data-material='acrylic'] {
-  --pane-fill: color-mix(in srgb, var(--pane-solid) 64%, transparent);
+  --pane-opacity: 64%;
+  --pane-fill: color-mix(in srgb, var(--pane-solid) var(--pane-opacity), transparent);
   --pane-fill-strong: color-mix(in srgb, var(--pane-solid) 78%, transparent);
   --pop-fill: color-mix(in srgb, var(--raised) 92%, transparent);
   --pane-blur: 16px;
@@ -187,7 +192,8 @@ html[data-material='acrylic'] {
 }
 
 html[data-material='frosted'] {
-  --pane-fill: color-mix(in srgb, var(--pane-solid) 80%, transparent);
+  --pane-opacity: 80%;
+  --pane-fill: color-mix(in srgb, var(--pane-solid) var(--pane-opacity), transparent);
   --pane-fill-strong: color-mix(in srgb, var(--pane-solid) 90%, transparent);
   --pop-fill: color-mix(in srgb, var(--raised) 96%, transparent);
   --pane-blur: 32px;
@@ -195,6 +201,7 @@ html[data-material='frosted'] {
 }
 
 html[data-material='solid'] {
+  --pane-opacity: 100%;
   --pane-fill: var(--pane-solid);
   --pane-fill-strong: var(--pane-solid);
   --pop-fill: var(--raised);

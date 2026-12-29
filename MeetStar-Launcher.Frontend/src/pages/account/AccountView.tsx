@@ -42,6 +42,7 @@ import { countryOptions, type CountryOption } from '../../countries'
 import { playEnter, useChangeTween, useInnerDialog } from '../../motion'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import EulaDocument from '../../components/EulaDocument'
+import { avatarEmail } from '../../avatar'
 import Avatar from '../../components/ui/Avatar'
 import Icon from '../../components/ui/Icon'
 import { notify } from '../../components/ui/toast'
@@ -681,7 +682,11 @@ export default function AccountView({
         {ready && !unavailable && signedIn && (
           <div ref={contentRef} className="page-body account-profile">
             <div className="profile">
-              <Avatar email={profileEmail} letter={avatarLetter} size={64} />
+              <Avatar
+                email={avatarEmail(profile?.email, rememberedEmail)}
+                letter={avatarLetter}
+                size={64}
+              />
               <div className="profile-text">
                 <span className="profile-name">{displayName}</span>
                 {profileEmail &&

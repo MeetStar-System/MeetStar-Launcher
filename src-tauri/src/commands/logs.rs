@@ -31,3 +31,49 @@ pub fn log_read(name: String) -> Result<LogContent, String> {
         truncated,
     })
 }
+
+use crate::logging::{appender::log_dir, archive};
+fn failure(e: impl std::fmt::Display) -> String {
+    format!("LOG_MANAGEMENT_FAILED: {e}")
+}
+/// 目录读取失败时提示刷新。
+#[tauri::command]
+pub async fn log_inventory() -> Result<serde_json::Value, String> {
+    archive::inventory().map_err(failure)
+}
+/// 归档身份变化或写入失败时刷新清单。
+#[tauri::command]
+pub async fn log_delete(ids: Vec<String>) -> Result<(), String> {
+    archive::delete(&log_dir(), &ids).map_err(failure)
+}
+/// 启动系统文件管理器，失败交由设置页提示。
+#[tauri::command]
+pub async fn log_open_folder() -> Result<(), String> {
+    std::process::Command::new(if cfg!(windows) { "explorer" } else { "open" })
+        .arg(log_dir())
+        .spawn()
+        .map(|_| ())
+        .map_err(failure)
+}
+/// 取消时返回 false，拒绝覆盖现有文件。
+#[tauri::command]
+pub async fn log_export(app: tauri::AppHandle, id: String) -> Result<bool, String> {
+    let (name, file) = archive::source(&id).map_err(failure)?;
+    let Some(path) = crate::domain::dialogs::save_log(&app, &name).await else {
+        return Ok(false);
+    };
+    let path = std::path::Path::new(&path);
+    let parent = path
+        .parent()
+        .filter(|d| d.is_absolute())
+        .ok_or_else(|| failure("无效目录"))?;
+    if parent.canonicalize().map_err(failure)? == log_dir().canonicalize().map_err(failure)? {
+        return Err(failure("请选择其他目录"));
+    }
+    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(failure)?;
+    use std::io::Read;
+    let size = file.metadata().map_err(failure)?.len();
+    std::io::copy(&mut file.take(size), &mut tmp).map_err(failure)?;
+    tmp.persist_noclobber(path).map_err(failure)?;
+    Ok(true)
+}

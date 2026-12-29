@@ -87,10 +87,25 @@ pub fn image_read(path: Option<String>) -> Option<Vec<u8>> {
     crate::domain::avatar::try_load_image(path.as_deref())
 }
 
-/// 只允许打开项目主页或问题列表。系统拒绝时交由首页提示。
+/// 目标由宿主固定，前端只能选择项目主页、问题列表、团队组织主页、团队哔哩哔哩或成员主页。
 #[tauri::command]
-pub fn project_open(issues: bool) -> Result<(), String> {
-    let url = if issues {
+pub fn project_open(
+    issues: bool,
+    bilibili: Option<bool>,
+    member: Option<String>,
+    organization: Option<bool>,
+) -> Result<(), String> {
+    let url = if let Some(login) = member {
+        match login.as_str() {
+            "kojo-joly" => "https://github.com/kojo-joly",
+            "Wuchang325" => "https://github.com/Wuchang325",
+            _ => return Err("PROJECT_OPEN_FAILED: unknown member".into()),
+        }
+    } else if organization.unwrap_or(false) {
+        "https://github.com/MeetStar-System"
+    } else if bilibili.unwrap_or(false) {
+        "https://b23.tv/syUbsyQ"
+    } else if issues {
         "https://github.com/MeetStar-System/MeetStar-Launcher/issues"
     } else {
         "https://github.com/MeetStar-System/MeetStar-Launcher"

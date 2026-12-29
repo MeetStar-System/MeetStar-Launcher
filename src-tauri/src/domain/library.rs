@@ -102,7 +102,10 @@ pub fn init_library() -> SharedLibrary {
         crate::logging::warn("library", &format!("config.json 读取失败，按空库处理: {e}"));
         Vec::new()
     });
-    let appearance = config::load_appearance();
+    let mut appearance = config::load_appearance();
+    appearance.log_retention_days =
+        crate::commands::normalize::log_retention(appearance.log_retention_days, 30);
+    crate::logging::archive::configure(appearance.log_retention_days);
     if let Some(level) = crate::logging::LogLevel::parse(&appearance.log_level) {
         crate::logging::set_level(level);
     }

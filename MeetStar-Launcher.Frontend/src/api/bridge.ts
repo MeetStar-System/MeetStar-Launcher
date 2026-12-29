@@ -85,15 +85,34 @@ export function loadGameIcon(executablePath: string): Promise<string | null> {
   return request
 }
 
-/** 读取对应界面语言的游戏标题图；缺失时返回 null。 */
-export async function loadGameLogo(executablePath: string, locale: string): Promise<Blob | null> {
-  if (!hasHost()) return null
-  const bytes = await invokeCommand<number[] | null>('artwork_get', {
+const logoRequests = new Map<string, Promise<Blob | null>>()
+
+/** 同一路径与语言复用标题图，缺图或读取失败时允许下次重新读取。 */
+export function loadGameLogo(executablePath: string, locale: string): Promise<Blob | null> {
+  if (!hasHost()) return Promise.resolve(null)
+  const key = JSON.stringify([executablePath, locale])
+  const cached = logoRequests.get(key)
+  if (cached) return cached
+  const request = invokeCommand<number[] | null>('artwork_get', {
     executablePath,
     locale,
     logo: true,
   })
-  return bytes?.length ? new Blob([Uint8Array.from(bytes)], { type: 'image/png' }) : null
+    .then((bytes) => {
+      if (bytes?.length) return new Blob([Uint8Array.from(bytes)], { type: 'image/png' })
+      if (logoRequests.get(key) === request) logoRequests.delete(key)
+      return null
+    })
+    .catch((error) => {
+      if (logoRequests.get(key) === request) logoRequests.delete(key)
+      throw error
+    })
+  if (logoRequests.size >= 8) {
+    const oldest = logoRequests.keys().next().value
+    if (oldest !== undefined) logoRequests.delete(oldest)
+  }
+  logoRequests.set(key, request)
+  return request
 }
 
 export async function openConfigFolder(): Promise<void> {

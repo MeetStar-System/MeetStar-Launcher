@@ -1,0 +1,112 @@
+.about-card:has(.about-mascots) {
+  --duo-size: clamp(190px, 32cqi, 226px);
+  --speech-space: 112px;
+  position: relative;
+  overflow: visible;
+  padding-inline-end: calc(var(--duo-size) + var(--speech-space) + var(--sp-3));
+}
+
+.about-mascots {
+  position: absolute;
+  inset-inline-end: var(--speech-space);
+  top: -42px;
+  width: var(--duo-size);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.about-mascots canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.mascot-speech {
+  position: absolute;
+  display: grid;
+  top: -20px;
+  transform: translateY(-50%);
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.mascot-speech-left {
+  right: calc(var(--duo-size) + var(--speech-space) + 5px);
+  max-width: calc(100% - var(--duo-size) - var(--speech-space) - 72px);
+}
+
+.mascot-speech-right {
+  left: calc(100% - var(--speech-space) + 4px);
+  width: max-content;
+  max-width: calc(var(--speech-space) - 6px);
+}
+
+.mascot-speech > span {
+  grid-area: 1 / 1;
+}
+
+.mascot-measure {
+  visibility: hidden;
+}
+
+.mascot-announcement {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.mascot-speech::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -1px;
+  width: 10px;
+  height: 10px;
+  background: var(--raised);
+  border-top: inherit;
+  border-right: inherit;
+  transform: translate(50%, -50%) rotate(45deg);
+}
+
+.mascot-speech-right::after {
+  right: auto;
+  left: -1px;
+  transform: translate(-50%, -50%) rotate(225deg);
+}
+
+@container (max-width: 760px) {
+  .about-card:has(.about-mascots) {
+    --duo-size: min(36cqi, 212px);
+    padding-inline-end: var(--sp-4);
+  }
+  .about-product:has(.about-mascots) {
+    padding-inline-end: calc(var(--duo-size) + var(--speech-space));
+    min-height: calc(var(--duo-size) - 60px);
+  }
+}
+
+@container (max-width: 580px) {
+  .about-card:has(.about-mascots) {
+    --duo-size: min(40cqi, 195px);
+    --speech-space: calc((100% - var(--duo-size)) / 2);
+    padding-top: calc(var(--duo-size) - 28px);
+  }
+  .about-product:has(.about-mascots) {
+    padding-inline-end: 0;
+    min-height: 0;
+  }
+  .mascot-speech {
+    top: 12px;
+    max-width: calc(var(--speech-space) - 6px);
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+}

@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { avatarEmail } from './avatar'
 import { LocaleProvider, useLocale } from './i18n/react'
 import homeQuotesText from './i18n/locales/homeQuotes.zh-CN.txt?raw'
 import {
-  playEnter,
   playStaggerEnter,
   useForceMountPresence,
   useNewsTurn,
-  playExit,
-  playFadeIn,
+  playTipChange,
   revealAppearance,
   useChangeTween,
+  useBackdropLayers,
   useEnter,
   useHomeEntrance,
   useGameActions,
@@ -20,6 +20,7 @@ import {
   useTypeChars,
   useViewPresence,
 } from './motion'
+import { previewWindowRadius } from './api/windowApi'
 import TitleBar from './components/TitleBar'
 import { useStartupExperience } from './useStartupExperience'
 import { requiresStartupNotice } from './releaseChannel'
@@ -74,6 +75,7 @@ import {
 import { readAccountCache } from './api/accountCache'
 import { applyAccent, readAccent, writeAccent } from './appearance'
 import {
+  DEFAULT_BACKGROUND,
   MAX_WALLPAPER_BYTES,
   clearWallpaper,
   loadWallpaper,
@@ -311,7 +313,7 @@ function LauncherApp() {
   }, [startupNoticeOpen])
   const startupNotice = t('release.startupNotice', {
     channel: t(`release.channels.${__APP_RELEASE_CHANNEL__}`),
-    version: __APP_VERSION__,
+    version: `v${__APP_VERSION__}`,
   })
   const startupNoticeShown = useRef(false)
   useEffect(() => {
@@ -420,6 +422,20 @@ function LauncherApp() {
    * 浏览器预览时为 null，写回降级为本地首帧缓存。
    */
   const hostAppearanceRef = useRef<AppearanceSettings | null>(null)
+  const pendingBackgroundSave = useRef<{
+    base: AppearanceSettings
+    patch: Partial<AppearanceSettings>
+    frame: number
+  } | null>(null)
+  useEffect(
+    () => () => {
+      if (pendingBackgroundSave.current) {
+        cancelAnimationFrame(pendingBackgroundSave.current.frame)
+        pendingBackgroundSave.current = null
+      }
+    },
+    [],
+  )
   const [windowFrame, setWindowFrame] = useState<AppearanceSettings['windowFrame']>('customShadow')
   const [windowRadius, setWindowRadius] = useState(8)
   /** 正在扫描本机已装的 P 社游戏；ref 双胞胎挡住并发重入（state 更新有一步延迟） */
@@ -517,17 +533,13 @@ function LauncherApp() {
    * 日志级别：宿主外观里持久化，首帧先用 info 占位。
    * 这是界面侧的显示值，真正的落盘阈值在宿主 `logging` 里，保存后立即生效。
    */
+  const [logRetentionDays, setLogRetentionDays] = useState(30)
   const [logLevel, setLogLevelState] = useState<string>('info')
   /** 背景图的 object URL：图片本身在 IndexedDB，这里只留当前会话可用的地址 */
   const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(null)
   const wallpaperObjectUrl = useRef<string | null>(null)
   /** 选中游戏的横版背景图地址；加载失败时退回封面。 */
-  const [heroArtwork, setHeroArtwork] = useState<{
-    executablePath: string
-    locale: string
-    url: string
-  } | null>(null)
-  const artworkRequest = useRef(0)
+  const [artwork, setArtwork] = useState<{ url: string; cover: boolean } | null>(null)
   /** 选中游戏安装目录声明的版本号；没有元数据时保持 null，首页不显示版本行 */
   const [gameVersion, setGameVersion] = useState<string | null | undefined>(null)
   const versionRequest = useRef(0)
@@ -575,30 +587,41 @@ function LauncherApp() {
     t('home.tagline')
   const launchLabel = selected ? t('home.launchNamed').replace('{name}', selected.name) : ''
 
-  /**
-   * 切换游戏或界面语言时换背景图；动画期间不用旧图，先清空再等请求。
-   * 请求带序号，快速连点时只接受最后一次的结果。
-   */
   const executablePath = selected?.executablePath ?? null
+  const gameCover = selected ? coverFor(selected.name) : null
   const canLoadGameArtwork =
-    background.kind !== 'none' ||
-    background.showGameArtworkInTransparent ||
-    background.showGameArtworkInGrid
+    (background.kind === 'none' && background.showGameArtworkInTransparent) ||
+    (background.kind === 'grid' && background.showGameArtworkInGrid)
   useEffect(() => {
-    const request = ++artworkRequest.current
-    setHeroArtwork(null)
-    if (!canLoadGameArtwork || !desktop || !executablePath) return
+    if (!canLoadGameArtwork || !executablePath) {
+      setArtwork(null)
+      return
+    }
 
+    // 新图完成解码前保留旧图，避免先闪出封面和底色。快速切换时丢弃迟到的结果。
     let cancelled = false
-    void requestArtwork(executablePath, locale).then((dataUrl) => {
-      if (!cancelled && request === artworkRequest.current && dataUrl) {
-        setHeroArtwork({ executablePath, locale, url: dataUrl })
+    async function load(path: string) {
+      const hero = desktop ? await requestArtwork(path, locale) : null
+      for (const url of [hero, gameCover]) {
+        if (cancelled) return
+        if (!url) continue
+        const image = new Image()
+        image.src = url
+        try {
+          await image.decode?.()
+        } catch {
+          continue
+        }
+        if (!cancelled) setArtwork({ url, cover: url !== hero })
+        return
       }
-    })
+      if (!cancelled) setArtwork(null)
+    }
+    void load(executablePath)
     return () => {
       cancelled = true
     }
-  }, [executablePath, locale, desktop, canLoadGameArtwork])
+  }, [executablePath, gameCover, locale, desktop, canLoadGameArtwork])
 
   const hasWallpaper = background.kind === 'image' && !!wallpaperUrl
 
@@ -630,12 +653,6 @@ function LauncherApp() {
     }
   }, [executablePath, desktop])
 
-  /** 缓存所选游戏的图片，切回游戏页时可立即显示。 */
-  const gameCover = selected ? coverFor(selected.name) : null
-  const heroImage =
-    heroArtwork?.executablePath === executablePath && heroArtwork.locale === locale
-      ? heroArtwork.url
-      : null
   const [displayedEntry, viewLeaving, stageRef] = useViewPresence(
     navigationEntry,
     undefined,
@@ -652,9 +669,10 @@ function LauncherApp() {
     return attachResizeJelly(element)
   }, [animatesViewLayout])
 
+  const chromeOpacity = background.kind === 'grid' ? DEFAULT_BACKGROUND.opacity : background.opacity
   const isTransparentHome = isHome && background.kind === 'none'
   const hasPageSurfaces = !isHome
-  const gameArtwork = heroImage ?? gameCover
+  const gameArtwork = artwork?.url ?? null
   const showTransparentArtwork =
     background.kind === 'none' &&
     background.showGameArtworkInTransparent &&
@@ -707,9 +725,6 @@ function LauncherApp() {
     return stopRestoring
   }, [displayedEntry, stageRef])
 
-  // 只补间图片层，纯色画布保持可见，避免露出透明窗口底层。
-  const backdropRef = useChangeTween<HTMLDivElement>(backdropImage, (el) => playFadeIn(el, 0))
-
   /**
    * 右上角小贴士：换一次选中游戏推进一位（池内回卷），切回来也不重复同一条。
    * 计数只在这里递增，渲染纯派生；清单外游戏为 null，不渲染。
@@ -730,10 +745,10 @@ function LauncherApp() {
     : null
   const showHomeTip = isHome && homeTip !== null && !accountOpen
   const homeLayoutRef = useLayoutMotion(animatesGameLayout)
-  useHomeEntrance(homeLayoutRef, !startupBlocking && displayedView === 'library')
+  useHomeEntrance(homeLayoutRef, startupReady && !startupBlocking && isHome, selectedTipsName)
   const tipRef = useChangeTween<HTMLDivElement>(
     startupReady && showHomeTip ? homeTip : null,
-    (el) => playFadeIn(el),
+    playTipChange,
   )
   const [preferencesName, setPreferencesName] = useState<string | null>(null)
   const hasMods = !!selected && !!modAdapter(selected, modAdapters)
@@ -751,7 +766,7 @@ function LauncherApp() {
    * 没有横版图时封面仍会铺满整屏，但竖版封面裁切后就是一张放大的卡片；
    * 给回退封面固定加模糊，避免拉伸后的图案盖过首页内容。
    */
-  const usingCoverFallback = !hasWallpaper && !heroImage && !!gameCover
+  const usingCoverFallback = !hasWallpaper && artwork?.cover === true
 
   const shadeGameBackdrop = isHome && selected !== null && hasBackdrop && !hasWallpaper
   const gameBackdropDim = clipGridArtwork
@@ -767,15 +782,19 @@ function LauncherApp() {
   const wallpaperSaturation = WALLPAPER_SATURATION
   useHomeChrome(
     frameRef,
-    isHome && hasBackdrop && !showTransparentArtwork && !clipGridArtwork ? backdropImage : null,
+    hasBackdrop && !showTransparentArtwork && !clipGridArtwork ? backdropImage : null,
     backdropDim,
     backdropBlur,
     wallpaperSaturation,
     theme,
+    hasPageSurfaces ? chromeOpacity / 100 : null,
   )
 
+  const layersRef = useBackdropLayers(
+    hasBackdrop ? backdropImage : null,
+    hasWallpaper ? null : backdropBlur,
+  )
   const backdropStyle = {
-    '--wallpaper-image': backdropImage ? `url("${backdropImage}")` : 'none',
     '--wallpaper-dim': String(backdropDim),
     '--wallpaper-shade-color': shadeGameBackdrop
       ? clipGridArtwork && theme === 'light'
@@ -832,9 +851,15 @@ function LauncherApp() {
 
   /** 把宿主外观事件或首次拉取结果同步到现有 setter；只做增量，不重写主题系统。 */
   const applyAppearance = useCallback((appearance: AppearanceSettings) => {
+    const pending = pendingBackgroundSave.current
+    if (pending) {
+      pending.base = appearance
+      appearance = { ...appearance, ...pending.patch }
+    }
     hostAppearanceRef.current = appearance
     setWindowFrame(appearance.windowFrame)
     setWindowRadius(appearance.windowRadius)
+    setLogRetentionDays(appearance.logRetentionDays ?? 30)
     const events = latestLaunches(appearance.launches.filter(isLaunchEvent))
     setLaunches(events)
     cacheLaunches(events)
@@ -867,18 +892,44 @@ function LauncherApp() {
       if (!desktop || !base) return
       const next: AppearanceSettings = { ...base, ...patch }
       hostAppearanceRef.current = next
-      void saveAppearance(next).catch((error: unknown) => {
-        if (
-          hostAppearanceRef.current === next &&
-          ('windowFrame' in patch || 'windowRadius' in patch)
-        ) {
-          hostAppearanceRef.current = base
-          setWindowFrame(base.windowFrame)
-          setWindowRadius(base.windowRadius)
-        }
-        notify(t('error.actionFailed'), { dismissible: true })
-        console.warn('外观设置写入宿主失败', error)
-      })
+      const save = (
+        base: AppearanceSettings,
+        next: AppearanceSettings,
+        patch: Partial<AppearanceSettings>,
+      ) =>
+        void saveAppearance(next).catch((error: unknown) => {
+          if (
+            hostAppearanceRef.current === next &&
+            ('windowFrame' in patch || 'windowRadius' in patch || 'logRetentionDays' in patch)
+          ) {
+            hostAppearanceRef.current = base
+            setWindowFrame(base.windowFrame)
+            setWindowRadius(base.windowRadius)
+            setLogRetentionDays(base.logRetentionDays ?? 30)
+          }
+          notify(t('error.actionFailed'), { dismissible: true })
+          console.warn('外观设置写入宿主失败', error)
+        })
+      const pending = pendingBackgroundSave.current
+      if (pending) {
+        pending.patch = { ...pending.patch, ...patch }
+        return
+      }
+      if (base.backgroundKind === 'none' && next.backgroundKind !== 'none') {
+        // 原生模糊清除前先让 WebView 绘制不透明画布，避免桌面短暂透出。
+        const queued = { base, patch, frame: 0 }
+        pendingBackgroundSave.current = queued
+        queued.frame = requestAnimationFrame(() => {
+          queued.frame = requestAnimationFrame(() => {
+            pendingBackgroundSave.current = null
+            const latest = { ...queued.base, ...queued.patch }
+            hostAppearanceRef.current = latest
+            save(queued.base, latest, queued.patch)
+          })
+        })
+        return
+      }
+      save(base, next, patch)
     },
     [desktop, t],
   )
@@ -1036,7 +1087,7 @@ function LauncherApp() {
       })
       const name = cache.profile?.displayName
       setAccountLabelSource(name ? { text: name } : { key: 'signedIn' })
-      setAccountEmail(cache.profile?.email ?? cache.rememberedEmail ?? null)
+      setAccountEmail(avatarEmail(cache.profile?.email, cache.rememberedEmail))
     }
 
     try {
@@ -1048,7 +1099,12 @@ function LauncherApp() {
         setAccountEmail(null)
       } else {
         // 首启没有缓存：用宿主记住的登录邮箱拼头像，不为一个头像再发一次 profile 请求
-        setAccountEmail((current) => current ?? state.rememberedEmail)
+        setAccountEmail(
+          avatarEmail(
+            cache?.profile?.userId === state.userId ? cache?.profile?.email : null,
+            state.rememberedEmail,
+          ),
+        )
         // 缓存缺席时也没有昵称，文案从「登录账户」纠正为「已登录」，与真实登录态一致
         setAccountLabelSource((current) => ('text' in current ? current : { key: 'signedIn' }))
       }
@@ -1199,7 +1255,12 @@ function LauncherApp() {
     const cache = readAccountCache()
     const name = cache?.profile?.displayName
     setAccountLabelSource(name ? { text: name } : { key: 'signedIn' })
-    setAccountEmail(cache?.profile?.email ?? state.rememberedEmail ?? null)
+    setAccountEmail(
+      avatarEmail(
+        cache?.profile?.userId === state.userId ? cache?.profile?.email : null,
+        state.rememberedEmail,
+      ),
+    )
   }
 
   function openEdit(app: LauncherApp) {
@@ -1430,7 +1491,7 @@ function LauncherApp() {
       __APP_COMMIT__ === 'unknown' ? t('settings.about.commitUnavailable') : __APP_COMMIT__
     try {
       const lines = [
-        `MeetStar Launcher ${__APP_VERSION__} (${channel})`,
+        `MeetStar Launcher v${__APP_VERSION__} (${channel})`,
         `${t('settings.about.commit')} ${commit}`,
       ]
       if (__APP_DIRTY__) lines.push(t('settings.about.dirty'))
@@ -1444,8 +1505,9 @@ function LauncherApp() {
   return (
     <div
       ref={frameRef}
+      data-background-kind={background.kind}
       className={`window${isHome ? ' is-home' : ''}${isTransparentHome ? ' is-home-transparent' : ''}${hasPageSurfaces ? ' has-page-surfaces' : ''}${windowFocused ? '' : ' is-inactive'}`}
-      style={{ '--chrome-opacity': `${background.opacity}%` } as React.CSSProperties}
+      style={{ '--chrome-opacity': `${chromeOpacity}%` } as React.CSSProperties}
     >
       {/* 透明档的半透底色：单独一层，未显示游戏背景时也生效 */}
       <div className="surface-veil" style={{ opacity: surfaceVeil }} />
@@ -1456,11 +1518,10 @@ function LauncherApp() {
         >
           {hasBackdrop && (
             <div
-              ref={backdropRef}
               className={`backdrop-image${clipGridArtwork ? ' backdrop-game-bounds' : ''}`}
               style={backdropStyle}
             >
-              <div className="backdrop-wallpaper" />
+              <div ref={layersRef} aria-hidden="true" />
               <div className="backdrop-shade" />
               {isHome && !showTransparentArtwork && (
                 <div className="home-scrim" aria-hidden="true" />
@@ -1472,7 +1533,7 @@ function LauncherApp() {
 
       <TitleBar
         systemFrame={windowFrame === 'system'}
-        radius={windowFrame === 'custom' ? windowRadius : 0}
+        radius={windowFrame === 'custom' ? windowRadius : null}
         accountLabel={accountLabel}
         accountTip={accountTip}
         accountAvailable={accountUnavailable === null}
@@ -1536,7 +1597,12 @@ function LauncherApp() {
                   setWindowFrame(value)
                   persistAppearance({ windowFrame: value })
                 }}
-                onPreviewRadius={setWindowRadius}
+                onPreviewRadius={(value) => {
+                  setWindowRadius(value)
+                  void previewWindowRadius(value).catch((error) =>
+                    console.warn('预览窗口圆角失败', error),
+                  )
+                }}
                 onSaveRadius={(value) => persistAppearance({ windowRadius: value })}
                 accent={accent}
                 background={background}
@@ -1548,6 +1614,8 @@ function LauncherApp() {
                 scanning={scanning}
                 gameCount={apps.length}
                 scanOnStart={scanOnStart}
+                logRetentionDays={logRetentionDays}
+                onRetentionChange={(days) => persistAppearance({ logRetentionDays: days })}
                 logLevel={logLevel}
                 onUpdateTheme={setThemeFromControl}
                 onUpdateMaterial={setMaterialFromControl}
@@ -1591,10 +1659,10 @@ function LauncherApp() {
                 onContextMenu={onHomeContextMenu}
               >
                 <HomeMark
+                  key={JSON.stringify([executablePath, locale])}
                   title={homeTitle}
                   tagline={homeTagline}
                   isGame={selected !== null}
-                  isModsOpen={modsGame !== null}
                   executablePath={executablePath}
                   locale={locale}
                   version={selected ? gameVersionLabel : null}
@@ -1629,10 +1697,11 @@ function LauncherApp() {
                     apps={apps}
                     selected={selected}
                     lastPlayed={recentGames[0]?.app.name}
+                    visible={!startupBlocking}
                   />
                 )}
                 {showHomeTip && (
-                  <div ref={tipRef} className="home-tip" key={homeTip} data-layout-motion>
+                  <div ref={tipRef} className="home-tip" data-layout-motion>
                     <div className="home-tip-head">
                       <span className="home-tip-label">{t('home.tipsLabel')}</span>
                       <button
@@ -1642,11 +1711,11 @@ function LauncherApp() {
                         aria-label={t('home.tipsNext')}
                         title={t('home.tipsNext')}
                       >
-                        <Icon name="refresh" size={14} />
+                        <Icon name="refresh" size={16} />
                       </button>
                     </div>
                     <HomeTypedText text={homeTip} className="home-tip-text" />
-                    <span className="home-tip-progress" aria-hidden="true" />
+                    <span key={homeTip} className="home-tip-progress" aria-hidden="true" />
                   </div>
                 )}
                 {selected && (
@@ -1684,7 +1753,6 @@ function LauncherApp() {
                       </Btn>
                     )}
                     <Btn
-                      variant="primary"
                       size="lg"
                       className="home-launch-btn"
                       disabled={launching !== null || selectedRunning}
@@ -1951,7 +2019,9 @@ function SteamNews({
   apps,
   selected,
   lastPlayed,
+  visible,
 }: {
+  visible: boolean
   apps: LauncherApp[]
   selected: LauncherApp | null
   lastPlayed: string | undefined
@@ -2027,10 +2097,16 @@ function SteamNews({
     groups.findIndex(([name]) => name === (chosen ?? lastPlayed)),
   )
   const start = Math.max(0, Math.min(Math.floor(index / 7) * 7, groups.length - 7))
-  const { cardRef, previous, begin, cancel } = useNewsTurn(expanded, index - start)
+  const loading = pendingNews && apps.length > 0
+  const { cardRef, previous, begin, cancel } = useNewsTurn(
+    expanded,
+    index - start,
+    visible && (loading || groups.length > 0),
+  )
   if (!groups.length)
-    return pendingNews && apps.length ? (
+    return loading ? (
       <section
+        ref={cardRef}
         className="steam-news news-loading"
         aria-busy="true"
         aria-label={t('home.loadingNews')}
@@ -2323,7 +2399,7 @@ function HomeWelcome({ name, hasHistory }: { name: string; hasHistory: boolean }
             title={t(`home.${key}`)}
             aria-label={t(`home.${key}`)}
             onClick={() =>
-              void projectOpen(key === 'issues').catch((error) =>
+              void projectOpen(key).catch((error) =>
                 notify(
                   t(
                     error instanceof IpcError && error.code === 'PROJECT_OPEN_FAILED'
@@ -2369,36 +2445,66 @@ function HomeTypedText({
   )
 }
 
-/** 首页品牌区随页面整体滑入，切换游戏时单独更新标题和副标题。 */
-function HomeMark({
-  title,
-  tagline,
-  isGame,
-  isModsOpen,
-  executablePath,
-  locale,
-  version,
-}: {
+interface HomeMarkProps {
   title: string
   tagline: string
   isGame: boolean
-  isModsOpen: boolean
   executablePath: string | null
   locale: string
   version: string | null | undefined
-}) {
+}
+
+type GameLogo = { url: string; bounds: NonNullable<ReturnType<typeof measureLogo>> }
+
+function HomeMark({ executablePath, locale, ...copy }: HomeMarkProps) {
+  // 读取完成前保留网格位置，避免先画文字再换成不同高度的标题图。
+  const [logo, setLogo] = useState<GameLogo | null | undefined>(executablePath ? undefined : null)
+  useEffect(() => {
+    if (!executablePath) return
+    let cancelled = false
+    let url: string | undefined
+    async function readLogo(path: string): Promise<GameLogo | null> {
+      const file = await loadGameLogo(path, locale)
+      if (!file || cancelled) return null
+      url = URL.createObjectURL(file)
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      if (cancelled) return null
+      const bounds = measureLogo(image)
+      return bounds ? { url, bounds } : null
+    }
+    void readLogo(executablePath)
+      .catch((error) => {
+        if (!cancelled) console.warn('读取游戏标题图失败', error)
+        return null
+      })
+      .then((result) => {
+        if (!cancelled) setLogo(result)
+      })
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [executablePath, locale])
+  if (logo === undefined) return <div className="home-mark" aria-busy="true" />
+  return <HomeMarkContent {...copy} logo={logo} />
+}
+
+function HomeMarkContent({
+  title,
+  tagline,
+  isGame,
+  version,
+  logo,
+}: Omit<HomeMarkProps, 'executablePath' | 'locale'> & { logo: GameLogo | null }) {
   const titleRef = useTitleChars(title)
   const taglineRef = useTaglineChars(tagline)
   return (
     <div className="home-mark" data-layout-motion={isGame ? '' : undefined}>
       {!isGame && <span className="home-star" aria-hidden="true" />}
-      {executablePath ? (
-        <HomeGameHeading
-          key={JSON.stringify([executablePath, locale, title, isModsOpen])}
-          title={title}
-          executablePath={executablePath}
-          locale={locale}
-        />
+      {isGame ? (
+        <HomeGameHeading title={title} logo={logo} />
       ) : (
         <h1 ref={titleRef}>{homeTitleCharacters(title)}</h1>
       )}
@@ -2423,74 +2529,16 @@ function homeTitleCharacters(title: string) {
   ))
 }
 
-function HomeGameHeading({
-  title,
-  executablePath,
-  locale,
-}: {
-  title: string
-  executablePath: string
-  locale: string
-}) {
-  const [logo, setLogo] = useState<{
-    url: string
-    bounds: NonNullable<ReturnType<typeof measureLogo>>
-  } | null>(null)
-  const [isTitleComplete, setIsTitleComplete] = useState(false)
-  const [isTitleHidden, setIsTitleHidden] = useState(false)
-  const onTitleDone = useCallback(() => setIsTitleComplete(true), [])
-  const titleRef = useTitleChars(title, onTitleDone)
-  const titleTextRef = useRef<HTMLSpanElement>(null)
-  const logoRef = useRef<HTMLSpanElement>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    let url: string | null = null
-    async function loadLogo() {
-      try {
-        const file = await loadGameLogo(executablePath, locale)
-        if (!file || cancelled) return
-        url = URL.createObjectURL(file)
-        const image = new Image()
-        image.src = url
-        await image.decode()
-        if (cancelled) return
-        const bounds = measureLogo(image)
-        if (bounds) setLogo({ url, bounds })
-      } catch (error) {
-        if (!cancelled) console.warn('读取游戏标题图失败', error)
-      }
-    }
-    void loadLogo()
-    return () => {
-      cancelled = true
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [executablePath, locale])
-  const visibleLogo = isTitleComplete ? logo : null
-  useLayoutEffect(() => {
-    const text = titleTextRef.current
-    const image = logoRef.current
-    if (!visibleLogo || !text || !image) return
-    const titleExit = playExit(text, 'fade', { onDone: () => setIsTitleHidden(true) })
-    const logoEnter = playEnter(image, 'rise')
-    return () => {
-      titleExit.kill()
-      logoEnter.kill()
-    }
-  }, [visibleLogo])
-
+function HomeGameHeading({ title, logo }: { title: string; logo: GameLogo | null }) {
+  const ref = useEnter<HTMLHeadingElement>('homeAction')
   return (
-    <h1 ref={titleRef} className="home-game-heading" aria-label={title}>
-      {!isTitleHidden && (
-        <span ref={titleTextRef} className="home-game-title-text" aria-hidden={!!visibleLogo}>
-          {homeTitleCharacters(title)}
+    <h1 ref={ref} className="home-game-heading" aria-label={title}>
+      {logo ? (
+        <span className="home-game-logo-heading">
+          <HomeGameLogo title={title} {...logo} />
         </span>
-      )}
-      {visibleLogo && (
-        <span ref={logoRef} className="home-game-logo-heading">
-          <HomeGameLogo title={title} url={visibleLogo.url} bounds={visibleLogo.bounds} />
-        </span>
+      ) : (
+        title
       )}
     </h1>
   )
@@ -2529,7 +2577,7 @@ function HomeGameLogo({
 }
 
 function HomeVersion({ version }: { version: string }) {
-  const ref = useEnter<HTMLDivElement>('page')
+  const ref = useEnter<HTMLDivElement>('homeAction')
   return (
     <div ref={ref} className="home-version">
       {version}

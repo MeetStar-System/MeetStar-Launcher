@@ -22,7 +22,6 @@
     background var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease),
-    border-radius var(--dur-press) var(--ease),
     transform var(--dur-press) var(--ease-spring);
 }
 
@@ -31,11 +30,8 @@
   border-color: var(--line-strong);
 }
 
-/* 按下是「压下去」而不是「挪一下」：位移会带来 1px 抖动，缩放只影响自身。
-   圆角同时从 8 收到 6，替代整块放大——形状过渡比缩放更像实体按键 */
 .btn:active {
   transform: scale(0.985);
-  border-radius: 6px;
   background: var(--face-active);
 }
 
@@ -86,7 +82,7 @@
   --btn-h: 26px;
   padding: 0 9px;
   font-size: var(--fs-meta);
-  border-radius: 6px;
+  border-radius: var(--r-control);
 }
 
 .btn-lg {
@@ -107,7 +103,7 @@
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 6px;
+  border-radius: var(--r-control);
   color: var(--ink-3);
   transition:
     background var(--dur-fast) var(--ease),
@@ -380,7 +376,7 @@
   z-index: 60;
   min-width: 168px;
   padding: 5px;
-  border-radius: var(--r-control);
+  border-radius: var(--r-panel);
   border: 1px solid var(--line-strong);
   background-color: var(--pop-fill);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
@@ -402,7 +398,7 @@
   width: 100%;
   height: var(--h-menu-item);
   padding: 0 9px;
-  border-radius: 6px;
+  border-radius: var(--r-menu-item);
   color: var(--ink-2);
   font-size: var(--fs-sm);
   text-align: left;
@@ -463,7 +459,7 @@
   gap: var(--sp-3);
   max-width: 460px;
   padding: 9px 10px 9px 14px;
-  border-radius: 999px;
+  border-radius: var(--r-panel);
   border: 1px solid var(--line-strong);
   background-color: var(--pop-fill);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
@@ -496,7 +492,7 @@
   font-size: var(--fs-sm);
   font-weight: 600;
   padding: 2px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-control);
 }
 
 .snackbar-action:hover {
@@ -512,7 +508,8 @@
   width: 34px;
   height: 20px;
   flex: none;
-  border-radius: 999px;
+  border-radius: var(--r-track);
+  corner-shape: round;
   background: var(--line-strong);
   border: 0;
   padding: 0;
@@ -539,7 +536,7 @@
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--r-emblem);
   border: 1px solid var(--line-strong);
   background: var(--face-active);
   color: var(--ink-2);
@@ -565,7 +562,7 @@
   z-index: 90;
   max-width: 280px;
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-control);
   border: 1px solid var(--line-strong);
   background: var(--raised);
   color: var(--ink);
@@ -602,7 +599,7 @@
   position: absolute;
   inset: var(--seg-inset) auto var(--seg-inset) var(--seg-inset);
   width: calc((100% - 2 * var(--seg-inset)) / var(--seg-count));
-  border-radius: 5px;
+  border-radius: var(--r-segment);
   background: color-mix(in srgb, var(--accent) 15%, var(--pane-solid));
   transform: translateX(calc(100% * var(--seg-index)));
   transition: transform var(--dur-enter) var(--ease-swift);
@@ -614,7 +611,7 @@
   min-width: 0;
   min-height: 30px;
   padding: 4px 14px;
-  border-radius: 5px;
+  border-radius: var(--r-segment);
   color: var(--ink-2);
   font-size: 13px;
   font-weight: 500;
@@ -651,6 +648,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--raised);
   transition: transform var(--dur-fast) var(--ease-spring);
 }
@@ -717,19 +715,19 @@ button.switch {
 .skeleton--text {
   width: 72px;
   height: 12px;
-  border-radius: 4px;
+  border-radius: var(--r-emblem);
 }
 
 .skeleton--title {
   width: 180px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--r-control);
 }
 
 .skeleton--line {
   width: 100%;
   height: 14px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
 }
 
 .skeleton--block {
@@ -748,6 +746,7 @@ button.switch {
   width: 40px;
   height: 40px;
   border-radius: 50%;
+  corner-shape: round;
 }
 
 .skeleton-group {

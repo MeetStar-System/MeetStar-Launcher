@@ -102,3 +102,13 @@ pub async fn save_modpack(app: &AppHandle) -> Option<String> {
         .blocking_save_file()
         .map(|path| path.to_string())
 }
+
+/// 用户取消时返回空值，导出入口跳过写入。
+pub async fn save_log(app: &AppHandle, name: &str) -> Option<String> {
+    app.dialog()
+        .file()
+        .set_title("导出日志")
+        .set_file_name(name)
+        .blocking_save_file()
+        .map(|p| p.to_string())
+}

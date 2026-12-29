@@ -82,3 +82,34 @@
   font-family: inherit;
   text-align: center;
 }
+
+.log-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: var(--sp-3);
+  align-items: center;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.log-total {
+  margin-inline-end: auto;
+}
+.log-file p,
+.log-file span,
+.log-total {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.log-confirm {
+  overflow-wrap: anywhere;
+}
+.log-confirm p {
+  max-height: 120px;
+  overflow: auto;
+  margin: var(--sp-2) 0;
+}
+.log-toolbar button[aria-pressed='true'] {
+  color: var(--accent-text);
+  background: var(--face-hover);
+}

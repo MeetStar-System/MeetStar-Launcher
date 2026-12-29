@@ -57,6 +57,7 @@
 }
 
 .plugin-perm-row {
+  border-radius: var(--r-control);
   display: flex;
   align-items: center;
   gap: var(--sp-3);
