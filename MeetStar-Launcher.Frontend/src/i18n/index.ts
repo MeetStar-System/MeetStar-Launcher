@@ -1,4 +1,4 @@
-import zhCN from './locales/zh-CN'
+import zhCN, { workshopTagLabels } from './locales/zh-CN'
 import enUS from './locales/en-US'
 
 /**
@@ -48,6 +48,12 @@ function lookup(locale: AppLocale, key: string): string {
 
 export function translate(locale: AppLocale, key: string): string {
   return lookup(locale, key) || lookup('en-US', key) || key
+}
+
+/** 翻译工坊标签的显示名称。未收录的标签使用 Steam 原文。 */
+export function workshopTagLabel(locale: AppLocale, tag: string): string {
+  const key = tag.trim().toLowerCase()
+  return locale === 'zh-CN' && Object.hasOwn(workshopTagLabels, key) ? workshopTagLabels[key] : tag
 }
 
 /** 切换界面语言：更新记忆项、localStorage 与 <html lang>，组件经 useLocale 订阅 */

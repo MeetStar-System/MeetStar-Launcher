@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import zhCN from './locales/zh-CN'
 import enUS from './locales/en-US'
+import { workshopTagLabel } from './index'
 
 /** 把嵌套语言包拍平成 `a.b.c` 形式的 key 列表 */
 function flatten(source: Record<string, unknown>, prefix = ''): string[] {
@@ -34,4 +35,12 @@ describe('语言包', () => {
       expect(empties, `${locale} 的空文案`).toEqual([])
     }
   })
+})
+
+it('工坊标签按语言显示并保留未翻译的原值', () => {
+  expect(workshopTagLabel('zh-CN', 'events')).toBe('事件')
+  expect(workshopTagLabel('zh-CN', 'Water & Sewage')).toBe('供水与排污')
+  expect(workshopTagLabel('zh-CN', '3.0.11')).toBe('3.0.11')
+  expect(workshopTagLabel('zh-CN', 'constructor')).toBe('constructor')
+  expect(workshopTagLabel('en-US', 'Gameplay')).toBe('Gameplay')
 })

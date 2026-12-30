@@ -6,6 +6,7 @@ import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import ImageViewer from '../../components/ui/ImageViewer'
 import RefreshIcon from '../../components/ui/RefreshIcon'
+import { workshopTagLabel } from '../../i18n'
 import { useLocale } from '../../i18n/react'
 import { playEnter, playExit, playStaggerEnter } from '../../motion'
 import WorkshopPreview from './WorkshopPreview'
@@ -337,7 +338,7 @@ export default function WorkshopDetail({
           {item.tags.length > 0 && (
             <div className="workshop-tags">
               {item.tags.map((tag) => (
-                <span key={tag}>{tag}</span>
+                <span key={tag}>{workshopTagLabel(locale, tag)}</span>
               ))}
             </div>
           )}

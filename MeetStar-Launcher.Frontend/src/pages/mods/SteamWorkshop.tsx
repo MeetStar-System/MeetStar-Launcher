@@ -20,6 +20,7 @@ import {
 import { IpcError, IpcErrorCode } from '../../api/ipc'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
+import { workshopTagLabel } from '../../i18n'
 import { useLocale } from '../../i18n/react'
 import {
   playEnter,
@@ -117,7 +118,7 @@ export default function SteamWorkshop({
   errorMessage,
   onSubscribed,
 }: Props) {
-  const { t } = useLocale()
+  const { t, locale } = useLocale()
   const [request, setRequest] = useState<WorkshopSearch>(() =>
     supported ? workshopFilters(game) : initial,
   )
@@ -312,7 +313,7 @@ export default function SteamWorkshop({
   function status(item: WorkshopItem) {
     if (installed.get('steam:' + item.id)?.isAvailable) return t('workshop.installed')
     if (isSubscribed(item)) return t('workshop.waiting')
-    return item.tags[0] ?? ''
+    return workshopTagLabel(locale, item.tags[0] ?? '')
   }
   const pages = Math.max(1, Math.min(1000, Math.ceil((result?.total ?? 0) / 50)))
   const tags = new Set(result?.items.flatMap((item) => item.tags) ?? [])
@@ -361,7 +362,9 @@ export default function SteamWorkshop({
             value={request.tag}
             options={[
               { value: '', label: t('workshop.tags') },
-              ...[...tags].sort().map((value) => ({ value, label: value })),
+              ...[...tags]
+                .map((value) => ({ value, label: workshopTagLabel(locale, value) }))
+                .sort((a, b) => a.label.localeCompare(b.label, locale)),
             ]}
             onChange={(tag) => run({ ...request, tag, page: 1 })}
           />
