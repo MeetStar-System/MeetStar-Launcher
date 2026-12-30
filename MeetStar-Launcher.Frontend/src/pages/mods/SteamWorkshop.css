@@ -206,13 +206,6 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.mods-detail .workshop-preview {
-  aspect-ratio: 1.55;
-  margin-top: var(--sp-4);
-}
-.mods-detail .workshop-preview img {
-  object-fit: contain;
-}
 .workshop-description {
   white-space: pre-wrap;
   padding-top: var(--sp-3);

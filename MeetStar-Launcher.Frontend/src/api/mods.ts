@@ -237,6 +237,18 @@ export function exportModpack(
 
 /** 工坊返回的公开信息，订阅与安装分别由 Steam 和本机扫描判定。 */
 export interface WorkshopItem {
+  details?: {
+    ownerId: string | null
+    created: number
+    size: number | null
+    votesUp: number
+    votesDown: number
+    subscribers: number | null
+    favorites: number | null
+    visitors: number | null
+    previews: string[]
+    children: string[]
+  }
   id: string
   title: string
   description: string

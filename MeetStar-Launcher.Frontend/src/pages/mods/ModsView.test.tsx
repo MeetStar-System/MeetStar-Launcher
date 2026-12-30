@@ -1,5 +1,5 @@
 import { useInstallQueue } from './installQueue'
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { installMockHost } from '../../api/mock'
@@ -757,9 +757,12 @@ async function renderWorkshop(supported = true, game = 'Hearts of Iron IV') {
   const host = document.createElement('div')
   const root = createRoot(host)
   const onSubscribed = vi.fn()
-  await act(async () => {
-    root.render(
+  function Browser() {
+    const [selected, setSelected] = useState<api.WorkshopItem | null>(null)
+    return (
       <SteamWorkshop
+        selected={selected}
+        onSelect={setSelected}
         game={game}
         visible
         supported={supported}
@@ -768,9 +771,10 @@ async function renderWorkshop(supported = true, game = 'Hearts of Iron IV') {
         locked={false}
         errorMessage={String}
         onSubscribed={onSubscribed}
-      />,
+      />
     )
-  })
+  }
+  await act(async () => root.render(<Browser />))
   async function search(query: string) {
     const input = host.querySelector('input')!
     await act(async () => {
@@ -983,5 +987,68 @@ it('整合包补全先预览，跨游戏保留选择，重试只提交失败项'
     load.mockRestore()
     sync.mockRestore()
     send.mockRestore()
+  }
+})
+
+it('详情保留工坊快照，失败重试按编号补全且不触发订阅', async () => {
+  const entry = {
+    id: '12345',
+    title: 'Demo',
+    description: '[b]Overview[/b] <script>test</script>',
+    preview: null,
+    tags: ['History'],
+    updated: 1700000000,
+    subscribed: false,
+  }
+  const query = vi
+    .spyOn(api, 'searchWorkshop')
+    .mockResolvedValueOnce({ items: [entry], total: 1 })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({
+      items: [
+        {
+          ...entry,
+          details: {
+            ownerId: '12345678901234567',
+            created: 1680000000,
+            size: 1048576,
+            votesUp: 9,
+            votesDown: 1,
+            subscribers: 17,
+            visitors: 30,
+            favorites: 0,
+            children: ['456'],
+            previews: [],
+          },
+        },
+      ],
+      total: 1,
+    })
+  const subscribe = vi.spyOn(api, 'subscribeMod').mockResolvedValue(['12345'])
+  const view = await renderWorkshop(true, 'Detail test')
+  try {
+    await act(async () => view.host.querySelector<HTMLButtonElement>('.workshop-show')!.click())
+    const detail = view.host.querySelector('.workshop-detail')!
+    expect(detail.querySelector('h2')?.textContent).toBe('Demo')
+    expect(detail.querySelector('.workshop-description strong')?.textContent).toBe('Overview')
+    expect(detail.querySelector('script')).toBeNull()
+    expect(detail.querySelector('[role="alert"]')).not.toBeNull()
+    await act(async () => detail.querySelector<HTMLButtonElement>('[role="alert"] button')!.click())
+    expect(query).toHaveBeenLastCalledWith(
+      'Detail test',
+      expect.objectContaining({ query: '12345', page: 1 }),
+    )
+    expect(detail.querySelector('.workshop-rating strong')?.textContent).toBe('90%')
+    expect(detail.querySelector('.workshop-info')?.textContent).toContain('12345678901234567')
+    expect(detail.querySelector('.workshop-related')?.textContent).toContain('456')
+    expect(subscribe).not.toHaveBeenCalled()
+    await act(async () =>
+      detail.querySelector<HTMLButtonElement>('.workshop-acquire button')!.click(),
+    )
+    expect(subscribe).toHaveBeenCalledWith('Detail test', '12345')
+  } finally {
+    await view.close()
+    subscribe.mockRestore()
+    query.mockRestore()
   }
 })

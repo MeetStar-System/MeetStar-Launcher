@@ -6,10 +6,10 @@ import { WorkshopCache } from '../../api/workshopCache'
 import { Skeleton } from '../../components/ui/Skeleton'
 import { rememberWorkshop, workshopFilters, workshopScroll } from './modFilters'
 import type { useInstallQueue } from './installQueue'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import WorkshopDetail from './WorkshopDetail'
+import Preview from './WorkshopPreview'
 import {
-  loadWorkshopPreview,
   lookupWorkshop,
   openModPage,
   searchWorkshop,
@@ -21,12 +21,14 @@ import { IpcError, IpcErrorCode } from '../../api/ipc'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { useLocale } from '../../i18n/react'
-import { playEnter, useEnter, useForceMountPresence, useSkeletonPulse } from '../../motion'
+import { playEnter, useEnter, useSkeletonPulse } from '../../motion'
 import type { InstalledMod } from '../../types'
 import { workshopItemId } from './workshopItemId'
 import './SteamWorkshop.css'
 
 interface Props {
+  selected: WorkshopItem | null
+  onSelect: (item: WorkshopItem | null) => void
   game: string
   toolbar?: HTMLDivElement | null
   queue?: ReturnType<typeof useInstallQueue>
@@ -37,60 +39,6 @@ interface Props {
   locked: boolean
   errorMessage: (error: unknown) => string
   onSubscribed: (ids: string[]) => void
-}
-
-function Preview({ item }: { item: WorkshopItem }) {
-  const frame = useRef<HTMLSpanElement>(null)
-  const url = item.preview
-  const [src, setSrc] = useState<string | null>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
-  useEffect(() => {
-    const element = frame.current
-    if (!url || !element) return
-    let disposed = false
-    let objectUrl: string | undefined
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return
-        observer.disconnect()
-        void loadWorkshopPreview(url)
-          .then((value) => {
-            if (disposed) {
-              URL.revokeObjectURL(value)
-              return
-            }
-            objectUrl = value
-            setSrc(value)
-          })
-          .catch((error) => {
-            if (disposed) return
-            setStatus('failed')
-            console.warn('工坊预览图读取失败', error)
-          })
-      },
-      { rootMargin: '120px' },
-    )
-    observer.observe(element)
-    return () => {
-      disposed = true
-      observer.disconnect()
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [url])
-  return (
-    <span ref={frame} className="workshop-preview" aria-hidden="true">
-      {(!url || status === 'failed') && Array.from(item.title)[0]}
-      {url && status === 'loading' && <Skeleton shape="block" height="100%" />}
-      {src && status !== 'failed' && (
-        <img
-          alt=""
-          src={src}
-          onLoad={() => setStatus('ready')}
-          onError={() => setStatus('failed')}
-        />
-      )}
-    </span>
-  )
 }
 
 function SubscribedIcon() {
@@ -151,6 +99,8 @@ function WorkshopSkeleton() {
 /** 工坊浏览条件只在当前游戏内保留。查询失败仍可通过编号查看公开条目或打开 Steam。 */
 export default function SteamWorkshop({
   game,
+  selected,
+  onSelect,
   toolbar,
   queue,
   visible,
@@ -161,7 +111,7 @@ export default function SteamWorkshop({
   errorMessage,
   onSubscribed,
 }: Props) {
-  const { t, locale } = useLocale()
+  const { t } = useLocale()
   const [request, setRequest] = useState<WorkshopSearch>(() =>
     supported ? workshopFilters(game) : initial,
   )
@@ -187,12 +137,14 @@ export default function SteamWorkshop({
   const [validation, setValidation] = useState('')
   const [actionError, setActionError] = useState('')
   const [pending, setPending] = useState<string | null>(null)
-  const [selected, setSelected] = useState<WorkshopItem | null>(null)
-  const [open, setOpen] = useState(false)
-  const [hidden, drawerRef] = useForceMountPresence(open, 'drawer')
-  const [shadeHidden, shadeRef] = useForceMountPresence(open, 'scrim')
   const trigger = useRef<HTMLButtonElement | null>(null)
   const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (selected || !visible || !trigger.current) return
+    trigger.current.focus({ preventScroll: true })
+    trigger.current = null
+    if (list.current) list.current.scrollTop = workshopScroll(game)
+  }, [game, selected, visible])
   const direct = workshopItemId(request.query)
   const busy = locked || pending !== null
   // 订阅变化由父列表即时反映，避免每次订阅都重载整个网格。
@@ -316,22 +268,22 @@ export default function SteamWorkshop({
     setActionError('')
     void openModPage(game, 'steam', id).catch((error) => setActionError(errorMessage(error)))
   }
-  const external = !supported || result?.external
+  const external = !supported || !!result?.external
   function isSubscribed(item: WorkshopItem) {
     // 查询之后的订阅和退订会更新父级列表，切回工坊时仍保留搜索结果。
     if (subscriptionKey !== querySubscriptions && subscriptions)
       return subscriptions.includes(item.id)
     return item.subscribed
   }
-  function action(item: WorkshopItem) {
+  function action(item: WorkshopItem, prominent = false) {
     if (external) return <Btn onClick={() => platform(item.id)}>{t('workshop.open')}</Btn>
     const subscribed = isSubscribed(item)
     const loading = pending === item.id
     return (
       <Btn
-        size="sm"
-        variant="ghost"
-        className="workshop-subscribe"
+        size={prominent ? 'md' : 'sm'}
+        variant={prominent && !subscribed ? 'primary' : 'ghost'}
+        className={prominent ? undefined : 'workshop-subscribe'}
         aria-live="polite"
         aria-busy={loading}
         disabled={busy || subscribed}
@@ -428,152 +380,118 @@ export default function SteamWorkshop({
     </form>
   )
   return (
-    <section hidden={!visible} className="workshop">
-      {visible && (toolbar ? createPortal(tools, toolbar) : tools)}
-      {validation && <p role="alert">{t(validation)}</p>}
-      {actionError && !open && (
-        <p className="mods-notice mods-error" role="alert">
-          {actionError}
-        </p>
+    <>
+      {visible && selected && (
+        <WorkshopDetail
+          key={selected.id}
+          game={game}
+          snapshot={selected}
+          external={external}
+          action={(item) => action(item, true)}
+          actionError={actionError}
+          openItem={platform}
+        />
       )}
-      {external && <p className="mods-notice">{t('workshop.unavailable')}</p>}
-      {failure && failure !== 'workshop.failed' && (
-        <div className="mods-notice" role="alert">
-          {t(failure)}{' '}
-          <Btn onClick={refresh}>
-            <RefreshIcon />
-            {t('workshop.retry')}
-          </Btn>
-        </div>
-      )}
-      <div
-        className="workshop-results"
-        aria-busy={visible && !result && !idle && !failure}
-        ref={list}
-        onScroll={(event) => {
-          if (result && visible) workshopScroll(game, event.currentTarget.scrollTop)
-        }}
-      >
-        {(failure === 'workshop.failed' || retrying) && (
-          <WorkshopOffline retrying={retrying} refresh={refresh} />
+      <section hidden={!visible || !!selected} className="workshop">
+        {visible && !selected && (toolbar ? createPortal(tools, toolbar) : tools)}
+        {validation && <p role="alert">{t(validation)}</p>}
+        {actionError && !selected && (
+          <p className="mods-notice mods-error" role="alert">
+            {actionError}
+          </p>
         )}
-        {visible && !result && !idle && !failure && !retrying && (
-          <>
-            <span className="workshop-loading" role="status">
-              {t('workshop.loading')}
-            </span>
-            <WorkshopSkeleton />
-          </>
+        {external && <p className="mods-notice">{t('workshop.unavailable')}</p>}
+        {failure && failure !== 'workshop.failed' && (
+          <div className="mods-notice" role="alert">
+            {t(failure)}{' '}
+            <Btn onClick={refresh}>
+              <RefreshIcon />
+              {t('workshop.retry')}
+            </Btn>
+          </div>
         )}
-        {result?.items.length === 0 && <p className="mods-empty">{t('workshop.empty')}</p>}
-        {result?.items.map((item) => (
-          <article key={item.id} className="workshop-card">
-            {queue &&
-              !external &&
-              !isSubscribed(item) &&
-              !installed.get('steam:' + item.id)?.isAvailable && (
-                <label className="workshop-choice">
-                  <input
-                    type="checkbox"
-                    disabled={busy}
-                    aria-label={t('workshop.select', { name: item.title })}
-                    checked={queue.items.some((choice) => choice.id === item.id)}
-                    onChange={(event) =>
-                      event.target.checked ? queue.add([item]) : queue.remove(item.id)
-                    }
-                  />
-                  <span aria-hidden="true">
-                    <Icon name="check" size={16} />
-                  </span>
-                </label>
-              )}
-            <button
-              aria-haspopup="dialog"
-              className="workshop-show"
-              onClick={(event) => {
-                trigger.current = event.currentTarget
-                setSelected(item)
-                setOpen(true)
-              }}
-            >
-              <Preview key={item.preview} item={item} />
-              <strong title={item.title}>{item.title}</strong>
-            </button>
-            <div className="workshop-card-actions">
-              <span>{status(item)}</span>
-              {action(item)}
-            </div>
-          </article>
-        ))}
-      </div>
-      {pages > 1 && (
-        <div className="workshop-pages">
-          <Btn
-            variant="ghost"
-            size="sm"
-            disabled={request.page === 1}
-            onClick={() => run({ ...request, page: request.page - 1 })}
-          >
-            {t('workshop.previous')}
-          </Btn>
-          {t('workshop.pages', { page: request.page, pages })}
-          <Btn
-            variant="ghost"
-            size="sm"
-            disabled={request.page >= pages}
-            onClick={() => run({ ...request, page: request.page + 1 })}
-          >
-            {t('workshop.next')}
-          </Btn>
-        </div>
-      )}
-      {selected && (!hidden || !shadeHidden) && (
-        <Dialog.Root open={open} onOpenChange={setOpen}>
-          <Dialog.Portal forceMount>
-            <Dialog.Overlay
-              forceMount
-              hidden={shadeHidden}
-              ref={shadeRef}
-              className="mods-detail-shade"
-            />
-            <Dialog.Content
-              forceMount
-              hidden={hidden}
-              ref={drawerRef}
-              className="mods-detail"
-              onCloseAutoFocus={(event) => {
-                event.preventDefault()
-                trigger.current?.focus({ preventScroll: true })
-              }}
-            >
-              <div className="mods-detail-head">
-                <strong>{t('workshop.tab')}</strong>
-                <Dialog.Close className="icon-btn" aria-label={t('common.close')}>
-                  <Icon name="x" />
-                </Dialog.Close>
-              </div>
-              <Preview key={selected.preview} item={selected} />
-              <Dialog.Title>{selected.title}</Dialog.Title>
-              <p>{selected.tags.join(' · ')}</p>
-              {!!selected.updated && (
-                <p>
-                  {t('workshop.updated', {
-                    date: new Date(selected.updated * 1000).toLocaleDateString(locale),
-                  })}
-                </p>
-              )}
+        <div
+          className="workshop-results"
+          aria-busy={visible && !result && !idle && !failure}
+          ref={list}
+          onScroll={(event) => {
+            if (result && visible && !selected) workshopScroll(game, event.currentTarget.scrollTop)
+          }}
+        >
+          {(failure === 'workshop.failed' || retrying) && (
+            <WorkshopOffline retrying={retrying} refresh={refresh} />
+          )}
+          {visible && !result && !idle && !failure && !retrying && (
+            <>
+              <span className="workshop-loading" role="status">
+                {t('workshop.loading')}
+              </span>
+              <WorkshopSkeleton />
+            </>
+          )}
+          {result?.items.length === 0 && <p className="mods-empty">{t('workshop.empty')}</p>}
+          {result?.items.map((item) => (
+            <article key={item.id} className="workshop-card">
+              {queue &&
+                !external &&
+                !isSubscribed(item) &&
+                !installed.get('steam:' + item.id)?.isAvailable && (
+                  <label className="workshop-choice">
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      aria-label={t('workshop.select', { name: item.title })}
+                      checked={queue.items.some((choice) => choice.id === item.id)}
+                      onChange={(event) =>
+                        event.target.checked ? queue.add([item]) : queue.remove(item.id)
+                      }
+                    />
+                    <span aria-hidden="true">
+                      <Icon name="check" size={16} />
+                    </span>
+                  </label>
+                )}
+              <button
+                className="workshop-show"
+                onClick={(event) => {
+                  trigger.current = event.currentTarget
+                  setActionError('')
+                  if (list.current) workshopScroll(game, list.current.scrollTop)
+                  onSelect(item)
+                }}
+              >
+                <Preview key={item.preview} item={item} />
+                <strong title={item.title}>{item.title}</strong>
+              </button>
               <div className="workshop-card-actions">
-                {action(selected)}
-                {!external && <Btn onClick={() => platform(selected.id)}>{t('workshop.open')}</Btn>}
+                <span>{status(item)}</span>
+                {action(item)}
               </div>
-              {actionError && <p role="alert">{actionError}</p>}
-              <Dialog.Description className="workshop-description selectable">
-                {selected.description || t('workshop.noDescription')}
-              </Dialog.Description>
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
-      )}
-    </section>
+            </article>
+          ))}
+        </div>
+        {pages > 1 && (
+          <div className="workshop-pages">
+            <Btn
+              variant="ghost"
+              size="sm"
+              disabled={request.page === 1}
+              onClick={() => run({ ...request, page: request.page - 1 })}
+            >
+              {t('workshop.previous')}
+            </Btn>
+            {t('workshop.pages', { page: request.page, pages })}
+            <Btn
+              variant="ghost"
+              size="sm"
+              disabled={request.page >= pages}
+              onClick={() => run({ ...request, page: request.page + 1 })}
+            >
+              {t('workshop.next')}
+            </Btn>
+          </div>
+        )}
+      </section>
+    </>
   )
 }

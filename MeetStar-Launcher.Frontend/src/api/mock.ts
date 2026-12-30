@@ -448,6 +448,21 @@ function createModHandlers(directory: string) {
           id,
           title: mods.find((mod) => mod.id === 'steam:' + id)?.name ?? 'Workshop example ' + id,
           description: 'Example workshop item',
+          details:
+            query === id
+              ? {
+                  ownerId: '10000000000000000',
+                  created: 1680000000,
+                  size: 21848705,
+                  votesUp: 87,
+                  votesDown: 3,
+                  subscribers: 3200,
+                  favorites: 127,
+                  visitors: 42630,
+                  previews: [],
+                  children: id === '1001' ? ['1002'] : [],
+                }
+              : undefined,
           tags: [index % 2 ? 'Map' : 'Gameplay'],
           preview: null,
           updated: 1700000000 + index,

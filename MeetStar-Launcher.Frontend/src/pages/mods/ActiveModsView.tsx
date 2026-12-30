@@ -29,6 +29,7 @@ import {
   removeMod,
   subscribeMod,
   type ActiveMods,
+  type WorkshopItem,
 } from '../../api/mods'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
@@ -87,6 +88,7 @@ function CurrentMods({
   const browsing = tab === 'mods' || tab === 'enabled'
   const packsOpen = tab === 'packs'
   const workshopOpen = tab === 'workshop'
+  const [workshopDetail, setWorkshopDetail] = useState<WorkshopItem | null>(null)
   const [removal, setRemoval] = useState<{
     id: string
     name: string
@@ -172,7 +174,7 @@ function CurrentMods({
     function escape(event: KeyboardEvent) {
       if (
         removal ||
-        document.querySelector('.mods-detail') ||
+        document.querySelector('.mods-detail, .dialog:not([hidden])') ||
         event.key !== 'Escape' ||
         event.defaultPrevented ||
         document.querySelector('.mods-menu[data-state="open"]')
@@ -180,13 +182,14 @@ function CurrentMods({
         return
       event.preventDefault()
       if (!applying.current) {
-        if (tab !== 'mods') onTab('mods')
+        if (workshopDetail) setWorkshopDetail(null)
+        else if (tab !== 'mods') onTab('mods')
         else onBack()
       }
     }
     document.body.addEventListener('keydown', escape)
     return () => document.body.removeEventListener('keydown', escape)
-  }, [onBack, removal, tab, onTab])
+  }, [onBack, removal, tab, onTab, workshopDetail])
 
   async function perform(action: () => Promise<void>) {
     if (applying.current) return
@@ -571,13 +574,15 @@ function CurrentMods({
         <Btn
           variant="ghost"
           disabled={busy}
-          onClick={() => (tab !== 'mods' ? onTab('mods') : onBack())}
-          aria-label={t('mods.close')}
+          onClick={() =>
+            workshopDetail ? setWorkshopDetail(null) : tab !== 'mods' ? onTab('mods') : onBack()
+          }
+          aria-label={t(workshopDetail ? 'workshop.back' : 'mods.close')}
         >
           <Icon name="chevron-right" className="mods-back-icon" size={17} />
         </Btn>
         <div className="mods-heading-copy">
-          <h1 className="page-title">{t('mods.title')}</h1>
+          <h1 className="page-title">{t(workshopDetail ? 'workshop.tab' : 'mods.title')}</h1>
           {active && browsing && (
             <Menu.Root>
               <Menu.Trigger className="btn btn-ghost mods-pack" disabled={locked}>
@@ -626,7 +631,9 @@ function CurrentMods({
                 variant="ghost"
                 size="sm"
                 disabled={locked}
-                onClick={() => void openModPage(game, 'steam').catch(setApplyError)}
+                onClick={() =>
+                  void openModPage(game, 'steam', workshopDetail?.id).catch(setApplyError)
+                }
               >
                 <Icon name="brand-steam" />
                 {t('workshop.open')}
@@ -679,110 +686,112 @@ function CurrentMods({
       )}
       {active && (
         <>
-          <div className="mods-toolbar">
-            <div className="mods-tabs" ref={tabs}>
-              <button
-                className="mods-tab"
-                disabled={locked}
-                aria-pressed={tab === 'mods'}
-                onClick={() => onTab('mods')}
-              >
-                {tab === 'mods' && indicator}
-                {t('mods.modsTab')}
-                <span>{allRows.length}</span>
-              </button>
-              <button
-                className="mods-tab mods-enabled-tab"
-                disabled={locked}
-                aria-pressed={tab === 'enabled'}
-                onClick={() => onTab('enabled')}
-              >
-                {tab === 'enabled' && indicator}
-                {t('mods.activeGroup')} <span>{known.length}</span>
-              </button>
-              <button
-                className="mods-tab mods-manage"
-                disabled={locked}
-                aria-pressed={packsOpen}
-                onClick={() => onTab('packs')}
-              >
-                {packsOpen && indicator}
-                {t('mods.packs')}
-                <span>{active.packs.length}</span>
-              </button>
-              <button
-                className="mods-tab"
-                disabled={locked}
-                aria-pressed={workshopOpen}
-                onClick={() => onTab('workshop')}
-              >
-                <Icon name="brand-steam" size={16} />
-                {workshopOpen && indicator}
-                {t('workshop.tab')}
-              </button>
-            </div>
-            {workshopOpen && <div className="workshop-slot" ref={setToolbar} />}
-            {browsing && (
-              <div className="mods-utilities">
-                <input
-                  type="search"
-                  className="mods-search"
-                  aria-label={t('mods.search')}
-                  placeholder={t('mods.search')}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                <Select
-                  label={t('mods.allSources')}
-                  value={source}
-                  onChange={setSource}
-                  options={[
-                    { value: '', label: t('mods.allSources') },
-                    ...(['steam', 'local', 'paradox', 'builtin'] as const)
-                      .filter((key) => key !== 'builtin' || cities)
-                      .map((value) => ({ value, label: t(`mods.source.${value}`) })),
-                  ]}
-                />
-                <Btn
-                  size="sm"
-                  variant="ghost"
+          {!workshopDetail && (
+            <div className="mods-toolbar">
+              <div className="mods-tabs" ref={tabs}>
+                <button
+                  className="mods-tab"
                   disabled={locked}
-                  title={
-                    subscriptions
-                      ? t(synced ? 'mods.synced' : 'mods.cachedCount', {
-                          count: subscriptions.length,
-                        })
-                      : t('mods.noSubscriptions')
-                  }
-                  onClick={() =>
-                    void perform(async () =>
-                      setSynced({
-                        cache: JSON.stringify(active.subscriptions),
-                        ids: await steamSubscriptions(game),
-                      }),
-                    )
-                  }
+                  aria-pressed={tab === 'mods'}
+                  onClick={() => onTab('mods')}
                 >
-                  <Icon name="brand-steam" size={15} />
-                  {t('mods.syncSteam')}
-                </Btn>
-                <Btn
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t('mods.refresh')}
-                  disabled={locked || manualRefresh}
-                  onClick={() => {
-                    setApplyError(null)
-                    setManualRefresh(true)
-                    setGeneration((n) => n + 1)
-                  }}
+                  {tab === 'mods' && indicator}
+                  {t('mods.modsTab')}
+                  <span>{allRows.length}</span>
+                </button>
+                <button
+                  className="mods-tab mods-enabled-tab"
+                  disabled={locked}
+                  aria-pressed={tab === 'enabled'}
+                  onClick={() => onTab('enabled')}
                 >
-                  <RefreshIcon size={15} busy={manualRefresh} />
-                </Btn>
+                  {tab === 'enabled' && indicator}
+                  {t('mods.activeGroup')} <span>{known.length}</span>
+                </button>
+                <button
+                  className="mods-tab mods-manage"
+                  disabled={locked}
+                  aria-pressed={packsOpen}
+                  onClick={() => onTab('packs')}
+                >
+                  {packsOpen && indicator}
+                  {t('mods.packs')}
+                  <span>{active.packs.length}</span>
+                </button>
+                <button
+                  className="mods-tab"
+                  disabled={locked}
+                  aria-pressed={workshopOpen}
+                  onClick={() => onTab('workshop')}
+                >
+                  <Icon name="brand-steam" size={16} />
+                  {workshopOpen && indicator}
+                  {t('workshop.tab')}
+                </button>
               </div>
-            )}
-          </div>
-          {active.warnings.length > 0 && (
+              {workshopOpen && <div className="workshop-slot" ref={setToolbar} />}
+              {browsing && (
+                <div className="mods-utilities">
+                  <input
+                    type="search"
+                    className="mods-search"
+                    aria-label={t('mods.search')}
+                    placeholder={t('mods.search')}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <Select
+                    label={t('mods.allSources')}
+                    value={source}
+                    onChange={setSource}
+                    options={[
+                      { value: '', label: t('mods.allSources') },
+                      ...(['steam', 'local', 'paradox', 'builtin'] as const)
+                        .filter((key) => key !== 'builtin' || cities)
+                        .map((value) => ({ value, label: t(`mods.source.${value}`) })),
+                    ]}
+                  />
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    disabled={locked}
+                    title={
+                      subscriptions
+                        ? t(synced ? 'mods.synced' : 'mods.cachedCount', {
+                            count: subscriptions.length,
+                          })
+                        : t('mods.noSubscriptions')
+                    }
+                    onClick={() =>
+                      void perform(async () =>
+                        setSynced({
+                          cache: JSON.stringify(active.subscriptions),
+                          ids: await steamSubscriptions(game),
+                        }),
+                      )
+                    }
+                  >
+                    <Icon name="brand-steam" size={15} />
+                    {t('mods.syncSteam')}
+                  </Btn>
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    aria-label={t('mods.refresh')}
+                    disabled={locked || manualRefresh}
+                    onClick={() => {
+                      setApplyError(null)
+                      setManualRefresh(true)
+                      setGeneration((n) => n + 1)
+                    }}
+                  >
+                    <RefreshIcon size={15} busy={manualRefresh} />
+                  </Btn>
+                </div>
+              )}
+            </div>
+          )}
+          {!workshopDetail && active.warnings.length > 0 && (
             <details className="mods-notice">
               <summary>{t('mods.scanWarnings', { count: active.warnings.length })}</summary>
               {active.warnings.map((warning, i) => (
@@ -792,6 +801,8 @@ function CurrentMods({
           )}
           <SteamWorkshop
             key={game}
+            selected={workshopDetail}
+            onSelect={setWorkshopDetail}
             toolbar={toolbar}
             queue={queue}
             game={game}
