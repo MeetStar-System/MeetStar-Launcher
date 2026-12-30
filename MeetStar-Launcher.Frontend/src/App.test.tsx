@@ -361,6 +361,7 @@ it('透明模式下设置、游戏库和任务中心底色跟随浓度滑杆，�
     const veil = container.querySelector<HTMLElement>('.surface-veil')!
     for (const value of [0, 50, 100]) {
       const slider = container.querySelector<HTMLInputElement>('.wallpaper .set-range input')!
+      const saved = localStorage.getItem('meetstar.background')
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
           slider,
@@ -369,6 +370,11 @@ it('透明模式下设置、游戏库和任务中心底色跟随浓度滑杆，�
         slider.dispatchEvent(new Event('input', { bubbles: true }))
       })
       expect(veil.style.opacity).toBe(String(value / 100))
+      expect(localStorage.getItem('meetstar.background')).toBe(saved)
+      await act(async () => {
+        slider.dispatchEvent(new Event('pointerup', { bubbles: true }))
+      })
+      expect(JSON.parse(localStorage.getItem('meetstar.background')!).opacity).toBe(value)
       await click('.sb-collection')
       expect(container.querySelector('.collection')).not.toBeNull()
       expect(veil.style.opacity).toBe(String(value / 100))

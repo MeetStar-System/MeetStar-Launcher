@@ -1599,6 +1599,8 @@ function LauncherApp() {
                 logLevel={logLevel}
                 onUpdateTheme={setThemeFromControl}
                 onUpdateMaterial={setMaterialFromControl}
+                onPreviewAccent={setAccentState}
+                onPreviewBackground={setBackgroundState}
                 onUpdateAccent={setAccent}
                 onUpdateBackground={setBackground}
                 onUpdateHomeTitle={(value) => setHomeCopy({ title: value })}

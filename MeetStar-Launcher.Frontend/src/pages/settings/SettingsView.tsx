@@ -1,3 +1,4 @@
+import Slider from '../../components/ui/Slider'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import {
@@ -74,6 +75,8 @@ interface SettingsViewProps {
   /** 首次拉取未结束：数量与配置路径显示骨架 */
   onUpdateTheme: (value: 'light' | 'dark', origin: HTMLButtonElement) => void
   onUpdateMaterial: (value: 'acrylic' | 'frosted' | 'solid', origin: HTMLElement) => void
+  onPreviewAccent: (value: string) => void
+  onPreviewBackground: (value: BackgroundSettings) => void
   onUpdateAccent: (value: string) => void
   onUpdateBackground: (value: BackgroundSettings) => void
   onUpdateHomeTitle: (value: string) => void
@@ -149,7 +152,6 @@ function BackgroundSlider({
   label,
   value,
   max,
-  step,
   unit,
   onCommit,
   onChange,
@@ -157,33 +159,22 @@ function BackgroundSlider({
   label: string
   value: number
   max: number
-  step: number
   unit: '%' | 'px'
-  onCommit?: (value: number) => void
+  onCommit: (value: number) => void
   onChange: (value: number) => void
 }) {
   const formatted = `${value}${unit}`
   return (
     <label className="set-range">
       <span>{label}</span>
-      <span className="range-control">
-        <span className="range-track" aria-hidden="true">
-          <span style={{ width: `${(value / max) * 100}%` }} />
-        </span>
-        <input
-          type="range"
-          min={0}
-          max={max}
-          step={step}
-          value={value}
-          aria-label={label}
-          aria-valuetext={formatted}
-          onChange={(event) => onChange(event.currentTarget.valueAsNumber)}
-          onPointerUp={(event) => onCommit?.(event.currentTarget.valueAsNumber)}
-          onKeyUp={(event) => onCommit?.(event.currentTarget.valueAsNumber)}
-          onPointerCancel={(event) => onCommit?.(event.currentTarget.valueAsNumber)}
-        />
-      </span>
+      <Slider
+        label={label}
+        value={value}
+        max={max}
+        text={formatted}
+        onPreview={onChange}
+        onCommit={onCommit}
+      />
       <output>{formatted}</output>
     </label>
   )
@@ -584,6 +575,7 @@ export default function SettingsView(props: SettingsViewProps) {
                       <AccentPicker
                         color={customAccent}
                         active={isCustom}
+                        onPreview={props.onPreviewAccent}
                         onChange={props.onUpdateAccent}
                       />
                       <Btn
@@ -621,7 +613,6 @@ export default function SettingsView(props: SettingsViewProps) {
                           label={t('settings.window.radius')}
                           value={props.windowRadius}
                           max={32}
-                          step={1}
                           unit="px"
                           onChange={props.onPreviewRadius}
                           onCommit={props.onSaveRadius}
@@ -675,9 +666,11 @@ export default function SettingsView(props: SettingsViewProps) {
                               label={t('settings.background.opacity')}
                               value={props.background.opacity}
                               max={100}
-                              step={5}
                               unit="%"
-                              onChange={(value) => setBackground({ opacity: value })}
+                              onChange={(value) =>
+                                props.onPreviewBackground({ ...props.background, opacity: value })
+                              }
+                              onCommit={(value) => setBackground({ opacity: value })}
                             />
                           </div>
                         )}
@@ -703,17 +696,21 @@ export default function SettingsView(props: SettingsViewProps) {
                               label={t('settings.background.dim')}
                               value={props.background.dim}
                               max={80}
-                              step={5}
                               unit="%"
-                              onChange={(value) => setBackground({ dim: value })}
+                              onChange={(value) =>
+                                props.onPreviewBackground({ ...props.background, dim: value })
+                              }
+                              onCommit={(value) => setBackground({ dim: value })}
                             />
                             <BackgroundSlider
                               label={t('settings.background.blur')}
                               value={props.background.blur}
                               max={24}
-                              step={2}
                               unit="px"
-                              onChange={(value) => setBackground({ blur: value })}
+                              onChange={(value) =>
+                                props.onPreviewBackground({ ...props.background, blur: value })
+                              }
+                              onCommit={(value) => setBackground({ blur: value })}
                             />
                           </div>
                         )}

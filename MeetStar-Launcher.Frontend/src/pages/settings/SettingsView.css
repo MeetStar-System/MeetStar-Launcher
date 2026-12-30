@@ -528,7 +528,7 @@ body:has(.dialog .accent-palette) .accent-custom {
   }
 
   & svg,
-  & .accent-channels input {
+  & .accent-channels label > :nth-child(2) {
     visibility: hidden;
   }
 }
@@ -551,6 +551,7 @@ body:has(.dialog .accent-palette) .accent-custom {
   outline-offset: 1px;
 }
 .accent-channels {
+  --slider-height: 22px;
   display: grid;
   gap: 6px;
 }
@@ -570,31 +571,6 @@ body:has(.dialog .accent-palette) .accent-custom {
 }
 .accent-channels [data-channel='blue'] {
   --channel: #487edc;
-}
-.accent-channels input {
-  appearance: none;
-  width: 100%;
-  min-width: 0;
-  height: 22px;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.accent-channels input::-webkit-slider-runnable-track {
-  height: 5px;
-  border-radius: var(--r-track);
-  corner-shape: round;
-  background: color-mix(in srgb, var(--channel) 38%, var(--pane-solid));
-}
-.accent-channels input::-webkit-slider-thumb {
-  appearance: none;
-  width: 15px;
-  height: 15px;
-  margin-top: -5px;
-  border: 2px solid var(--raised);
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--channel);
 }
 .accent-channels output {
   font-variant-numeric: tabular-nums;
@@ -702,72 +678,8 @@ body:has(.dialog .accent-palette) .accent-custom {
   color: var(--ink-2);
 }
 
-.range-control {
-  --thumb-size: 16px;
-  display: grid;
-  align-items: center;
-}
-.range-control > * {
-  grid-area: 1 / 1;
-}
-/* 原生滑块的圆心在两端各留半个直径，填充轨道使用同一段行程。 */
-.range-track {
-  margin-inline: calc(var(--thumb-size) / 2);
-  height: 5px;
-  background: var(--line-strong);
-  border-radius: var(--r-track);
-  corner-shape: round;
-  pointer-events: none;
-}
-.range-track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent-solid);
-}
-.range-control input {
-  appearance: none;
-  position: relative;
-  margin: 0;
-  min-width: 0;
-  width: 100%;
-  height: 30px;
-  cursor: pointer;
-  background: transparent;
-  outline: none;
-}
-.range-control input::-webkit-slider-thumb {
-  appearance: none;
-  width: var(--thumb-size);
-  height: var(--thumb-size);
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--accent-solid);
-  border: 2px solid var(--raised);
-  box-shadow:
-    0 1px 3px var(--line-strong),
-    0 0 0 1px var(--line);
-  transition: box-shadow var(--dur-fast) var(--ease);
-}
-.range-control input:hover::-webkit-slider-thumb {
-  box-shadow: 0 0 0 5px var(--accent-soft);
-}
-.range-control input:is(:active, :focus-visible)::-webkit-slider-thumb {
-  box-shadow:
-    0 0 0 1px var(--accent-text),
-    0 0 0 6px var(--accent-soft);
-}
 .set-range:focus-within output {
   color: var(--accent-text);
-}
-@media (forced-colors: active) {
-  .range-control input:focus-visible {
-    outline: 2px solid Highlight;
-  }
-  .range-track,
-  .range-control input::-webkit-slider-thumb {
-    border: 2px solid ButtonText;
-  }
 }
 .set-range output {
   font-variant-numeric: tabular-nums;

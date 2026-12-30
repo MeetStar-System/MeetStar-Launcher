@@ -1,3 +1,4 @@
+import Slider from '../../components/ui/Slider'
 import { useRef, useState } from 'react'
 import Icon from '../../components/ui/Icon'
 import Input from '../../components/ui/Input'
@@ -51,11 +52,12 @@ const swatches = [
 interface AccentPickerProps {
   color: string
   active: boolean
+  onPreview: (color: string) => void
   onChange: (color: string) => void
 }
 
 /** 自定义强调色。仅在编辑期间保留未输完的色值，完整颜色沿用设置页的保存逻辑。 */
-export default function AccentPicker({ color, active, onChange }: AccentPickerProps) {
+export default function AccentPicker({ color, active, onPreview, onChange }: AccentPickerProps) {
   const { t } = useLocale()
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -110,19 +112,17 @@ export default function AccentPicker({ color, active, onChange }: AccentPickerPr
           {(['red', 'green', 'blue'] as const).map((key, index) => {
             const start = index * 2 + 1
             const value = parseInt(color.slice(start, start + 2), 16)
+            const withChannel = (next: number) =>
+              color.slice(0, start) + next.toString(16).padStart(2, '0') + color.slice(start + 2)
             return (
               <label key={key} data-channel={key}>
                 <span>{t(`settings.accent.${key}`)}</span>
-                <input
-                  type="range"
-                  aria-label={t(`settings.accent.${key}`)}
-                  min={0}
+                <Slider
+                  label={t(`settings.accent.${key}`)}
                   max={255}
                   value={value}
-                  onChange={(event) => {
-                    const byte = event.currentTarget.valueAsNumber.toString(16).padStart(2, '0')
-                    onChange(color.slice(0, start) + byte + color.slice(start + 2))
-                  }}
+                  onPreview={(next) => onPreview(withChannel(next))}
+                  onCommit={(next) => onChange(withChannel(next))}
                 />
                 <output>{value}</output>
               </label>

@@ -1,0 +1,81 @@
+.range-control {
+  --progress: 0%;
+  --grip: 1;
+  --thumb-size: 16px;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+}
+.range-control > * {
+  grid-area: 1 / 1;
+}
+/* 原生滑块的圆心在两端各留半个直径，填充轨道使用同一段行程。 */
+.range-track {
+  margin-inline: calc(var(--thumb-size) / 2);
+  height: 5px;
+  background: var(--line-strong);
+  border-radius: var(--r-track);
+  corner-shape: round;
+  pointer-events: none;
+}
+.range-track span {
+  position: relative;
+  width: clamp(0%, var(--progress), 100%);
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--channel, var(--accent-solid));
+}
+.range-control input {
+  appearance: none;
+  position: relative;
+  margin: 0;
+  min-width: 0;
+  width: 100%;
+  height: var(--slider-height, 30px);
+  opacity: 0;
+  cursor: pointer;
+  background: transparent;
+  outline: none;
+}
+.range-control input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+}
+.range-track span::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  transform: translate(-50%, -50%) scale(var(--grip, 1));
+  box-sizing: border-box;
+  appearance: none;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--channel, var(--accent-solid));
+  border: 2px solid var(--raised);
+  box-shadow:
+    0 1px 3px var(--line-strong),
+    0 0 0 1px var(--line);
+  transition: box-shadow var(--dur-fast) var(--ease);
+}
+.range-control:has(input:hover) .range-track span::after {
+  box-shadow: 0 0 0 5px var(--accent-soft);
+}
+.range-control:has(input:is(:active, :focus-visible)) .range-track span::after {
+  box-shadow:
+    0 0 0 1px var(--accent-text),
+    0 0 0 6px var(--accent-soft);
+}
+@media (forced-colors: active) {
+  .range-control:focus-within {
+    outline: 2px solid Highlight;
+  }
+  .range-track,
+  .range-track span::after {
+    border: 2px solid ButtonText;
+  }
+}

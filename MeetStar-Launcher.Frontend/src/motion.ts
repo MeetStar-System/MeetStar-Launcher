@@ -1598,3 +1598,40 @@ export function useTypeChars(
   }, [text, isSlow])
   return ref
 }
+
+/** 欠阻尼弹簧的单位阶跃响应。拖动直接定位，按压反馈独立回弹。 */
+function sliderSpring(t: number): number {
+  if (t === 1) return 1
+  return 1 - Math.exp(-8 * t) * (Math.cos(9 * t) + (8 / 9) * Math.sin(9 * t))
+}
+
+/** 只补间显示位置，预览和提交始终读取输入值。 */
+export function useSliderMotion(percent: number) {
+  const track = useRef<HTMLSpanElement>(null)
+  const draggingRef = useRef(false)
+  useLayoutEffect(() => {
+    const el = track.current
+    if (!el) return
+    const tween = gsap.to(el, {
+      '--progress': percent + '%',
+      ease: sliderSpring,
+      duration: prefersReducedMotion() || draggingRef.current ? 0 :
+        (el.style.getPropertyValue('--progress') ? durations().layout : durations().drawer) / 1000,
+    })
+    return () => { tween.kill() }
+  }, [percent])
+  useLayoutEffect(() => {
+    const el = track.current
+    return () => { if (el) gsap.killTweensOf(el, '--grip') }
+  }, [])
+  function grip(pressed: boolean): void {
+    if (!track.current || prefersReducedMotion()) return
+    gsap.to(track.current, {
+      '--grip': pressed ? 1.22 : 1,
+      overwrite: 'auto',
+      ease: sliderSpring,
+      duration: (pressed ? durations().enter : durations().layout) / 1000,
+    })
+  }
+  return { track, draggingRef, grip }
+}
