@@ -19,7 +19,7 @@ vi.mock('../../motion', () => ({
   },
   playStaggerEnter: () => [],
   playWorkshopRows: () => () => {},
-  transitionModsTab: (_panel: HTMLElement, _sameTab: boolean, update: () => void) => update(),
+  transitionModsTab: (_panel: HTMLElement, _change: string, update: () => void) => update(),
   transitionWorkshop: (_row: HTMLElement, update: () => void) => update(),
   transitionDetail: (_row: HTMLElement, update: () => void) => update(),
   useLayoutMotion: () => ({ current: null }),

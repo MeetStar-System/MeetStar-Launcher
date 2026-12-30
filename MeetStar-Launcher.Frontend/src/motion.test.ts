@@ -262,18 +262,22 @@ it('工坊只让可见行错开入场，同一行共用延迟', () => {
   stop()
 })
 
-it('分区按钮退场结束后再切换内容，保留当前标签时跳过切换', () => {
+it('分区控件变化时先退场，复用控件时立即更新内容且不重播动画', () => {
   const panel = document.createElement('section')
   panel.innerHTML = '<div class="mods-pack-actions"><button></button></div>'
   document.body.append(panel)
   const update = vi.fn()
   try {
-    transitionModsTab(panel, false, update)
+    transitionModsTab(panel, 'tools', update)
     expect(update).not.toHaveBeenCalled()
     state.toCalls.at(-1)!.vars.onComplete!()
     expect(update).toHaveBeenCalledTimes(1)
-    transitionModsTab(panel, true, update)
+    const count = state.toCalls.length
+    transitionModsTab(panel, 'none', update)
     expect(update).toHaveBeenCalledTimes(1)
+    transitionModsTab(panel, 'content', update)
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(state.toCalls).toHaveLength(count)
   } finally {
     panel.remove()
   }

@@ -753,6 +753,10 @@ button.mods-item-heading:hover .mods-icon {
   margin-top: 10px;
 }
 
+.mods-current .mods-utilities > .ui-select {
+  flex: none;
+  min-width: max-content;
+}
 .mods-current .mods-search {
   max-width: 220px;
   min-width: 120px;

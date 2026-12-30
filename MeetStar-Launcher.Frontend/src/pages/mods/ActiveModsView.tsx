@@ -107,9 +107,11 @@ function CurrentMods({
   const panel = useEnter<HTMLElement>('page')
   const onTab = useCallback(
     (next: Tab) => {
-      transitionModsTab(panel.current, next === tab, () => selectTab(next))
+      const sameTools = browsing && (next === 'mods' || next === 'enabled')
+      const change = next === tab ? 'none' : sameTools ? 'content' : 'tools'
+      transitionModsTab(panel.current, change, () => selectTab(next))
     },
-    [panel, tab, selectTab],
+    [panel, tab, browsing, selectTab],
   )
   const closeWorkshopDetail = useCallback(() => {
     const origin = panel.current?.querySelector<HTMLElement>('[data-workshop-origin]')

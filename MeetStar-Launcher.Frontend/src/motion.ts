@@ -744,15 +744,12 @@ const modsTools = '.mods-pack-actions > *, .mods-utilities > *, .workshop-tools 
 /** 切换模组分区时保留标签焦点，只过渡操作区和筛选项。 */
 export function transitionModsTab(
   panel: HTMLElement | null,
-  sameTab: boolean,
+  change: 'none' | 'content' | 'tools',
   update: () => void,
 ): void {
-  if (!panel || prefersReducedMotion()) {
-    update()
-    return
-  }
-  if (sameTab) {
-    pendingModsExits.get(panel)?.()
+  if (!panel || change !== 'tools' || prefersReducedMotion()) {
+    if (panel) pendingModsExits.get(panel)?.()
+    if (change !== 'none') update()
     return
   }
   exitModsContent(panel, modsTools + ', .mods-heading-copy .mods-pack', () => {
