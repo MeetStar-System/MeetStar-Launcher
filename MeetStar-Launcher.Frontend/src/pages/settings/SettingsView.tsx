@@ -12,6 +12,7 @@ import {
 } from '../../motion'
 import { persistLocale, SUPPORTED_LOCALES, isAppLocale, translate } from '../../i18n'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import DropdownContent from '../../components/ui/DropdownContent'
 import { projectOpen, teamLogins, type TeamLogin } from '../../api/gamePreferences'
 import { Skeleton } from '../../components/ui/Skeleton'
 import Btn from '../../components/ui/Btn'
@@ -121,7 +122,7 @@ function LanguageSelector() {
         <Icon name="chevron-right" className="language-chevron" size={14} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
+        <DropdownContent
           className="language-menu"
           sideOffset={5}
           align="start"
@@ -143,7 +144,7 @@ function LanguageSelector() {
               </DropdownMenu.RadioItem>
             ))}
           </DropdownMenu.RadioGroup>
-        </DropdownMenu.Content>
+        </DropdownContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

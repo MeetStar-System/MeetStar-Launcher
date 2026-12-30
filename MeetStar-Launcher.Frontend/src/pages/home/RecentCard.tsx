@@ -20,9 +20,9 @@ export default function RecentCard({
 }) {
   const { t } = useLocale()
   const [open, setOpen] = useState(false)
-  const [hidden, attach] = useForceMountPresence(open, 'pop')
   const root = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
+  const [hidden, attach] = useForceMountPresence(open, 'pop', toggle)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000)

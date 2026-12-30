@@ -356,7 +356,7 @@ export default function SteamWorkshop({
             onChange={(sort) => run({ ...request, sort, page: 1 })}
           />
           <Select
-            hideScrollbar
+            reserveScrollbar
             label={t('workshop.tags')}
             value={request.tag}
             options={[

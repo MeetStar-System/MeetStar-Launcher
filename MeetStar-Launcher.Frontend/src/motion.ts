@@ -345,7 +345,11 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
     },
     deal: slideUp,
     pop: slideUp,
-    menu: { ...slideUp, from: { opacity: 0, y: 4 }, duration: duration.fast },
+    menu: {
+      ...slideUp,
+      from: { opacity: 0, scaleX: 0.76, scaleY: 0.4 },
+      ease: easeOf('--ease-swift'),
+    },
     // 原 snackbar-in：从下方 8px 浮起，170ms
     toast: {
       from: { opacity: 0, y: 8 },
@@ -368,6 +372,8 @@ function settleVars(from: gsap.TweenVars): gsap.TweenVars {
   if (from.xPercent !== undefined) to.xPercent = 0
   if (from.y !== undefined) to.y = 0
   if (from.scale !== undefined) to.scale = 1
+  if (from.scaleX !== undefined) to.scaleX = 1
+  if (from.scaleY !== undefined) to.scaleY = 1
   return to
 }
 

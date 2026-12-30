@@ -1,0 +1,31 @@
+.ui-select-menu.menu {
+  --scroll-space: 0px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: min(
+    85vw,
+    calc(max(168px, var(--radix-dropdown-menu-trigger-width)) + var(--scroll-space))
+  );
+  max-width: min(
+    85vw,
+    calc(max(320px, var(--radix-dropdown-menu-trigger-width)) + var(--scroll-space))
+  );
+  max-height: min(360px, var(--radix-dropdown-menu-content-available-height));
+  overflow: hidden;
+}
+
+.ui-select-options {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 为全局 6px 滚动条和选项右侧间隔留位，滚动轨道收在菜单内边距内。 */
+.ui-select-menu[data-reserve-scrollbar] {
+  --scroll-space: calc(6px + var(--sp-1));
+}
+
+.ui-select-menu[data-reserve-scrollbar] .ui-select-options {
+  scrollbar-gutter: stable;
+  padding-inline-end: var(--sp-1);
+}

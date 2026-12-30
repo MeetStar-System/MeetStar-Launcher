@@ -5,6 +5,7 @@ import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue, missingChoices } from './installQueue'
 import * as Menu from '@radix-ui/react-dropdown-menu'
+import DropdownContent from '../../components/ui/DropdownContent'
 import ModalDialog from '../../components/ui/ModalDialog'
 import {
   type ComponentProps,
@@ -632,9 +633,9 @@ export default function ModsView({
           •••
         </Menu.Trigger>
         <Menu.Portal>
-          <Menu.Content className="menu mods-menu" sideOffset={5}>
+          <DropdownContent className="menu mods-menu" sideOffset={5}>
             {actions}
-          </Menu.Content>
+          </DropdownContent>
         </Menu.Portal>
       </Menu.Root>
     )
@@ -816,7 +817,7 @@ export default function ModsView({
                 <Icon name="chevron-right" size={14} />
               </Menu.Trigger>
               <Menu.Portal>
-                <Menu.Content
+                <DropdownContent
                   className="menu mods-menu"
                   sideOffset={5}
                   align="start"
@@ -846,7 +847,7 @@ export default function ModsView({
                   <Menu.Item className="menu-item" onSelect={() => void importPack()}>
                     {t('mods.importPack')}
                   </Menu.Item>
-                </Menu.Content>
+                </DropdownContent>
               </Menu.Portal>
             </Menu.Root>
             {isDirty && (draft.name || draft.modIds.length > 0) && (
@@ -862,7 +863,7 @@ export default function ModsView({
                 •••
               </Menu.Trigger>
               <Menu.Portal>
-                <Menu.Content
+                <DropdownContent
                   className="menu mods-menu"
                   sideOffset={5}
                   align="end"
@@ -989,7 +990,7 @@ export default function ModsView({
                       </Menu.Item>
                     </>
                   )}
-                </Menu.Content>
+                </DropdownContent>
               </Menu.Portal>
             </Menu.Root>
             <Btn

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from './Icon'
 import type { MenuItem } from './menu-types'
@@ -41,15 +41,14 @@ export default function Menu({ x, y, items, onSelect, onClose }: MenuProps) {
     playExit(el, 'menu', { onDone: () => closeRef.current() })
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = elRef.current
     if (!el) return
 
-    // 首帧后按真实尺寸收进视口
-    const rect = el.getBoundingClientRect()
+    // 以布局尺寸定位，避免入场缩放影响视口边界判断。
     setPos({
-      left: Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)),
-      top: Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)),
+      left: Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8)),
+      top: Math.max(8, Math.min(y, window.innerHeight - el.offsetHeight - 8)),
     })
 
     function onDocPointerDown(event: MouseEvent) {
@@ -94,7 +93,7 @@ export default function Menu({ x, y, items, onSelect, onClose }: MenuProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [x, y])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = elRef.current
     if (!el || exiting) return
     const tween = playEnter(el, 'menu', { delay: 0 })
@@ -109,7 +108,11 @@ export default function Menu({ x, y, items, onSelect, onClose }: MenuProps) {
       className="menu"
       role="menu"
       tabIndex={-1}
-      style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
+      style={{
+        left: pos.left,
+        top: pos.top,
+        transformOrigin: `${x - pos.left}px ${y - pos.top}px`,
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault()

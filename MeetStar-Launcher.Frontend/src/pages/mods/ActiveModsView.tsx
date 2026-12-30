@@ -7,6 +7,7 @@ import { useModFilter } from './modFilters'
 import { useInstallQueue } from './installQueue'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
+import DropdownContent from '../../components/ui/DropdownContent'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   useLayoutMotion,
@@ -420,7 +421,7 @@ function CurrentMods({
                     ＋ {t('mods.addToExisting')}
                   </Menu.Trigger>
                   <Menu.Portal>
-                    <Menu.Content className="menu mods-menu" sideOffset={5}>
+                    <DropdownContent className="menu mods-menu" sideOffset={5}>
                       {active.packs.map((pack) => (
                         <Menu.Item
                           key={pack.name}
@@ -433,7 +434,7 @@ function CurrentMods({
                       <Menu.Item className="menu-item" onSelect={() => onEdit({ ids: [id] })}>
                         ＋ {t('mods.newPack')}
                       </Menu.Item>
-                    </Menu.Content>
+                    </DropdownContent>
                   </Menu.Portal>
                 </Menu.Root>
               )}
@@ -606,7 +607,7 @@ function CurrentMods({
                 <Icon name="chevron-right" size={14} />
               </Menu.Trigger>
               <Menu.Portal>
-                <Menu.Content className="menu mods-menu" sideOffset={5}>
+                <DropdownContent className="menu mods-menu" sideOffset={5}>
                   {active.packs.map((pack) => (
                     <Menu.Item
                       className="menu-item"
@@ -635,7 +636,7 @@ function CurrentMods({
                   >
                     {t('mods.disableAll')}
                   </Menu.Item>
-                </Menu.Content>
+                </DropdownContent>
               </Menu.Portal>
             </Menu.Root>
           )}

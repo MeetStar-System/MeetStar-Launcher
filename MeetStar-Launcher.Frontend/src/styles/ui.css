@@ -827,14 +827,6 @@ button.switch {
 .ui-select-menu .menu-item > span:nth-child(2) {
   display: inline-flex;
 }
-.ui-select-menu.menu {
-  position: relative;
-  min-width: min(85vw, max(168px, var(--radix-dropdown-menu-trigger-width)));
-  max-width: min(85vw, max(320px, var(--radix-dropdown-menu-trigger-width)));
-  max-height: min(360px, var(--radix-dropdown-menu-content-available-height));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .ui-select-menu .menu-item {
   justify-content: space-between;
   height: auto;

@@ -238,7 +238,28 @@ describe('动效运行时冒烟', () => {
     expect(typeof gsap.parseEase(name)).toBe('function')
   })
 
-  it.each(['page', 'pop', 'menu', 'deal', 'rise'] as const)('%s 只向上滑入且不回弹', (variant) => {
+  it('菜单从触发边逐渐展开，原点保持不动且尺寸不越过终点', () => {
+    const el = mount(<div style={{ transformOrigin: 'left bottom' }} />)
+    const tween = playEnter(el, 'menu').pause()
+    const origin = el.style.transformOrigin
+    const scale = (axis: 'scaleX' | 'scaleY') => Number(gsap.getProperty(el, axis))
+    let x = scale('scaleX')
+    let y = scale('scaleY')
+    expect(x).toBeLessThan(1)
+    expect(y).toBeLessThan(x)
+    for (let step = 1; step <= 20; step++) {
+      tween.progress(step / 20)
+      expect(scale('scaleX')).toBeGreaterThanOrEqual(x)
+      expect(scale('scaleY')).toBeGreaterThanOrEqual(y)
+      expect(el.style.transformOrigin).toBe(origin)
+      x = scale('scaleX')
+      y = scale('scaleY')
+    }
+    expect([x, y]).toEqual([1, 1])
+    expect(el.style.transform).toBe('')
+  })
+
+  it.each(['page', 'pop', 'deal', 'rise'] as const)('%s 只向上滑入且不回弹', (variant) => {
     const el = mount(<div />)
     const tween = playEnter(el, variant).pause()
     let previousY = Number(gsap.getProperty(el, 'y'))

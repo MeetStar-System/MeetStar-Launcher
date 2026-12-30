@@ -1,6 +1,8 @@
 import { useCallback } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
+import DropdownContent from './DropdownContent'
 import Icon from './Icon'
+import './Select.css'
 
 /** 受控单选菜单，选项缺失时显示字段名，保留空字符串作为全部选项。 */
 export default function Select<T extends string>({
@@ -9,7 +11,7 @@ export default function Select<T extends string>({
   value,
   options,
   disabled,
-  hideScrollbar,
+  reserveScrollbar,
   onChange,
 }: {
   id?: string
@@ -17,7 +19,7 @@ export default function Select<T extends string>({
   value: T
   options: { value: T; label: string }[]
   disabled?: boolean
-  hideScrollbar?: boolean
+  reserveScrollbar?: boolean
   onChange: (value: T) => void
 }) {
   // 等浮层完成定位后再聚焦，避免长列表打开时跳到第一项。
@@ -44,15 +46,16 @@ export default function Select<T extends string>({
         <Icon name="chevron-right" size={14} />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content
+        <DropdownContent
           className="menu ui-select-menu"
-          style={hideScrollbar ? { scrollbarWidth: 'none' } : undefined}
+          data-reserve-scrollbar={reserveScrollbar || undefined}
           sideOffset={5}
           align="start"
           collisionPadding={10}
           aria-label={label}
         >
           <Menu.RadioGroup
+            className="ui-select-options"
             value={value}
             onValueChange={(next) => {
               const option = options.find((item) => item.value === next)
@@ -74,7 +77,7 @@ export default function Select<T extends string>({
               </Menu.RadioItem>
             ))}
           </Menu.RadioGroup>
-        </Menu.Content>
+        </DropdownContent>
       </Menu.Portal>
     </Menu.Root>
   )
