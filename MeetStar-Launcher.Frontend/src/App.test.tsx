@@ -896,3 +896,37 @@ it.each([0, 47, 100])('模组管理与游戏库共用透明档底色浓度 %i', 
     localStorage.clear()
   }
 })
+
+it('首页与游戏主页在切页和重新挂载后保留资讯展开与收起状态', async () => {
+  installMockHost()
+  writeSelectedGame(null)
+  const load = vi.spyOn(await import('./api/news'), 'loadNews').mockResolvedValue([
+    { gid: '1', title: '更新', date: Math.floor(Date.now() / 1000), image: null },
+  ])
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const click = (selector: string) =>
+    act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
+  const expanded = () => container.querySelector('.news-toggle')?.getAttribute('aria-expanded')
+  try {
+    await act(async () => root.render(<App />))
+    expect(expanded()).toBe('false')
+    await click('.news-toggle')
+    await click('.sb-collection')
+    await click('.col-card')
+    expect(expanded()).toBe('true')
+    await click('.sb-settings')
+    await click('.sb-home')
+    expect(expanded()).toBe('true')
+    await click('.news-toggle')
+    await act(async () => root.render(null))
+    await act(async () => root.render(<App />))
+    expect(expanded()).toBe('false')
+  } finally {
+    load.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})

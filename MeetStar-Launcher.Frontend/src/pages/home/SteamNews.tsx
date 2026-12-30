@@ -10,6 +10,16 @@ import GameIcon from '../../components/GameIcon'
 import type { LauncherApp } from '../../types'
 
 const READ_NEWS_KEY = 'meetstar.readNews'
+const NEWS_EXPANDED_KEY = 'meetstar.newsExpanded'
+
+function readNewsExpanded(): boolean {
+  try {
+    return localStorage.getItem(NEWS_EXPANDED_KEY) === 'true'
+  } catch (error) {
+    console.warn('读取资讯展开状态失败', error)
+    return false
+  }
+}
 
 function readNewsHistory(): string[] {
   try {
@@ -37,7 +47,7 @@ export default function SteamNews({
   const { t } = useLocale()
   const [byGame, setByGame] = useState<Map<string, NewsItem[]>>(() => new Map())
   const [pendingNews, setPendingNews] = useState(true)
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(readNewsExpanded)
   const [hidden, attachNews] = useForceMountPresence(expanded, 'disclosure')
   const toggleLabel = t(expanded ? 'home.collapseNews' : 'home.expandNews')
   const [chosen, choose] = useState<string>()
@@ -264,7 +274,13 @@ export default function SteamNews({
           title={toggleLabel}
           onClick={() => {
             cancel()
-            setExpanded((open) => !open)
+            const next = !expanded
+            setExpanded(next)
+            try {
+              localStorage.setItem(NEWS_EXPANDED_KEY, String(next))
+            } catch (error) {
+              console.warn('保存资讯展开状态失败', error)
+            }
           }}
         />
       </header>
