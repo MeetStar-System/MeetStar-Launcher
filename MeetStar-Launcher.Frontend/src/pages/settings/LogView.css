@@ -1,42 +1,29 @@
 .log-view {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
 }
 
 .log-toolbar {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--sp-2);
   align-items: center;
 }
 
 .log-search {
   flex: 1 1 180px;
   min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.log-search .input {
-  width: 100%;
+.log-keep {
+  margin-inline-end: auto;
+  max-width: 100%;
 }
-
-.log-level {
-  flex: none;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--face);
-  color: var(--ink);
-  font-family: inherit;
-  font-size: var(--fs-sm);
-}
-
-.log-level:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
+.log-keep,
 .log-follow {
   display: flex;
   align-items: center;
@@ -52,12 +39,14 @@
 }
 
 .log-lines {
-  flex: 1;
   min-height: 260px;
   max-height: 52vh;
   overflow: auto;
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--line);
+  padding: var(--sp-3);
+  background: var(--face-sunken);
+  border-radius: var(--r-control);
+  user-select: text;
+  border: 1px solid var(--line);
   font-family: var(--font-mono);
   font-size: var(--fs-meta);
   line-height: 1.65;
@@ -69,18 +58,24 @@
   color: var(--ink-2);
 }
 
+.log-line + .log-line {
+  margin-top: var(--sp-1);
+}
+
 .log-line-error {
   color: var(--danger);
 }
 
 .log-line-warn {
-  color: #b07a12;
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .log-empty {
   color: var(--ink-3);
   font-family: inherit;
   text-align: center;
+  padding: var(--sp-6) 0;
 }
 
 .log-file {
@@ -96,20 +91,29 @@
   margin-inline-end: auto;
 }
 .log-file p,
-.log-file span,
+.log-size,
 .log-total {
   color: var(--ink-2);
   font-size: var(--fs-sm);
 }
+.log-total strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.log-file strong {
+  font-weight: 500;
+}
+.log-file p {
+  margin-top: var(--sp-1);
+}
 .log-confirm {
+  padding: var(--sp-3);
+  border-radius: var(--r-control);
+  background: var(--face-sunken);
   overflow-wrap: anywhere;
 }
 .log-confirm p {
   max-height: 120px;
   overflow: auto;
   margin: var(--sp-2) 0;
-}
-.log-toolbar button[aria-pressed='true'] {
-  color: var(--accent-text);
-  background: var(--face-hover);
 }

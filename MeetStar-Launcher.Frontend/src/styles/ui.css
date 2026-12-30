@@ -781,3 +781,67 @@ button.switch {
 .account-skeleton .skeleton--circle + .skeleton--line {
   width: 60%;
 }
+
+.ui-select,
+.ui-checkbox {
+  position: relative;
+  display: inline-grid;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.ui-select select {
+  appearance: none;
+  width: 100%;
+  padding-right: var(--sp-6);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.ui-select svg {
+  position: absolute;
+  right: var(--sp-3);
+  transform: rotate(90deg);
+  pointer-events: none;
+  color: var(--ink-2);
+}
+.ui-select option {
+  background: var(--pane-solid);
+  color: var(--ink);
+}
+.ui-checkbox input {
+  appearance: none;
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--sp-1);
+  border: 1px solid var(--line-strong);
+  background: var(--face);
+  cursor: pointer;
+}
+.ui-checkbox input:enabled:hover {
+  border-color: var(--accent-text);
+}
+.ui-checkbox input:checked {
+  background: var(--accent);
+  border-color: transparent;
+}
+.ui-checkbox svg {
+  position: absolute;
+  justify-self: center;
+  pointer-events: none;
+  color: var(--accent-ink);
+}
+.ui-checkbox input:not(:checked) + svg {
+  display: none;
+}
+.ui-checkbox input:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+.ui-checkbox:has(:disabled) {
+  opacity: 0.45;
+}
+.ui-checkbox input:disabled,
+.ui-select select:disabled {
+  cursor: default;
+}

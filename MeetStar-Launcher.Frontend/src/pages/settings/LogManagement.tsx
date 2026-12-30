@@ -2,6 +2,10 @@ import { useState, useEffect, useCallback } from 'react'
 import { logInventory, deleteLogs, exportLog, openLogs, type LogInventory } from '../../api/logs'
 import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
+import Icon from '../../components/ui/Icon'
+import Segmented from '../../components/ui/Segmented'
+import Checkbox from '../../components/ui/Checkbox'
+import Select from '../../components/ui/Select'
 import LogView from './LogView'
 
 interface Props {
@@ -28,13 +32,15 @@ export default function LogManagement(props: Props) {
       <header className="settings-panel-heading">
         <h2>{t('logView.title')}</h2>
         {props.developerMode && (
-          <div className="log-toolbar">
-            {[false, true].map((value) => (
-              <Btn key={String(value)} aria-pressed={live === value} onClick={() => setLive(value)}>
-                {t(value ? 'logView.live' : 'logView.manage')}
-              </Btn>
-            ))}
-          </div>
+          <Segmented
+            label={t('logView.title')}
+            value={live ? 'live' : 'manage'}
+            options={[
+              { value: 'manage', label: t('logView.manage') },
+              { value: 'live', label: t('logView.live') },
+            ]}
+            onChange={(value) => setLive(value === 'live')}
+          />
         )}
       </header>
       {props.developerMode && live ? <LogView /> : <Files {...props} />}
@@ -93,12 +99,11 @@ function Files({ desktop, days, onDays }: Props) {
     else onDays(value)
   }
   return (
-    <section className="settings-card log-view">
+    <section className="log-view">
       <div className="log-toolbar">
-        <label>
+        <label className="log-keep">
           {t('logView.keep')}{' '}
-          <select
-            className="log-level"
+          <Select
             disabled={busy || !data || !!confirmation}
             value={days}
             onChange={(e) => change(Number(e.target.value))}
@@ -108,18 +113,23 @@ function Files({ desktop, days, onDays }: Props) {
                 {n ? n + ' ' + t('logView.days') : t('logView.forever')}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
-        <span className="log-total">
-          {t('logView.total')} {size(files.reduce((n, f) => n + f.size, 0))}
-        </span>
+
         <Btn disabled={busy} onClick={() => void run(openLogs)}>
-          {t('logView.folder')}
+          <Icon name="folder" /> {t('logView.folder')}
         </Btn>
         <Btn disabled={busy} onClick={() => void run(refresh)}>
-          {t('logView.refresh')}
+          <Icon name="refresh" /> {t('logView.refresh')}
         </Btn>
+      </div>
+      <div className="log-toolbar">
+        <span className="log-total">
+          {t('logView.total')}{' '}
+          <strong>{data ? size(files.reduce((n, f) => n + f.size, 0)) : '—'}</strong>
+        </span>
         <Btn
+          variant="danger"
           disabled={!selected.length || busy || !!confirmation}
           onClick={() =>
             setConfirmation({
@@ -127,7 +137,7 @@ function Files({ desktop, days, onDays }: Props) {
             })
           }
         >
-          {t('logView.remove')} ({selected.length})
+          <Icon name="trash" /> {t('logView.remove')} ({selected.length})
         </Btn>
       </div>
       {error && <p role="alert">{t('logView.failed')}</p>}
@@ -141,6 +151,7 @@ function Files({ desktop, days, onDays }: Props) {
               {t('logView.cancel')}
             </Btn>
             <Btn
+              variant="danger"
               disabled={busy}
               onClick={() => {
                 if (confirmation.days !== undefined) {
@@ -160,8 +171,7 @@ function Files({ desktop, days, onDays }: Props) {
       )}
       {files.map((f) => (
         <div className="log-file" key={f.id}>
-          <input
-            type="checkbox"
+          <Checkbox
             aria-label={f.name}
             disabled={busy || !!confirmation || f.kind !== 'archive'}
             checked={selected.includes(f.id)}
@@ -184,9 +194,14 @@ function Files({ desktop, days, onDays }: Props) {
               )}
             </p>
           </div>
-          <span>{size(f.size)}</span>
-          <Btn size="sm" disabled={busy} onClick={() => void run(() => exportLog(f.id))}>
-            {t('logView.export')}
+          <span className="log-size">{size(f.size)}</span>
+          <Btn
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => void run(() => exportLog(f.id))}
+          >
+            <Icon name="download" /> {t('logView.export')}
           </Btn>
         </div>
       ))}

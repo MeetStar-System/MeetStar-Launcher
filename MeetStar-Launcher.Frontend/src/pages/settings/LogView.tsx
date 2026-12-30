@@ -13,6 +13,7 @@ import { listLogFiles, logLevelOf, readLog, type ParsedLogLevel } from '../../ap
 import { onLogWritten } from '../../api/bus'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
+import Select from '../../components/ui/Select'
 import Input from '../../components/ui/Input'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import Switch from '../../components/ui/Switch'
@@ -152,13 +153,6 @@ export default function LogView() {
 
   return (
     <section className="log-view">
-      <header className="settings-panel-heading">
-        <h3>{t('logView.live')}</h3>
-        <Btn onClick={refresh}>
-          <Icon name="refresh" size={13} />
-          {t('logView.refresh')}
-        </Btn>
-      </header>
       <div className="log-toolbar">
         <div className="log-search">
           <Input
@@ -169,8 +163,7 @@ export default function LogView() {
           />
         </div>
         {files.length > 1 && (
-          <select
-            className="log-level"
+          <Select
             value={activeFile}
             aria-label={t('logView.file')}
             onChange={(event) => setActiveFile(event.target.value)}
@@ -180,10 +173,9 @@ export default function LogView() {
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
         )}
-        <select
-          className="log-level"
+        <Select
           value={level}
           aria-label={t('logView.levelAll')}
           onChange={(event) => setLevel(event.target.value as LevelFilter)}
@@ -193,7 +185,7 @@ export default function LogView() {
               {option.label}
             </option>
           ))}
-        </select>
+        </Select>
         <div className="log-follow">
           <span>{t('logView.followLatest')}</span>
           <Switch
@@ -203,6 +195,10 @@ export default function LogView() {
             disabled={!isCurrentLog}
           />
         </div>
+        <Btn onClick={refresh}>
+          <Icon name="refresh" size={14} />
+          {t('logView.refresh')}
+        </Btn>
       </div>
 
       {!loading && truncated && <div className="log-truncated">{t('logView.truncated')}</div>}

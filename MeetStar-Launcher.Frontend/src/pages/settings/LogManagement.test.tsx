@@ -37,7 +37,7 @@ it('普通模式仅管理历史归档，实时订阅随开发者模式关闭', a
   }
   try {
     await render(false)
-    expect(container.querySelector('button[aria-pressed]')).toBeNull()
+    expect(container.querySelector('[role="radiogroup"]')).toBeNull()
     expect(container.querySelector<HTMLInputElement>('input')!.disabled).toBe(true)
     const select = container.querySelector('select')!
     await act(async () => {
@@ -48,13 +48,13 @@ it('普通模式仅管理历史归档，实时订阅随开发者模式关闭', a
     await click('.log-confirm button:last-child')
     expect(days).toHaveBeenCalledWith(7)
     await click('.log-file:last-child input')
-    await click('.settings-card > .log-toolbar button:last-child')
+    await click('.log-total ~ button:last-child')
     expect(remove).not.toHaveBeenCalled()
     await click('.log-confirm button:last-child')
     expect(remove).toHaveBeenCalledWith(['old'])
     await render(true)
     expect(listen).not.toHaveBeenCalled()
-    await click('button[aria-pressed="false"]')
+    await click('[role="radio"][value="live"]')
     expect(listen).toHaveBeenCalledOnce()
     await render(false)
     expect(off).toHaveBeenCalledOnce()
