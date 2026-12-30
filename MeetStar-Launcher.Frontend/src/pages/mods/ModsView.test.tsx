@@ -1059,13 +1059,22 @@ it('详情保留工坊快照，失败重试按编号补全且不触发订阅', a
     await act(async () => thumbnails[1].click())
     await act(async () => detail.querySelector<HTMLButtonElement>('.workshop-cover')!.click())
     const viewer = document.querySelector<HTMLElement>('.image-viewer')!
-    expect(viewer.querySelector<HTMLButtonElement>('.image-next')!.disabled).toBe(true)
+    const next = viewer.querySelector<HTMLButtonElement>('.image-next')!
+    const previous = viewer.querySelector<HTMLButtonElement>('.image-prev')!
+    await act(async () => next.click())
+    expect(thumbnails[0].getAttribute('aria-pressed')).toBe('true')
+    await act(async () => previous.click())
+    expect(thumbnails[1].getAttribute('aria-pressed')).toBe('true')
+    await act(async () => {
+      viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+    expect(thumbnails[0].getAttribute('aria-pressed')).toBe('true')
     await act(async () => {
       viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     })
-    expect(viewer.querySelector<HTMLButtonElement>('.image-prev')!.disabled).toBe(true)
+    expect(thumbnails[1].getAttribute('aria-pressed')).toBe('true')
     await act(async () => viewer.querySelector<HTMLButtonElement>('.image-close')!.click())
-    expect(thumbnails[0].getAttribute('aria-pressed')).toBe('true')
+    expect(thumbnails[1].getAttribute('aria-pressed')).toBe('true')
     expect(lookup).toHaveBeenCalledWith('Detail test', '456')
     const dependency = detail.querySelector<HTMLButtonElement>('.workshop-related button')!
     expect(dependency.textContent).toBe('Required Mod')

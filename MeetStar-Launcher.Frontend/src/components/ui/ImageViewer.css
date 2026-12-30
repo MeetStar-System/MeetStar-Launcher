@@ -1,4 +1,7 @@
 .dialog.image-viewer {
+  /* 与详情主图保持同一画幅，让缩放起点和终点的留白同比变化。 */
+  width: min(84vw, 135vh, 1200px);
+  aspect-ratio: 16 / 9;
   max-width: none;
   max-height: none;
   border: 0;
@@ -45,14 +48,11 @@
 .image-viewer:is(:hover, :has(:focus-visible)) > .btn {
   opacity: 1;
 }
-.image-viewer:is(:hover, :has(:focus-visible)) > .btn:disabled {
-  opacity: 0.45;
-}
 @media (hover: none) {
   .image-viewer > .btn {
     opacity: 1;
   }
-  .image-viewer > .btn:disabled {
-    opacity: 0.45;
-  }
+}
+.image-viewer[data-morphing] > .btn {
+  visibility: hidden;
 }

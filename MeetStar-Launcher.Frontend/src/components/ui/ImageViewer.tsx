@@ -14,13 +14,12 @@ interface Props {
   nextLabel: string
   index: number
   count: number
-  ratio: number
-  onSelect: (index: number) => void
+  onSelect: (index: number, step: -1 | 1) => void
   onClose: () => void
   children: ReactNode
 }
 
-/** 无框图片预览，边界处禁用对应方向，退出后将焦点交还原图。 */
+/** 无框图片预览，按切换方向循环浏览，退出后将焦点交还原图。 */
 export default function ImageViewer({
   open,
   origin,
@@ -30,7 +29,6 @@ export default function ImageViewer({
   nextLabel,
   index,
   count,
-  ratio,
   onSelect,
   onClose,
   children,
@@ -38,6 +36,9 @@ export default function ImageViewer({
   const [hidden, contentRef] = useForceMountPresence(open, 'pop', origin)
   const [dimHidden, dimRef] = useForceMountPresence(open, 'scrim')
   if (!open && hidden && dimHidden) return null
+  function move(step: -1 | 1) {
+    if (count > 1) onSelect((index + step + count) % count, step)
+  }
   return (
     <Dialog.Root
       open={open}
@@ -53,7 +54,6 @@ export default function ImageViewer({
           hidden={hidden}
           ref={contentRef}
           aria-describedby={undefined}
-          style={{ aspectRatio: ratio, width: `min(96vw, ${94 * ratio}vh)` }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             origin.current?.focus({ preventScroll: true })
@@ -61,8 +61,7 @@ export default function ImageViewer({
           onKeyDown={(event) => {
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
             event.preventDefault()
-            const target = index + (event.key === 'ArrowLeft' ? -1 : 1)
-            if (target >= 0 && target < count) onSelect(target)
+            move(event.key === 'ArrowLeft' ? -1 : 1)
           }}
         >
           <Dialog.Title hidden>{title}</Dialog.Title>
@@ -72,20 +71,10 @@ export default function ImageViewer({
           </Btn>
           {count > 1 && (
             <>
-              <Btn
-                className="image-prev"
-                aria-label={previousLabel}
-                disabled={index === 0}
-                onClick={() => onSelect(index - 1)}
-              >
+              <Btn className="image-prev" aria-label={previousLabel} onClick={() => move(-1)}>
                 <Icon name="chevron-right" size={24} />
               </Btn>
-              <Btn
-                className="image-next"
-                aria-label={nextLabel}
-                disabled={index === count - 1}
-                onClick={() => onSelect(index + 1)}
-              >
+              <Btn className="image-next" aria-label={nextLabel} onClick={() => move(1)}>
                 <Icon name="chevron-right" size={24} />
               </Btn>
             </>

@@ -130,7 +130,6 @@ function Gallery({ item }: { item: WorkshopItem }) {
   const [chosen, setChosen] = useState<string | null>(null)
   const [zoomed, setZoomed] = useState(false)
   const origin = useRef<HTMLButtonElement>(null)
-  const [ratio, setRatio] = useState(16 / 9)
   const [direction, setDirection] = useState(1)
   const images = [
     ...new Set([...(item.preview ? [item.preview] : []), ...(item.details?.previews ?? [])]),
@@ -143,9 +142,9 @@ function Gallery({ item }: { item: WorkshopItem }) {
       </div>
     )
   const index = images.indexOf(current)
-  function select(target: number) {
+  function select(target: number, step = Math.sign(target - index)) {
     if (target === index) return
-    setDirection(target < index ? 1 : -1)
+    setDirection(-step)
     setChosen(images[target])
   }
   const preview = <GallerySlide item={item} current={current} direction={direction} />
@@ -154,15 +153,6 @@ function Gallery({ item }: { item: WorkshopItem }) {
       <Btn
         variant="ghost"
         className="workshop-cover"
-        onLoadCapture={(event) => {
-          const image = event.target
-          if (
-            image instanceof HTMLImageElement &&
-            image.parentElement?.matches(':last-child') &&
-            image.naturalHeight
-          )
-            setRatio(image.naturalWidth / image.naturalHeight)
-        }}
         aria-label={t('workshop.zoom')}
         onClick={(event) => {
           origin.current = event.currentTarget
@@ -191,7 +181,6 @@ function Gallery({ item }: { item: WorkshopItem }) {
         origin={origin}
         index={index}
         count={images.length}
-        ratio={ratio}
         closeLabel={t('common.close')}
         previousLabel={t('workshop.previousImage')}
         nextLabel={t('workshop.nextImage')}
