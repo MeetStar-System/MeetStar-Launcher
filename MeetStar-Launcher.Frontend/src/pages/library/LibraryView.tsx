@@ -1,8 +1,8 @@
+import RefreshIcon from '../../components/ui/RefreshIcon'
 import { useMemo } from 'react'
 import { useLocale } from '../../i18n/react'
 import { useCountUp } from '../../motion'
 import Btn from '../../components/ui/Btn'
-import Icon from '../../components/ui/Icon'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { coverFor } from '../../games/game-covers'
 import type { LauncherApp } from '../../types'
@@ -67,11 +67,7 @@ export default function LibraryView({
           onClick={onScan}
           aria-busy={scanning}
         >
-          <Icon
-            name={scanning ? 'radar-2' : 'refresh'}
-            size={13}
-            className={scanning ? 'icon-spin' : undefined}
-          />
+          <RefreshIcon busy={scanning} size={13} />
           {scanning ? t('collection.scanning') : t('collection.scan')}
         </Btn>
       </header>

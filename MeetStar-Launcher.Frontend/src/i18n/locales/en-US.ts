@@ -370,11 +370,17 @@ export default {
     remove: 'Remove from list',
   },
   toast: {
+    tasksRefreshed: 'Tasks refreshed',
+    modsRefreshed: 'Mods refreshed',
+    logsRefreshed: 'Logs refreshed',
+    workshopRefreshed: 'Workshop refreshed',
+    workshopConnected: 'Reconnected to the Steam Workshop',
+    workshopFailed: 'Workshop refresh failed. Check your network and Steam connection.',
     saved: 'Saved',
     removed: 'Removed',
-    importedOne: 'Imported "{name}"',
-    importedMany: 'Imported {count} game | Imported {count} games',
-    noNewGames: 'No new games found',
+    importedOne: 'Scan complete. Imported "{name}"',
+    importedMany: 'Scan complete. Imported {count} game | Scan complete. Imported {count} games',
+    noNewGames: 'Scan complete. No new games found',
   },
   dialog: {
     remove: {

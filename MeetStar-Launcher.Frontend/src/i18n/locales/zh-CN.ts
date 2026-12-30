@@ -356,11 +356,17 @@ export default {
     remove: '从列表移除',
   },
   toast: {
+    tasksRefreshed: '任务刷新完成',
+    modsRefreshed: '模组刷新完成',
+    logsRefreshed: '日志刷新完成',
+    workshopRefreshed: '创意工坊刷新完成',
+    workshopConnected: '已重新连接创意工坊',
+    workshopFailed: '创意工坊刷新失败，请检查网络和 Steam 连接',
     saved: '已保存',
     removed: '已移除',
-    importedOne: '已导入「{name}」',
-    importedMany: '已导入 {count} 款检测到的游戏',
-    noNewGames: '没有发现新的游戏',
+    importedOne: '扫描完成，已导入「{name}」',
+    importedMany: '扫描完成，已导入 {count} 款检测到的游戏',
+    noNewGames: '扫描完成，没有发现新的游戏',
   },
   dialog: {
     remove: {

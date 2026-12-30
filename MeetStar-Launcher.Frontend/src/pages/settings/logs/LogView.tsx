@@ -1,3 +1,5 @@
+import { notify } from '../../../components/ui/toast'
+import RefreshIcon from '../../../components/ui/RefreshIcon'
 /**
  * 运行日志查看面板。
  *
@@ -7,12 +9,11 @@
  * 搜索框按子串过滤，级别下拉按 logLevelOf 过滤，ERROR/WARN 行单独着色。
  * 设置页负责分区导航，日志分区负责加载与筛选记录。
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocale } from '../../../i18n/react'
 import { listLogFiles, logLevelOf, readLog, type ParsedLogLevel } from '../../../api/logs'
 import { onLogWritten } from '../../../api/bus'
 import Btn from '../../../components/ui/Btn'
-import Icon from '../../../components/ui/Icon'
 import Select from '../../../components/ui/Select'
 import Input from '../../../components/ui/Input'
 import { SkeletonGroup } from '../../../components/ui/Skeleton'
@@ -60,6 +61,8 @@ export default function LogView() {
   const logLinesRef = useRef<HTMLDivElement>(null)
   const isCurrentLog = activeFile === CURRENT_LOG
   /** 刷新按钮触发重新拉取：自增序号让 effect 重新执行。 */
+  const manualRefresh = useRef(false)
+  const notifyRefresh = useEffectEvent(() => notify(t('toast.logsRefreshed')))
   const [refreshToken, setRefreshToken] = useState(0)
   const requestKey = `${refreshToken}:${activeFile}`
   const [settledRead, setSettledRead] = useState<{ key: string; failed: boolean } | null>(null)
@@ -88,11 +91,14 @@ export default function LogView() {
       try {
         const content = await readLog(activeFile)
         if (cancelled) return
+        if (manualRefresh.current) notifyRefresh()
+        manualRefresh.current = false
         setLines(splitLines(content.content).slice(-3000))
         setTruncated(content.truncated)
         setSettledRead({ key: requestKey, failed: false })
       } catch (error) {
         if (cancelled) return
+        manualRefresh.current = false
         console.warn('读取运行日志失败', error)
         setLines([])
         setTruncated(false)
@@ -124,6 +130,7 @@ export default function LogView() {
   }, [activeFile, requestKey])
 
   const refresh = useCallback(() => {
+    manualRefresh.current = true
     setRefreshToken((token) => token + 1)
   }, [])
 
@@ -185,8 +192,8 @@ export default function LogView() {
             disabled={!isCurrentLog}
           />
         </div>
-        <Btn onClick={refresh}>
-          <Icon name="refresh" size={14} />
+        <Btn disabled={loading} onClick={refresh}>
+          <RefreshIcon busy={loading} size={14} />
           {t('logView.refresh')}
         </Btn>
       </div>

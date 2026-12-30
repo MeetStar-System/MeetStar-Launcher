@@ -33,6 +33,7 @@ import Btn from './components/ui/Btn'
 import GamePreferencesEditor, { type PreferencesHandle } from './components/GamePreferencesEditor'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
+import RefreshIcon from './components/ui/RefreshIcon'
 import Menu from './components/ui/Menu'
 import ModalDialog from './components/ui/ModalDialog'
 import ToastHost from './components/ui/ToastHost'
@@ -939,6 +940,7 @@ function LauncherApp() {
       } catch (error) {
         notify(errorMessage(error), { dismissible: true })
       } finally {
+        scanningRef.current = false
         setScanning(false)
       }
     },
@@ -1693,7 +1695,7 @@ function LauncherApp() {
                         aria-label={t('home.tipsNext')}
                         title={t('home.tipsNext')}
                       >
-                        <Icon name="refresh" size={16} />
+                        <RefreshIcon />
                       </button>
                     </div>
                     <HomeTypedText text={homeTip} className="home-tip-text" />

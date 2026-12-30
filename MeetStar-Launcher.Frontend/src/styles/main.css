@@ -548,7 +548,13 @@ svg {
   }
 }
 
-/* 扫描中的雷达图标（设置页 / 主页共用） */
+.refresh-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
 .icon-spin {
   animation: spin 900ms linear infinite;
 }

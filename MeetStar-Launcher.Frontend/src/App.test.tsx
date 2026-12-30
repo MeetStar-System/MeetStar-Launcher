@@ -851,3 +851,24 @@ it.each(['grid', 'image'] as const)('离开透明档到 %s 时先绘制底色再
     localStorage.clear()
   }
 })
+
+it('手动扫描结束后可以再次扫描', async () => {
+  installMockHost()
+  const scan = vi.spyOn(await import('./api/bridge'), 'detectParadoxGames').mockResolvedValue([])
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => container.querySelector<HTMLButtonElement>('.sb-collection')!.click())
+    const button = container.querySelector<HTMLButtonElement>('.col-scan')!
+    await act(async () => button.click())
+    await act(async () => button.click())
+    expect(scan).toHaveBeenCalledTimes(2)
+  } finally {
+    scan.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})

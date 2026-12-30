@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { notify } from '../../components/ui/toast'
 import DownloadsView from './DownloadsView'
 import { installModTask, listModTasks } from '../../api/mods'
 import { list, pause, type TaskSnapshot } from '../../api/downloader'
@@ -8,6 +9,7 @@ import type { ModTask } from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
+vi.mock('../../components/ui/toast', () => ({ notify: vi.fn() }))
 vi.mock('../../api/mods', () => ({
   forgetModTask: vi.fn(),
   installModTask: vi.fn(),
@@ -228,5 +230,28 @@ it('合并传输和模组状态，暂停后将任务从进行中移入待处理'
     vi.mocked(list).mockReset()
     vi.mocked(pause).mockReset()
     container.remove()
+  }
+})
+
+it('手动刷新两份任务列表都成功才提示，初始读取和部分失败不报成功', async () => {
+  vi.mocked(notify).mockClear()
+  vi.mocked(listModTasks).mockResolvedValue([])
+  vi.mocked(list).mockResolvedValue([])
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<DownloadsView errorMessage={String} />))
+    const button = container.querySelector<HTMLButtonElement>('.task-center-heading button')!
+    expect(notify).not.toHaveBeenCalled()
+    vi.mocked(list).mockRejectedValueOnce(new Error('offline'))
+    await act(async () => button.click())
+    expect(notify).not.toHaveBeenCalled()
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('offline')
+    await act(async () => button.click())
+    expect(notify).toHaveBeenCalledExactlyOnceWith('toast.tasksRefreshed')
+  } finally {
+    await act(async () => root.unmount())
+    vi.mocked(listModTasks).mockReset()
+    vi.mocked(list).mockReset()
   }
 })

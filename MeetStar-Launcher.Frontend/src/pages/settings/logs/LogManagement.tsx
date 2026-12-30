@@ -1,3 +1,5 @@
+import { notify } from '../../../components/ui/toast'
+import RefreshIcon from '../../../components/ui/RefreshIcon'
 import { useState, useEffect, useCallback } from 'react'
 import { logInventory, deleteLogs, exportLog, openLogs, type LogInventory } from '../../../api/logs'
 import { useLocale } from '../../../i18n/react'
@@ -55,18 +57,19 @@ function Files({ desktop, days, onDays }: Props) {
   const [confirmation, setConfirmation] = useState<{ names: string[]; days?: number }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (manual = false) => {
     setSelected([])
     setConfirmation(undefined)
     try {
       setData(await logInventory())
+      if (manual) notify(t('toast.logsRefreshed'))
       setError(false)
     } catch (e) {
       setData(undefined)
       setError(true)
       console.warn('日志清单读取失败', e)
     }
-  }, [])
+  }, [t])
   useEffect(() => {
     if (desktop) void refresh()
   }, [desktop, refresh])
@@ -118,8 +121,8 @@ function Files({ desktop, days, onDays }: Props) {
         <Btn disabled={busy} onClick={() => void run(openLogs)}>
           <Icon name="folder" /> {t('logView.folder')}
         </Btn>
-        <Btn disabled={busy} onClick={() => void run(refresh)}>
-          <Icon name="refresh" /> {t('logView.refresh')}
+        <Btn disabled={busy} onClick={() => void run(() => refresh(true))}>
+          <RefreshIcon /> {t('logView.refresh')}
         </Btn>
       </div>
       <div className="log-toolbar">

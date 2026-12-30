@@ -1,3 +1,4 @@
+import RefreshIcon from '../../components/ui/RefreshIcon'
 import Slider from '../../components/ui/Slider'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
@@ -837,11 +838,7 @@ export default function SettingsView(props: SettingsViewProps) {
                     </div>
                     <div className="set-control set-actions">
                       <Btn disabled={props.scanning || !props.desktop} onClick={props.onScan}>
-                        <Icon
-                          name={props.scanning ? 'radar-2' : 'refresh'}
-                          size={13}
-                          className={props.scanning ? 'icon-spin' : undefined}
-                        />
+                        <RefreshIcon busy={props.scanning} size={13} />
                         {props.scanning
                           ? t('settings.library.scanning')
                           : t('settings.library.scan')}

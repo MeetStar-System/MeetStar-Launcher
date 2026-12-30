@@ -1,3 +1,5 @@
+import { notify } from '../../components/ui/toast'
+import RefreshIcon from '../../components/ui/RefreshIcon'
 import Select from '../../components/ui/Select'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
@@ -56,7 +58,7 @@ import Btn from '../../components/ui/Btn'
 import ModIcon from './ModIcon'
 import { workshopItemId } from './workshopItemId'
 import Icon from '../../components/ui/Icon'
-import { SkeletonGroup } from '../../components/ui/Skeleton'
+import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton'
 import { packDiff } from './packDiff'
 import EventReport from './EventReport'
 import './ModsView.css'
@@ -148,6 +150,7 @@ export default function ModsView({
   const queue = useInstallQueue(game)
   const [query, setQuery] = useModFilter(game, 'editor')
   const searchRef = useRef<HTMLInputElement>(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -661,6 +664,7 @@ export default function ModsView({
   }
 
   async function refresh(check = false) {
+    setRefreshing(!check)
     request.current++
     setChecked(null)
     setChecking(false)
@@ -670,10 +674,12 @@ export default function ModsView({
     try {
       setData(await loadMods(game))
       setChecking(check)
+      if (!check) notify(t('toast.modsRefreshed'))
     } catch (failure) {
       setError(failure)
     } finally {
       setBusy(false)
+      setRefreshing(false)
     }
   }
 
@@ -1275,8 +1281,8 @@ export default function ModsView({
         </div>
       )}
       {analyzing && (
-        <div className="mods-panel-heading" role="status">
-          <progress />
+        <div className="mods-panel-heading mods-analysis-loading" role="status">
+          <Skeleton width="min(100%, 240px)" height="6px" className="mods-loading-bar" />
           {progress
             ? t('mods.scanProgress', {
                 mod: modById.get(progress.modId)?.name ?? progress.modId,
@@ -1305,7 +1311,10 @@ export default function ModsView({
         ) : (
           <div className="mods-actions">
             <p className="mods-notice">{t('mods.unavailable')}</p>
-            <Btn onClick={() => void refresh()}>{t('mods.refresh')}</Btn>
+            <Btn onClick={() => void refresh()}>
+              <RefreshIcon busy={refreshing} />
+              {t('mods.refresh')}
+            </Btn>
           </div>
         )
       ) : (
@@ -1344,7 +1353,7 @@ export default function ModsView({
                   title={t('mods.refresh')}
                   aria-label={t('mods.refresh')}
                 >
-                  <Icon name="refresh" size={15} />
+                  <RefreshIcon busy={refreshing} size={15} />
                 </Btn>
                 {data && (
                   <Btn
@@ -1502,7 +1511,7 @@ export default function ModsView({
                   </Btn>
                 </div>
                 {checkBusy ? (
-                  <progress />
+                  <Skeleton width="min(100%, 240px)" height="6px" className="mods-loading-bar" />
                 ) : (
                   checks && (
                     <>

@@ -1,3 +1,5 @@
+import { notify } from '../../components/ui/toast'
+import RefreshIcon from '../../components/ui/RefreshIcon'
 import Select from '../../components/ui/Select'
 import { createPortal } from 'react-dom'
 import { WorkshopCache } from '../../api/workshopCache'
@@ -119,7 +121,7 @@ function WorkshopOffline({ retrying, refresh }: { retrying: boolean; refresh: ()
         <p>{t('workshop.failed')}</p>
       </div>
       <Btn onClick={refresh} disabled={retrying} aria-busy={retrying}>
-        <Icon name="refresh" className={retrying ? 'icon-spin' : undefined} />
+        <RefreshIcon busy={retrying} />
         {t('workshop.retry')}
       </Btn>
     </div>
@@ -167,7 +169,20 @@ export default function SteamWorkshop({
   const subscriptionKey = JSON.stringify(subscriptions)
   const [querySubscriptions, setQuerySubscriptions] = useState(subscriptionKey)
   const [result, setResult] = useState<Page | null>(null)
-  const [retryRequested, setRetryRequested] = useState(false)
+  const [manual, setManual] = useState<'retry' | 'refresh' | null>(null)
+  const completeRefresh = useEffectEvent((success: boolean) => {
+    if (!manual) return
+    setManual(null)
+    notify(
+      t(
+        !success
+          ? 'toast.workshopFailed'
+          : manual === 'retry'
+            ? 'toast.workshopConnected'
+            : 'toast.workshopRefreshed',
+      ),
+    )
+  })
   const [failure, setFailure] = useState('')
   const [validation, setValidation] = useState('')
   const [actionError, setActionError] = useState('')
@@ -218,6 +233,7 @@ export default function SteamWorkshop({
     }
     const page = pagesCache.read(key, () => (supported ? searchWorkshop(game, request) : lookup()))
     if (!(page instanceof Promise)) {
+      completeRefresh(true)
       setResult(page)
       return
     }
@@ -229,10 +245,13 @@ export default function SteamWorkshop({
         return lookup()
       })
       .then((value) => {
-        if (!disposed) setResult(value)
+        if (disposed) return
+        completeRefresh(true)
+        setResult(value)
       })
       .catch((error) => {
         if (disposed) return
+        completeRefresh(false)
         setFailure(
           error instanceof IpcError && error.code === IpcErrorCode.MOD_UNSUPPORTED
             ? 'workshop.unavailable'
@@ -253,8 +272,8 @@ export default function SteamWorkshop({
       tween.kill()
     }
   }, [result, game, visible])
-  function run(next: WorkshopSearch, retry = false) {
-    setRetryRequested(retry)
+  function run(next: WorkshopSearch, action: 'retry' | 'refresh' | null = null) {
+    setManual(action)
     setValidation('')
     setActionError('')
     setFailure('')
@@ -263,7 +282,7 @@ export default function SteamWorkshop({
   }
   function refresh() {
     pagesCache.remove(keyFor(subscriptionKey))
-    run(request, failure === 'workshop.failed')
+    run(request, failure === 'workshop.failed' ? 'retry' : 'refresh')
   }
   function submit() {
     const raw = input.trim()
@@ -338,7 +357,7 @@ export default function SteamWorkshop({
   const tags = new Set(result?.items.flatMap((item) => item.tags) ?? [])
   if (request.tag) tags.add(request.tag)
   const idle = !supported && !direct
-  const retrying = retryRequested && !failure && !result && !idle
+  const retrying = manual === 'retry' && !failure && !result && !idle
   const tools = (
     <form
       className="workshop-tools"
@@ -403,7 +422,7 @@ export default function SteamWorkshop({
           aria-label={t('mods.refresh')}
           onClick={refresh}
         >
-          <Icon name="refresh" />
+          <RefreshIcon busy={manual === 'refresh'} />
         </Btn>
       )}
     </form>
@@ -420,7 +439,11 @@ export default function SteamWorkshop({
       {external && <p className="mods-notice">{t('workshop.unavailable')}</p>}
       {failure && failure !== 'workshop.failed' && (
         <div className="mods-notice" role="alert">
-          {t(failure)} <Btn onClick={refresh}>{t('workshop.retry')}</Btn>
+          {t(failure)}{' '}
+          <Btn onClick={refresh}>
+            <RefreshIcon />
+            {t('workshop.retry')}
+          </Btn>
         </div>
       )}
       <div

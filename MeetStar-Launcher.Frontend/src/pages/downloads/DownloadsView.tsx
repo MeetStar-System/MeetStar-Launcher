@@ -1,3 +1,5 @@
+import { notify } from '../../components/ui/toast'
+import RefreshIcon from '../../components/ui/RefreshIcon'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   forgetModTask,
@@ -60,7 +62,8 @@ export default function DownloadsView({ errorMessage }: Props) {
   const [downloadError, setDownloadError] = useState<unknown>(null)
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
-  const refreshing = useRef<Promise<void> | null>(null)
+  const [manualRefresh, setManualRefresh] = useState(false)
+  const refreshing = useRef<Promise<boolean> | null>(null)
 
   const refresh = useCallback(() => {
     refreshing.current ??= Promise.allSettled([listModTasks(), list()])
@@ -80,6 +83,7 @@ export default function DownloadsView({ errorMessage }: Props) {
           setDownloads((current) => current ?? [])
           setDownloadError(transfers.reason)
         }
+        return modTasks.status === 'fulfilled' && transfers.status === 'fulfilled'
       })
       .finally(() => {
         refreshing.current = null
@@ -247,8 +251,19 @@ export default function DownloadsView({ errorMessage }: Props) {
     <div className="task-center" ref={layout}>
       <header className="task-center-heading">
         <h1 className="page-title">{t('downloads.title')}</h1>
-        <Btn variant="ghost" disabled={busy} onClick={() => void refresh()}>
-          <Icon name="refresh" size={15} />
+        <Btn
+          variant="ghost"
+          disabled={busy || manualRefresh}
+          onClick={async () => {
+            setManualRefresh(true)
+            try {
+              if (await refresh()) notify(t('toast.tasksRefreshed'))
+            } finally {
+              setManualRefresh(false)
+            }
+          }}
+        >
+          <RefreshIcon busy={manualRefresh} size={15} />
           {t('downloads.refresh')}
         </Btn>
       </header>

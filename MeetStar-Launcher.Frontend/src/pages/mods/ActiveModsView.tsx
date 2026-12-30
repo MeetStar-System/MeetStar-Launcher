@@ -1,8 +1,11 @@
+import { Skeleton } from '../../components/ui/Skeleton'
+import { notify } from '../../components/ui/toast'
+import RefreshIcon from '../../components/ui/RefreshIcon'
 import Select from '../../components/ui/Select'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue } from './installQueue'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
@@ -110,6 +113,12 @@ function CurrentMods({
   const [error, setError] = useState<unknown>(null)
   const [applyError, setApplyError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  const [manualRefresh, setManualRefresh] = useState(false)
+  const completeRefresh = useEffectEvent((success: boolean) => {
+    if (!manualRefresh) return
+    if (success) notify(t('toast.modsRefreshed'))
+    setManualRefresh(false)
+  })
   const [generation, setGeneration] = useState(0)
   const applying = useRef(false)
   useEffect(() => {
@@ -134,10 +143,12 @@ function CurrentMods({
           )
           setActive(result)
         }
+        completeRefresh(true)
         setError(null)
       } catch (reason) {
         if (!disposed && !applying.current) {
           known = undefined
+          completeRefresh(false)
           setActive(null)
           setError(reason)
         }
@@ -661,7 +672,11 @@ function CurrentMods({
           {errorMessage(error ?? applyError)}
         </div>
       )}
-      {!active && !error && <progress />}
+      {!active && !error && (
+        <div className="mods-startup" role="status" aria-label={t('common.loading')}>
+          <Skeleton width="min(100%, 320px)" height="6px" className="mods-loading-bar" />
+        </div>
+      )}
       {active && (
         <>
           <div className="mods-toolbar">
@@ -755,13 +770,14 @@ function CurrentMods({
                   size="sm"
                   variant="ghost"
                   aria-label={t('mods.refresh')}
-                  disabled={locked}
+                  disabled={locked || manualRefresh}
                   onClick={() => {
                     setApplyError(null)
+                    setManualRefresh(true)
                     setGeneration((n) => n + 1)
                   }}
                 >
-                  <Icon name="refresh" size={15} />
+                  <RefreshIcon size={15} busy={manualRefresh} />
                 </Btn>
               </div>
             )}
