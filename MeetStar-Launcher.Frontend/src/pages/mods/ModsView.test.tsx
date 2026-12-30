@@ -724,10 +724,16 @@ it('已安装模组保留工坊与目录入口，退订弹窗默认保留副本�
 })
 
 it('工坊离线时在结果区提示，重试成功后恢复列表', async () => {
+  let finish!: (page: Awaited<ReturnType<typeof api.searchWorkshop>>) => void
   const query = vi
     .spyOn(api, 'searchWorkshop')
     .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValue({ items: [], total: 0 })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
   const view = await renderWorkshop(true, 'Stellaris')
   try {
     const failure = view.host.querySelector('.workshop-results .workshop-failure')!
@@ -735,6 +741,9 @@ it('工坊离线时在结果区提示，重试成功后恢复列表', async () =
     expect(failure.querySelector('.workshop-offline')).not.toBeNull()
     await act(async () => failure.querySelector('button')!.click())
     expect(query).toHaveBeenCalledTimes(2)
+    expect(failure.querySelector('button')?.disabled).toBe(true)
+    expect(failure.querySelector('button')?.getAttribute('aria-busy')).toBe('true')
+    await act(async () => finish({ items: [], total: 0 }))
     expect(view.host.querySelector('.workshop-failure')).toBeNull()
     expect(view.host.querySelector('.mods-empty')).not.toBeNull()
   } finally {

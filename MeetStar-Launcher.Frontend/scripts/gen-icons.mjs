@@ -16,6 +16,7 @@ const ICONS = [
   'eye',
   'eye-off',
   'brand-steam',
+  'link-off',
   'brand-github',
   'brand-bilibili',
   'message-report',

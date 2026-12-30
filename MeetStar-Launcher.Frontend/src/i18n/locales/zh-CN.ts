@@ -38,7 +38,7 @@ export default {
     next: '下一页',
     pages: '第 {page} / {pages} 页',
     loading: '正在加载创意工坊…',
-    failureTitle: '工坊查询失败',
+    failureTitle: '暂时无法连接创意工坊',
     failed: '请检查网络，并确认 Steam 已启动且当前账号拥有此游戏。',
     unavailable: '当前无法连接 Steam 客户端工坊，可使用链接查询或打开官方页面。',
     retry: '重试',

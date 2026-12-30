@@ -105,6 +105,27 @@ type Page = Awaited<ReturnType<typeof searchWorkshop>> & { external?: boolean }
 
 const pagesCache = new WorkshopCache<Page>(20)
 
+function WorkshopOffline({ retrying, refresh }: { retrying: boolean; refresh: () => void }) {
+  const { t } = useLocale()
+  const ref = useEnter<HTMLDivElement>('rise')
+  return (
+    <div ref={ref} className="workshop-failure">
+      <span className="workshop-offline" aria-hidden="true">
+        <Icon name="brand-steam" size={104} className="workshop-offline-logo" />
+        <Icon name="link-off" size={34} className="workshop-offline-badge" />
+      </span>
+      <div role="alert">
+        <strong>{t('workshop.failureTitle')}</strong>
+        <p>{t('workshop.failed')}</p>
+      </div>
+      <Btn onClick={refresh} disabled={retrying} aria-busy={retrying}>
+        <Icon name="refresh" className={retrying ? 'icon-spin' : undefined} />
+        {t('workshop.retry')}
+      </Btn>
+    </div>
+  )
+}
+
 function WorkshopSkeleton() {
   const pulse = useSkeletonPulse<HTMLDivElement>()
   return (
@@ -146,6 +167,7 @@ export default function SteamWorkshop({
   const subscriptionKey = JSON.stringify(subscriptions)
   const [querySubscriptions, setQuerySubscriptions] = useState(subscriptionKey)
   const [result, setResult] = useState<Page | null>(null)
+  const [retryRequested, setRetryRequested] = useState(false)
   const [failure, setFailure] = useState('')
   const [validation, setValidation] = useState('')
   const [actionError, setActionError] = useState('')
@@ -231,7 +253,8 @@ export default function SteamWorkshop({
       tween.kill()
     }
   }, [result, game, visible])
-  function run(next: WorkshopSearch) {
+  function run(next: WorkshopSearch, retry = false) {
+    setRetryRequested(retry)
     setValidation('')
     setActionError('')
     setFailure('')
@@ -240,7 +263,7 @@ export default function SteamWorkshop({
   }
   function refresh() {
     pagesCache.remove(keyFor(subscriptionKey))
-    run(request)
+    run(request, failure === 'workshop.failed')
   }
   function submit() {
     const raw = input.trim()
@@ -315,6 +338,7 @@ export default function SteamWorkshop({
   const tags = new Set(result?.items.flatMap((item) => item.tags) ?? [])
   if (request.tag) tags.add(request.tag)
   const idle = !supported && !direct
+  const retrying = retryRequested && !failure && !result && !idle
   const tools = (
     <form
       className="workshop-tools"
@@ -407,25 +431,10 @@ export default function SteamWorkshop({
           if (result && visible) workshopScroll(game, event.currentTarget.scrollTop)
         }}
       >
-        {failure === 'workshop.failed' && (
-          <div className="workshop-failure">
-            <span className="workshop-offline" aria-hidden="true">
-              <Icon name="brand-steam" size={104} />
-              <span className="workshop-offline-badge">
-                <Icon name="x" size={30} />
-              </span>
-            </span>
-            <div role="alert">
-              <strong>{t('workshop.failureTitle')}</strong>
-              <p>{t(failure)}</p>
-            </div>
-            <Btn onClick={refresh}>
-              <Icon name="refresh" />
-              {t('workshop.retry')}
-            </Btn>
-          </div>
+        {(failure === 'workshop.failed' || retrying) && (
+          <WorkshopOffline retrying={retrying} refresh={refresh} />
         )}
-        {visible && !result && !idle && !failure && (
+        {visible && !result && !idle && !failure && !retrying && (
           <>
             <span className="workshop-loading" role="status">
               {t('workshop.loading')}

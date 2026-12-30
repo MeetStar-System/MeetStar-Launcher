@@ -287,18 +287,16 @@
   display: flex;
   color: var(--ink-3);
 }
+.workshop-offline-logo {
+  /* 为断链标识挖出透明留白，图片背景也能透出。 */
+  clip-path: path(evenodd, 'M0 0H104V104H0Z M64 85a21 21 0 1 0 42 0a21 21 0 1 0 -42 0');
+  opacity: 0.76;
+}
 .workshop-offline-badge {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: var(--pane-solid);
-  color: var(--danger);
-  border: 3px solid currentColor;
+  right: 2px;
+  bottom: 2px;
+  color: var(--accent-text);
 }
 .workshop-failure [role='alert'] {
   color: var(--ink);
