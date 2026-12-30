@@ -44,6 +44,7 @@ vi.mock('gsap', () => {
 vi.mock('gsap/CustomEase', () => ({ CustomEase: { create: () => () => 0.5 } }))
 
 import {
+  advanceSlider,
   cubicBezierToPath,
   easeOf,
   playCountUp,
@@ -160,5 +161,31 @@ describe('果冻相位', () => {
   it('相位严格递增且时长为正', () => {
     expect(PHASES.every((phase, index) => index === 0 || phase > PHASES[index - 1])).toBe(true)
     expect(JELLY_MS).toBeGreaterThan(0)
+  })
+})
+
+describe('滑块惯性', () => {
+  it('快拖越过目标，慢拖经过小数位置，停住后都回到 60%', () => {
+    function drag(steps: number) {
+      let state = { position: 40, velocity: 0 }
+      const samples: number[] = []
+      for (let i = 1; i <= steps + 30; i++) {
+        const target = 40 + 20 * Math.min(i / steps, 1)
+        state = advanceSlider(state.position, state.velocity, target, 16, 80)
+        samples.push(state.position)
+      }
+      expect(state.position).toBeCloseTo(60, 4)
+      return samples
+    }
+    const slow = drag(100)
+    expect(slow[20] - slow[19]).toBeCloseTo(0.2, 3)
+    expect(Math.max(...slow)).toBeLessThan(60.1)
+    expect(Math.max(...drag(2))).toBeGreaterThan(61)
+  })
+
+  it('同一段行程在不同刷新率下保持一致', () => {
+    const first = advanceSlider(0, 0, 60, 8, 80)
+    const second = advanceSlider(first.position, first.velocity, 60, 8, 80)
+    expect(second.position).toBeCloseTo(advanceSlider(0, 0, 60, 16, 80).position, 8)
   })
 })

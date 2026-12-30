@@ -13,11 +13,10 @@ interface SliderProps {
 
 /** 拖动和按键期间只预览，释放或失焦后提交一次最后的输入。 */
 export default function Slider({ label, value, max, text, onPreview, onCommit }: SliderProps) {
-  const { track, draggingRef, grip } = useSliderMotion((value / max) * 100)
+  const { track, start, move, release } = useSliderMotion((value / max) * 100)
   const pending = useRef<number | null>(null)
   function finish(): void {
-    draggingRef.current = false
-    grip(false)
+    release(((pending.current ?? value) / max) * 100)
     const next = pending.current
     pending.current = null
     if (next !== null) onCommit(next)
@@ -35,12 +34,12 @@ export default function Slider({ label, value, max, text, onPreview, onCommit }:
         aria-label={label}
         aria-valuetext={text}
         onPointerDown={(event) => {
-          if (event.button !== 0) return
+          if (!event.isPrimary || event.button !== 0) return
           event.currentTarget.setPointerCapture(event.pointerId)
-          grip(true)
+          start(event.pointerId, event.clientX)
         }}
         onPointerMove={(event) => {
-          if (event.buttons === 1) draggingRef.current = true
+          move(event.pointerId, event.clientX)
         }}
         onChange={(event) => {
           const next = event.currentTarget.valueAsNumber

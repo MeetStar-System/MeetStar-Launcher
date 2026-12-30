@@ -1599,31 +1599,129 @@ export function useTypeChars(
   return ref
 }
 
-/** 欠阻尼弹簧的单位阶跃响应。拖动直接定位，按压反馈独立回弹。 */
+/** 欠阻尼弹簧的单位阶跃响应。用于入场和按压反馈。 */
 function sliderSpring(t: number): number {
   if (t === 1) return 1
   return 1 - Math.exp(-8 * t) * (Math.cos(9 * t) + (8 / 9) * Math.sin(9 * t))
 }
 
-/** 只补间显示位置，预览和提交始终读取输入值。 */
+/** 按实际帧间隔求解阻尼弹簧，目标改变时保留上一帧速度。 */
+export function advanceSlider(
+  position: number,
+  velocity: number,
+  target: number,
+  elapsedMs: number,
+  pressMs: number,
+) {
+  const frequency = 5 / Math.max(1, pressMs)
+  const decay = frequency * 0.59
+  const omega = Math.sqrt(frequency ** 2 - decay ** 2)
+  const offset = position - target
+  const envelope = Math.exp(-decay * elapsedMs)
+  const cos = Math.cos(omega * elapsedMs)
+  const sin = Math.sin(omega * elapsedMs) / omega
+  return {
+    position: target + envelope * (offset * cos + (velocity + decay * offset) * sin),
+    velocity: envelope * (velocity * cos - (frequency ** 2 * offset + decay * velocity) * sin),
+  }
+}
+
+/** 指针按连续坐标驱动弹簧，整数档位只用于业务预览和最终落点。 */
 export function useSliderMotion(percent: number) {
   const track = useRef<HTMLSpanElement>(null)
-  const draggingRef = useRef(false)
-  useLayoutEffect(() => {
+  const pointer = useRef<{ id: number; left: number; width: number } | null>(null)
+  const frame = useRef<number | null>(null)
+  const target = useRef(percent)
+  const velocity = useRef(0)
+
+  function follow(next: number): void {
     const el = track.current
     if (!el) return
+    target.current = next
+    if (prefersReducedMotion()) {
+      if (frame.current !== null) cancelAnimationFrame(frame.current)
+      frame.current = null
+      velocity.current = 0
+      el.style.setProperty('--progress', next + '%')
+      return
+    }
+    if (frame.current !== null) return
+    let previous = performance.now()
+    let position = parseFloat(el.style.getPropertyValue('--progress')) || 0
+    const press = durations().press
+    function tick(now: number): void {
+      const goal = target.current
+      const state = advanceSlider(
+        position,
+        velocity.current,
+        goal,
+        Math.max(0, now - previous),
+        press,
+      )
+      previous = now
+      position = state.position
+      velocity.current = state.velocity
+      const done = Math.abs(position - goal) < 0.0001 && Math.abs(state.velocity) < 0.00001
+      el?.style.setProperty('--progress', (done ? goal : position) + '%')
+      frame.current = done ? null : requestAnimationFrame(tick)
+      if (done) velocity.current = 0
+    }
+    frame.current = requestAnimationFrame(tick)
+  }
+
+  useLayoutEffect(() => {
+    const el = track.current
+    if (!el || pointer.current) return
+    if (frame.current !== null) {
+      target.current = percent
+      return
+    }
     const tween = gsap.to(el, {
       '--progress': percent + '%',
       ease: sliderSpring,
-      duration: prefersReducedMotion() || draggingRef.current ? 0 :
-        (el.style.getPropertyValue('--progress') ? durations().layout : durations().drawer) / 1000,
+      duration: prefersReducedMotion()
+        ? 0
+        : (el.style.getPropertyValue('--progress') ? durations().layout : durations().drawer) /
+          1000,
     })
-    return () => { tween.kill() }
+    return () => {
+      tween.kill()
+    }
   }, [percent])
+
   useLayoutEffect(() => {
     const el = track.current
-    return () => { if (el) gsap.killTweensOf(el, '--grip') }
+    return () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current)
+      if (el) gsap.killTweensOf(el, '--grip')
+    }
   }, [])
+
+  function start(id: number, x: number): void {
+    const el = track.current
+    const rail = el?.firstElementChild?.getBoundingClientRect()
+    if (!el || !rail?.width) return
+    gsap.killTweensOf(el, '--progress')
+    const center = rail.left + (rail.width * percent) / 100
+    const radius = parseFloat(getComputedStyle(el).getPropertyValue('--thumb-size'))
+    const offset = Math.abs(x - center) <= radius ? x - center : 0
+    pointer.current = { id, left: rail.left + offset, width: rail.width }
+    grip(true)
+    move(id, x)
+  }
+
+  function move(id: number, x: number): void {
+    const drag = pointer.current
+    if (drag?.id === id) follow(Math.max(0, Math.min(100, ((x - drag.left) * 100) / drag.width)))
+  }
+
+  function release(finalPercent: number): void {
+    if (!pointer.current) return
+    pointer.current = null
+    grip(false)
+    follow(finalPercent)
+  }
+
   function grip(pressed: boolean): void {
     if (!track.current || prefersReducedMotion()) return
     gsap.to(track.current, {
@@ -1633,5 +1731,5 @@ export function useSliderMotion(percent: number) {
       duration: (pressed ? durations().enter : durations().layout) / 1000,
     })
   }
-  return { track, draggingRef, grip }
+  return { track, start, move, release }
 }
