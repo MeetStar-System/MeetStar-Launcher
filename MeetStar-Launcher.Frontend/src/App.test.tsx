@@ -403,7 +403,9 @@ it('透明模式下设置、游戏库和任务中心底色跟随浓度滑杆，�
     }
     await click('.sb-settings')
     await click('.settings button[value="none"]')
-    expect(container.querySelector<HTMLInputElement>('.wallpaper .set-range input')?.value).toBe('100')
+    expect(container.querySelector<HTMLInputElement>('.wallpaper .set-range input')?.value).toBe(
+      '100',
+    )
     expect(veil.style.opacity).toBe('1')
   } finally {
     await act(async () => root.unmount())
@@ -650,10 +652,10 @@ it.each([0, 1])('公告配图位于索引 %i 时与对应标题共用一张可�
     expect(cards[index].querySelector('button')).toBeNull()
     expect(Array.from(cards, (card) => card.title)).toEqual(items.map((item) => item.title))
     await act(async () => image.click())
-    expect(open).toHaveBeenCalledWith(items[index].gid)
+    expect(open).toHaveBeenCalledWith(items[index].gid, expect.any(String))
     await act(async () => cards[index].querySelector<HTMLElement>('.news-details')!.click())
     expect(open).toHaveBeenCalledTimes(2)
-    expect(open).toHaveBeenLastCalledWith(items[index].gid)
+    expect(open).toHaveBeenLastCalledWith(items[index].gid, expect.any(String))
   } finally {
     load.mockRestore()
     open.mockRestore()
@@ -688,8 +690,9 @@ it('首页资讯默认显示最近启动的游戏，收起时可用滚轮翻页�
     expect(container.querySelector('.news-line')).toBeNull()
     expect(container.querySelector('.news-dot')).not.toBeNull()
     const first = container.querySelector('.news-summary span')!.textContent
-    expect(load).toHaveBeenNthCalledWith(1, lastPlayed)
+    expect(load).toHaveBeenNthCalledWith(1, lastPlayed, expect.any(String))
     expect(first).toBe(lastPlayed + ' 更新')
+    expect(container.querySelector('.news-headline strong')!.textContent).toBe(lastPlayed)
     const summary = container.querySelector('.news-summary')!
     async function wheel(deltaY: number, timeStamp: number) {
       const event = new WheelEvent('wheel', { bubbles: true, deltaY })
@@ -708,7 +711,7 @@ it('首页资讯默认显示最近启动的游戏，收起时可用滚轮翻页�
     expect(summary.querySelector('span')!.textContent).toBe(first)
     await act(async () => toggle.click())
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(container.querySelector('.news-track > span')!.hasAttribute('inert')).toBe(true)
+    expect(container.querySelector('.news-headline')!.hasAttribute('inert')).toBe(true)
     expect(container.querySelector('.news-name')!.hasAttribute('inert')).toBe(false)
     await act(async () =>
       container.querySelector<HTMLButtonElement>('.news-turn + .news-turn')!.click(),
@@ -737,15 +740,18 @@ it('首页资讯默认显示最近启动的游戏，收起时可用滚轮翻页�
     expect(open).not.toHaveBeenCalled()
     await swipe(120, 240)
     expect(container.querySelector('.news-pages [aria-current]')?.getAttribute('title')).toBe(
-      container.querySelector('.news-summary strong')!.textContent,
+      container.querySelector('.news-name strong')!.textContent,
     )
     await act(async () => container.querySelector<HTMLButtonElement>('.news-line')!.click())
-    expect(open).toHaveBeenCalledWith(container.querySelector('.news-summary strong')!.textContent)
+    expect(open).toHaveBeenCalledWith(
+      container.querySelector('.news-name strong')!.textContent,
+      expect.any(String),
+    )
     expect(container.querySelector('.news-dot')).toBeNull()
     expect(JSON.parse(localStorage.getItem('meetstar.readNews')!)).toEqual([open.mock.calls[0][0]])
     await act(async () => toggle.click())
     expect(container.querySelector('.news-name')!.hasAttribute('inert')).toBe(true)
-    expect(container.querySelector('.news-track > span')!.hasAttribute('inert')).toBe(false)
+    expect(container.querySelector('.news-headline')!.hasAttribute('inert')).toBe(false)
     expect(container.querySelector('.news-summary span')!.textContent).toBe(line.title)
     expect(container.querySelector('.news-turn, .news-line')).toBeNull()
   } finally {
@@ -900,9 +906,11 @@ it.each([0, 47, 100])('模组管理与游戏库共用透明档底色浓度 %i', 
 it('首页与游戏主页在切页和重新挂载后保留资讯展开与收起状态', async () => {
   installMockHost()
   writeSelectedGame(null)
-  const load = vi.spyOn(await import('./api/news'), 'loadNews').mockResolvedValue([
-    { gid: '1', title: '更新', date: Math.floor(Date.now() / 1000), image: null },
-  ])
+  const load = vi
+    .spyOn(await import('./api/news'), 'loadNews')
+    .mockResolvedValue([
+      { gid: '1', title: '更新', date: Math.floor(Date.now() / 1000), image: null },
+    ])
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -916,6 +924,8 @@ it('首页与游戏主页在切页和重新挂载后保留资讯展开与收起�
     await click('.sb-collection')
     await click('.col-card')
     expect(expanded()).toBe('true')
+    expect(container.querySelector('.news-headline')?.hasAttribute('inert')).toBe(true)
+    expect(container.querySelector('.news-name')?.hasAttribute('inert')).toBe(false)
     await click('.sb-settings')
     await click('.sb-home')
     expect(expanded()).toBe('true')

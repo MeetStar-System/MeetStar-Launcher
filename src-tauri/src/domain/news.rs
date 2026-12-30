@@ -18,6 +18,8 @@ pub struct Item {
     title: String,
     date: u64,
     image: Option<String>,
+    #[serde(skip)]
+    store_app_id: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -43,7 +45,7 @@ struct Entry {
     updated: Instant,
     items: Vec<Item>,
 }
-static CACHE: LazyLock<Mutex<HashMap<u32, Entry>>> = LazyLock::new(Mutex::default);
+static CACHE: LazyLock<Mutex<HashMap<(u32, bool), Entry>>> = LazyLock::new(Mutex::default);
 const TTL: Duration = Duration::from_secs(1800);
 
 fn read(client: &Client, url: &str, limit: u64) -> Result<Vec<u8>, String> {
@@ -96,15 +98,10 @@ fn image(client: &Client, url: &str) -> Result<String, String> {
     ))
 }
 
-fn fetch(app_id: u32) -> Result<Vec<Item>, String> {
-    let client = Client::builder()
-        .timeout(Duration::from_secs(8))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
+fn fetch_legacy(client: &Client, app_id: u32) -> Result<Vec<Item>, String> {
     let url=format!("https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid={app_id}&count=3&feeds=steam_community_announcements");
     let feed: Feed =
-        serde_json::from_slice(&read(&client, &url, 512 * 1024)?).map_err(|e| e.to_string())?;
+        serde_json::from_slice(&read(client, &url, 512 * 1024)?).map_err(|e| e.to_string())?;
     if feed.appnews.appid != app_id {
         return Err("Steam AppID 不匹配".into());
     }
@@ -124,7 +121,7 @@ fn fetch(app_id: u32) -> Result<Vec<Item>, String> {
         let mut banner = None;
         if !has_image {
             if let Some(url) = image_url(&post.contents) {
-                match image(&client, &url) {
+                match image(client, &url) {
                     Ok(value) => {
                         banner = Some(value);
                         has_image = true;
@@ -138,32 +135,122 @@ fn fetch(app_id: u32) -> Result<Vec<Item>, String> {
             title: post.title,
             date: post.date,
             image: banner,
+            store_app_id: None,
         });
     }
     Ok(items)
 }
 
+#[derive(Deserialize)]
+struct StoreFeed {
+    success: u32,
+    events: Vec<StoreEvent>,
+}
+
+#[derive(Deserialize)]
+struct StoreEvent {
+    appid: u32,
+    gid: String,
+    announcement_body: Option<Announcement>,
+}
+
+#[derive(Deserialize)]
+struct Announcement {
+    headline: String,
+    posttime: u64,
+    #[serde(default)]
+    body: String,
+}
+
+fn is_chinese(locale: Option<&str>) -> bool {
+    locale == Some("zh-CN")
+}
+
+fn store_language(chinese: bool) -> &'static str {
+    if chinese {
+        "schinese"
+    } else {
+        "english"
+    }
+}
+
+fn fetch_store(client: &Client, app_id: u32, chinese: bool) -> Result<Vec<Item>, String> {
+    let language = store_language(chinese);
+    let languages = if chinese { "6,0" } else { "0" };
+    let url = format!("https://store.steampowered.com/events/ajaxgetadjacentpartnerevents/?appid={app_id}&count_before=0&count_after=6&lang_list={languages}&l={language}");
+    let feed: StoreFeed =
+        serde_json::from_slice(&read(client, &url, 512 * 1024)?).map_err(|e| e.to_string())?;
+    if feed.success != 1 {
+        return Err("Steam 商店资讯查询失败".into());
+    }
+    let mut posts: Vec<_> = feed
+        .events
+        .into_iter()
+        .filter(|event| event.appid == app_id && event.gid.parse::<u64>().is_ok())
+        .filter_map(|event| event.announcement_body.map(|body| (event.gid, body)))
+        .filter(|(_, body)| !body.headline.trim().is_empty())
+        .collect();
+    posts.sort_by_key(|(_, body)| std::cmp::Reverse(body.posttime));
+    Ok(posts
+        .into_iter()
+        .take(2)
+        .scan(false, |has_image, (gid, post)| {
+            let banner = if *has_image {
+                None
+            } else {
+                image_url(&post.body).and_then(|url| match image(client, &url) {
+                    Ok(value) => Some(value),
+                    Err(error) => {
+                        crate::logging::warn("news", &error);
+                        None
+                    }
+                })
+            };
+            *has_image |= banner.is_some();
+            Some(Item {
+                gid,
+                title: post.headline,
+                date: post.posttime,
+                image: banner,
+                store_app_id: Some(app_id),
+            })
+        })
+        .collect())
+}
+
+fn news_client() -> Result<Client, String> {
+    Client::builder()
+        .timeout(Duration::from_secs(8))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| e.to_string())
+}
+
 /// 未匹配到 Steam 安装时返回空列表。刷新失败时优先返回旧缓存，无缓存时上报错误。
-pub fn load(executable_path: &str) -> Result<Vec<Item>, String> {
+pub fn load(executable_path: &str, locale: Option<&str>) -> Result<Vec<Item>, String> {
     let app_id = super::steam::resolve_app_id(executable_path);
     if app_id == 0 {
         return Ok(vec![]);
     }
-    cached(app_id, fetch)
+    let chinese = is_chinese(locale);
+    cached((app_id, chinese), || {
+        fetch_store(&news_client()?, app_id, chinese)
+    })
+    .or_else(|_| cached((app_id, chinese), || fetch_legacy(&news_client()?, app_id)))
 }
 
 fn cached(
-    app_id: u32,
-    request: impl FnOnce(u32) -> Result<Vec<Item>, String>,
+    key: (u32, bool),
+    request: impl FnOnce() -> Result<Vec<Item>, String>,
 ) -> Result<Vec<Item>, String> {
     let cache = || CACHE.lock().map_err(|e| e.to_string());
-    if let Some(entry) = cache()?.get(&app_id).filter(|e| e.updated.elapsed() < TTL) {
+    if let Some(entry) = cache()?.get(&key).filter(|e| e.updated.elapsed() < TTL) {
         return Ok(entry.items.clone());
     }
-    match request(app_id) {
+    match request() {
         Ok(items) => {
             let mut entries = cache()?;
-            if entries.len() >= 12 && !entries.contains_key(&app_id) {
+            if entries.len() >= 12 && !entries.contains_key(&key) {
                 if let Some(id) = entries
                     .iter()
                     .min_by_key(|(_, e)| e.updated)
@@ -173,7 +260,7 @@ fn cached(
                 }
             }
             entries.insert(
-                app_id,
+                key,
                 Entry {
                     updated: Instant::now(),
                     items: items.clone(),
@@ -183,28 +270,28 @@ fn cached(
         }
         Err(e) => {
             crate::logging::warn("news", &e);
-            cache()?
-                .get(&app_id)
-                .map(|entry| entry.items.clone())
-                .ok_or(e)
+            cache()?.get(&key).map(|entry| entry.items.clone()).ok_or(e)
         }
     }
 }
 
-/// 资讯编号与社区公告编号不同，由 Steam 的 externalpost 路由转换。缓存失效或系统拒绝时返回错误。
-pub fn open(gid: &str) -> Result<(), String> {
+/// 仅打开对应语言缓存中的公告。缓存失效或系统浏览器启动失败时返回错误。
+pub fn open(gid: &str, locale: Option<&str>) -> Result<(), String> {
     let id = gid.parse::<u64>().map_err(|e| e.to_string())?;
-    if !CACHE
+    let chinese = is_chinese(locale);
+    let store_app_id = CACHE
         .lock()
         .map_err(|e| e.to_string())?
-        .values()
-        .any(|entry| entry.items.iter().any(|item| item.gid == gid))
-    {
-        return Err("公告已过期".into());
-    }
-    let url = format!(
-        "https://store.steampowered.com/news/externalpost/steam_community_announcements/{id}"
-    );
+        .iter()
+        .filter(|((_, language), _)| *language == chinese)
+        .find_map(|(_, entry)| entry.items.iter().find(|item| item.gid == gid))
+        .map(|item| item.store_app_id)
+        .ok_or("公告已过期")?;
+    let language = store_language(chinese);
+    let url = match store_app_id {
+        Some(app_id) => format!("https://store.steampowered.com/news/app/{app_id}/view/{id}?l={language}"),
+        None => format!("https://store.steampowered.com/news/externalpost/steam_community_announcements/{id}?l={language}"),
+    };
     open_browser(&url)
 }
 
@@ -243,33 +330,37 @@ mod tests {
     }
     #[test]
     fn unknown_game_and_announcement() {
-        assert!(load("").unwrap().is_empty());
-        assert!(open("https://example.com").is_err());
-        assert!(open("1").is_err());
+        assert!(load("", None).unwrap().is_empty());
+        assert!(open("https://example.com", None).is_err());
+        assert!(open("1", None).is_err());
     }
     #[test]
     fn cached_news_isolated_and_available_offline() {
         let id = u32::MAX;
-        cached(id, |_| {
+        cached((id, false), || {
             Ok(vec![Item {
                 gid: "42".into(),
                 title: "test".into(),
                 date: 1,
                 image: None,
+                store_app_id: None,
             }])
         })
         .unwrap();
-        assert_eq!(cached(id, |_| panic!()).unwrap()[0].gid, "42");
-        assert!(cached(id - 1, |_| Err("offline".into())).is_err());
-        CACHE.lock().unwrap().get_mut(&id).unwrap().updated -= TTL;
-        assert_eq!(cached(id, |_| Err("timeout".into())).unwrap()[0].gid, "42");
-        CACHE.lock().unwrap().remove(&id);
+        assert_eq!(cached((id, false), || panic!()).unwrap()[0].gid, "42");
+        assert!(cached((id, true), || Err("offline".into())).is_err());
+        CACHE.lock().unwrap().get_mut(&(id, false)).unwrap().updated -= TTL;
+        assert_eq!(
+            cached((id, false), || Err("timeout".into())).unwrap()[0].gid,
+            "42"
+        );
+        CACHE.lock().unwrap().remove(&(id, false));
     }
 
     #[test]
     #[ignore = "访问 Steam 公共接口"]
     fn live_news() {
-        let items = fetch(394360).unwrap();
+        let items = fetch_store(&news_client().unwrap(), 281990, true).unwrap();
         assert!(!items.is_empty());
         assert!(items.len() <= 2);
     }

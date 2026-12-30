@@ -7,6 +7,7 @@
 pub async fn steam_news(
     app: tauri::AppHandle,
     name: String,
+    locale: Option<String>,
 ) -> Result<Vec<crate::domain::news::Item>, String> {
     use tauri::Manager;
     tauri::async_runtime::spawn_blocking(move || {
@@ -17,7 +18,8 @@ pub async fn steam_news(
                 .map(|item| item.executable_path.clone())
                 .ok_or_else(|| format!("APP_NOT_FOUND: {name}"))
         })?;
-        crate::domain::news::load(&path).map_err(|e| format!("STEAM_NEWS_UNAVAILABLE: {e}"))
+        crate::domain::news::load(&path, locale.as_deref())
+            .map_err(|e| format!("STEAM_NEWS_UNAVAILABLE: {e}"))
     })
     .await
     .map_err(|e| format!("STEAM_NEWS_UNAVAILABLE: {e}"))?
@@ -25,8 +27,9 @@ pub async fn steam_news(
 
 /// 仅打开已获取的公告，失败时由前端提示用户。
 #[tauri::command]
-pub fn steam_news_open(gid: String) -> Result<(), String> {
-    crate::domain::news::open(&gid).map_err(|e| format!("STEAM_NEWS_OPEN_FAILED: {e}"))
+pub fn steam_news_open(gid: String, locale: Option<String>) -> Result<(), String> {
+    crate::domain::news::open(&gid, locale.as_deref())
+        .map_err(|e| format!("STEAM_NEWS_OPEN_FAILED: {e}"))
 }
 
 /// 读取游戏背景、标题图或库内游戏的小图标。缺图时前端回退到封面或文字标题。

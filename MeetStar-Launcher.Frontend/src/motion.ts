@@ -1602,7 +1602,7 @@ export function useViewPresence<T extends string | object>(
 }
 
 /** 翻页期间保留上一款游戏，连点时从当前可见高度接续。减少动态效果时直接替换。 */
-export function useNewsTurn(expanded: boolean, page: number, ready = false) {
+export function useNewsTurn(expanded: boolean, page: number, ready = false, hasArticles = false) {
   const cardRef = useRef<HTMLElement | null>(null)
   // 骨架和资讯共用一次进场，数据到达、翻页和定时刷新时不重播。
   useLayoutEffect(() => {
@@ -1624,12 +1624,20 @@ export function useNewsTurn(expanded: boolean, page: number, ready = false) {
     })
   }
 
-  // 两段文字共用一条轨道，反向时保留位移和字重，翻页补间只操作内层标题。
+  // 首次挂载时直接定位到记忆状态，后续切换沿用同一条轨道。
+  const caption = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     const track = cardRef.current?.querySelector<HTMLElement>('.news-track')
-    const name = track?.querySelector<HTMLElement>('.news-name')
     const headline = track?.querySelector<HTMLElement>('.news-headline')
-    if (!track || !name || !headline) return
+    const name = track?.querySelector<HTMLElement>('.news-name')
+    if (!track || !headline || !name) return
+    if (caption.current !== track) {
+      caption.current = track
+      gsap.set(track, { xPercent: expanded ? -100 : 0 })
+      gsap.set(headline, { opacity: expanded ? 0 : 1 })
+      gsap.set(name, { fontWeight: expanded ? 700 : 500 })
+      return
+    }
     const timing = durations()
     const duration = seconds(timing.layout)
     const slide = gsap.to(track, {
@@ -1654,7 +1662,7 @@ export function useNewsTurn(expanded: boolean, page: number, ready = false) {
       fade.kill()
       weight.kill()
     }
-  }, [expanded])
+  }, [expanded, hasArticles])
 
   useLayoutEffect(() => {
     const marker = cardRef.current?.querySelector<HTMLElement>('.news-marker')

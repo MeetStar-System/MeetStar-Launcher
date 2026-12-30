@@ -1262,14 +1262,30 @@ html[data-material='acrylic'] .window[data-background-kind='grid'] .home:not(.on
   flex: 0 0 100%;
   min-width: 0;
 }
-.news-headline > span {
-  display: block;
+.news-headline > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+.news-headline strong {
+  flex: none;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+.news-headline span {
+  min-width: 0;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .news-name {
   font-weight: 500;
 }
 .news-name strong {
   display: block;
+  overflow-wrap: anywhere;
   font-weight: inherit;
 }
 .news-cover {
@@ -1299,7 +1315,7 @@ html[data-material='acrylic'] .window[data-background-kind='grid'] .home:not(.on
   gap: 10px;
   flex: 1;
   min-width: 0;
-  height: 38px;
+  min-height: 38px;
   padding: 0 5px 0 3px;
 }
 .news-summary img {
@@ -1310,15 +1326,6 @@ html[data-material='acrylic'] .window[data-background-kind='grid'] .home:not(.on
 }
 .news-summary :is(img, svg, .news-dot) {
   flex: none;
-}
-.news-summary strong,
-.news-summary span:not(.news-dot) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.news-summary span:not(.news-dot) {
-  font-weight: 500;
 }
 .news-dot {
   width: 7px;

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { AppLocale } from '../../i18n'
 import { useLocale } from '../../i18n/react'
 import { useForceMountPresence, useNewsTurn } from '../../motion'
 import { Skeleton } from '../../components/ui/Skeleton'
@@ -44,8 +45,9 @@ export default function SteamNews({
   selected: LauncherApp | null
   lastPlayed: string | undefined
 }) {
-  const { t } = useLocale()
-  const [byGame, setByGame] = useState<Map<string, NewsItem[]>>(() => new Map())
+  const { t, locale } = useLocale()
+  const [byLocale, setByLocale] = useState<Partial<Record<AppLocale, Map<string, NewsItem[]>>>>({})
+  const byGame = byLocale[locale]
   const [pendingNews, setPendingNews] = useState(true)
   const [expanded, setExpanded] = useState(readNewsExpanded)
   const [hidden, attachNews] = useForceMountPresence(expanded, 'disclosure')
@@ -75,17 +77,22 @@ export default function SteamNews({
     async function refresh() {
       setPendingNews(true)
       const pending = games.values()
+      function remember(name: string, items: NewsItem[]) {
+        setByLocale((previous) => ({
+          ...previous,
+          [locale]: new Map(previous[locale]).set(name, items),
+        }))
+      }
       async function worker() {
         for (const game of pending) {
           if (stale) return
           try {
-            const result = await loadNews(game.name)
-            if (!stale) setByGame((previous) => new Map(previous).set(game.name, result))
+            const result = await loadNews(game.name, locale)
+            if (!stale) remember(game.name, result)
           } catch (error) {
             if (stale) return
             const code = error instanceof IpcError ? error.code : null
-            if (code === 'APP_NOT_FOUND')
-              setByGame((previous) => new Map(previous).set(game.name, []))
+            if (code === 'APP_NOT_FOUND') remember(game.name, [])
             else if (code !== 'STEAM_NEWS_UNAVAILABLE') console.warn('Steam News', error)
           }
         }
@@ -103,8 +110,8 @@ export default function SteamNews({
       stale = true
       window.clearTimeout(timer)
     }
-  }, [apps, selected, lastPlayed])
-  const groups = [...byGame]
+  }, [apps, selected, lastPlayed, locale])
+  const groups = [...(byGame ?? [])]
     .filter(
       ([name, items]) =>
         items.length && (selected ? selected.name === name : apps.some((app) => app.name === name)),
@@ -120,6 +127,7 @@ export default function SteamNews({
     expanded,
     index - start,
     visible && (loading || groups.length > 0),
+    groups.length > 0,
   )
   if (!groups.length)
     return loading ? (
@@ -219,7 +227,7 @@ export default function SteamNews({
               if (!app) return null
               return (
                 <div key={game} data-news-motion="cover" inert={game !== name} title={game}>
-                  <GameIcon app={app} alt={expanded ? '' : game}>
+                  <GameIcon app={app} alt="">
                     <Icon name="device-gamepad-2" size={24} />
                   </GameIcon>
                 </div>
@@ -228,18 +236,14 @@ export default function SteamNews({
           </div>
           <div className="news-caption">
             <div className="news-track">
-              <span className="news-headline" inert={expanded}>
+              <div className="news-headline" inert={expanded}>
                 {pages.map(([game, articles]) => (
-                  <span
-                    key={game}
-                    data-news-motion="page"
-                    inert={game !== name}
-                    title={articles[0].title}
-                  >
-                    {articles[0].title}
-                  </span>
+                  <div key={game} data-news-motion="page" inert={game !== name}>
+                    <strong>{game}</strong>
+                    <span title={articles[0].title}>{articles[0].title}</span>
+                  </div>
                 ))}
-              </span>
+              </div>
               <div className="news-name" inert={!expanded}>
                 {pages.map(([game]) => (
                   <strong key={game} data-news-motion="page" inert={game !== name} title={game}>
@@ -306,7 +310,7 @@ function NewsPanel({ items, onRead }: { items: NewsItem[]; onRead: (gid: string)
   const { t, locale } = useLocale()
   async function read(gid: string) {
     try {
-      await openNews(gid)
+      await openNews(gid, locale)
       onRead(gid)
     } catch (error) {
       notify(
