@@ -43,8 +43,49 @@ vi.mock('gsap', () => {
 
 vi.mock('gsap/CustomEase', () => ({ CustomEase: { create: () => () => 0.5 } }))
 
-import { cubicBezierToPath, easeOf, playCountUp } from './motion'
+import {
+  cubicBezierToPath,
+  easeOf,
+  playCountUp,
+  playSettingsIcon,
+  playSkeletonPulse,
+} from './motion'
 import { JELLY_MS, PHASES, PHASE_SCALE } from './app/resize-jelly'
+
+describe('动效时长单位', () => {
+  it.each(['900ms', '.9s'])('火箭按 %s 播放 900 毫秒', (duration) => {
+    const button = document.createElement('button')
+    button.dataset.section = 'launcher'
+    button.innerHTML = '<svg class="settings-nav-icon"><g data-part="rocket"/></svg>'
+    const icon = button.querySelector('svg')!
+    icon.style.setProperty('--dur-settings-icon', duration)
+    icon.getAnimations = () => []
+    icon.animate = vi.fn()
+    const animate = vi.fn()
+    icon.querySelector('g')!.animate = animate
+    document.body.append(button)
+    try {
+      playSettingsIcon(button)
+    } finally {
+      button.remove()
+    }
+    expect(animate).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ duration: 900 }),
+    )
+  })
+
+  it('骨架屏将压缩后的秒值传给 GSAP', () => {
+    const style = document.documentElement.style
+    style.setProperty('--dur-skeleton', '1.1s')
+    try {
+      playSkeletonPulse(document.createElement('div'))
+      expect(state.toCalls.at(-1)?.vars.duration).toBe(1.1)
+    } finally {
+      style.removeProperty('--dur-skeleton')
+    }
+  })
+})
 
 describe('cubicBezierToPath', () => {
   it('把令牌字面值改写成 CustomEase 的 SVG path', () => {

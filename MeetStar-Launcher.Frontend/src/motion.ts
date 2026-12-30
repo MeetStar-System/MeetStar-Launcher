@@ -10,13 +10,21 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
  * - CSS 里保留 hover/press 等 micro-transition，GSAP 管理生命周期与布局补间；
  * - prefers-reduced-motion 下 main.css 的全局降级会把 CSS 动画压到 1ms，
  *   GSAP 不吃 CSS 降级，这里显式判断并把时长压到 0；
- * - 所有时长单位 ms（与令牌一致），GSAP 侧统一 /1000 转 s。
+ * - 时长统一换算为 ms，GSAP 侧统一 /1000 转 s。
  */
 
 let cachedDuration: Record<string, number> | null = null
 let reducedMotionQuery: MediaQueryList | undefined
 
-/** tokens.css 的 --dur-*，按 ms 取整；CSS 未就绪时回退到与令牌表一致的字面值 */
+// 生产构建会将 900ms 压缩成 .9s，Web Animations 的数字时长始终按毫秒解释。
+function durationMs(raw: string, fallback: number): number {
+  const match = /^(\d*\.?\d+)(ms|s)$/.exec(raw.trim())
+  if (!match) return fallback
+  const value = Number(match[1]) * (match[2] === 's' ? 1000 : 1)
+  return Number.isFinite(value) ? value : fallback
+}
+
+/** tokens.css 的 --dur-*，按毫秒读取；CSS 未就绪时回退到与令牌表一致的字面值 */
 export function durations(): Record<string, number> {
   if (cachedDuration) return cachedDuration
   const fallback: Record<string, number> = {
@@ -31,12 +39,8 @@ export function durations(): Record<string, number> {
   }
   try {
     const style = getComputedStyle(document.documentElement)
-    const read = (name: string): number => {
-      const raw = style.getPropertyValue(`--dur-${name}`).trim()
-      if (!raw.endsWith('ms')) return fallback[name] ?? 170
-      const value = Number.parseFloat(raw)
-      return Number.isFinite(value) ? value : (fallback[name] ?? 170)
-    }
+    const read = (name: string): number =>
+      durationMs(style.getPropertyValue(`--dur-${name}`), fallback[name] ?? 170)
     cachedDuration = {
       press: read('press'),
       fast: read('fast'),
@@ -44,21 +48,13 @@ export function durations(): Record<string, number> {
       enter: read('enter'),
       layout: read('layout'),
       drawer: read('drawer'),
-      stagger: readStagger(fallback.stagger),
+      stagger: durationMs(style.getPropertyValue('--stagger'), fallback.stagger),
       skeleton: read('skeleton'),
     }
   } catch {
     cachedDuration = fallback
   }
   return cachedDuration
-}
-
-/** --stagger 不在 --dur-* 命名下，单独读；缺失时回退 26ms（与 tokens.css 一致） */
-function readStagger(fallback: number): number {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--stagger').trim()
-  if (!raw.endsWith('ms')) return fallback
-  const value = Number.parseFloat(raw)
-  return Number.isFinite(value) ? value : fallback
 }
 
 /** 系统要求减少动效时所有 GSAP 补间时长归零（对齐 main.css 的全局降级语义） */
@@ -139,8 +135,7 @@ export function playSettingsIcon(button: HTMLButtonElement, keepPlaying = false)
   if (keepPlaying && animations.some((animation) => animation.playState === 'running')) return
   for (const animation of animations) animation.cancel()
   const style = getComputedStyle(icon)
-  const duration =
-    Number.parseFloat(style.getPropertyValue('--dur-settings-icon')) || durations().drawer
+  const duration = durationMs(style.getPropertyValue('--dur-settings-icon'), durations().drawer)
   const easing = style.getPropertyValue('--ease-swift').trim() || EASE_FALLBACK['--ease-swift']
   const play = (part: string, frames: Keyframe[], start = 0, length = 1, stagger = 0) => {
     const targets = part === 'icon' ? [icon] : icon.querySelectorAll('[data-part="' + part + '"]')
@@ -955,7 +950,7 @@ function skeletonRange(): SkeletonRange {
     return {
       min: read('--skeleton-min', fallback.min),
       max: read('--skeleton-max', fallback.max),
-      duration: read('--dur-skeleton', fallback.duration),
+      duration: durationMs(style.getPropertyValue('--dur-skeleton'), fallback.duration),
     }
   } catch {
     return fallback
