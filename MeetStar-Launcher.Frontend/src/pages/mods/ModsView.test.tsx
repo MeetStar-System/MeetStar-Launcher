@@ -18,12 +18,14 @@ vi.mock('../../motion', () => ({
     return { kill: () => {} }
   },
   playStaggerEnter: () => [],
+  playWorkshopRows: () => () => {},
+  transitionModsTab: (_panel: HTMLElement, _sameTab: boolean, update: () => void) => update(),
   transitionWorkshop: (_row: HTMLElement, update: () => void) => update(),
   transitionDetail: (_row: HTMLElement, update: () => void) => update(),
   useLayoutMotion: () => ({ current: null }),
   useChangeTween: () => ({ current: null }),
   useForceMountPresence: (open: boolean) => [!open, null],
-  useEnter: () => null,
+  useEnter: () => ({ current: null }),
   useLoadingBar: () => ({ current: null }),
   useSkeletonPulse: () => ({ current: null }),
 }))

@@ -707,6 +707,84 @@ export function transitionDetail(origin: HTMLElement, update: () => void): void 
   void transition.ready.then(cleanup, cleanup)
 }
 
+const pendingModsExits = new WeakMap<HTMLElement, () => void>()
+
+// 切换前保留原控件，连点时撤销上一次待提交的切换，避免旧回调覆盖新选择。
+function exitModsContent(panel: HTMLElement, selector: string, update: () => void): void {
+  pendingModsExits.get(panel)?.()
+  const elements = Array.from(panel.querySelectorAll<HTMLElement>(selector))
+  if (!elements.length || prefersReducedMotion()) {
+    update()
+    return
+  }
+  const restore = () => {
+    pendingModsExits.delete(panel)
+    gsap.set(elements, { clearProps: 'opacity,transform' })
+  }
+  const tweens = elements.map((el, index) => {
+    gsap.killTweensOf(el, 'opacity,y')
+    return playExit(el, el.matches('.page-title') ? 'fade' : 'rise', {
+      onDone:
+        index === elements.length - 1
+          ? () => {
+              restore()
+              if (panel.isConnected) update()
+            }
+          : undefined,
+    })
+  })
+  pendingModsExits.set(panel, () => {
+    tweens.forEach((tween) => tween.kill())
+    restore()
+  })
+}
+
+const modsTools = '.mods-pack-actions > *, .mods-utilities > *, .workshop-tools > *'
+
+/** 切换模组分区时保留标签焦点，只过渡操作区和筛选项。 */
+export function transitionModsTab(
+  panel: HTMLElement | null,
+  sameTab: boolean,
+  update: () => void,
+): void {
+  if (!panel || prefersReducedMotion()) {
+    update()
+    return
+  }
+  if (sameTab) {
+    pendingModsExits.get(panel)?.()
+    return
+  }
+  exitModsContent(panel, modsTools + ', .mods-heading-copy .mods-pack', () => {
+    flushSync(update)
+    playStaggerEnter(panel, '.mods-heading-copy .mods-pack, .mods-pack-actions > *', 'rise')
+    playStaggerEnter(panel, '.mods-utilities > *, .workshop-tools > *', 'rise')
+  })
+}
+
+/** 只对视口内的工坊卡片逐行错开入场，恢复滚动位置后从可见首行计时。 */
+export function playWorkshopRows(list: HTMLElement): () => void {
+  const bounds = list.getBoundingClientRect()
+  const cards = Array.from(list.querySelectorAll<HTMLElement>('article.workshop-card'))
+  const visible = cards
+    .map((card) => ({ card, rect: card.getBoundingClientRect() }))
+    .filter(({ rect }) => rect.bottom > bounds.top && rect.top < bounds.bottom)
+  const step = durations().stagger
+  const rows = new Set<number>()
+  const tweens = visible.map(({ card, rect }) => {
+    rows.add(rect.top)
+    return playEnter(card, 'page', { delay: step * Math.min(rows.size, 4) })
+  })
+  return () => {
+    tweens.forEach((tween) => tween.kill())
+    if (visible.length)
+      gsap.set(
+        visible.map(({ card }) => card),
+        { clearProps: 'opacity,transform' },
+      )
+  }
+}
+
 const workshopFlights = new WeakMap<HTMLElement, { frame: HTMLElement; tween: gsap.core.Tween }>()
 
 /** 只移动工坊封面。列表保持挂载，返回时等待滚动位置恢复后再测量卡片。 */
@@ -721,8 +799,27 @@ export function transitionWorkshop(
     return
   }
 
-  const detailCover = () => panel.querySelector<HTMLElement>('.workshop-cover .workshop-slide')
   const detail = panel.querySelector<HTMLElement>('.workshop-detail')
+  const title = '.mods-heading-copy .page-title'
+  const outgoing = detail
+    ? '.workshop-detail-title, .workshop-thumbnails, .workshop-acquire, .workshop-info, .workshop-copy, .workshop-community'
+    : '.mods-toolbar'
+  const swap = () => {
+    moveWorkshopCover(panel, card, detail, update)
+    const heading = panel.querySelector<HTMLElement>(title)
+    if (heading) playFadeIn(heading)
+  }
+  if (workshopFlights.has(panel)) swap()
+  else exitModsContent(panel, title + ', ' + outgoing, swap)
+}
+
+function moveWorkshopCover(
+  panel: HTMLElement,
+  card: HTMLElement,
+  detail: HTMLElement | null,
+  update: () => void,
+) {
+  const detailCover = () => panel.querySelector<HTMLElement>('.workshop-cover .workshop-slide')
   const source = detail ? detailCover() : card
   const previous = workshopFlights.get(panel)
   const from = (previous?.frame ?? source)?.getBoundingClientRect()
@@ -734,7 +831,10 @@ export function transitionWorkshop(
   const cardScale = image ? parseFloat(getComputedStyle(image).scale) || 1 : 1
   const copy = image?.naturalWidth ? (image.cloneNode() as HTMLImageElement) : null
   flushSync(update)
-  if (detail) playStaggerEnter(panel, '.mods-toolbar, .workshop:not([hidden])', 'fade')
+  if (detail) {
+    playStaggerEnter(panel, '.mods-tabs, .workshop-tools > *', 'rise')
+    playStaggerEnter(panel, '.workshop:not([hidden])', 'fade')
+  }
   const target = detail ? card : detailCover()
   if (!target || !copy || !image || !from?.width || !from.height) return
   if (!target.offsetWidth || !target.offsetHeight) return

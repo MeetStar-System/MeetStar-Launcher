@@ -9,6 +9,7 @@ export default function Select<T extends string>({
   value,
   options,
   disabled,
+  hideScrollbar,
   onChange,
 }: {
   id?: string
@@ -16,6 +17,7 @@ export default function Select<T extends string>({
   value: T
   options: { value: T; label: string }[]
   disabled?: boolean
+  hideScrollbar?: boolean
   onChange: (value: T) => void
 }) {
   // 等浮层完成定位后再聚焦，避免长列表打开时跳到第一项。
@@ -44,6 +46,7 @@ export default function Select<T extends string>({
       <Menu.Portal>
         <Menu.Content
           className="menu ui-select-menu"
+          style={hideScrollbar ? { scrollbarWidth: 'none' } : undefined}
           sideOffset={5}
           align="start"
           collisionPadding={10}

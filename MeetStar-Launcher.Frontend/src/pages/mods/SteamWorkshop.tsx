@@ -21,7 +21,13 @@ import { IpcError, IpcErrorCode } from '../../api/ipc'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { useLocale } from '../../i18n/react'
-import { playEnter, transitionWorkshop, useEnter, useSkeletonPulse } from '../../motion'
+import {
+  playEnter,
+  playWorkshopRows,
+  transitionWorkshop,
+  useEnter,
+  useSkeletonPulse,
+} from '../../motion'
 import type { InstalledMod } from '../../types'
 import { workshopItemId } from './workshopItemId'
 import './SteamWorkshop.css'
@@ -219,9 +225,12 @@ export default function SteamWorkshop({
   useLayoutEffect(() => {
     if (!visible || !result || !list.current) return
     list.current.scrollTop = workshopScroll(game)
-    const tween = playEnter(list.current, 'rise')
+    const stopRows = playWorkshopRows(list.current)
+    const footer = list.current.parentElement?.querySelector<HTMLElement>('.workshop-pages')
+    const tween = footer && playEnter(footer, 'rise')
     return () => {
-      tween.kill()
+      stopRows()
+      tween?.kill()
     }
   }, [result, game, visible])
   function run(next: WorkshopSearch, action: 'retry' | 'refresh' | null = null) {
@@ -347,6 +356,7 @@ export default function SteamWorkshop({
             onChange={(sort) => run({ ...request, sort, page: 1 })}
           />
           <Select
+            hideScrollbar
             label={t('workshop.tags')}
             value={request.tag}
             options={[

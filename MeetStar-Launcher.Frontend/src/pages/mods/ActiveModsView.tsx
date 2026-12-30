@@ -15,6 +15,7 @@ import {
   playEnter,
   transitionDetail,
   transitionWorkshop,
+  transitionModsTab,
 } from '../../motion'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Switch from '../../components/ui/Switch'
@@ -76,7 +77,7 @@ function CurrentMods({
   onBack,
   onEdit,
   tab,
-  onTab,
+  onTab: selectTab,
   onLaunch,
   errorMessage,
 }: Pick<ModsViewProps, 'cities' | 'game' | 'launching' | 'running' | 'onBack' | 'errorMessage'> & {
@@ -104,6 +105,12 @@ function CurrentMods({
   const trigger = useRef<HTMLButtonElement | null>(null)
   const drag = useRef<{ index: number; known: string[] } | null>(null)
   const panel = useEnter<HTMLElement>('page')
+  const onTab = useCallback(
+    (next: Tab) => {
+      transitionModsTab(panel.current, next === tab, () => selectTab(next))
+    },
+    [panel, tab, selectTab],
+  )
   const closeWorkshopDetail = useCallback(() => {
     const origin = panel.current?.querySelector<HTMLElement>('[data-workshop-origin]')
     transitionWorkshop(origin, () => setWorkshopDetail(null))
@@ -313,6 +320,8 @@ function CurrentMods({
   const invalidSelection = new Set(selection).size !== known.length
   const locked = busy || launching
   const match = active?.packs.find((pack) => pack.matches)
+  const packLabel = active ? (match?.name ?? t('mods.customActive')) : null
+  const packLabelRef = useChangeTween<HTMLSpanElement>(packLabel, (el) => playEnter(el, 'rise'))
   const items =
     active &&
     browsing &&
@@ -591,7 +600,7 @@ function CurrentMods({
           {active && browsing && (
             <Menu.Root>
               <Menu.Trigger className="btn btn-ghost mods-pack" disabled={locked}>
-                <span>{match?.name ?? t('mods.customActive')}</span>
+                <span ref={packLabelRef}>{packLabel}</span>
                 <Icon name="chevron-right" size={14} />
               </Menu.Trigger>
               <Menu.Portal>

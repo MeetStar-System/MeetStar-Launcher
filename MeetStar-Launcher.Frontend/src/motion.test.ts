@@ -31,6 +31,7 @@ vi.mock('gsap', () => {
       return tween
     },
     set: () => tween,
+    killTweensOf: vi.fn(),
     timeline: () => ({
       to() {
         return this
@@ -50,6 +51,8 @@ import {
   playCountUp,
   playSettingsIcon,
   playSkeletonPulse,
+  playWorkshopRows,
+  transitionModsTab,
   transitionWorkshop,
 } from './motion'
 import { JELLY_MS, PHASES, PHASE_SCALE } from './app/resize-jelly'
@@ -238,5 +241,40 @@ it('工坊封面跟随详情布局变化，返回时落到恢复滚动后的原�
   } finally {
     panel.remove()
     document.querySelector('.workshop-flight')?.remove()
+  }
+})
+
+it('工坊只让可见行错开入场，同一行共用延迟', () => {
+  const list = document.createElement('div')
+  list.getBoundingClientRect = () => new DOMRect(0, 100, 500, 300)
+  for (const top of [0, 90, 90, 230, 400]) {
+    const card = document.createElement('article')
+    card.className = 'workshop-card'
+    card.getBoundingClientRect = () => new DOMRect(0, top, 150, 100)
+    list.append(card)
+  }
+  const start = state.toCalls.length
+  const stop = playWorkshopRows(list)
+  const delays = state.toCalls.slice(start).map(({ vars }) => vars.delay)
+  expect(delays).toHaveLength(3)
+  expect(delays[0]).toEqual(delays[1])
+  expect(delays[2]).toBeGreaterThan(Number(delays[0]))
+  stop()
+})
+
+it('分区按钮退场结束后再切换内容，保留当前标签时跳过切换', () => {
+  const panel = document.createElement('section')
+  panel.innerHTML = '<div class="mods-pack-actions"><button></button></div>'
+  document.body.append(panel)
+  const update = vi.fn()
+  try {
+    transitionModsTab(panel, false, update)
+    expect(update).not.toHaveBeenCalled()
+    state.toCalls.at(-1)!.vars.onComplete!()
+    expect(update).toHaveBeenCalledTimes(1)
+    transitionModsTab(panel, true, update)
+    expect(update).toHaveBeenCalledTimes(1)
+  } finally {
+    panel.remove()
   }
 })
