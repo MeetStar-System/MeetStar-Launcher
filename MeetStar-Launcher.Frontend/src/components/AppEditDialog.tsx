@@ -6,7 +6,7 @@ import Btn from './ui/Btn'
 import Icon from './ui/Icon'
 import ModalDialog from './ui/ModalDialog'
 import type { LauncherApp } from '../types'
-import './css/AppEditDialog.css'
+import './AppEditDialog.css'
 
 interface AppEditDialogProps {
   visible: boolean

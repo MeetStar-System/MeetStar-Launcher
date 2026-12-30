@@ -38,11 +38,11 @@ import {
   writeAccountCache,
   type AccountCache,
 } from '../../api/accountCache'
-import { countryOptions, type CountryOption } from '../../countries'
+import { countryOptions, type CountryOption } from './countries'
 import { playEnter, useChangeTween, useInnerDialog } from '../../motion'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import EulaDocument from '../../components/EulaDocument'
-import { avatarEmail } from '../../avatar'
+import { avatarEmail } from '../../account/avatar'
 import Avatar from '../../components/ui/Avatar'
 import Icon from '../../components/ui/Icon'
 import { notify } from '../../components/ui/toast'

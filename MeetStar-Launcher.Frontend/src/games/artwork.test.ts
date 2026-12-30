@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { loadArtwork } = vi.hoisted(() => ({ loadArtwork: vi.fn() }))
 
-vi.mock('./api/bridge', () => ({ loadArtwork }))
+vi.mock('../api/bridge', () => ({ loadArtwork }))
 
 import { clearArtworkCache, requestArtwork } from './artwork'
 

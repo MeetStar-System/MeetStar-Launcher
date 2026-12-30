@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react'
-import { contrastRatio } from './theme'
+import { contrastRatio } from '../appearance/theme'
 
 // 底部三个入口共用所在区域的前景色，避免壁纸局部明暗让单个图标反色。
 const SIDEBAR_CONTROLS = '.sidebar, .sb-settings-slot, .sidebar .game-row:not(.sb-settings-slot *)'

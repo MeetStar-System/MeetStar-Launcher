@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { loadGameVersion } = vi.hoisted(() => ({ loadGameVersion: vi.fn() }))
 
-vi.mock('./api/bridge', () => ({ loadGameVersion }))
+vi.mock('../api/bridge', () => ({ loadGameVersion }))
 
 import { clearGameVersionCache, requestGameVersion } from './game-version'
 

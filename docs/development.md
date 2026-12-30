@@ -74,6 +74,17 @@ MeetStar-Launcher/
 │  ├─ build-example-plugin.mjs      生成示例 WASM、测试夹具与启停演示包
 │  └─ example-plugin/               wasm32-wasip1 示例插件源码
 ├─ MeetStar-Launcher.Frontend/      WebView 前端（React 19 + radix-ui）
+│  └─ src/
+│     ├─ app/                       启动、窗口与首页窗口外观
+│     ├─ account/                   头像地址与摘要计算
+│     ├─ appearance/                主题、强调色与壁纸
+│     ├─ games/                     封面、标题图、版本与选中游戏
+│     ├─ api/                       IPC 桥接与数据获取
+│     ├─ components/                跨页面组件与 ui/ 公共控件
+│     ├─ pages/                     按业务域组织的视图
+│     ├─ i18n/                      语言包与内容语言选择
+│     ├─ assets/                    图片与图标资源
+│     └─ styles/                    全局样式、令牌与公共控件样式
 ├─ MeetStar-Launcher.Downloader/    下载器子模块
 └─ src-tauri/
    ├─ Cargo.toml
@@ -164,7 +175,9 @@ MeetStar-Launcher/
    └─ second_instance.rs          单实例接管、外部打开插件包的路径队列
 ```
 
-前端目录职责：`src/api/` IPC 桥接与数据获取；`src/pages/` 页面视图（按业务域分目录：`library/`、`mods/`、`downloads/`、`settings/`、`account/`，页面样式与内嵌子视图同目录）；`src/components/` 跨页面业务组件；`src/components/ui/` 跨视图公共组件；`src/i18n/` 语言包；`src/styles/` 样式；`src/motion.ts` 动效。结构与文件的同步义务见 `AGENTS.md` 第 5 节。
+前端由 `src/main.tsx` 挂载。`App.tsx` 管理导航、宿主事件订阅和跨页面状态，`app/` 放启动与窗口行为。`api/` 负责 IPC 桥接与数据获取。`account/`、`appearance/` 和 `games/` 提供跨视图使用的领域函数。
+
+`pages/` 按 `home/`、`library/`、`mods/`、`downloads/`、`settings/`、`account/` 划分。首页展示组件及专用文案逻辑归 `pages/home/`。设置页的日志视图和关于页吉祥物分别归 `pages/settings/logs/` 和 `pages/settings/about/`。跨页面组件放在 `components/`，公共控件放在 `components/ui/`。专用样式和测试紧邻实现，公共控件样式与全局令牌归 `styles/`。动效统一经 `motion.ts` 调用。结构与文件的同步义务见 `AGENTS.md` 第 5 节。
 
 重复启动时，已有实例弹出激活确认框。确认后恢复最小化的主窗口并请求焦点，取消时保持原窗口状态。连续请求共用同一个确认框，插件包路径独立入队。
 

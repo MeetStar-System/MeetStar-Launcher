@@ -3,7 +3,7 @@
  * slug 规则必须与生成脚本一致（小写、非字母数字折成 -），否则匹配不上。
  * 没封面的游戏退回首字母徽标，调用方拿到 null 自己处理。
  */
-const files = import.meta.glob('./assets/covers/*.jpg', {
+const files = import.meta.glob('../assets/covers/*.jpg', {
   eager: true,
   query: '?url',
   import: 'default',

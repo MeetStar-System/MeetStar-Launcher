@@ -18,8 +18,8 @@ import Input from '../../components/ui/Input'
 import Segmented from '../../components/ui/Segmented'
 import Switch from '../../components/ui/Switch'
 import AccentPicker from './AccentPicker'
-import AboutMascots from './AboutMascots'
-import LogManagement from './LogManagement'
+import AboutMascots from './about/AboutMascots'
+import LogManagement from './logs/LogManagement'
 import PluginsView from './PluginsView'
 import {
   ACCENT_PRESETS,
@@ -27,9 +27,9 @@ import {
   defaultAccentColor,
   readableInk,
   type AccentPreset,
-} from '../../theme'
-import type { BackgroundSettings } from '../../wallpaper'
-import { HOME_TAGLINE_MAX, HOME_TITLE_MAX } from '../../home-copy'
+} from '../../appearance/theme'
+import type { BackgroundSettings } from '../../appearance/wallpaper'
+import { HOME_TAGLINE_MAX, HOME_TITLE_MAX } from '../../i18n/home-copy'
 import type { AppearanceSettings } from '../../types'
 import './SettingsView.css'
 

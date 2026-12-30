@@ -11,7 +11,7 @@ import {
   onMaximizeChanged,
   startDraggingWindow,
 } from '../api/windowApi'
-import './css/TitleBar.css'
+import './TitleBar.css'
 
 interface TitleBarProps {
   /** 未登录/模块不可用时的按钮文案；登录后不渲染成文字 */

@@ -10,7 +10,7 @@ import { PERMISSION_LABEL_KEYS, type InstallPreview } from '../api/plugins'
 import Btn from './ui/Btn'
 import ModalDialog from './ui/ModalDialog'
 import Switch from './ui/Switch'
-import './css/PluginInstallDialog.css'
+import './PluginInstallDialog.css'
 
 interface PluginInstallDialogProps {
   /** 宿主返回的安装预览 */

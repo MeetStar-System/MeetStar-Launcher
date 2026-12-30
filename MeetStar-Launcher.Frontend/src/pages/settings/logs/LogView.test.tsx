@@ -1,9 +1,9 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import * as bus from '../../api/bus'
-import * as logs from '../../api/logs'
-import { LocaleProvider } from '../../i18n/react'
+import * as bus from '../../../api/bus'
+import * as logs from '../../../api/logs'
+import { LocaleProvider } from '../../../i18n/react'
 import LogView from './LogView'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import * as RadixTooltip from '@radix-ui/react-tooltip'
-import '../css/Tooltip.css'
+import './Tooltip.css'
 
 interface TooltipProps {
   content: string

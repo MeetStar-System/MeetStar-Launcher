@@ -3,8 +3,8 @@
  * 键是标题的 slug，规则与封面目录一致（game-covers.ts 的 coverSlug）；
  * 属内容数据，维护时直接改表尾追加，中文表 TIPS_ZH 必填、英文表 TIPS_EN 可缺。
  */
-import { coverSlug } from './game-covers'
-import type { ContentLocale } from './content-locale'
+import { coverSlug } from '../../games/game-covers'
+import type { ContentLocale } from '../../i18n/content-locale'
 
 const TIPS_ZH: Record<string, string[]> = {
   'a-game-of-dwarves': [

@@ -1,4 +1,4 @@
-import './css/EulaDocument.css'
+import './EulaDocument.css'
 import { useMemo } from 'react'
 
 interface EulaDocumentProps {

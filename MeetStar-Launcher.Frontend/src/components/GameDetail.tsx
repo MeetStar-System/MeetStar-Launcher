@@ -5,7 +5,7 @@ import Icon from './ui/Icon'
 import { Tooltip } from './ui/Tooltip'
 import { absoluteTime, fileName, parentDir, relativeTime } from '../format'
 import type { LauncherApp } from '../types'
-import './css/GameDetail.css'
+import './GameDetail.css'
 
 interface GameDetailProps {
   app: LauncherApp

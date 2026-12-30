@@ -1,4 +1,4 @@
-import { loadGameVersion } from './api/bridge'
+import { loadGameVersion } from '../api/bridge'
 
 /**
  * 游戏版本缓存。版本来自安装目录的静态文件，选中同一游戏时不必反复走 IPC；

@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react'
-import { logInventory, deleteLogs, exportLog, openLogs, type LogInventory } from '../../api/logs'
-import { useLocale } from '../../i18n/react'
-import Btn from '../../components/ui/Btn'
-import Icon from '../../components/ui/Icon'
-import Segmented from '../../components/ui/Segmented'
-import Checkbox from '../../components/ui/Checkbox'
-import Select from '../../components/ui/Select'
+import { logInventory, deleteLogs, exportLog, openLogs, type LogInventory } from '../../../api/logs'
+import { useLocale } from '../../../i18n/react'
+import Btn from '../../../components/ui/Btn'
+import Icon from '../../../components/ui/Icon'
+import Segmented from '../../../components/ui/Segmented'
+import Checkbox from '../../../components/ui/Checkbox'
+import Select from '../../../components/ui/Select'
 import LogView from './LogView'
 
 interface Props {

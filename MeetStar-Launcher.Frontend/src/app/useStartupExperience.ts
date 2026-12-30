@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { notifyStartupReady } from './api/bridge'
-import { isMainWindowVisible, onStartupMainShown } from './api/windowApi'
+import { notifyStartupReady } from '../api/bridge'
+import { isMainWindowVisible, onStartupMainShown } from '../api/windowApi'
 
 /** 确认冷启动的主窗口已显示。恢复焦点时沿用已完成的交接状态。 */
 export function useStartupExperience(ready: boolean, desktop: boolean): boolean {

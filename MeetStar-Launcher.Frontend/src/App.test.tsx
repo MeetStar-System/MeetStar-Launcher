@@ -3,16 +3,16 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import App from './App'
 import { installMockHost } from './api/mock'
-import { writeSelectedGame } from './selected-game'
-import { writeBackground } from './wallpaper'
-import { introFor } from './game-intros'
-import { toContentLocale } from './content-locale'
+import { writeSelectedGame } from './games/selected-game'
+import { writeBackground } from './appearance/wallpaper'
+import { introFor } from './pages/home/game-intros'
+import { toContentLocale } from './i18n/content-locale'
 import { currentLocale } from './i18n'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.stubGlobal('matchMedia', () => ({ matches: true }))
-vi.mock('./useHomeChrome', () => ({ useHomeChrome: () => {} }))
-vi.mock('./useStartupExperience', () => ({
+vi.mock('./app/useHomeChrome', () => ({ useHomeChrome: () => {} }))
+vi.mock('./app/useStartupExperience', () => ({
   useStartupExperience: (ready: boolean) => ready,
 }))
 vi.mock('./releaseChannel', async (importOriginal) => ({
@@ -24,8 +24,8 @@ vi.mock('./components/ui/Icon', () => ({
     <span data-icon={name} className={className} aria-hidden="true" />
   ),
 }))
-vi.mock('./wallpaper', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./wallpaper')>()),
+vi.mock('./appearance/wallpaper', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./appearance/wallpaper')>()),
   loadWallpaper: async () => null,
 }))
 
@@ -781,7 +781,7 @@ it('资讯未返回时保留占位，空列表返回后移除', async () => {
 it.each(['grid', 'image'] as const)('离开透明档到 %s 时先绘制底色再保存宿主外观', async (kind) => {
   installMockHost()
   const bridge = await import('./api/bridge')
-  const wallpaper = await import('./wallpaper')
+  const wallpaper = await import('./appearance/wallpaper')
   const desktop = vi.spyOn(bridge, 'isDesktop').mockReturnValue(true)
   const load = vi.spyOn(bridge, 'loadAppearance').mockResolvedValue({
     theme: 'light',

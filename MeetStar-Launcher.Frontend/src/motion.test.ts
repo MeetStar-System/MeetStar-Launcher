@@ -44,7 +44,7 @@ vi.mock('gsap', () => {
 vi.mock('gsap/CustomEase', () => ({ CustomEase: { create: () => () => 0.5 } }))
 
 import { cubicBezierToPath, easeOf, playCountUp } from './motion'
-import { JELLY_MS, PHASES, PHASE_SCALE } from './resize-jelly'
+import { JELLY_MS, PHASES, PHASE_SCALE } from './app/resize-jelly'
 
 describe('cubicBezierToPath', () => {
   it('把令牌字面值改写成 CustomEase 的 SVG path', () => {

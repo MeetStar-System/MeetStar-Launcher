@@ -6,7 +6,7 @@ import GameIcon from './GameIcon'
 import type { LauncherApp } from '../types'
 import Icon from './ui/Icon'
 import { Skeleton } from './ui/Skeleton'
-import './css/Sidebar.css'
+import './Sidebar.css'
 
 interface SidebarProps {
   /** 主区显示欢迎页或游戏首页时为真。 */

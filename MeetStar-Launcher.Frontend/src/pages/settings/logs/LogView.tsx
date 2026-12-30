@@ -8,15 +8,15 @@
  * 设置页负责分区导航，日志分区负责加载与筛选记录。
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocale } from '../../i18n/react'
-import { listLogFiles, logLevelOf, readLog, type ParsedLogLevel } from '../../api/logs'
-import { onLogWritten } from '../../api/bus'
-import Btn from '../../components/ui/Btn'
-import Icon from '../../components/ui/Icon'
-import Select from '../../components/ui/Select'
-import Input from '../../components/ui/Input'
-import { SkeletonGroup } from '../../components/ui/Skeleton'
-import Switch from '../../components/ui/Switch'
+import { useLocale } from '../../../i18n/react'
+import { listLogFiles, logLevelOf, readLog, type ParsedLogLevel } from '../../../api/logs'
+import { onLogWritten } from '../../../api/bus'
+import Btn from '../../../components/ui/Btn'
+import Icon from '../../../components/ui/Icon'
+import Select from '../../../components/ui/Select'
+import Input from '../../../components/ui/Input'
+import { SkeletonGroup } from '../../../components/ui/Skeleton'
+import Switch from '../../../components/ui/Switch'
 import './LogView.css'
 
 /** 当前日志文件名：轮转后的 host.log 仍是写入目标。 */

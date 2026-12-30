@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useLocale } from '../../i18n/react'
-import { playExit, playFadeIn } from '../../motion'
-import sprite from '../../assets/mascots.png'
+import { useLocale } from '../../../i18n/react'
+import { playExit, playFadeIn } from '../../../motion'
+import sprite from '../../../assets/mascots.png'
 import './AboutMascots.css'
 
 interface Speech {

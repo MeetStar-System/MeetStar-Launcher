@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { loadGameIcon } from '../api/bridge'
-import { coverFor } from '../game-covers'
+import { coverFor } from '../games/game-covers'
 import type { LauncherApp } from '../types'
 
 /** 小图标优先取 Steam 缓存，未命中或解码失败时依次使用封面和所在位置的占位符。 */

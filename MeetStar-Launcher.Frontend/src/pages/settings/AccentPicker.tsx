@@ -3,7 +3,7 @@ import Icon from '../../components/ui/Icon'
 import Input from '../../components/ui/Input'
 import ModalDialog from '../../components/ui/ModalDialog'
 import { useLocale } from '../../i18n/react'
-import { DEFAULT_ACCENT, normalizeAccent, readableInk } from '../../theme'
+import { DEFAULT_ACCENT, normalizeAccent, readableInk } from '../../appearance/theme'
 
 const swatches = [
   '#f6b7bd',

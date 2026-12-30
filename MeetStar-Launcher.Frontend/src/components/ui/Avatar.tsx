@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { cravatarUrl } from '../../avatar'
-import '../css/Avatar.css'
+import { cravatarUrl } from '../../account/avatar'
+import './Avatar.css'
 
 interface AvatarProps {
   /** 账户邮箱；为空时不发请求，直接走回退 */

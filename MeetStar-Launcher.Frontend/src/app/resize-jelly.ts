@@ -1,5 +1,5 @@
 import gsap from 'gsap'
-import { prefersReducedMotion } from './motion'
+import { prefersReducedMotion } from '../motion'
 
 /**
  * 窗口尺寸变化后的果冻回弹。

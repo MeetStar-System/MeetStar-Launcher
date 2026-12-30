@@ -1,4 +1,4 @@
-import { loadArtwork } from './api/bridge'
+import { loadArtwork } from '../api/bridge'
 
 /** 取出标题图的可见区域。空白图片返回 null，由游戏页使用文字标题。 */
 export function measureLogo(image: HTMLImageElement) {

@@ -27,7 +27,7 @@ vi.mock('gsap', () => {
   return { default: gsap, gsap }
 })
 
-vi.mock('./motion', () => ({
+vi.mock('../motion', () => ({
   prefersReducedMotion: () => reducedMotion,
 }))
 

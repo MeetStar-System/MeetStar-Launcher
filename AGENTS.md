@@ -72,7 +72,7 @@
 - 项目文档（架构、契约、指南等开发说明）统一放在根目录 `docs/` 下，索引写在 `docs/README.md`
   并在新增文档时登记；README 面向用户，不在其「仓库结构」中登记开发文档目录。
 - 宿主按技术层分目录、按业务域分文件（`src-tauri/src/` 下 `commands/` / `domain/` / `bus/` / `logging/` / `plugins/`）：新能力先判断能否归入现有模块；确无归属再新建文件，文件头按第 4 节写明职责。结构以 `docs/development.md`「仓库结构」为准。
-- 前端目录职责：`src/api/` 只放 IPC 桥接与数据获取；`src/pages/` 放页面视图，按业务域分目录（`library/`、`mods/`、`downloads/`、`settings/`、`account/`），页面样式与仅被该页面使用的内嵌子视图同目录；`src/components/` 放跨页面复用的业务组件；`src/components/ui/` 放跨视图复用的公共组件；纯函数工具为单文件模块；语言包集中在 `src/i18n/`；样式集中在 `src/styles/`。
+- 前端目录职责：`src/api/` 只放 IPC 桥接与数据获取；`src/pages/` 放页面视图，按业务域分目录（`home/`、`library/`、`mods/`、`downloads/`、`settings/`、`account/`），页面样式与仅被该页面使用的内嵌子视图同目录；`src/components/` 放跨页面复用的业务组件；`src/components/ui/` 放跨视图复用的公共组件；纯函数工具为单文件模块；语言包集中在 `src/i18n/`；组件专用样式紧邻实现，全局样式与公共控件样式集中在 `src/styles/`。
 - 动效归口 `src/motion.ts`：时长与缓动读 `styles/tokens.css` 的 `--dur-*` / `--ease-*` 令牌，入场与出场补间只走它的 `playEnter` / `playExit` 与 `useEnter` / `useInnerDialog` / `useForceMountPresence`。组件内不写 GSAP 时序常量，也不新增生命周期类 `@keyframes`；hover、press 等 micro-transition 仍写在 CSS 里。
 - 测试跟实现走：Rust 单测用 `#[cfg(test)]` 放在实现文件内（现有 `commands/normalize.rs` 归一化守卫、`domain/covers.rs` 的 `slug` 均如此）；前端 `.test.ts` 与源文件同目录。
 - 生成资源以脚本为准：`src-tauri/covers/` 由 `scripts/prepare-covers.ps1` 生成并经 rust-embed 嵌入，手工改动视为损坏资源；图标与文案辅助脚本同理（`scripts/`）。

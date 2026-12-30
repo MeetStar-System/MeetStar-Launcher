@@ -4,7 +4,7 @@ import { useCountUp } from '../../motion'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
-import { coverFor } from '../../game-covers'
+import { coverFor } from '../../games/game-covers'
 import type { LauncherApp } from '../../types'
 import './LibraryView.css'
 

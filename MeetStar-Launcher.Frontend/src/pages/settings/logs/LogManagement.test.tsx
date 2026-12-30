@@ -1,9 +1,9 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import * as bus from '../../api/bus'
-import * as logs from '../../api/logs'
-import { LocaleProvider } from '../../i18n/react'
+import * as bus from '../../../api/bus'
+import * as logs from '../../../api/logs'
+import { LocaleProvider } from '../../../i18n/react'
 import LogManagement from './LogManagement'
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 it('普通模式仅管理历史归档，实时订阅随开发者模式关闭', async () => {

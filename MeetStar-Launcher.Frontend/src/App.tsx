@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { avatarEmail } from './avatar'
+import { avatarEmail } from './account/avatar'
 import { LocaleProvider, useLocale } from './i18n/react'
 import homeQuotesText from './i18n/locales/homeQuotes.zh-CN.txt?raw'
 import {
@@ -22,7 +22,7 @@ import {
 } from './motion'
 import { previewWindowRadius } from './api/windowApi'
 import TitleBar from './components/TitleBar'
-import { useStartupExperience } from './useStartupExperience'
+import { useStartupExperience } from './app/useStartupExperience'
 import { requiresStartupNotice } from './releaseChannel'
 import Sidebar from './components/Sidebar'
 import type { SidebarHandle } from './components/Sidebar'
@@ -73,7 +73,7 @@ import {
   type AccountUnavailableCode,
 } from './api/account'
 import { readAccountCache } from './api/accountCache'
-import { applyAccent, readAccent, writeAccent } from './appearance'
+import { applyAccent, readAccent, writeAccent } from './appearance/appearance'
 import {
   DEFAULT_BACKGROUND,
   MAX_WALLPAPER_BYTES,
@@ -84,28 +84,28 @@ import {
   saveWallpaper,
   writeBackground,
   type BackgroundSettings,
-} from './wallpaper'
+} from './appearance/wallpaper'
 import {
   clearHomeCopy,
   normalizeHomeCopy,
   readHomeCopy,
   writeHomeCopy,
   type HomeCopy,
-} from './home-copy'
-import { readSelectedGame, writeSelectedGame } from './selected-game'
-import { introFor } from './game-intros'
-import { tipFor } from './game-tips'
-import { toContentLocale } from './content-locale'
+} from './i18n/home-copy'
+import { readSelectedGame, writeSelectedGame } from './games/selected-game'
+import { introFor } from './pages/home/game-intros'
+import { tipFor } from './pages/home/game-tips'
+import { toContentLocale } from './i18n/content-locale'
 import { errorCodeToKey, FALLBACK_ERROR_KEY } from './i18n/errorKeys'
-import { attachResizeJelly } from './resize-jelly'
-import { useHomeChrome } from './useHomeChrome'
-import { greetingPeriod } from './homeGreeting'
+import { attachResizeJelly } from './app/resize-jelly'
+import { useHomeChrome } from './app/useHomeChrome'
+import { greetingPeriod } from './pages/home/homeGreeting'
 import { loadNews, openNews, type NewsItem } from './api/news'
 import { relativeTime } from './format'
-import { coverFor } from './game-covers'
+import { coverFor } from './games/game-covers'
 import GameIcon from './components/GameIcon'
-import { measureLogo, requestArtwork } from './artwork'
-import { requestGameVersion } from './game-version'
+import { measureLogo, requestArtwork } from './games/artwork'
+import { requestGameVersion } from './games/game-version'
 import type { AppearanceSettings, GameItem, LauncherApp } from './types'
 
 type LaunchEvent = { name: string; at: number }
