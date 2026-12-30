@@ -28,6 +28,7 @@ export default {
     visitors: '独立访客',
     subscribers: '当前订阅',
     favorites: '收藏人数',
+    unknownItem: '名称暂不可用，在 Steam 查看',
     required: '所需物品',
     description: '描述',
     detailFailed: '部分详情未能加载',

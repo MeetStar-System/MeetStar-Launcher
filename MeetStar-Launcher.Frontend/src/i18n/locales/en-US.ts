@@ -27,6 +27,7 @@ export default {
     visitors: 'Unique visitors',
     subscribers: 'Current subscribers',
     favorites: 'Favorites',
+    unknownItem: 'Name unavailable · View on Steam',
     required: 'Required items',
     description: 'Description',
     detailFailed: 'Some details could not be loaded',

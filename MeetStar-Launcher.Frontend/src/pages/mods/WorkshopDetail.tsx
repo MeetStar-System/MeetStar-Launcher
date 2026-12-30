@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { searchWorkshop, type WorkshopItem } from '../../api/mods'
+import { WorkshopCache } from '../../api/workshopCache'
+import { modDisplayName } from '../../i18n/modNames'
+import { lookupWorkshop, searchWorkshop, type WorkshopItem } from '../../api/mods'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import ModalDialog from '../../components/ui/ModalDialog'
@@ -11,11 +13,79 @@ import './WorkshopDetail.css'
 
 interface Props {
   game: string
+  knownTitle: (id: string) => string | undefined
   snapshot: WorkshopItem
   external: boolean
   action: (item: WorkshopItem) => ReactNode
   actionError: string
   openItem: (id: string) => void
+}
+
+const titles = new WorkshopCache<string>(200)
+
+function RequiredItems({
+  ids,
+  game,
+  knownTitle,
+  openItem,
+}: Pick<Props, 'game' | 'knownTitle' | 'openItem'> & { ids: string[] }) {
+  const { t, locale } = useLocale()
+  const [names, setNames] = useState(
+    () =>
+      new Map(
+        ids.map((id) => {
+          const title = knownTitle(id)?.trim()
+          return [id, title && title !== id && title !== 'steam:' + id ? title : undefined] as const
+        }),
+      ),
+  )
+  const [missing] = useState(() => ids.filter((id) => !names.get(id)))
+  useEffect(() => {
+    let disposed = false
+    // 工坊详情最多关联 100 项，限制并发并在离开详情时停止发起新请求。
+    const queue = missing.values()
+    async function resolveNames() {
+      for (const id of queue) {
+        if (disposed) return
+        let title = ''
+        try {
+          title = await titles.read(JSON.stringify([game, id]), async () => {
+            const entry = await lookupWorkshop(game, id)
+            const name = entry.title.trim()
+            if (entry.id !== id || !name || name === id || name === 'steam:' + id)
+              throw new Error('工坊未返回有效模组名')
+            return name
+          })
+        } catch (error) {
+          console.warn('所需物品名称读取失败', error)
+        }
+        if (!disposed) setNames((previous) => new Map(previous).set(id, title))
+      }
+    }
+    for (let worker = 0; worker < Math.min(3, missing.length); worker++) void resolveNames()
+    return () => {
+      disposed = true
+    }
+  }, [game, missing])
+  return (
+    <section className="workshop-related">
+      <h3>{t('workshop.required')}</h3>
+      {ids.map((id) => {
+        const title = names.get(id)
+        const name = modDisplayName(
+          'steam:' + id,
+          title || t(title === undefined ? 'common.loading' : 'workshop.unknownItem'),
+          locale,
+        )
+        return (
+          <Btn className="workshop-related-item" key={id} onClick={() => openItem(id)}>
+            <Icon name="brand-steam" size={16} />
+            <span className="workshop-related-name">{name}</span>
+          </Btn>
+        )
+      })}
+    </section>
+  )
 }
 
 function Gallery({ item }: { item: WorkshopItem }) {
@@ -108,6 +178,7 @@ function description(text: string): ReactNode {
 export default function WorkshopDetail({
   game,
   snapshot,
+  knownTitle,
   external,
   action,
   actionError,
@@ -250,15 +321,12 @@ export default function WorkshopDetail({
           )}
           {external && <p>{t('workshop.unavailable')}</p>}
           {!!info?.children.length && (
-            <section className="workshop-related">
-              <h3>{t('workshop.required')}</h3>
-              {info.children.map((id) => (
-                <Btn size="sm" key={id} onClick={() => openItem(id)}>
-                  <Icon name="brand-steam" />
-                  {id}
-                </Btn>
-              ))}
-            </section>
+            <RequiredItems
+              ids={info.children}
+              game={game}
+              knownTitle={knownTitle}
+              openItem={openItem}
+            />
           )}
         </aside>
       </div>

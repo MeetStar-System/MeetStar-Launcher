@@ -386,6 +386,10 @@ export default function SteamWorkshop({
           key={selected.id}
           game={game}
           snapshot={selected}
+          knownTitle={(id) =>
+            result?.items.find((entry) => entry.id === id)?.title ||
+            installed.get('steam:' + id)?.name
+          }
           external={external}
           action={(item) => action(item, true)}
           actionError={actionError}

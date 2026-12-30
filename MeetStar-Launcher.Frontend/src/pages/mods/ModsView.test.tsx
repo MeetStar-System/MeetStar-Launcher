@@ -1025,6 +1025,10 @@ it('详情保留工坊快照，失败重试按编号补全且不触发订阅', a
       total: 1,
     })
   const subscribe = vi.spyOn(api, 'subscribeMod').mockResolvedValue(['12345'])
+  const lookup = vi
+    .spyOn(api, 'lookupWorkshop')
+    .mockResolvedValue({ id: '456', title: 'Required Mod' })
+  const open = vi.spyOn(api, 'openModPage').mockResolvedValue()
   const view = await renderWorkshop(true, 'Detail test')
   try {
     await act(async () => view.host.querySelector<HTMLButtonElement>('.workshop-show')!.click())
@@ -1040,7 +1044,11 @@ it('详情保留工坊快照，失败重试按编号补全且不触发订阅', a
     )
     expect(detail.querySelector('.workshop-rating strong')?.textContent).toBe('90%')
     expect(detail.querySelector('.workshop-info')?.textContent).toContain('12345678901234567')
-    expect(detail.querySelector('.workshop-related')?.textContent).toContain('456')
+    expect(lookup).toHaveBeenCalledWith('Detail test', '456')
+    const dependency = detail.querySelector<HTMLButtonElement>('.workshop-related button')!
+    expect(dependency.textContent).toBe('Required Mod')
+    await act(async () => dependency.click())
+    expect(open).toHaveBeenCalledWith('Detail test', 'steam', '456')
     expect(subscribe).not.toHaveBeenCalled()
     await act(async () =>
       detail.querySelector<HTMLButtonElement>('.workshop-acquire button')!.click(),
@@ -1048,6 +1056,8 @@ it('详情保留工坊快照，失败重试按编号补全且不触发订阅', a
     expect(subscribe).toHaveBeenCalledWith('Detail test', '12345')
   } finally {
     await view.close()
+    open.mockRestore()
+    lookup.mockRestore()
     subscribe.mockRestore()
     query.mockRestore()
   }

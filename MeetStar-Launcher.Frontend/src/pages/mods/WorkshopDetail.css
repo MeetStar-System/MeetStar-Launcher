@@ -132,6 +132,21 @@
   gap: var(--sp-2);
   flex-wrap: wrap;
 }
+.workshop-related .workshop-related-item {
+  width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+  --btn-h: auto;
+  min-height: var(--h-control);
+  padding-block: var(--sp-1);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.workshop-related-name {
+  min-width: 0;
+  line-height: 1.45;
+}
 .workshop-related h3 {
   width: 100%;
   margin: 0;
@@ -142,7 +157,7 @@
   color: var(--accent-text);
   background: var(--accent-soft);
 }
-.workshop-info [role],
+.workshop-info > [role],
 .workshop-related,
 .workshop-acquire {
   display: flex;
