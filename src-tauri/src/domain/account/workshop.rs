@@ -2,7 +2,7 @@
 //! 所有返回路径先释放查询再结束会话，条目编号以字符串跨 IPC 传输。
 
 use super::steam::{wait_workshop_result, with_workshop};
-use crate::domain::mods::online::{WorkshopItem, WorkshopPage, WorkshopSort};
+use crate::domain::mods::online::{WorkshopItem, WorkshopMetadata, WorkshopPage, WorkshopSort};
 use std::ffi::{c_void, CString};
 
 // 随包 Windows x64 v016，核对 steamworks-sys 0.9.0 的 SteamUGCDetails_t 与 SteamUGCQueryCompleted_t。
@@ -79,6 +79,84 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(&bytes[..end]).trim().to_owned()
 }
 
+// 额外查询只用随包 v016 的可选导出。缺少导出时仍能展示基本信息。
+type RequestField = unsafe extern "C" fn(Interface, u64, bool) -> bool;
+type ReadStat = unsafe extern "C" fn(Interface, u64, u32, i32, *mut u64) -> bool;
+type ReadChildren = unsafe extern "C" fn(Interface, u64, u32, *mut u64, u32) -> bool;
+type PreviewCount = unsafe extern "C" fn(Interface, u64, u32) -> u32;
+type ReadImage =
+    unsafe extern "C" fn(Interface, u64, u32, u32, *mut u8, u32, *mut u8, u32, *mut i32) -> bool;
+
+fn metadata(
+    library: &libloading::Library,
+    query: &Query,
+    index: u32,
+    item: &Details,
+) -> WorkshopMetadata {
+    let Query { ugc, handle, .. } = *query;
+    // EItemStatistic 的编号来自 ISteamUGC。缓冲区和查询均在当前会话内有效。
+    let stat = |kind| unsafe {
+        let get = library
+            .get::<ReadStat>(b"SteamAPI_ISteamUGC_GetQueryUGCStatistic")
+            .ok()?;
+        let mut value = 0;
+        get(ugc, handle, index, kind, &mut value).then_some(value)
+    };
+    let mut previews = Vec::new();
+    let mut children = Vec::new();
+    unsafe {
+        if let (Ok(count), Ok(get)) = (
+            library.get::<PreviewCount>(b"SteamAPI_ISteamUGC_GetQueryUGCNumAdditionalPreviews"),
+            library.get::<ReadImage>(b"SteamAPI_ISteamUGC_GetQueryUGCAdditionalPreview"),
+        ) {
+            for number in 0..count(ugc, handle, index).min(16) {
+                let mut url = [0u8; 2048];
+                let mut name = [0u8; 260];
+                let mut kind = -1;
+                if get(
+                    ugc,
+                    handle,
+                    index,
+                    number,
+                    url.as_mut_ptr(),
+                    url.len() as u32,
+                    name.as_mut_ptr(),
+                    name.len() as u32,
+                    &mut kind,
+                ) && kind == 0
+                {
+                    if let Some(url) = crate::domain::mods::online::preview_url(&text(&url)) {
+                        previews.push(url.to_string());
+                    }
+                }
+            }
+        }
+        if let Ok(get) = library.get::<ReadChildren>(b"SteamAPI_ISteamUGC_GetQueryUGCChildren") {
+            let count = item.children.min(100);
+            let mut ids = vec![0; count as usize];
+            if count > 0 && get(ugc, handle, index, ids.as_mut_ptr(), count) {
+                children = ids
+                    .into_iter()
+                    .filter(|id| *id != 0 && *id != item.id)
+                    .map(|id| id.to_string())
+                    .collect();
+            }
+        }
+    }
+    WorkshopMetadata {
+        owner_id: (item.owner != 0).then(|| item.owner.to_string()),
+        created: item.created,
+        size: u32::try_from(item.size).ok().filter(|size| *size > 0),
+        votes_up: item.up,
+        votes_down: item.down,
+        subscribers: stat(0),
+        favorites: stat(1),
+        visitors: stat(6),
+        previews,
+        children,
+    }
+}
+
 /// 只返回当前游戏的社区条目。缺少导出、查询超时或回执异常时让页面提供重试。
 pub(super) fn search(
     app_id: u32,
@@ -126,7 +204,7 @@ pub(super) fn search(
         if handle == u64::MAX {
             return Err(FAILURE.into());
         }
-        let _guard = Query {
+        let guard = Query {
             ugc,
             handle,
             release: *release,
@@ -144,6 +222,17 @@ pub(super) fn search(
             let input = CString::new(value).map_err(|_| "MOD_INVALID: 工坊搜索包含空字符")?;
             if !set(ugc, handle, input.as_ptr()) {
                 return Err(FAILURE.into());
+            }
+        }
+        if direct.is_some() {
+            for symbol in [
+                "SteamAPI_ISteamUGC_SetReturnLongDescription",
+                "SteamAPI_ISteamUGC_SetReturnAdditionalPreviews",
+                "SteamAPI_ISteamUGC_SetReturnChildren",
+            ] {
+                if let Ok(set) = library.get::<RequestField>(symbol.as_bytes()) {
+                    set(ugc, handle, true);
+                }
             }
         }
         let call = send(ugc, handle);
@@ -186,6 +275,7 @@ pub(super) fn search(
                 preview,
                 updated: item.updated,
                 subscribed: state(ugc, item.id) & 1 != 0,
+                details: direct.map(|_| metadata(library, &guard, index, &item)),
             })
         }
         Ok(WorkshopPage {
@@ -228,6 +318,14 @@ mod tests {
         let item = &first.items[0];
         let direct = search(394360, &item.id, WorkshopSort::Relevant, 1, "").unwrap();
         assert_eq!(direct.items.first().unwrap().id, item.id);
+        assert!(item.details.is_none());
+        let details = direct.items[0].details.as_ref().unwrap();
+        assert!(details.owner_id.is_some() && details.created > 0);
+        assert!(details.subscribers.is_some() && details.visitors.is_some());
+        assert!(details
+            .previews
+            .iter()
+            .all(|url| { crate::domain::mods::online::preview_url(url).is_some() }));
         let tag = item.tags.first().unwrap();
         let tagged = search(394360, "", WorkshopSort::Recent, 1, tag).unwrap();
         assert!(tagged.items.iter().any(|row| row.tags.contains(tag)));

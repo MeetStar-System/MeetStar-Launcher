@@ -33,6 +33,24 @@ pub(crate) struct WorkshopItem {
     pub(crate) preview: Option<String>,
     pub(crate) updated: u32,
     pub(crate) subscribed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) details: Option<WorkshopMetadata>,
+}
+
+/// 按编号查询的公开信息，统计读取失败时保留空值以区别真实的零。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkshopMetadata {
+    pub(crate) owner_id: Option<String>,
+    pub(crate) created: u32,
+    pub(crate) size: Option<u32>,
+    pub(crate) votes_up: u32,
+    pub(crate) votes_down: u32,
+    pub(crate) subscribers: Option<u64>,
+    pub(crate) favorites: Option<u64>,
+    pub(crate) visitors: Option<u64>,
+    pub(crate) previews: Vec<String>,
+    pub(crate) children: Vec<String>,
 }
 
 /// 拒绝不可表示为 SDK 字符串的输入，分页从 1 开始。
