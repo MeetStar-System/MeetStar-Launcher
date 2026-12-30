@@ -14,6 +14,10 @@ import { projectOpen, teamLogins, type TeamLogin } from '../../api/gamePreferenc
 import { Skeleton } from '../../components/ui/Skeleton'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
+import Select from '../../components/ui/Select'
+import GamePreferencesEditor, {
+  type PreferencesHandle,
+} from '../../components/GamePreferencesEditor'
 import Input from '../../components/ui/Input'
 import Segmented from '../../components/ui/Segmented'
 import Switch from '../../components/ui/Switch'
@@ -30,7 +34,7 @@ import {
 } from '../../appearance/theme'
 import type { BackgroundSettings } from '../../appearance/wallpaper'
 import { HOME_TAGLINE_MAX, HOME_TITLE_MAX } from '../../i18n/home-copy'
-import type { AppearanceSettings } from '../../types'
+import type { AppearanceSettings, LauncherApp } from '../../types'
 import './SettingsView.css'
 
 interface SettingsViewProps {
@@ -58,6 +62,10 @@ interface SettingsViewProps {
   /** 正在扫描本机已装的 P 社游戏 */
   scanning: boolean
   gameCount: number
+  preferenceGames: LauncherApp[]
+  preferencesRef: React.RefObject<PreferencesHandle | null>
+  selectedName: string | null
+  running: string[]
   scanOnStart: boolean
   /** 日志落盘阈值：'debug' / 'info' / 'warn' / 'error' */
   logRetentionDays: number
@@ -301,6 +309,12 @@ export default function SettingsView(props: SettingsViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   function selectSection(value: SettingsSection) {
+    if (
+      value !== section &&
+      props.preferencesRef.current &&
+      !props.preferencesRef.current.confirmLeave()
+    )
+      return
     onSelectSection(value)
     try {
       localStorage.setItem(SECTION_KEY, value)
@@ -815,40 +829,50 @@ export default function SettingsView(props: SettingsViewProps) {
               </div>
             )}
             {section === 'games' && (
-              <div className="set-group">
-                <div className="set-row">
-                  <div className="set-copy game-library-label">
-                    <h3>{t('settings.library.title')}</h3>
-                    <span ref={countRef} className="set-count">
-                      {formatCount(props.gameCount)}
-                    </span>
+              <>
+                <div className="set-group">
+                  <div className="set-row">
+                    <div className="set-copy game-library-label">
+                      <h3>{t('settings.library.title')}</h3>
+                      <span ref={countRef} className="set-count">
+                        {formatCount(props.gameCount)}
+                      </span>
+                    </div>
+                    <div className="set-control set-actions">
+                      <Btn disabled={props.scanning || !props.desktop} onClick={props.onScan}>
+                        <Icon
+                          name={props.scanning ? 'radar-2' : 'refresh'}
+                          size={13}
+                          className={props.scanning ? 'icon-spin' : undefined}
+                        />
+                        {props.scanning
+                          ? t('settings.library.scanning')
+                          : t('settings.library.scan')}
+                      </Btn>
+                    </div>
                   </div>
-                  <div className="set-control set-actions">
-                    <Btn disabled={props.scanning || !props.desktop} onClick={props.onScan}>
-                      <Icon
-                        name={props.scanning ? 'radar-2' : 'refresh'}
-                        size={13}
-                        className={props.scanning ? 'icon-spin' : undefined}
-                      />
-                      {props.scanning ? t('settings.library.scanning') : t('settings.library.scan')}
-                    </Btn>
-                  </div>
-                </div>
 
-                <div className="set-row">
-                  <div className="set-copy">
-                    <h3>{t('settings.library.autoScan')}</h3>
-                  </div>
-                  <div className="set-control">
-                    <Switch
-                      checked={props.scanOnStart}
-                      onCheckedChange={props.onUpdateScanOnStart}
-                      label={t('settings.library.autoScan')}
-                      disabled={!props.desktop}
-                    />
+                  <div className="set-row">
+                    <div className="set-copy">
+                      <h3>{t('settings.library.autoScan')}</h3>
+                    </div>
+                    <div className="set-control">
+                      <Switch
+                        checked={props.scanOnStart}
+                        onCheckedChange={props.onUpdateScanOnStart}
+                        label={t('settings.library.autoScan')}
+                        disabled={!props.desktop}
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
+                <GameSettings
+                  games={props.preferenceGames}
+                  selectedName={props.selectedName}
+                  preferencesRef={props.preferencesRef}
+                  running={props.running}
+                />
+              </>
             )}
 
             {section === 'plugins' && <PluginsView />}
@@ -1050,5 +1074,50 @@ function AboutSection() {
         </div>
       </section>
     </div>
+  )
+}
+
+function GameSettings({
+  games,
+  selectedName,
+  preferencesRef,
+  running,
+}: {
+  games: LauncherApp[]
+  selectedName: string | null
+  preferencesRef: React.RefObject<PreferencesHandle | null>
+  running: string[]
+}) {
+  const { t } = useLocale()
+  const [choice, setChoice] = useState<string | null>(null)
+  const game = games.find((app) => app.name === (choice ?? selectedName)) ?? games[0]
+  return (
+    <section className="set-group">
+      <div className="set-row">
+        <div className="set-copy">
+          <h3>{t('home.preferences')}</h3>
+          {!game && <p>{t('gamePreferences.empty')}</p>}
+        </div>
+        {game && (
+          <Select
+            label={t('gamePreferences.game')}
+            value={game.name}
+            options={games.map((app) => ({ value: app.name, label: app.name }))}
+            onChange={(name) => {
+              if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
+              setChoice(name)
+            }}
+          />
+        )}
+      </div>
+      {game && (
+        <GamePreferencesEditor
+          key={JSON.stringify([game.name, game.executablePath])}
+          ref={preferencesRef}
+          name={game.name}
+          running={running.includes(game.name)}
+        />
+      )}
+    </section>
   )
 }

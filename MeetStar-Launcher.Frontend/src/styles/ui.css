@@ -620,7 +620,12 @@
     background-color var(--dur-base) var(--ease);
 }
 
-.segmented button:hover:not([aria-checked='true']) {
+.segmented button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.segmented button:enabled:hover:not([aria-checked='true']) {
   color: var(--ink);
   background-color: var(--face-hover);
 }

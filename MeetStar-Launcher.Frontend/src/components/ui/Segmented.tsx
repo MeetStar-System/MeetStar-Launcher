@@ -1,6 +1,7 @@
 interface SegmentedOption<T extends string> {
   value: T
   label: string
+  disabled?: boolean
 }
 
 interface SegmentedProps<T extends string> {
@@ -39,6 +40,7 @@ export default function Segmented<T extends string>({
           key={option.value}
           type="button"
           role="radio"
+          disabled={option.disabled}
           value={option.value}
           aria-checked={option.value === value}
           onClick={() => onChange(option.value)}

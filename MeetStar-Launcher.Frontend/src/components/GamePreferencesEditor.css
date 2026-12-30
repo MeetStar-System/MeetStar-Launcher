@@ -1,0 +1,54 @@
+.game-preferences {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  container-type: inline-size;
+}
+.game-preferences p {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.game-preferences [role='alert'] {
+  color: var(--danger);
+}
+.preference-row,
+.preference-actions,
+.preference-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.preference-row {
+  justify-content: space-between;
+  padding-block: var(--sp-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-sm);
+}
+.preference-controls {
+  justify-content: flex-end;
+  max-width: 100%;
+}
+.preference-value {
+  width: clamp(150px, 26cqi, 220px);
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.preference-actions {
+  justify-content: flex-end;
+  padding-block: var(--sp-2);
+}
+.preference-actions > :first-child {
+  margin-inline-end: auto;
+}
+@container (max-width: 620px) {
+  .preference-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .preference-value {
+    flex: 1 1 150px;
+  }
+}

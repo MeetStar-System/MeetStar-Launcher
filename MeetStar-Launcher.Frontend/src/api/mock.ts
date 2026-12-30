@@ -1,3 +1,4 @@
+import type { GamePreferences } from './gamePreferences'
 import type { InstalledMod, LauncherApp, Modpack } from '../types'
 import { setMockDispatcher } from './ipc'
 
@@ -467,11 +468,61 @@ function createModHandlers(directory: string) {
   return handlers
 }
 const hoi4Handlers = createModHandlers('Hearts of Iron IV')
+const preferencesByName = new Map<string, GamePreferences>()
+
+function mockGamePreferences(params: Record<string, unknown> | null): GamePreferences | null {
+  const name = String(params?.name)
+  if (!['Stellaris', 'Hearts of Iron IV', 'Europa Universalis IV'].includes(name)) return null
+  const monitors: [string, string][] = [['0', '1 · 1920 × 1080']]
+  if (name !== 'Europa Universalis IV') monitors.push(['1', '2 · 2560 × 1440'])
+  const data: GamePreferences = preferencesByName.get(name) ?? {
+    revision: '0',
+    overrides: {},
+    fields: [
+      { key: 'display_index', value: '0', options: monitors, independentOptions: [] },
+      {
+        key: 'display_mode',
+        value: 'windowed',
+        options: [
+          ['windowed', ''],
+          ['fullscreen', ''],
+          ['borderless_fullscreen', ''],
+        ],
+        independentOptions: [],
+      },
+      { key: 'fullscreen_resolution', value: '1920x1080', options: [], independentOptions: [] },
+    ],
+  }
+  if (!preferencesByName.has(name) && name === 'Hearts of Iron IV')
+    data.fields.unshift({
+      key: 'renderer',
+      value: 'dx11',
+      options: [
+        ['dx11', 'DirectX 11'],
+        ['dx9_compat', 'DirectX 9 (legacy)'],
+        ['opengl', 'OpenGL'],
+      ],
+      independentOptions: [],
+    })
+  const edit = params?.edit as { revision: string; values: Record<string, string> } | undefined
+  if (edit) {
+    if (edit.revision !== data.revision) throw new Error('GAME_SETTINGS_CHANGED:')
+    data.fields = data.fields.map((field) => ({
+      ...field,
+      value: edit.values[field.key] ?? field.value,
+    }))
+    data.revision = String(Number(data.revision) + 1)
+  }
+  preferencesByName.set(name, data)
+  return structuredClone(data)
+}
+
 const stellarisHandlers = createModHandlers('Stellaris')
 const citiesHandlers = createModHandlers('Cities_Skylines')
 const eu4Handlers = createModHandlers('Europa Universalis IV')
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
   list_apps: () => [...state.apps],
+  game_preferences: mockGamePreferences,
   mods_adapters: () => [
     {
       executable: 'stellaris',

@@ -154,6 +154,7 @@ pub fn detect() -> Vec<LauncherApp> {
                 arguments: None,
                 working_directory: None,
                 icon_path: None,
+                game_overrides: Default::default(),
             });
         }
 
@@ -185,6 +186,7 @@ pub fn detect() -> Vec<LauncherApp> {
                 arguments: None,
                 working_directory: None,
                 icon_path: None,
+                game_overrides: Default::default(),
             });
         }
     }

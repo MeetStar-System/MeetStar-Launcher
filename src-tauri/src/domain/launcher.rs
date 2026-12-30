@@ -159,6 +159,11 @@ fn build_plan(app: &LauncherApp) -> Result<LaunchPlan, String> {
         arguments.push(user_args.to_string());
     }
 
+    super::preferences::append_arguments(
+        &mut arguments,
+        &app.game_overrides,
+        super::preferences::verified_options(&exe_path),
+    )?;
     Ok(LaunchPlan {
         file_path: exe_path.clone(),
         arguments,

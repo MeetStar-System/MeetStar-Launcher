@@ -127,17 +127,7 @@ pub async fn game_preferences(
     tauri::async_runtime::spawn_blocking(move || {
         let state: LibState<'_> = app.state();
         with_library(&state, |lib| {
-            let item = lib
-                .items
-                .iter()
-                .find(|item| item.name == name)
-                .ok_or("APP_NOT_FOUND:")?;
-            crate::domain::preferences::access(
-                std::path::Path::new(&item.executable_path),
-                &documents,
-                &monitors,
-                edit,
-            )
+            library::game_preferences(lib, &name, &documents, &monitors, edit)
         })
     })
     .await

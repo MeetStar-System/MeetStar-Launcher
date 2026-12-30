@@ -20,6 +20,9 @@ pub struct LauncherApp {
     /// 图标路径（可选）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
+    /// 仅保存经游戏设置服务确认的独立值，缺少的字段沿用官启配置。
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub game_overrides: std::collections::BTreeMap<String, String>,
 }
 
 /// 一次启动记录。宿主没有运行状态通道，启动时刻由界面自己记。

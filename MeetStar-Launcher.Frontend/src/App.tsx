@@ -30,7 +30,7 @@ import SettingsView, {
 import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
-import GamePreferencesDialog from './pages/library/GamePreferencesDialog'
+import GamePreferencesEditor, { type PreferencesHandle } from './components/GamePreferencesEditor'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import Menu from './components/ui/Menu'
@@ -321,6 +321,7 @@ function LauncherApp() {
   const settingsScrollRef = useRef<HTMLDivElement>(null)
   const displayedEntryRef = useRef(navigationEntry)
   const scrollPositions = useRef(new WeakMap<NavigationEntry, number>())
+  const preferencesRef = useRef<PreferencesHandle>(null)
   const modsRef = useRef<ModsViewHandle>(null)
 
   const rememberScroll = useCallback(() => {
@@ -341,6 +342,7 @@ function LauncherApp() {
     [rememberScroll],
   )
   const goBack = useCallback(() => {
+    if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
     rememberScroll()
     setViewHistory((history) => {
       if (history.length <= 1) return history
@@ -364,6 +366,8 @@ function LauncherApp() {
   const [modsGameName, setModsGameName] = useState<string | null>(null)
   const requestView = useCallback(
     (next: View) => {
+      if (next !== 'settings' && preferencesRef.current && !preferencesRef.current.confirmLeave())
+        return
       if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
       // 弹窗只在主界面（游戏库）有意义；导航去其他视图时一并收起
       if (next !== 'library') setModsGameName(null)
@@ -718,6 +722,9 @@ function LauncherApp() {
     playTipChange,
   )
   const [preferencesName, setPreferencesName] = useState<string | null>(null)
+  const preferenceGames = apps.filter((app) =>
+    ['hoi4', 'eu4', 'stellaris'].includes(modAdapter(app, modAdapters)?.executable ?? ''),
+  )
   const hasMods = !!selected && !!modAdapter(selected, modAdapters)
   const gameActionsRef = useGameActions(
     startupReady && !startupBlocking && isHome ? selectedTipsName : null,
@@ -1025,6 +1032,7 @@ function LauncherApp() {
   }, [])
 
   const openPluginSettings = useCallback(() => {
+    if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
     setSettingsSection('plugins')
     requestView('settings')
   }, [requestView])
@@ -1176,6 +1184,7 @@ function LauncherApp() {
   ])
 
   function onSelect(name: string | null) {
+    if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
     if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
     setModsGameName(null)
     setSelectedName(name)
@@ -1580,6 +1589,10 @@ function LauncherApp() {
                 desktop={desktop}
                 scanning={scanning}
                 gameCount={apps.length}
+                preferenceGames={preferenceGames}
+                preferencesRef={preferencesRef}
+                selectedName={selectedName}
+                running={running}
                 scanOnStart={scanOnStart}
                 logRetentionDays={logRetentionDays}
                 onRetentionChange={(days) => persistAppearance({ logRetentionDays: days })}
@@ -1705,9 +1718,7 @@ function LauncherApp() {
                         <Icon name="puzzle" size={21} />
                       </Btn>
                     )}
-                    {['hoi4', 'eu4', 'stellaris'].includes(
-                      modAdapter(selected, modAdapters)?.executable ?? '',
-                    ) && (
+                    {preferenceGames.includes(selected) && (
                       <Btn
                         variant="ghost"
                         className="home-mods-btn game-settings-btn"
@@ -1799,7 +1810,12 @@ function LauncherApp() {
       />
 
       {preferencesName && (
-        <GamePreferencesDialog name={preferencesName} close={() => setPreferencesName(null)} />
+        <GamePreferencesEditor
+          key={preferencesName}
+          running={running.includes(preferencesName)}
+          name={preferencesName}
+          close={() => setPreferencesName(null)}
+        />
       )}
       <ModalDialog
         open={startupNoticeOpen}

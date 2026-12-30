@@ -12,23 +12,79 @@ fn io_error(e: impl std::fmt::Display) -> String {
     format!("GAME_SETTINGS_IO: {e}")
 }
 
+const ARGUMENT: &str = "GAME_SETTINGS_ARGUMENT:";
+
+/// 独立选项只能来自宿主验证过的固定映射，禁止把配置值拼接成命令行。
+pub(crate) struct VerifiedOption {
+    key: &'static str,
+    value: &'static str,
+    argument: &'static str,
+}
+
+/// 仅当对应平台、游戏版本和字段已实机验证时加入映射，当前没有已验证参数。
+pub(crate) fn verified_options(_exe: &Path) -> &'static [VerifiedOption] {
+    &[]
+}
+
+/// 未验证的覆盖或已有同类参数会阻止启动，调用方提示检查游戏设置。
+pub(crate) fn append_arguments(
+    arguments: &mut Vec<String>,
+    overrides: &BTreeMap<String, String>,
+    rules: &[VerifiedOption],
+) -> Result<(), String> {
+    for (key, value) in overrides {
+        let rule = rules
+            .iter()
+            .find(|r| r.key == key && r.value == value)
+            .ok_or(ARGUMENT)?;
+        if arguments
+            .iter()
+            .flat_map(|arg| arg.split_whitespace())
+            .any(|token| {
+                rules.iter().any(|r| {
+                    r.key == key
+                        && token
+                            .trim_matches('"')
+                            .split('=')
+                            .next()
+                            .unwrap_or_default()
+                            .eq_ignore_ascii_case(r.argument.split('=').next().unwrap_or_default())
+                })
+            })
+        {
+            return Err(ARGUMENT.into());
+        }
+        arguments.push(rule.argument.into());
+    }
+    Ok(())
+}
+
 /// 保存请求携带打开对话框时的原文，用于检测外部修改。
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Edit {
     revision: String,
     values: BTreeMap<String, String>,
+    expected_overrides: Option<BTreeMap<String, String>>,
+    #[serde(default)]
+    override_changes: BTreeMap<String, Option<String>>,
 }
 /// 官启设置原文与可编辑字段，原文只用于回传校验。
 #[derive(Serialize)]
 pub struct Preferences {
     revision: String,
     fields: Vec<Field>,
+    pub(crate) overrides: BTreeMap<String, String>,
+    #[serde(skip)]
+    pub(crate) shared_written: bool,
 }
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Field {
     key: String,
     value: String,
     options: Vec<(String, String)>,
+    independent_options: Vec<(String, String)>,
     #[serde(skip)]
     range: std::ops::Range<usize>,
 }
@@ -55,12 +111,22 @@ fn fields(
     monitors: &[String],
 ) -> Result<Vec<Field>, String> {
     let mut stack = Vec::new();
+    let mut pending = None;
     let mut result = Vec::<Field>::new();
     let mut offset = 0;
     for raw in text.split_inclusive('\n') {
         let start = offset;
         offset += raw.len();
         let line = raw.trim_start_matches('\u{feff}').trim();
+        // 部分游戏将左花括号单独写在下一行，保留原始字节偏移供局部替换。
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line == "{" {
+            stack.push(pending.take().ok_or(INVALID)?);
+            continue;
+        }
+        pending = None;
         if line == "}" {
             stack.pop().ok_or(INVALID)?;
             continue;
@@ -70,6 +136,10 @@ fn fields(
         };
         let key = left.trim().trim_matches('"');
         let right = right.trim();
+        if right.is_empty() {
+            pending = Some(key);
+            continue;
+        }
         if right == "{" {
             stack.push(key);
             continue;
@@ -155,6 +225,7 @@ fn fields(
             key: name.into(),
             value: value.into(),
             options,
+            independent_options: Vec::new(),
             range: index..index + value.len(),
         });
     }
@@ -199,11 +270,13 @@ fn patch(text: &str, fields: &[Field], edit: Edit) -> Result<String, String> {
 }
 
 /// 缺少适配、布局或用户文件时返回 None。版本冲突由界面要求重新打开，写失败保留备份。
-pub fn access(
+pub(crate) fn access(
     exe: &Path,
     documents: &Path,
     monitors: &[String],
     edit: Option<Edit>,
+    overrides: &BTreeMap<String, String>,
+    rules: &[VerifiedOption],
 ) -> Result<Option<Preferences>, String> {
     let Some(Kind::Paradox(profile)) = mods::game_kind(&exe.to_string_lossy()) else {
         return Ok(None);
@@ -219,7 +292,37 @@ pub fn access(
     let layout =
         serde_json::from_str(layout.trim_start_matches('\u{feff}')).map_err(|_| INVALID)?;
     let mut parsed = fields(&text, &layout, monitors)?;
+    let mut next_overrides = overrides.clone();
+    let mut shared_written = false;
     if let Some(edit) = edit {
+        if edit
+            .expected_overrides
+            .as_ref()
+            .is_some_and(|expected| expected != overrides)
+            || (!edit.override_changes.is_empty() && edit.expected_overrides.is_none())
+        {
+            return Err(CHANGED.into());
+        }
+        for (key, change) in &edit.override_changes {
+            if edit.values.contains_key(key) {
+                return Err(INVALID.into());
+            }
+            if let Some(value) = change {
+                if !rules.iter().any(|r| r.key == key && r.value == value)
+                    || !parsed
+                        .iter()
+                        .any(|f| f.key == *key && f.options.iter().any(|(v, _)| v == value))
+                {
+                    return Err(ARGUMENT.into());
+                }
+                next_overrides.insert(key.clone(), value.clone());
+            } else if next_overrides.remove(key).is_none() {
+                return Err(INVALID.into());
+            }
+        }
+        if edit.values.keys().any(|key| overrides.contains_key(key)) {
+            return Err(INVALID.into());
+        }
         super::launcher::ensure_stopped(exe)?;
         let next = patch(&text, &parsed, edit)?;
         if next != text {
@@ -230,10 +333,26 @@ pub fn access(
                 return Err(CHANGED.into());
             }
             mods::atomic_write(&path, next.as_bytes()).map_err(io_error)?;
+            shared_written = true;
             text = next;
         }
     }
+    for field in &mut parsed {
+        field.independent_options = field
+            .options
+            .iter()
+            .filter(|(value, _)| rules.iter().any(|r| r.key == field.key && r.value == value))
+            .cloned()
+            .collect();
+    }
+    parsed.sort_by_key(|field| match field.key.as_str() {
+        "renderer" => 0,
+        "display_index" => 1,
+        _ => 2,
+    });
     Ok(Some(Preferences {
+        overrides: next_overrides,
+        shared_written,
         revision: text,
         fields: parsed,
     }))
@@ -262,12 +381,17 @@ mod tests {
 "#;
         fs::write(&file, source).unwrap();
         fs::write(root.join("settings-layout.json"),r#"[{"category":"Graphics","settings":[{"name":"renderer","options":[{"value":"dx11"},{"value":"opengl"}]}]}]"#).unwrap();
-        let load = |edit| access(&exe, root, &[], edit).unwrap().unwrap();
+        let load = |edit| {
+            access(&exe, root, &[], edit, &BTreeMap::new(), &[])
+                .unwrap()
+                .unwrap()
+        };
         let prefs = load(None);
         assert_eq!(prefs.fields.len(), 1);
         let updated = load(Some(Edit {
             revision: prefs.revision,
             values: BTreeMap::from([("renderer".into(), "opengl".into())]),
+            ..Default::default()
         }));
         assert_eq!(updated.revision, source.replace("dx11", "opengl"));
         assert_eq!(fs::read_to_string(file).unwrap(), updated.revision);
@@ -297,7 +421,7 @@ mod tests {
         )
         .unwrap();
         let load = |edit| {
-            access(exe, temp.path(), &["1".into()], edit)
+            access(exe, temp.path(), &["1".into()], edit, &BTreeMap::new(), &[])
                 .unwrap()
                 .unwrap()
         };
@@ -317,12 +441,14 @@ mod tests {
         let updated = load(Some(Edit {
             revision: original.revision.clone(),
             values: BTreeMap::from([("display_mode".into(), next)]),
+            ..Default::default()
         }));
         assert_ne!(updated.revision, original.revision);
         assert_eq!(
             load(Some(Edit {
                 revision: updated.revision,
-                values: BTreeMap::from([("display_mode".into(), mode.value.clone())])
+                values: BTreeMap::from([("display_mode".into(), mode.value.clone())]),
+                ..Default::default()
             }))
             .revision,
             original.revision
@@ -337,6 +463,7 @@ mod tests {
         let edit = |value: &str| Edit {
             revision: source.into(),
             values: BTreeMap::from([("vsync".into(), value.into())]),
+            ..Default::default()
         };
         assert_eq!(
             patch(source, &parsed, edit("no")).unwrap(),
@@ -344,5 +471,80 @@ mod tests {
         );
         assert!(patch(source, &parsed, edit("other")).is_err());
         assert_eq!(patch("changed", &parsed, edit("no")).unwrap_err(), CHANGED);
+    }
+
+    #[test]
+    fn split_braces_and_first_monitor_only() {
+        let text = "\u{feff}Graphics=\r\n{\r\ndisplay_index=\r\n{\r\nvalue=0\r\n}\r\n}\r\n";
+        let layout = serde_json::json!([{"category":"Graphics","settings":[{"name":"display_index","providerArgs":{"variant":"onlyFirst"}}]}]);
+        let parsed = fields(text, &layout, &["Main".into(), "Other".into()]).unwrap();
+        assert_eq!(parsed[0].options, vec![("0".into(), "Main".into())]);
+        assert!(patch(
+            text,
+            &parsed,
+            Edit {
+                revision: text.into(),
+                values: BTreeMap::from([("display_index".into(), "1".into())]),
+                ..Default::default()
+            }
+        )
+        .is_err());
+        assert!(fields(&text[..text.len() - 3], &layout, &[]).is_err());
+    }
+
+    #[test]
+    fn independent_edits_do_not_touch_shared_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let exe = root.join("hoi4.exe");
+        let dir = root.join("Paradox Interactive/Hearts of Iron IV");
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("pdx_settings.txt");
+        let source = "Graphics={\nrenderer={\nvalue=one\n}\n}\n";
+        fs::write(&file, source).unwrap();
+        fs::write(root.join("settings-layout.json"),r#"[{"category":"Graphics","settings":[{"name":"renderer","options":[{"value":"one"},{"value":"two"}]}]}]"#).unwrap();
+        let rules = [VerifiedOption {
+            key: "renderer",
+            value: "two",
+            argument: "--fixture=two",
+        }];
+        let change = || Edit {
+            revision: source.into(),
+            expected_overrides: Some(BTreeMap::new()),
+            override_changes: BTreeMap::from([("renderer".into(), Some("two".into()))]),
+            ..Default::default()
+        };
+        assert!(
+            matches!(access(&exe,root,&[],Some(change()),&BTreeMap::new(),&[]),Err(e) if e==ARGUMENT)
+        );
+        let saved = access(&exe, root, &[], Some(change()), &BTreeMap::new(), &rules)
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.overrides["renderer"], "two");
+        assert!(
+            matches!(access(&exe,root,&[],Some(change()),&saved.overrides,&rules),Err(e) if e==CHANGED)
+        );
+        let mut args = vec![];
+        append_arguments(&mut args, &saved.overrides, &rules).unwrap();
+        assert_eq!(args, ["--fixture=two"]);
+        assert!(append_arguments(
+            &mut vec!["--other --fixture=one".into()],
+            &saved.overrides,
+            &rules
+        )
+        .is_err());
+        assert!(append_arguments(&mut vec![], &saved.overrides, &[]).is_err());
+        let reset = Edit {
+            revision: source.into(),
+            expected_overrides: Some(saved.overrides.clone()),
+            override_changes: BTreeMap::from([("renderer".into(), None)]),
+            ..Default::default()
+        };
+        let shared = access(&exe, root, &[], Some(reset), &saved.overrides, &[])
+            .unwrap()
+            .unwrap();
+        assert!(shared.overrides.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), source);
+        assert!(!dir.join("pdx_settings.txt.msl.bak").exists());
     }
 }

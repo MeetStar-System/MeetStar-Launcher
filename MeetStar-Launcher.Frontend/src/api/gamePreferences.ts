@@ -3,13 +3,24 @@ import { hasHost, invokeCommand } from './ipc'
 /** 对应官启布局中已存在的字段，候选项以配置值、显示文字成对传输。 */
 export interface GamePreferences {
   revision: string
-  fields: { key: string; value: string; options: [string, string][] }[]
+  overrides: Record<string, string>
+  fields: {
+    key: string
+    value: string
+    options: [string, string][]
+    independentOptions: [string, string][]
+  }[]
 }
 
 /** 读取或提交同一份设置快照。文件缺失返回 null，拒绝保存时由界面提示。 */
 export function gamePreferences(
   name: string,
-  edit?: { revision: string; values: Record<string, string> },
+  edit?: {
+    revision: string
+    values: Record<string, string>
+    expectedOverrides?: Record<string, string>
+    overrideChanges?: Record<string, string | null>
+  },
 ): Promise<GamePreferences | null> {
   return invokeCommand('game_preferences', { name, edit })
 }

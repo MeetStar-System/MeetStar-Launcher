@@ -5,7 +5,7 @@
 
 ## 架构与边界
 
-游戏页通过宿主读取 Paradox 官方设置。宿主根据游戏库中的可执行文件匹配适配器，只读取安装目录的 settings-layout.json 和系统文档目录对应游戏的 pdx_settings.txt。编辑器只修改文件中已有且布局声明的字段。保存前比较快照，备份上一版后原子替换。重新打开时重读官启配置。当前启动器会话已启动该游戏时禁止保存。
+首页游戏设置弹窗与「设置 → 游戏」复用 `components/GamePreferencesEditor.tsx`。按库条目选择游戏，编辑对象与首页选择分离。Rust 按游戏适配器读取安装目录的 `settings-layout.json` 和文档目录的 `pdx_settings.txt`，只编辑两者共有的字段。显示器服从布局限制，渲染器采用游戏声明的候选值。共用模式在游戏停止时核对快照、备份并原子替换。独立模式按条目与字段保存覆盖，启动计划只追加宿主验证过的参数，禁止临时替换官启文件。当前没有通过实机验证的独立参数，界面显示禁用原因。
 
 Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切回正常目标，后台任务继续运行。
 
@@ -189,7 +189,7 @@ MeetStar-Launcher/
 
 | 文件 | 内容 |
 |---|---|
-| `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`；首次运行自动创建空数组 |
+| `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`、`gameOverrides?`（字段到独立值的映射，缺省为空，改绑程序清空，普通条目编辑不得注入）；首次运行自动创建空数组 |
 | `appearance.json` | `AppearanceSettings`：日志保留天数（`logRetentionDays`，7、14、30、90 或 0 永久，默认 30）、窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground，Windows 纯自绘且圆角大于 0 时仅使用网页叠色），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
 | `modpacks/<gameId>.workshop.json` | 本机按游戏保留主动订阅和退订的工坊编号、标题，供文件移除后再次订阅。当前账号订阅状态以 Steam 为准。 |
 | `modpacks/cities_skylines.json` | 都市天际线整合包，引用 builtin、local 和 steam，快照保留历史，游戏读取本机插件 |
@@ -244,6 +244,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
 - 外观与配置：`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
 - 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。缺少适配或文件返回 null。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
+  返回的 `overrides` 是当前条目的独立值快照，字段的 `independentOptions` 是经宿主验证的候选，空表表示该游戏与平台未验证。编辑可附带 `expectedOverrides` 和 `overrideChanges`（值为 null 切回共用，同一键禁止同时提交共用值和独立值）。独立值不写入官启文件。混合提交若共用字段已保存但条目持久化失败，返回 `GAME_SETTINGS_PARTIAL:`，界面重读并提示重试独立项。未验证覆盖或启动参数冲突返回 `GAME_SETTINGS_ARGUMENT:`，界面提示检查独立项和手动参数。
 - 项目链接：`project_open(issues, bilibili?, member?, organization?)` 只允许打开本仓库主页、问题列表、组织主页、团队固定的哔哩哔哩链接或成员主页。提供 `member` 时只接受 kojo-joly 和 Wuchang325，其他值返回错误。未提供成员且 organization 为真时打开 GitHub 组织主页 https://github.com/MeetStar-System 。其余情况下，`bilibili` 为真时优先打开团队链接，省略时沿用原有逻辑，失败返回 `PROJECT_OPEN_FAILED:`，页面显示错误提示。
 - 游戏资讯：`steam_news(name)` 返回最多两条官方公告（`gid` 字符串、`title`、`date` Unix 秒、可选 `image` 数据地址）。未匹配 Steam 清单或公告为空时返回空列表。图片不可用时保留标题。`steam_news_open(gid)` 仅打开缓存中的公告。条目消失返回 `APP_NOT_FOUND:`，请求失败且没有缓存返回 `STEAM_NEWS_UNAVAILABLE:`，前端隐藏资讯。打开失败返回 `STEAM_NEWS_OPEN_FAILED:`，前端显示提示。
 - 资源：`artwork_get`、`cover_get`、`avatar_resolve`、`image_read`。`artwork_get` 传 `icon: true` 时优先按库内游戏的可执行路径解析 Steam AppID，读取本机 `appcache/librarycache/<AppID>/` 中以 40 位十六进制字符命名的 JPEG 小图标，上限 64 KiB。侧栏、最近游玩和公告共享图标，缺图或解码失败时沿用游戏封面。未请求小图标时可传 `logo: true`，中文界面优先读取 Steam 库缓存的 `logo_schinese.png`，然后尝试 `logo.png` 和官方启动器标题图。缺图或解码失败时，游戏页显示文字标题。省略 `icon` 和 `logo` 时优先取官方启动器背景，缺图时回落 Steam 横幅，再回落游戏封面。官方启动器素材先按安装目录中 `launcher-settings.json` 引用的主题文件查找，图片路径相对主题文件解析，且文件必须位于游戏安装目录内。主题缺失或图片无效时尝试 `LauncherAssets`、`assets`、`launcher-assets` 内的标准 PNG 文件名。自定义壁纸和透明背景遵循背景档位设置。

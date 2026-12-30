@@ -356,6 +356,7 @@ mod tests {
                 arguments: None,
                 working_directory: None,
                 icon_path: None,
+                game_overrides: Default::default(),
                 initial: "T".into(),
                 version: None,
                 last_launch: None,

@@ -33,6 +33,9 @@ pub struct GameItem {
     pub working_directory: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
+    /// 独立设置通过 game_preferences 单独读取，普通条目编辑不接收这些值。
+    #[serde(skip)]
+    pub(crate) game_overrides: std::collections::BTreeMap<String, String>,
     /// 名字取不到首字时的兜底，也给没有封面的卡片当徽标。
     pub initial: String,
     /// 安装目录声明的版本串（已带 v 前缀）；没有时为 null，卡片不显示版本行。
@@ -58,6 +61,7 @@ impl GameItem {
             arguments: app.arguments.clone(),
             working_directory: app.working_directory.clone(),
             icon_path: app.icon_path.clone(),
+            game_overrides: app.game_overrides.clone(),
             initial,
             version: None,
             last_launch: None,
@@ -84,6 +88,7 @@ impl Library {
                 arguments: item.arguments.clone(),
                 working_directory: item.working_directory.clone(),
                 icon_path: item.icon_path.clone(),
+                game_overrides: item.game_overrides.clone(),
             })
             .collect();
         config::save_apps(&apps)
@@ -141,6 +146,12 @@ pub fn save(
 ) -> Result<GameItem, String> {
     let lookup = original_name.unwrap_or(app.name.as_str());
     let mut item = GameItem::new(&app);
+    item.game_overrides = lib
+        .items
+        .iter()
+        .find(|old| old.name == lookup && old.executable_path == app.executable_path)
+        .map(|old| old.game_overrides.clone())
+        .unwrap_or_default();
     item.version = read_version_label(&app.executable_path);
     item.last_launch = lib
         .appearance
@@ -158,6 +169,46 @@ pub fn save(
     lib.persist_apps()?;
     crate::bus::publish(Event::host(APPS_CHANGED, &lib.items));
     Ok(item)
+}
+
+/// 在库锁内核对条目与快照。条目写入失败时回滚内存，共用字段已落盘则提示部分成功。
+pub(crate) fn game_preferences(
+    lib: &mut Library,
+    name: &str,
+    documents: &Path,
+    monitors: &[String],
+    edit: Option<super::preferences::Edit>,
+) -> Result<Option<super::preferences::Preferences>, String> {
+    let index = find_index(&lib.items, name).ok_or("APP_NOT_FOUND:")?;
+    let item = &lib.items[index];
+    let exe = Path::new(&item.executable_path);
+    let result = super::preferences::access(
+        exe,
+        documents,
+        monitors,
+        edit,
+        &item.game_overrides,
+        super::preferences::verified_options(exe),
+    )?;
+    if let Some(prefs) = &result {
+        if prefs.overrides != item.game_overrides {
+            let old = std::mem::replace(
+                &mut lib.items[index].game_overrides,
+                prefs.overrides.clone(),
+            );
+            if let Err(error) = lib.persist_apps() {
+                lib.items[index].game_overrides = old;
+                let code = if prefs.shared_written {
+                    "GAME_SETTINGS_PARTIAL"
+                } else {
+                    "GAME_SETTINGS_IO"
+                };
+                return Err(format!("{code}: {error}"));
+            }
+            crate::bus::publish(Event::host(APPS_CHANGED, &lib.items));
+        }
+    }
+    Ok(result)
 }
 
 /// 按名字移除。只从库里摘掉，不动磁盘上的文件。
@@ -222,6 +273,7 @@ pub fn launch(lib: &mut Library, name: &str) -> Result<launcher::LaunchOutcome, 
             arguments: lib.items[index].arguments.clone(),
             working_directory: lib.items[index].working_directory.clone(),
             icon_path: lib.items[index].icon_path.clone(),
+            game_overrides: lib.items[index].game_overrides.clone(),
         }
     };
 
@@ -341,6 +393,7 @@ mod tests {
             arguments: None,
             working_directory: None,
             icon_path: None,
+            game_overrides: Default::default(),
         })
     }
 
