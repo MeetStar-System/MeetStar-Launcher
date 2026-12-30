@@ -1,4 +1,4 @@
-import ModSelect from './ModSelect'
+import Select from '../../components/ui/Select'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue } from './installQueue'
@@ -717,7 +717,7 @@ function CurrentMods({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
-                <ModSelect
+                <Select
                   label={t('mods.allSources')}
                   value={source}
                   onChange={setSource}

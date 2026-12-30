@@ -21,6 +21,7 @@ it('普通模式仅管理历史归档，实时订阅随开发者模式关闭', a
   const off = vi.fn()
   const listen = vi.spyOn(bus, 'onLogWritten').mockResolvedValue(off)
   const container = document.createElement('div')
+  document.body.append(container)
   const root = createRoot(container)
   const days = vi.fn()
   const render = async (dev: boolean) => {
@@ -39,11 +40,16 @@ it('普通模式仅管理历史归档，实时订阅随开发者模式关闭', a
     await render(false)
     expect(container.querySelector('[role="radiogroup"]')).toBeNull()
     expect(container.querySelector<HTMLInputElement>('input')!.disabled).toBe(true)
-    const select = container.querySelector('select')!
+    const trigger = container.querySelector<HTMLButtonElement>('.log-keep button')!
     await act(async () => {
-      select.value = '7'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
+      trigger.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      )
     })
+    const choices = document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')
+    expect(choices).toHaveLength(5)
+    expect(choices[2].getAttribute('aria-checked')).toBe('true')
+    await act(async () => choices[0].click())
     expect(days).not.toHaveBeenCalled()
     await click('.log-confirm button:last-child')
     expect(days).toHaveBeenCalledWith(7)
@@ -60,6 +66,7 @@ it('普通模式仅管理历史归档，实时订阅随开发者模式关闭', a
     expect(off).toHaveBeenCalledOnce()
   } finally {
     await act(async () => root.unmount())
+    container.remove()
     vi.restoreAllMocks()
   }
 })

@@ -104,16 +104,15 @@ function Files({ desktop, days, onDays }: Props) {
         <label className="log-keep">
           {t('logView.keep')}{' '}
           <Select
+            label={t('logView.keep')}
             disabled={busy || !data || !!confirmation}
-            value={days}
-            onChange={(e) => change(Number(e.target.value))}
-          >
-            {[7, 14, 30, 90, 0].map((n) => (
-              <option key={n} value={n}>
-                {n ? n + ' ' + t('logView.days') : t('logView.forever')}
-              </option>
-            ))}
-          </Select>
+            value={String(days)}
+            onChange={(value) => change(Number(value))}
+            options={[7, 14, 30, 90, 0].map((n) => ({
+              value: String(n),
+              label: n ? n + ' ' + t('logView.days') : t('logView.forever'),
+            }))}
+          />
         </label>
 
         <Btn disabled={busy} onClick={() => void run(openLogs)}>

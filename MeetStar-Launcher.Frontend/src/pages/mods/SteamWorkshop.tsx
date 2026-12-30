@@ -1,4 +1,4 @@
-import ModSelect from './ModSelect'
+import Select from '../../components/ui/Select'
 import { createPortal } from 'react-dom'
 import { WorkshopCache } from '../../api/workshopCache'
 import { Skeleton } from '../../components/ui/Skeleton'
@@ -342,7 +342,7 @@ export default function SteamWorkshop({
       </div>
       {supported && !direct && (
         <>
-          <ModSelect<WorkshopSearch['sort']>
+          <Select<WorkshopSearch['sort']>
             label={t('workshop.sort')}
             value={request.sort}
             options={(request.query
@@ -351,7 +351,7 @@ export default function SteamWorkshop({
             ).map((value) => ({ value, label: t(`workshop.${value}`) }))}
             onChange={(sort) => run({ ...request, sort, page: 1 })}
           />
-          <ModSelect
+          <Select
             label={t('workshop.tags')}
             value={request.tag}
             options={[

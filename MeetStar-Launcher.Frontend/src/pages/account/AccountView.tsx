@@ -1,3 +1,4 @@
+import Select from '../../components/ui/Select'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import { errorCodeToKey } from '../../i18n/errorKeys'
@@ -211,7 +212,7 @@ export default function AccountView({
   useEffect(() => {
     if (!open) return
     function onKeydown(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.defaultPrevented) return
       event.stopPropagation()
       if (eulaVisible) {
         setEulaVisible(false)
@@ -221,8 +222,8 @@ export default function AccountView({
         onClose()
       }
     }
-    window.addEventListener('keydown', onKeydown, true)
-    return () => window.removeEventListener('keydown', onKeydown, true)
+    window.addEventListener('keydown', onKeydown)
+    return () => window.removeEventListener('keydown', onKeydown)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, eulaVisible, epicDialogVisible, onClose])
 
@@ -994,18 +995,13 @@ export default function AccountView({
                     <label className="field-label" htmlFor="reg-country">
                       {t('account.fields.country')}
                     </label>
-                    <select
+                    <Select
                       id="reg-country"
-                      className="input"
+                      label={t('account.fields.country')}
                       value={regCountry}
-                      onChange={(event) => setRegCountry(event.target.value)}
-                    >
-                      {countryList.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                      options={countryList}
+                      onChange={setRegCountry}
+                    />
                   </div>
                   <div className="field">
                     <label className="field-label" htmlFor="reg-birth">

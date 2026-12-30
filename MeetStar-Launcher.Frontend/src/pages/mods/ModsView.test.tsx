@@ -25,7 +25,7 @@ vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key
 vi.mock('../../components/ui/Icon', () => ({ default: () => null }))
 
 async function chooseSteam(host: HTMLElement) {
-  const trigger = host.querySelector<HTMLButtonElement>('.mods-filter')!
+  const trigger = host.querySelector<HTMLButtonElement>('.ui-select')!
   await act(async () => {
     trigger.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),

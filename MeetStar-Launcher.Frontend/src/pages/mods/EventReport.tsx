@@ -1,4 +1,4 @@
-import ModSelect from './ModSelect'
+import Select from '../../components/ui/Select'
 import { useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import type { EventAnalysis, InstalledMod } from '../../types'
@@ -39,7 +39,7 @@ export default function EventReport({
           )}
         </h3>
         {ids.size > 1 && (
-          <ModSelect
+          <Select
             label={t('mods.eventAll')}
             value={filter}
             onChange={setFilter}

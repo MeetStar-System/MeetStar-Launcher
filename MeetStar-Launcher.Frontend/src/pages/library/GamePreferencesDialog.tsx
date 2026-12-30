@@ -1,3 +1,4 @@
+import Select from '../../components/ui/Select'
 import { useEffect, useState } from 'react'
 import { gamePreferences, type GamePreferences } from '../../api/gamePreferences'
 import { errorCodeToKey } from '../../i18n/errorKeys'
@@ -103,17 +104,16 @@ export default function GamePreferencesDialog({
               <label key={key}>
                 <span>{t('home.' + key)}</span>
                 {options.length ? (
-                  <select
+                  <Select
+                    label={t('home.' + key)}
                     disabled={saving || options.length === 1}
                     value={current}
-                    onChange={(event) => change(event.target.value)}
-                  >
-                    {options.map(([id, label]) => (
-                      <option value={id} key={id}>
-                        {key === 'display_mode' || key === 'vsync' ? t('home.' + id) : label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={change}
+                    options={options.map(([id, label]) => ({
+                      value: id,
+                      label: key === 'display_mode' || key === 'vsync' ? t('home.' + id) : label,
+                    }))}
+                  />
                 ) : (
                   <input
                     disabled={saving}

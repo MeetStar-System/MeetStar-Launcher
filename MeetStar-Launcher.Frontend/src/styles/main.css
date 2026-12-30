@@ -1541,8 +1541,10 @@ html[data-material='acrylic'] .window[data-background-kind='grid'] .home:not(.on
   padding: 5px 0;
   gap: 10px;
 }
-.game-preferences :is(input, select) {
+.game-preferences :is(input, .ui-select) {
   width: 54%;
+}
+.game-preferences input {
   height: 34px;
   padding: 0 10px;
   border-radius: var(--r-control);

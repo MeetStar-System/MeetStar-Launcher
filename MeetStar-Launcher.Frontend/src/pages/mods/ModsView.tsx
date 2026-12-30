@@ -1,4 +1,4 @@
-import ModSelect from './ModSelect'
+import Select from '../../components/ui/Select'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue, missingChoices } from './installQueue'
@@ -1367,7 +1367,7 @@ export default function ModsView({
               <h2>{t('mods.sources')}</h2>
             </div>
             <div className="mods-actions mods-source-controls">
-              <ModSelect<typeof source>
+              <Select<typeof source>
                 label={t('mods.sources')}
                 value={source}
                 disabled={locked}

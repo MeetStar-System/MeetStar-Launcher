@@ -45,14 +45,14 @@
   background: transparent;
   outline: 0;
 }
-.workshop-tools .mods-filter {
+.workshop-tools .ui-select {
   max-width: min(36%, 180px);
   color: var(--ink);
   border: 0;
   background: transparent;
   cursor: pointer;
 }
-.workshop-tools .mods-filter:hover {
+.workshop-tools .ui-select:hover {
   background: var(--face-hover);
 }
 .workshop-pages {

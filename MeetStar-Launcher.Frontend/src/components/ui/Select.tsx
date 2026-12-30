@@ -1,14 +1,78 @@
-import type { SelectHTMLAttributes } from 'react'
+import { useCallback } from 'react'
+import * as Menu from '@radix-ui/react-dropdown-menu'
 import Icon from './Icon'
 
-/** 单选下拉框沿用输入框样式，由系统提供键盘导航和选项弹层。 */
-export default function Select(
-  props: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'multiple' | 'size' | 'className'>,
-) {
+/** 受控单选菜单，选项缺失时显示字段名，保留空字符串作为全部选项。 */
+export default function Select<T extends string>({
+  id,
+  label,
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  id?: string
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  disabled?: boolean
+  onChange: (value: T) => void
+}) {
+  // 等浮层完成定位后再聚焦，避免长列表打开时跳到第一项。
+  const focusSelected = useCallback((item: HTMLDivElement | null) => {
+    if (!item) return
+    const frame = requestAnimationFrame(() => {
+      item.focus({ preventScroll: true })
+      item.scrollIntoView?.({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  const selected = options.find((option) => option.value === value)?.label ?? label
   return (
-    <span className="ui-select">
-      <select className="input" {...props} />
-      <Icon name="chevron-right" size={14} />
-    </span>
+    <Menu.Root>
+      <Menu.Trigger
+        type="button"
+        {...(id ? { id } : {})}
+        className="ui-select"
+        disabled={disabled}
+        aria-label={selected === label ? label : `${label} · ${selected}`}
+        title={selected}
+      >
+        <span>{selected}</span>
+        <Icon name="chevron-right" size={14} />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content
+          className="menu ui-select-menu"
+          sideOffset={5}
+          align="start"
+          collisionPadding={10}
+          aria-label={label}
+        >
+          <Menu.RadioGroup
+            value={value}
+            onValueChange={(next) => {
+              const option = options.find((item) => item.value === next)
+              if (option && next !== value) onChange(option.value)
+            }}
+          >
+            {options.map((option) => (
+              <Menu.RadioItem
+                key={option.value}
+                ref={option.value === value ? focusSelected : undefined}
+                value={option.value}
+                className="menu-item"
+                textValue={option.label}
+              >
+                <span title={option.label}>{option.label}</span>
+                <Menu.ItemIndicator>
+                  <Icon name="check" size={16} />
+                </Menu.ItemIndicator>
+              </Menu.RadioItem>
+            ))}
+          </Menu.RadioGroup>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   )
 }

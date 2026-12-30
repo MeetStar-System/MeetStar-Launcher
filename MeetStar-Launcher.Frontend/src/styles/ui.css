@@ -782,31 +782,79 @@ button.switch {
   width: 60%;
 }
 
-.ui-select,
+.ui-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+  max-width: 100%;
+  height: 34px;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  padding: 0 var(--sp-2);
+  background: var(--face);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+.ui-select > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ui-select > svg {
+  flex: none;
+  rotate: 90deg;
+  transition: rotate var(--dur-base) var(--ease-out);
+}
+.ui-select[data-state='open'] > svg {
+  rotate: 270deg;
+}
+.ui-select:enabled:hover,
+.ui-select[data-state='open'],
+.ui-select-menu .menu-item[data-highlighted] {
+  background: var(--face-hover);
+}
+.ui-select-menu .menu-item[data-state='checked'] {
+  color: var(--accent-text);
+}
+.ui-select-menu .menu-item > span:nth-child(2) {
+  display: inline-flex;
+}
+.ui-select-menu.menu {
+  position: relative;
+  min-width: min(85vw, max(168px, var(--radix-dropdown-menu-trigger-width)));
+  max-width: min(85vw, max(320px, var(--radix-dropdown-menu-trigger-width)));
+  max-height: min(360px, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ui-select-menu .menu-item {
+  justify-content: space-between;
+  height: auto;
+  min-height: var(--h-menu-item);
+  padding-block: var(--sp-1);
+  overflow-wrap: anywhere;
+}
+.ui-select-menu .menu-item > span:first-child {
+  min-width: 0;
+}
+.ui-select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ui-select:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
 .ui-checkbox {
   position: relative;
   display: inline-grid;
   align-items: center;
   min-width: 0;
   max-width: 100%;
-}
-.ui-select select {
-  appearance: none;
-  width: 100%;
-  padding-right: var(--sp-6);
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.ui-select svg {
-  position: absolute;
-  right: var(--sp-3);
-  transform: rotate(90deg);
-  pointer-events: none;
-  color: var(--ink-2);
-}
-.ui-select option {
-  background: var(--pane-solid);
-  color: var(--ink);
 }
 .ui-checkbox input {
   appearance: none;
@@ -841,7 +889,6 @@ button.switch {
 .ui-checkbox:has(:disabled) {
   opacity: 0.45;
 }
-.ui-checkbox input:disabled,
-.ui-select select:disabled {
+.ui-checkbox input:disabled {
   cursor: default;
 }

@@ -165,27 +165,17 @@ export default function LogView() {
         {files.length > 1 && (
           <Select
             value={activeFile}
-            aria-label={t('logView.file')}
-            onChange={(event) => setActiveFile(event.target.value)}
-          >
-            {files.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </Select>
+            label={t('logView.file')}
+            onChange={setActiveFile}
+            options={files.map((name) => ({ value: name, label: name }))}
+          />
         )}
-        <Select
+        <Select<LevelFilter>
           value={level}
-          aria-label={t('logView.levelAll')}
-          onChange={(event) => setLevel(event.target.value as LevelFilter)}
-        >
-          {levelOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
+          label={t('logView.levelAll')}
+          onChange={setLevel}
+          options={levelOptions}
+        />
         <div className="log-follow">
           <span>{t('logView.followLatest')}</span>
           <Switch
