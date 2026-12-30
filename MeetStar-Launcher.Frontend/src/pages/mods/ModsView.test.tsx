@@ -723,14 +723,34 @@ it('已安装模组保留工坊与目录入口，退订弹窗默认保留副本�
   }
 })
 
-async function renderWorkshop(supported = true) {
+it('工坊离线时在结果区提示，重试成功后恢复列表', async () => {
+  const query = vi
+    .spyOn(api, 'searchWorkshop')
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ items: [], total: 0 })
+  const view = await renderWorkshop(true, 'Stellaris')
+  try {
+    const failure = view.host.querySelector('.workshop-results .workshop-failure')!
+    expect(failure.querySelector('[role="alert"]')?.textContent).toContain('workshop.failed')
+    expect(failure.querySelector('.workshop-offline')).not.toBeNull()
+    await act(async () => failure.querySelector('button')!.click())
+    expect(query).toHaveBeenCalledTimes(2)
+    expect(view.host.querySelector('.workshop-failure')).toBeNull()
+    expect(view.host.querySelector('.mods-empty')).not.toBeNull()
+  } finally {
+    await view.close()
+    query.mockRestore()
+  }
+})
+
+async function renderWorkshop(supported = true, game = 'Hearts of Iron IV') {
   const host = document.createElement('div')
   const root = createRoot(host)
   const onSubscribed = vi.fn()
   await act(async () => {
     root.render(
       <SteamWorkshop
-        game="Hearts of Iron IV"
+        game={game}
         visible
         supported={supported}
         installed={new Map()}

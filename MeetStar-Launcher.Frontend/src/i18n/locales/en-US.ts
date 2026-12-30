@@ -37,6 +37,7 @@ export default {
     next: 'Next',
     pages: 'Page {page} of {pages}',
     loading: 'Loading Workshop…',
+    failureTitle: 'Workshop query failed',
     failed:
       'Check your connection and make sure Steam is running with an account that owns this game.',
     unavailable: 'Steam Workshop browsing is unavailable. Look up an item link or open Steam.',

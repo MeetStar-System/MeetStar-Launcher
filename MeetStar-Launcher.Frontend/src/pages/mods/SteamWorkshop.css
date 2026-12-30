@@ -268,3 +268,46 @@
     row-gap: var(--sp-4);
   }
 }
+
+.workshop-results:has(> .workshop-failure) {
+  display: flex;
+  padding: var(--sp-3);
+}
+.workshop-failure {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  text-align: center;
+  max-width: 34em;
+}
+.workshop-offline {
+  position: relative;
+  display: flex;
+  color: var(--ink-3);
+}
+.workshop-offline-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--pane-solid);
+  color: var(--danger);
+  border: 3px solid currentColor;
+}
+.workshop-failure [role='alert'] {
+  color: var(--ink);
+  font-size: var(--fs-h2);
+}
+.workshop-failure p {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  color: var(--ink-2);
+  text-wrap: balance;
+}

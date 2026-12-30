@@ -394,7 +394,7 @@ export default function SteamWorkshop({
         </p>
       )}
       {external && <p className="mods-notice">{t('workshop.unavailable')}</p>}
-      {failure && (
+      {failure && failure !== 'workshop.failed' && (
         <div className="mods-notice" role="alert">
           {t(failure)} <Btn onClick={refresh}>{t('workshop.retry')}</Btn>
         </div>
@@ -407,6 +407,24 @@ export default function SteamWorkshop({
           if (result && visible) workshopScroll(game, event.currentTarget.scrollTop)
         }}
       >
+        {failure === 'workshop.failed' && (
+          <div className="workshop-failure">
+            <span className="workshop-offline" aria-hidden="true">
+              <Icon name="brand-steam" size={104} />
+              <span className="workshop-offline-badge">
+                <Icon name="x" size={30} />
+              </span>
+            </span>
+            <div role="alert">
+              <strong>{t('workshop.failureTitle')}</strong>
+              <p>{t(failure)}</p>
+            </div>
+            <Btn onClick={refresh}>
+              <Icon name="refresh" />
+              {t('workshop.retry')}
+            </Btn>
+          </div>
+        )}
         {visible && !result && !idle && !failure && (
           <>
             <span className="workshop-loading" role="status">
