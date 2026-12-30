@@ -292,7 +292,7 @@ svg {
 
 /* 透明档没有页面背景层，保留卡片材质和顶部布局，跳过整页遮罩。 */
 .window.has-page-surfaces:has(> .backdrop) .main {
-  background-color: var(--page-shade, color-mix(in srgb, var(--canvas) 80%, transparent));
+  background-color: color-mix(in srgb, var(--canvas) 80%, transparent);
 }
 
 .body {

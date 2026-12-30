@@ -872,3 +872,27 @@ it('手动扫描结束后可以再次扫描', async () => {
     localStorage.clear()
   }
 })
+
+it.each([0, 47, 100])('模组管理与游戏库共用透明档底色浓度 %i', async (opacity) => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  writeBackground({ kind: 'none', opacity, showGameArtworkInTransparent: true })
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => container.querySelector<HTMLButtonElement>('.home-mods-btn')!.click())
+    expect(container.querySelector('.mods-current')).not.toBeNull()
+    const veil = container.querySelector<HTMLElement>('.surface-veil')!
+    expect(veil.style.opacity).toBe(String(opacity / 100))
+    expect(container.querySelector('.backdrop')).toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('.sb-collection')!.click())
+    expect(container.querySelector('.collection')).not.toBeNull()
+    expect(veil.style.opacity).toBe(String(opacity / 100))
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})

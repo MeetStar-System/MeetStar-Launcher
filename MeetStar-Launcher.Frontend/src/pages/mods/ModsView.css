@@ -1,8 +1,3 @@
-/* 通过主题底色降低壁纸对比度，避免列表文字与图案重叠。 */
-.window.has-page-surfaces .main:has(> .mods-overlay) {
-  --page-shade: color-mix(in srgb, var(--pane-solid) 70%, transparent);
-}
-
 /* 隐藏底层游戏控件，保留自定义壁纸。 */
 .main:has(> .mods-overlay) > .view-stage {
   visibility: hidden;
