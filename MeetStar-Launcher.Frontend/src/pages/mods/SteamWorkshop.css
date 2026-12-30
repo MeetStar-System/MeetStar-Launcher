@@ -174,7 +174,7 @@
   place-items: center;
   position: relative;
   width: 100%;
-  aspect-ratio: 1.55;
+  aspect-ratio: 1;
   overflow: hidden;
   background: var(--face-sunken);
   border-radius: var(--r-control);
@@ -207,6 +207,7 @@
   text-overflow: ellipsis;
 }
 .mods-detail .workshop-preview {
+  aspect-ratio: 1.55;
   margin-top: var(--sp-4);
 }
 .mods-detail .workshop-preview img {
