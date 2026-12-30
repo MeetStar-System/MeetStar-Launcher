@@ -707,6 +707,86 @@ export function transitionDetail(origin: HTMLElement, update: () => void): void 
   void transition.ready.then(cleanup, cleanup)
 }
 
+const workshopFlights = new WeakMap<HTMLElement, { frame: HTMLElement; tween: gsap.core.Tween }>()
+
+/** 只移动工坊封面。列表保持挂载，返回时等待滚动位置恢复后再测量卡片。 */
+export function transitionWorkshop(
+  trigger: HTMLElement | null | undefined,
+  update: () => void,
+): void {
+  const panel = trigger?.closest<HTMLElement>('.mods-manager')
+  const card = trigger?.querySelector<HTMLElement>('.workshop-preview')
+  if (!panel || !card || prefersReducedMotion()) {
+    update()
+    return
+  }
+
+  const detailCover = () => panel.querySelector<HTMLElement>('.workshop-cover .workshop-slide')
+  const detail = panel.querySelector<HTMLElement>('.workshop-detail')
+  const source = detail ? detailCover() : card
+  const previous = workshopFlights.get(panel)
+  const from = (previous?.frame ?? source)?.getBoundingClientRect()
+  const interruptedWidth = previous?.frame.firstElementChild?.getBoundingClientRect().width
+  previous?.tween.kill()
+
+  // 复用已经解码的卡片图片，避免过渡途中截到详情图的加载占位。
+  const image = card.querySelector('img')
+  const cardScale = image ? parseFloat(getComputedStyle(image).scale) || 1 : 1
+  const copy = image?.naturalWidth ? (image.cloneNode() as HTMLImageElement) : null
+  flushSync(update)
+  if (detail) playStaggerEnter(panel, '.mods-toolbar, .workshop:not([hidden])', 'fade')
+  const target = detail ? card : detailCover()
+  if (!target || !copy || !image || !from?.width || !from.height) return
+  if (!target.offsetWidth || !target.offsetHeight) return
+
+  const frame = document.createElement('span')
+  frame.className = 'workshop-preview workshop-flight'
+  frame.setAttribute('aria-hidden', 'true')
+  frame.append(copy)
+  document.body.append(frame)
+  const progress = { value: 0 }
+  const ratio = image.naturalWidth / image.naturalHeight
+  const start =
+    interruptedWidth ??
+    (detail
+      ? Math.min(from.width, from.height * ratio)
+      : Math.max(from.width, from.height * ratio) * cardScale)
+  const mix = (a: number, b: number) => a + (b - a) * progress.value
+  const draw = () => {
+    // 卡片裁切铺满，详情等比完整显示。分别插值裁切框和图片，避免切换 object-fit 时跳变。
+    // 详情响应可能改变标题行数，返回时工具栏也可能换行。
+    const to = target.getBoundingClientRect()
+    const end = detail
+      ? Math.max(to.width, to.height * ratio)
+      : Math.min(to.width, to.height * ratio)
+    const width = mix(start, end)
+    Object.assign(frame.style, {
+      left: mix(from.left, to.left) + 'px',
+      top: mix(from.top, to.top) + 'px',
+      width: mix(from.width, to.width) + 'px',
+      height: mix(from.height, to.height) + 'px',
+    })
+    copy.style.width = width + 'px'
+    copy.style.height = width / ratio + 'px'
+  }
+  const finish = () => {
+    frame.remove()
+    target.style.visibility = ''
+    workshopFlights.delete(panel)
+  }
+  target.style.visibility = 'hidden'
+  draw()
+  const tween = gsap.to(progress, {
+    value: 1,
+    duration: seconds(durations().layout),
+    ease: easeOf('--ease-swift'),
+    onUpdate: draw,
+    onComplete: finish,
+    onInterrupt: finish,
+  })
+  workshopFlights.set(panel, { frame, tween })
+}
+
 /** 让匹配的元素滑到新位置，首次布局直接落位。 */
 export function useLayoutMotion(
   enabled: boolean,
@@ -1074,7 +1154,7 @@ export function useCountUp(
 export function playStaggerEnter(
   container: HTMLElement,
   selector: string,
-  variant: 'rise' | 'homeAction' | 'deal' | 'fade' | 'soft-reveal' = 'deal',
+  variant: 'rise' | 'view' | 'homeAction' | 'deal' | 'fade' | 'soft-reveal' = 'deal',
   maxDelaySteps = 9,
 ): gsap.core.Tween[] {
   const duration = durations()

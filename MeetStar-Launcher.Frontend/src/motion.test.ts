@@ -50,6 +50,7 @@ import {
   playCountUp,
   playSettingsIcon,
   playSkeletonPulse,
+  transitionWorkshop,
 } from './motion'
 import { JELLY_MS, PHASES, PHASE_SCALE } from './app/resize-jelly'
 
@@ -188,4 +189,54 @@ describe('滑块惯性', () => {
     const second = advanceSlider(first.position, first.velocity, 60, 8, 80)
     expect(second.position).toBeCloseTo(advanceSlider(0, 0, 60, 16, 80).position, 8)
   })
+})
+
+it('工坊封面跟随详情布局变化，返回时落到恢复滚动后的原卡片', () => {
+  const panel = document.createElement('section')
+  panel.className = 'mods-manager'
+  panel.innerHTML = '<button><span class="workshop-preview"><img /></span></button>'
+  const trigger = panel.querySelector('button')!
+  const card = trigger.querySelector('span')!
+  const image = card.querySelector('img')!
+  Object.defineProperties(image, { naturalWidth: { value: 640 }, naturalHeight: { value: 360 } })
+  const detail = document.createElement('article')
+  detail.className = 'workshop-detail'
+  detail.innerHTML = '<div class="workshop-cover"><span class="workshop-slide"></span></div>'
+  const slide = detail.querySelector('span')!
+  const bounds = (el: HTMLElement, left: number, top: number, width: number, height: number) => {
+    Object.defineProperties(el, {
+      offsetWidth: { configurable: true, value: width },
+      offsetHeight: { configurable: true, value: height },
+    })
+    el.getBoundingClientRect = () => new DOMRect(left, top, width, height)
+  }
+  bounds(card, 400, 260, 200, 200)
+  bounds(slide, 50, 100, 640, 360)
+  const sample = (value: number) => {
+    const tween = state.toCalls.at(-1)!
+    tween.target.value = value
+    tween.vars.onUpdate!()
+    const frame = document.querySelector<HTMLElement>('.workshop-flight')!
+    return [frame.style.left, frame.style.top, frame.style.width, frame.style.height]
+  }
+  document.body.append(panel)
+  try {
+    transitionWorkshop(trigger, () => panel.append(detail))
+    expect(sample(0.5)).toEqual(['225px', '180px', '420px', '280px'])
+    bounds(slide, 50, 140, 640, 360)
+    expect(sample(1)).toEqual(['50px', '140px', '640px', '360px'])
+    state.toCalls.at(-1)!.vars.onComplete!()
+    expect(slide.style.visibility).toBe('')
+    transitionWorkshop(trigger, () => {
+      detail.remove()
+      bounds(card, 400, 280, 200, 200)
+    })
+    expect(sample(1)).toEqual(['400px', '280px', '200px', '200px'])
+    state.toCalls.at(-1)!.vars.onComplete!()
+    expect(card.style.visibility).toBe('')
+    expect(document.querySelector('.workshop-flight')).toBeNull()
+  } finally {
+    panel.remove()
+    document.querySelector('.workshop-flight')?.remove()
+  }
 })

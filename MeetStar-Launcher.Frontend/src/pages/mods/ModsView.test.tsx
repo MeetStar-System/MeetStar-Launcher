@@ -18,6 +18,7 @@ vi.mock('../../motion', () => ({
     return { kill: () => {} }
   },
   playStaggerEnter: () => [],
+  transitionWorkshop: (_row: HTMLElement, update: () => void) => update(),
   transitionDetail: (_row: HTMLElement, update: () => void) => update(),
   useLayoutMotion: () => ({ current: null }),
   useChangeTween: () => ({ current: null }),

@@ -5,7 +5,7 @@ import Select from '../../components/ui/Select'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue } from './installQueue'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
@@ -14,6 +14,7 @@ import {
   useChangeTween,
   playEnter,
   transitionDetail,
+  transitionWorkshop,
 } from '../../motion'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Switch from '../../components/ui/Switch'
@@ -103,6 +104,10 @@ function CurrentMods({
   const trigger = useRef<HTMLButtonElement | null>(null)
   const drag = useRef<{ index: number; known: string[] } | null>(null)
   const panel = useEnter<HTMLElement>('page')
+  const closeWorkshopDetail = useCallback(() => {
+    const origin = panel.current?.querySelector<HTMLElement>('[data-workshop-origin]')
+    transitionWorkshop(origin, () => setWorkshopDetail(null))
+  }, [panel])
   const queue = useInstallQueue(game)
   const [query, setQuery] = useModFilter(game, 'query')
   const [synced, setSynced] = useState<{ cache: string; ids: string[] } | null>(null)
@@ -182,14 +187,14 @@ function CurrentMods({
         return
       event.preventDefault()
       if (!applying.current) {
-        if (workshopDetail) setWorkshopDetail(null)
+        if (workshopDetail) closeWorkshopDetail()
         else if (tab !== 'mods') onTab('mods')
         else onBack()
       }
     }
     document.body.addEventListener('keydown', escape)
     return () => document.body.removeEventListener('keydown', escape)
-  }, [onBack, removal, tab, onTab, workshopDetail])
+  }, [onBack, removal, tab, onTab, workshopDetail, closeWorkshopDetail])
 
   async function perform(action: () => Promise<void>) {
     if (applying.current) return
@@ -575,7 +580,7 @@ function CurrentMods({
           variant="ghost"
           disabled={busy}
           onClick={() =>
-            workshopDetail ? setWorkshopDetail(null) : tab !== 'mods' ? onTab('mods') : onBack()
+            workshopDetail ? closeWorkshopDetail() : tab !== 'mods' ? onTab('mods') : onBack()
           }
           aria-label={t(workshopDetail ? 'workshop.back' : 'mods.close')}
         >

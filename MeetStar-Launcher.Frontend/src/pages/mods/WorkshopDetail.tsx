@@ -134,6 +134,15 @@ function Gallery({ item }: { item: WorkshopItem }) {
   const images = [
     ...new Set([...(item.preview ? [item.preview] : []), ...(item.details?.previews ?? [])]),
   ]
+  const thumbnails = useRef<HTMLDivElement>(null)
+  const hasThumbnails = images.length > 1
+  useLayoutEffect(() => {
+    if (!hasThumbnails || !thumbnails.current) return
+    const tween = playEnter(thumbnails.current, 'view')
+    return () => {
+      tween.kill()
+    }
+  }, [hasThumbnails])
   const current = chosen && images.includes(chosen) ? chosen : (images[0] ?? null)
   if (!current)
     return (
@@ -161,8 +170,8 @@ function Gallery({ item }: { item: WorkshopItem }) {
       >
         {preview}
       </Btn>
-      {images.length > 1 && (
-        <div className="workshop-thumbnails">
+      {hasThumbnails && (
+        <div ref={thumbnails} className="workshop-thumbnails">
           {images.map((url, index) => (
             <Btn
               key={url}
@@ -260,8 +269,8 @@ export default function WorkshopDetail({
     if (!panel.current) return
     const animations = playStaggerEnter(
       panel.current,
-      '.workshop-detail-title, .workshop-thumbnails, .workshop-acquire, .workshop-info, .workshop-copy, .workshop-community',
-      'rise',
+      '.workshop-detail-title, .workshop-acquire, .workshop-info, .workshop-copy, .workshop-community',
+      'view',
     )
     return () => animations.forEach((animation) => animation.kill())
   }, [])
