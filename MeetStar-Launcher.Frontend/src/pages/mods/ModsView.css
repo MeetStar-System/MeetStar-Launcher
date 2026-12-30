@@ -946,8 +946,3 @@ button.mods-item-heading:hover .mods-icon {
   flex-direction: column;
   text-align: center;
 }
-.mods-loading-bar {
-  margin-inline: auto;
-  background-color: color-mix(in srgb, var(--ink) 34%, transparent);
-  border-radius: var(--r-track);
-}

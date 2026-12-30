@@ -975,6 +975,26 @@ export function playSkeletonPulse(el: HTMLElement): gsap.core.Tween | null {
   })
 }
 
+/** 未知进度时让占轨道四分之一的短条往返，卸载时终止循环。 */
+export function useLoadingBar(): React.RefObject<HTMLSpanElement | null> {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || prefersReducedMotion()) return
+    const tween = gsap.to(el, {
+      xPercent: 300,
+      duration: durations().skeleton / 1000,
+      ease: easeOf('--ease-swift'),
+      repeat: -1,
+      yoyo: true,
+    })
+    return () => {
+      tween.kill()
+    }
+  }, [])
+  return ref
+}
+
 /** 骨架挂载时开呼吸、卸载时 kill 并清内联 opacity；enabled=false 用于组内子块 */
 export function useSkeletonPulse<E extends HTMLElement>(enabled = true): React.RefObject<E | null> {
   const ref = useRef<E | null>(null)

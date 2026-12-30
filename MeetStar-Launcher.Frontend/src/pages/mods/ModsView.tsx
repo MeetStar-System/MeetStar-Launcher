@@ -58,7 +58,8 @@ import Btn from '../../components/ui/Btn'
 import ModIcon from './ModIcon'
 import { workshopItemId } from './workshopItemId'
 import Icon from '../../components/ui/Icon'
-import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton'
+import LoadingBar from '../../components/ui/LoadingBar'
+import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { packDiff } from './packDiff'
 import EventReport from './EventReport'
 import './ModsView.css'
@@ -1282,7 +1283,7 @@ export default function ModsView({
       )}
       {analyzing && (
         <div className="mods-panel-heading mods-analysis-loading" role="status">
-          <Skeleton width="min(100%, 240px)" height="6px" className="mods-loading-bar" />
+          <LoadingBar label={t('common.loading')} width={240} />
           {progress
             ? t('mods.scanProgress', {
                 mod: modById.get(progress.modId)?.name ?? progress.modId,
@@ -1511,7 +1512,7 @@ export default function ModsView({
                   </Btn>
                 </div>
                 {checkBusy ? (
-                  <Skeleton width="min(100%, 240px)" height="6px" className="mods-loading-bar" />
+                  <LoadingBar label={t('common.loading')} width={240} />
                 ) : (
                   checks && (
                     <>

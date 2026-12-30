@@ -1,4 +1,4 @@
-import { Skeleton } from '../../components/ui/Skeleton'
+import LoadingBar from '../../components/ui/LoadingBar'
 import { notify } from '../../components/ui/toast'
 import RefreshIcon from '../../components/ui/RefreshIcon'
 import Select from '../../components/ui/Select'
@@ -673,8 +673,8 @@ function CurrentMods({
         </div>
       )}
       {!active && !error && (
-        <div className="mods-startup" role="status" aria-label={t('common.loading')}>
-          <Skeleton width="min(100%, 320px)" height="6px" className="mods-loading-bar" />
+        <div className="mods-startup">
+          <LoadingBar label={t('common.loading')} width={320} />
         </div>
       )}
       {active && (

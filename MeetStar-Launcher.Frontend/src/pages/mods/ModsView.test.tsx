@@ -19,6 +19,7 @@ vi.mock('../../motion', () => ({
   useChangeTween: () => ({ current: null }),
   useForceMountPresence: (open: boolean) => [!open, null],
   useEnter: () => null,
+  useLoadingBar: () => ({ current: null }),
   useSkeletonPulse: () => ({ current: null }),
 }))
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
