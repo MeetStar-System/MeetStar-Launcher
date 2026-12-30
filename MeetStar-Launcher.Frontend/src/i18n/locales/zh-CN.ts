@@ -16,6 +16,8 @@ export default {
   },
   workshop: {
     back: '返回创意工坊',
+    previousImage: '上一张',
+    nextImage: '下一张',
     zoom: '放大预览图',
     picture: '预览图 {number}',
     positive: '好评 · {count} 个评价',

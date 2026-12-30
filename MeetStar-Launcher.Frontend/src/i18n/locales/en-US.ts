@@ -15,6 +15,8 @@ export default {
   },
   workshop: {
     back: 'Back to Workshop',
+    previousImage: 'Previous image',
+    nextImage: 'Next image',
     zoom: 'Enlarge preview',
     picture: 'Preview {number}',
     positive: 'positive · {count} ratings',

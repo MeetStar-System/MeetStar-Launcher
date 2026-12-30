@@ -4,10 +4,10 @@ import { modDisplayName } from '../../i18n/modNames'
 import { lookupWorkshop, searchWorkshop, type WorkshopItem } from '../../api/mods'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
-import ModalDialog from '../../components/ui/ModalDialog'
+import ImageViewer from '../../components/ui/ImageViewer'
 import RefreshIcon from '../../components/ui/RefreshIcon'
 import { useLocale } from '../../i18n/react'
-import { useEnter } from '../../motion'
+import { playEnter, playExit, playStaggerEnter } from '../../motion'
 import WorkshopPreview from './WorkshopPreview'
 import './WorkshopDetail.css'
 
@@ -88,23 +88,86 @@ function RequiredItems({
   )
 }
 
+function GallerySlide({
+  item,
+  current,
+  direction,
+}: {
+  item: WorkshopItem
+  current: string
+  direction: number
+}) {
+  const stage = useRef<HTMLSpanElement>(null)
+  const [shown, setShown] = useState(current)
+  const [previous, setPrevious] = useState<string | null>(null)
+  if (shown !== current) {
+    setPrevious(shown)
+    setShown(current)
+  }
+  useLayoutEffect(() => {
+    const frame = stage.current
+    if (!frame || !previous) return
+    const outgoing = frame.firstElementChild as HTMLElement
+    const incoming = frame.lastElementChild as HTMLElement
+    const enter = playEnter(incoming, 'gallerySlide', { direction })
+    const exit = playExit(outgoing, 'gallerySlide', { direction, onDone: () => setPrevious(null) })
+    return () => {
+      enter.kill()
+      exit.kill()
+    }
+  }, [current, previous, direction])
+  return (
+    <span ref={stage} className="workshop-slide">
+      {[previous, current].map(
+        (url) => url && <WorkshopPreview key={url} item={{ ...item, preview: url }} />,
+      )}
+    </span>
+  )
+}
+
 function Gallery({ item }: { item: WorkshopItem }) {
   const { t } = useLocale()
   const [chosen, setChosen] = useState<string | null>(null)
   const [zoomed, setZoomed] = useState(false)
+  const origin = useRef<HTMLButtonElement>(null)
+  const [ratio, setRatio] = useState(16 / 9)
+  const [direction, setDirection] = useState(1)
   const images = [
     ...new Set([...(item.preview ? [item.preview] : []), ...(item.details?.previews ?? [])]),
   ]
   const current = chosen && images.includes(chosen) ? chosen : (images[0] ?? null)
-  const preview = <WorkshopPreview key={current} item={{ ...item, preview: current }} />
-  if (!current) return <div className="workshop-cover">{preview}</div>
+  if (!current)
+    return (
+      <div className="workshop-cover">
+        <WorkshopPreview item={item} />
+      </div>
+    )
+  const index = images.indexOf(current)
+  function select(target: number) {
+    if (target === index) return
+    setDirection(target < index ? 1 : -1)
+    setChosen(images[target])
+  }
+  const preview = <GallerySlide item={item} current={current} direction={direction} />
   return (
     <div className="workshop-gallery">
       <Btn
         variant="ghost"
         className="workshop-cover"
+        onLoadCapture={(event) => {
+          const image = event.target
+          if (
+            image instanceof HTMLImageElement &&
+            image.parentElement?.matches(':last-child') &&
+            image.naturalHeight
+          )
+            setRatio(image.naturalWidth / image.naturalHeight)
+        }}
         aria-label={t('workshop.zoom')}
-        onClick={() => setZoomed(true)}
+        onClick={(event) => {
+          origin.current = event.currentTarget
+          setZoomed(true)
+        }}
       >
         {preview}
       </Btn>
@@ -116,16 +179,28 @@ function Gallery({ item }: { item: WorkshopItem }) {
               variant="ghost"
               aria-pressed={current === url}
               aria-label={t('workshop.picture', { number: index + 1 })}
-              onClick={() => setChosen(url)}
+              onClick={() => select(index)}
             >
               <WorkshopPreview item={{ ...item, preview: url }} />
             </Btn>
           ))}
         </div>
       )}
-      <ModalDialog title={item.title} width={1080} open={zoomed} onClose={() => setZoomed(false)}>
+      <ImageViewer
+        title={item.title}
+        origin={origin}
+        index={index}
+        count={images.length}
+        ratio={ratio}
+        closeLabel={t('common.close')}
+        previousLabel={t('workshop.previousImage')}
+        nextLabel={t('workshop.nextImage')}
+        onSelect={select}
+        open={zoomed}
+        onClose={() => setZoomed(false)}
+      >
         <div className="workshop-zoom">{preview}</div>
-      </ModalDialog>
+      </ImageViewer>
     </div>
   )
 }
@@ -185,7 +260,7 @@ export default function WorkshopDetail({
   openItem,
 }: Props) {
   const { t, locale } = useLocale()
-  const panel = useEnter<HTMLElement>('rise')
+  const panel = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const [item, setItem] = useState(snapshot)
   const [failed, setFailed] = useState(false)
@@ -193,6 +268,13 @@ export default function WorkshopDetail({
   const [loading, setLoading] = useState(!external && !snapshot.details)
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true })
+    if (!panel.current) return
+    const animations = playStaggerEnter(
+      panel.current,
+      '.workshop-detail-title, .workshop-thumbnails, .workshop-acquire, .workshop-info, .workshop-copy, .workshop-community',
+      'rise',
+    )
+    return () => animations.forEach((animation) => animation.kill())
   }, [])
   useEffect(() => {
     if (external || snapshot.details) return

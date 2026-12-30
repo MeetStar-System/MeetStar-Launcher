@@ -371,7 +371,7 @@ function settleVars(from: gsap.TweenVars): gsap.TweenVars {
   return to
 }
 
-type NewsMotion = 'newsPage' | 'newsCover'
+type HorizontalMotion = 'gallerySlide' | 'newsPage' | 'newsCover'
 
 // 两张封面在错开最远时交换层级，避免重叠处突然换图。
 function dealNewsCover(
@@ -466,13 +466,13 @@ function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, don
  */
 export function playEnter(
   el: HTMLElement,
-  variant: EnterVariant | 'materialSheet' | DialogMorph | NewsMotion | 'disclosure' = 'rise',
+  variant: EnterVariant | 'materialSheet' | DialogMorph | HorizontalMotion | 'disclosure' = 'rise',
   options: { delay?: number; offsetY?: number; direction?: number } = {},
 ): gsap.core.Tween {
   if (variant === 'materialSheet') return expandMaterialSheet(el)
   if (typeof variant === 'object') return morphDialog(el, variant.origin, true)
   if (variant === 'newsCover') return dealNewsCover(el, true, options.direction ?? 1)
-  if (variant === 'newsPage') {
+  if (variant === 'newsPage' || variant === 'gallerySlide') {
     gsap.set(el, { xPercent: (options.direction ?? 1) * 100, opacity: 0 })
     return gsap.to(el, {
       xPercent: 0,
@@ -517,14 +517,14 @@ type ExitVariant = 'drawer' | 'fade' | 'rise' | 'pop' | 'menu'
  */
 export function playExit(
   el: HTMLElement,
-  variant: ExitVariant | DialogMorph | NewsMotion | 'disclosure' = 'pop',
+  variant: ExitVariant | DialogMorph | HorizontalMotion | 'disclosure' = 'pop',
   options: { onDone?: () => void; offsetY?: number; direction?: number } = {},
 ): gsap.core.Tween {
   const duration = durations()
   if (typeof variant === 'object') return morphDialog(el, variant.origin, false, options.onDone)
   if (variant === 'newsCover')
     return dealNewsCover(el, false, options.direction ?? 1, options.onDone)
-  if (variant === 'newsPage') {
+  if (variant === 'newsPage' || variant === 'gallerySlide') {
     return gsap.to(el, {
       xPercent: -(options.direction ?? 1) * 100,
       opacity: 0,

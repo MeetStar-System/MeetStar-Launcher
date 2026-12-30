@@ -59,16 +59,44 @@
   padding: 0;
   overflow: hidden;
 }
-.workshop-cover .workshop-preview,
-.workshop-zoom .workshop-preview {
-  aspect-ratio: 16 / 9;
+[data-detail-origin] .workshop-preview,
+body:has([data-detail-origin]) .workshop-cover .workshop-slide {
+  view-transition-name: workshop-cover;
 }
-.workshop-cover .workshop-preview img,
-.workshop-zoom .workshop-preview img {
+::view-transition-group(workshop-cover) {
+  animation-duration: var(--dur-layout);
+  animation-timing-function: var(--ease-swift);
+}
+::view-transition-old(workshop-cover),
+::view-transition-new(workshop-cover) {
   object-fit: contain;
 }
+.workshop-slide {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.workshop-cover .workshop-slide,
+.workshop-cover > .workshop-preview {
+  aspect-ratio: 16 / 9;
+  height: auto;
+}
+.workshop-slide .workshop-preview {
+  grid-area: 1 / 1;
+  aspect-ratio: auto;
+  height: 100%;
+}
+.workshop-slide .workshop-preview img {
+  object-fit: contain;
+}
+.workshop-zoom {
+  position: absolute;
+  inset: 0;
+}
 .workshop-zoom .workshop-preview {
-  height: 68vh;
+  background: transparent;
+  border-radius: 0;
 }
 .workshop-thumbnails {
   display: flex;

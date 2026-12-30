@@ -21,7 +21,7 @@ import { IpcError, IpcErrorCode } from '../../api/ipc'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { useLocale } from '../../i18n/react'
-import { playEnter, useEnter, useSkeletonPulse } from '../../motion'
+import { playEnter, transitionDetail, useEnter, useSkeletonPulse } from '../../motion'
 import type { InstalledMod } from '../../types'
 import { workshopItemId } from './workshopItemId'
 import './SteamWorkshop.css'
@@ -461,7 +461,7 @@ export default function SteamWorkshop({
                   trigger.current = event.currentTarget
                   setActionError('')
                   if (list.current) workshopScroll(game, list.current.scrollTop)
-                  onSelect(item)
+                  transitionDetail(event.currentTarget, () => onSelect(item))
                 }}
               >
                 <Preview key={item.preview} item={item} />

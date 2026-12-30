@@ -13,6 +13,10 @@ import * as api from '../../api/mods'
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
   playEnter: () => ({ kill: () => {} }),
+  playExit: (_el: HTMLElement, _variant: string, options: { onDone: () => void }) => {
+    options.onDone()
+    return { kill: () => {} }
+  },
   playStaggerEnter: () => [],
   transitionDetail: (_row: HTMLElement, update: () => void) => update(),
   useLayoutMotion: () => ({ current: null }),
@@ -1018,7 +1022,7 @@ it('详情保留工坊快照，失败重试按编号补全且不触发订阅', a
             visitors: 30,
             favorites: 0,
             children: ['456'],
-            previews: [],
+            previews: ['first', 'second'],
           },
         },
       ],
@@ -1029,6 +1033,13 @@ it('详情保留工坊快照，失败重试按编号补全且不触发订阅', a
     .spyOn(api, 'lookupWorkshop')
     .mockResolvedValue({ id: '456', title: 'Required Mod' })
   const open = vi.spyOn(api, 'openModPage').mockResolvedValue()
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
   const view = await renderWorkshop(true, 'Detail test')
   try {
     await act(async () => view.host.querySelector<HTMLButtonElement>('.workshop-show')!.click())
@@ -1044,6 +1055,17 @@ it('详情保留工坊快照，失败重试按编号补全且不触发订阅', a
     )
     expect(detail.querySelector('.workshop-rating strong')?.textContent).toBe('90%')
     expect(detail.querySelector('.workshop-info')?.textContent).toContain('12345678901234567')
+    const thumbnails = detail.querySelectorAll<HTMLButtonElement>('.workshop-thumbnails button')
+    await act(async () => thumbnails[1].click())
+    await act(async () => detail.querySelector<HTMLButtonElement>('.workshop-cover')!.click())
+    const viewer = document.querySelector<HTMLElement>('.image-viewer')!
+    expect(viewer.querySelector<HTMLButtonElement>('.image-next')!.disabled).toBe(true)
+    await act(async () => {
+      viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    })
+    expect(viewer.querySelector<HTMLButtonElement>('.image-prev')!.disabled).toBe(true)
+    await act(async () => viewer.querySelector<HTMLButtonElement>('.image-close')!.click())
+    expect(thumbnails[0].getAttribute('aria-pressed')).toBe('true')
     expect(lookup).toHaveBeenCalledWith('Detail test', '456')
     const dependency = detail.querySelector<HTMLButtonElement>('.workshop-related button')!
     expect(dependency.textContent).toBe('Required Mod')
@@ -1059,6 +1081,7 @@ it('详情保留工坊快照，失败重试按编号补全且不触发订阅', a
     open.mockRestore()
     lookup.mockRestore()
     subscribe.mockRestore()
+    vi.unstubAllGlobals()
     query.mockRestore()
   }
 })
