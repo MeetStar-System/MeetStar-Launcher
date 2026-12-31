@@ -1744,11 +1744,10 @@ html[data-material='acrylic']
 }
 
 .home-launch {
-  --launch-inset: clamp(8px, 2vw, 24px);
   position: absolute;
-  inset-inline-end: var(--launch-inset);
-  inset-block-end: clamp(12px, 3vh, 24px);
-  max-width: calc(100% - var(--launch-inset));
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  max-width: 100%;
   z-index: 3;
 }
 
