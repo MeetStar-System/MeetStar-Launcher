@@ -87,6 +87,8 @@ it('游戏设置独占主区，返回、切换游戏和移除条目均退出设�
     expect(document.querySelector('.dialog .game-preferences')).toBeNull()
     await click('.preferences-heading button')
     const actions = container.querySelectorAll('.home-mods-actions button')
+    expect(actions).toHaveLength(3)
+    expect(container.querySelector('.home-launch-tools .home-saves-btn')).not.toBeNull()
     expect(actions[0].matches('.home-launch-btn')).toBe(true)
     expect(actions[1].matches('.home-mods-btn:not(.game-settings-btn)')).toBe(true)
     expect(actions[2].matches('.game-settings-btn')).toBe(true)

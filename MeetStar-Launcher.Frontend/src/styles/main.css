@@ -1749,11 +1749,42 @@ html[data-material='acrylic']
   z-index: 3;
 }
 
+.home-launch-tools:not(:empty) {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.home-saves-btn.btn {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  margin-inline-end: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  color: var(--ink);
+}
+
+.home-saves-btn.btn:is(:hover, :focus-visible, :active) {
+  background: var(--pane-fill-strong);
+  color: var(--accent-text);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+}
+
+.home-saves-btn.btn:active {
+  background: var(--accent-solid);
+  color: var(--accent-ink);
+}
+
 .home-resume-btn.btn {
   display: flex;
   width: max-content;
   max-width: 100%;
-  margin: 0 0 var(--sp-2) auto;
+  min-width: 0;
   padding: var(--sp-2) var(--sp-3);
   background: var(--pane-fill-strong);
   text-align: start;

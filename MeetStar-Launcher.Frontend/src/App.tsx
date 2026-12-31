@@ -1885,22 +1885,42 @@ function LauncherApp({
                 )}
                 {selected && (
                   <div className="home-launch" data-layout-motion>
-                    {sharedConfig && resume?.game === selected && (
-                      <Btn
-                        className="home-resume-btn"
-                        variant="ghost"
-                        disabled={launching !== null || selectedRunning || switchingConfig}
-                        title={resume.save.name}
-                        aria-label={t('saves.resumeNamed').replace('{name}', resume.save.name)}
-                        onClick={() => void onLaunch(selected, undefined, resume.save)}
-                      >
-                        <Icon name="history" size={20} />
-                        <span>
-                          <strong>{t('saves.resume')}</strong>
-                          <small>{resume.save.title || resume.save.name}</small>
-                        </span>
-                      </Btn>
-                    )}
+                    <div className="home-launch-tools">
+                      {' '}
+                      {sharedConfig && resume?.game === selected && (
+                        <Btn
+                          className="home-resume-btn"
+                          variant="ghost"
+                          disabled={launching !== null || selectedRunning || switchingConfig}
+                          title={resume.save.name}
+                          aria-label={t('saves.resumeNamed').replace('{name}', resume.save.name)}
+                          onClick={() => void onLaunch(selected, undefined, resume.save)}
+                        >
+                          <Icon name="history" size={20} />
+                          <span>
+                            <strong>{t('saves.resume')}</strong>
+                            <small>{resume.save.title || resume.save.name}</small>
+                          </span>
+                        </Btn>
+                      )}
+                      {supportsSaves(selected.executablePath) && (
+                        <Tooltip side="top" content={t('saves.title')}>
+                          <Btn
+                            variant="ghost"
+                            className="home-saves-btn"
+                            aria-label={t('saves.title')}
+                            onClick={() =>
+                              transitionMods(() => {
+                                setShowSaves(true)
+                                setPreferencesName(selected.name)
+                              })
+                            }
+                          >
+                            <Icon name="device-floppy" size={22} />
+                          </Btn>
+                        </Tooltip>
+                      )}
+                    </div>
                     <div ref={gameActionsRef} className="home-mods-actions">
                       <Btn
                         variant="ghost"
@@ -1927,7 +1947,7 @@ function LauncherApp({
                           {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
                         </span>
                       </Btn>
-                      {(hasMods || hasPreferences || supportsSaves(selected.executablePath)) && (
+                      {(hasMods || hasPreferences) && (
                         <span className="home-launch-divider" aria-hidden="true" />
                       )}
                       {hasMods && (
@@ -1941,7 +1961,7 @@ function LauncherApp({
                               transitionMods(() => setModsGameName(selected.name))
                             }}
                           >
-                            <Icon name="puzzle" size={21} />
+                            <Icon name="box" size={22} />
                           </Btn>
                         </Tooltip>
                       )}
@@ -1960,23 +1980,6 @@ function LauncherApp({
                             }
                           >
                             <Icon name="adjustments-horizontal" size={21} />
-                          </Btn>
-                        </Tooltip>
-                      )}
-                      {supportsSaves(selected.executablePath) && (
-                        <Tooltip side="top" content={t('saves.title')}>
-                          <Btn
-                            variant="ghost"
-                            className="home-mods-btn"
-                            aria-label={t('saves.title')}
-                            onClick={() =>
-                              transitionMods(() => {
-                                setShowSaves(true)
-                                setPreferencesName(selected.name)
-                              })
-                            }
-                          >
-                            <Icon name="file-text" size={21} />
                           </Btn>
                         </Tooltip>
                       )}

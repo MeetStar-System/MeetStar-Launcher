@@ -64,6 +64,8 @@ const ICONS = [
   'photo',
   'check',
   'puzzle',
+  'box',
+  'device-floppy',
 ]
 
 const src = JSON.parse(
