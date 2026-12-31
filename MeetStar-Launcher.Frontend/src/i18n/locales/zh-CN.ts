@@ -514,8 +514,7 @@ export default {
     resize: '拖动调整宽度，双击恢复默认',
   },
   gamePreferences: {
-    game: '选择游戏',
-    empty: '游戏库中暂无支持官启设置的游戏。',
+    back: '返回游戏主页',
     shared: '与官方启动器共用。修改后自动保存，下次启动游戏时生效。',
     independent: 'MSL 独立副本（只读）。请在「设置 → 启动器」开启共用后再修改。',
     saving: '正在保存…',

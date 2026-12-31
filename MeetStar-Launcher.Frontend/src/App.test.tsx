@@ -60,6 +60,47 @@ it('首页一言同日重开保持一致，本地午夜自动更换', async () =
   }
 })
 
+it('游戏设置独占主区，返回、切换游戏和移除条目均退出设置页', async () => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  localStorage.setItem('meetstar.launches', JSON.stringify([{ name: 'Stellaris', at: 1 }]))
+  const bus = await import('./api/bus')
+  const subscription = vi.spyOn(bus, 'onAppsChanged')
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const click = async (selector: string) => {
+    await act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
+  }
+  try {
+    await act(async () => root.render(<App />))
+    await click('.game-settings-btn')
+    expect(container.querySelector('.preferences-game')?.textContent).toBe('Hearts of Iron IV')
+    expect(container.querySelector('.home')).toBeNull()
+    expect(container.querySelector('.sidebar')).not.toBeNull()
+    expect(document.querySelector('.dialog .game-preferences')).toBeNull()
+    await click('.preferences-heading button')
+    expect(container.querySelector('.game-settings-btn')).not.toBeNull()
+    await click('.game-settings-btn')
+    await click('.sb-recent-game')
+    expect(container.querySelector('.game-preferences')).toBeNull()
+    await click('.game-settings-btn')
+    expect(container.querySelector('.preferences-game')?.textContent).toBe('Stellaris')
+    await act(async () => subscription.mock.calls.at(-1)![0]([]))
+    expect(container.querySelector('.game-preferences')).toBeNull()
+    expect(container.querySelector('.home')).not.toBeNull()
+    await click('.sb-settings')
+    await click('.settings-nav button:nth-of-type(3)')
+    expect(container.querySelector('.game-library-label')).not.toBeNull()
+    expect(container.querySelector('.settings .ui-select, .game-preferences')).toBeNull()
+  } finally {
+    subscription.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
 it('等待标题图时不闪现文字，切换游戏后忽略迟到的旧标题图', async () => {
   installMockHost()
   writeSelectedGame('Hearts of Iron IV')

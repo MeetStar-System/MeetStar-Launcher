@@ -1,8 +1,36 @@
 .game-preferences {
+  max-width: 1200px;
+  margin-inline: auto;
+  container-type: inline-size;
+}
+.preferences-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-5);
+}
+.preferences-heading .page-title {
+  margin: 0;
+}
+.preferences-back-icon {
+  rotate: 180deg;
+}
+.preferences-game {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+}
+.preferences-panel {
+  padding: var(--sp-2) var(--sp-5) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--pane-fill-strong);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-2);
-  container-type: inline-size;
 }
 .game-preferences p {
   color: var(--ink-2);
@@ -41,9 +69,10 @@
   padding-block: var(--sp-2);
 }
 .preference-actions > :first-child {
-  margin-inline-end: auto;
+  flex: 1 1 240px;
+  min-width: 0;
 }
-@container (max-width: 620px) {
+@container (max-width: 480px) {
   .preference-controls {
     width: 100%;
     justify-content: space-between;

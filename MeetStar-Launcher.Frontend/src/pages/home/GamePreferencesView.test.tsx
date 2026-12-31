@@ -1,13 +1,12 @@
 import { act, createRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import * as api from '../api/gamePreferences'
-import { IpcError } from '../api/ipc'
-import { LocaleProvider } from '../i18n/react'
-import GamePreferencesEditor, { type PreferencesHandle } from './GamePreferencesEditor'
+import * as api from '../../api/gamePreferences'
+import { IpcError } from '../../api/ipc'
+import { LocaleProvider } from '../../i18n/react'
+import GamePreferencesView, { type PreferencesHandle } from './GamePreferencesView'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-vi.mock('./ui/toast', () => ({ notify: vi.fn() }))
 const snapshot: api.GamePreferences = {
   revision: 'original',
   overrides: {},
@@ -51,7 +50,13 @@ it('失焦自动提交，写入期间锁定切换，独立副本只读', async (
     act(async () =>
       root.render(
         <LocaleProvider>
-          <GamePreferencesEditor key={String(shared)} name="test" ref={ref} shared={shared} />
+          <GamePreferencesView
+            onBack={vi.fn()}
+            key={String(shared)}
+            name="test"
+            ref={ref}
+            shared={shared}
+          />
         </LocaleProvider>,
       ),
     )
@@ -66,6 +71,9 @@ it('失焦自动提交，写入期间锁定切换，独立副本只读', async (
     })
     expect(ref.current?.confirmLeave()).toBe(false)
     expect(host.querySelector('input')!.disabled).toBe(true)
+    expect(host.querySelector<HTMLButtonElement>('.preferences-heading button')!.disabled).toBe(
+      true,
+    )
     await act(async () =>
       finish({ ...snapshot, revision: 'next', fields: [{ ...snapshot.fields[1], value: '120' }] }),
     )
@@ -103,7 +111,7 @@ it('外部修改后自动重读，切换游戏时忽略旧响应', async () => {
     act(async () =>
       root.render(
         <LocaleProvider>
-          <GamePreferencesEditor key={name} name={name} />
+          <GamePreferencesView onBack={vi.fn()} key={name} name={name} />
         </LocaleProvider>,
       ),
     )

@@ -535,8 +535,7 @@ export default {
     resize: 'Drag to resize, double-click to reset',
   },
   gamePreferences: {
-    game: 'Choose game',
-    empty: 'No games in your library support official launcher settings.',
+    back: 'Back to game',
     shared:
       'Shared with the official launcher. Changes save automatically and apply on the next launch.',
     independent: 'MSL copy (read-only). Enable sharing in Settings → Launcher to edit.',

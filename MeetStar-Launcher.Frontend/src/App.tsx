@@ -30,7 +30,7 @@ import SettingsView, {
 import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
-import GamePreferencesEditor, { type PreferencesHandle } from './components/GamePreferencesEditor'
+import GamePreferencesView, { type PreferencesHandle } from './pages/home/GamePreferencesView'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import RefreshIcon from './components/ui/RefreshIcon'
@@ -365,13 +365,13 @@ function LauncherApp() {
       disposed = true
     }
   }, [])
+  const [preferencesName, setPreferencesName] = useState<string | null>(null)
   const [modsGameName, setModsGameName] = useState<string | null>(null)
   const requestView = useCallback(
     (next: View) => {
-      if (next !== 'settings' && preferencesRef.current && !preferencesRef.current.confirmLeave())
-        return
+      if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
       if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
-      // 弹窗只在主界面（游戏库）有意义；导航去其他视图时一并收起
+      setPreferencesName(null)
       if (next !== 'library') setModsGameName(null)
       setView(next)
     },
@@ -634,7 +634,9 @@ function LauncherApp() {
     isHomeEntry,
   )
   const displayedView = displayedEntry.view
-  const isHome = displayedView === 'library' && modsGame === null
+  // 条目被移除或改名时，返回主页，避免同名条目重新出现时自动打开设置。
+  if (preferencesName !== null && selected?.name !== preferencesName) setPreferencesName(null)
+  const isHome = displayedView === 'library' && modsGame === null && !preferencesName
   const animatesGameLayout = startupReady && isHome && selected !== null
   const animatesViewLayout = animatesGameLayout || displayedView === 'settings'
   // 卡片正在滑动时，主区回弹会再拉动一次整组内容。
@@ -725,10 +727,9 @@ function LauncherApp() {
     startupReady && showHomeTip ? homeTip : null,
     playTipChange,
   )
-  const [preferencesName, setPreferencesName] = useState<string | null>(null)
-  const preferenceGames = apps.filter((app) =>
-    ['hoi4', 'eu4', 'stellaris'].includes(modAdapter(app, modAdapters)?.executable ?? ''),
-  )
+  const hasPreferences =
+    selected &&
+    ['hoi4', 'eu4', 'stellaris'].includes(modAdapter(selected, modAdapters)?.executable ?? '')
   const hasMods = !!selected && !!modAdapter(selected, modAdapters)
   const gameActionsRef = useGameActions(
     startupReady && !startupBlocking && isHome ? selectedTipsName : null,
@@ -1117,9 +1118,21 @@ function LauncherApp() {
       startupNoticeOpen
     )
       return
-    if (preferencesName || menu || dialogVisible || pendingDelete || accountOpen) return
+    if (menu || dialogVisible || pendingDelete || accountOpen) return
     if (document.querySelector('.dialog:not([hidden])')) return
 
+    if (preferencesName) {
+      if (
+        event.key === 'Escape' &&
+        !event.isComposing &&
+        !document.querySelector('[role="menu"][data-state="open"]')
+      ) {
+        event.preventDefault()
+        if (event.target instanceof HTMLInputElement) event.target.blur()
+        if (preferencesRef.current?.confirmLeave()) transitionMods(() => setPreferencesName(null))
+      }
+      return
+    }
     if (event.key === 'Escape') {
       if (
         modsGameName === null &&
@@ -1195,6 +1208,7 @@ function LauncherApp() {
     if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
     if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
     setModsGameName(null)
+    setPreferencesName(null)
     setSelectedName(name)
     writeSelectedGame(name)
     persistAppearance({ selectedGame: name ?? '' })
@@ -1615,9 +1629,6 @@ function LauncherApp() {
                 desktop={desktop}
                 scanning={scanning}
                 gameCount={apps.length}
-                preferenceGames={preferenceGames}
-                preferencesRef={preferencesRef}
-                selectedName={selectedName}
                 running={running}
                 sharedConfig={sharedConfig}
                 switchingConfig={switchingConfig || !!launching}
@@ -1664,7 +1675,18 @@ function LauncherApp() {
               <DownloadsView errorMessage={errorMessage} />
             )}
 
-            {startupReady && displayedView === 'library' && (
+            {startupReady && displayedView === 'library' && preferencesName && selected && (
+              <GamePreferencesView
+                key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
+                ref={preferencesRef}
+                name={preferencesName}
+                shared={sharedConfig}
+                running={running.includes(preferencesName)}
+                onBack={() => transitionMods(() => setPreferencesName(null))}
+              />
+            )}
+
+            {startupReady && displayedView === 'library' && !preferencesName && (
               <div
                 ref={homeLayoutRef}
                 className={`home${selected ? ' home-game' : ''}${hasBackdrop ? ' on-backdrop' : ''}${startupBlocking ? ' home-awaiting-entrance' : ''}`}
@@ -1750,14 +1772,14 @@ function LauncherApp() {
                         <Icon name="puzzle" size={21} />
                       </Btn>
                     )}
-                    {preferenceGames.includes(selected) && (
+                    {hasPreferences && (
                       <Btn
                         variant="ghost"
                         className="home-mods-btn game-settings-btn"
                         disabled={launching !== null || selectedRunning}
                         title={t('home.preferences')}
                         aria-label={t('home.preferences')}
-                        onClick={() => setPreferencesName(selected.name)}
+                        onClick={() => transitionMods(() => setPreferencesName(selected.name))}
                       >
                         <Icon name="adjustments-horizontal" size={21} />
                       </Btn>
@@ -1841,15 +1863,6 @@ function LauncherApp() {
         onDelete={(name) => setPendingDelete(apps.find((item) => item.name === name) ?? null)}
       />
 
-      {preferencesName && (
-        <GamePreferencesEditor
-          key={JSON.stringify([preferencesName, sharedConfig])}
-          shared={sharedConfig}
-          running={running.includes(preferencesName)}
-          name={preferencesName}
-          close={() => setPreferencesName(null)}
-        />
-      )}
       <ModalDialog
         open={startupNoticeOpen}
         title={startupNotice}
