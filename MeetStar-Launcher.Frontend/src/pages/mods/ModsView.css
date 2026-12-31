@@ -217,8 +217,8 @@
   line-height: 1.4;
 }
 
-.mods-back-icon {
-  transform: rotate(180deg);
+.mods-workshop-link {
+  margin-inline-start: auto;
 }
 
 .mods-pack-actions {
@@ -387,15 +387,6 @@
 .mods-sort-hint {
   margin: var(--sp-3) var(--sp-2);
 }
-@media (hover: hover) {
-  .mods-current .mods-item > .icon-btn {
-    opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease);
-  }
-  .mods-current .mods-item:is(:hover, :focus-within) > .icon-btn {
-    opacity: 1;
-  }
-}
 body:has([data-detail-origin]) .mods-detail .mods-icon,
 body:not(:has(.mods-detail)) [data-detail-origin] .mods-icon {
   view-transition-name: mod-cover;
@@ -496,6 +487,7 @@ body:not(:has(.mods-detail)) [data-detail-origin] .mods-row-label strong {
 }
 .mods-current .mods-order {
   display: flex;
+  align-items: center;
   gap: 6px;
   justify-content: flex-end;
   width: 40px;
@@ -529,7 +521,7 @@ button.mods-item-heading:hover .mods-icon {
   margin-inline-end: var(--sp-2);
 }
 .mods-columns .mods-item-heading {
-  flex: 1 1 180px;
+  flex: 1 1 212px;
 }
 .mods-columns .mods-item-actions {
   flex-wrap: wrap;
@@ -635,6 +627,7 @@ button.mods-item-heading:hover .mods-icon {
   margin-top: var(--sp-4);
 }
 .mods-detail-actions {
+  align-items: center;
   padding-top: var(--sp-4);
   border-top: 1px solid var(--line);
 }
@@ -694,6 +687,13 @@ button.mods-item-heading:hover .mods-icon {
   color: var(--danger);
 }
 @container (max-width: 510px) {
+  .mods-tab {
+    gap: var(--sp-1);
+    padding-inline: var(--sp-1);
+  }
+  .mods-current .mods-heading-copy {
+    flex-basis: 180px;
+  }
   .mods-pack-actions {
     width: 100%;
     margin-top: var(--sp-2);
@@ -707,7 +707,6 @@ button.mods-item-heading:hover .mods-icon {
   }
   .mods-utilities {
     flex-wrap: wrap;
-    width: 100%;
     justify-content: flex-end;
   }
   .mods-search-control {

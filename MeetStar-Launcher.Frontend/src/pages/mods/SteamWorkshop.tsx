@@ -343,9 +343,7 @@ export default function SteamWorkshop({
             setValidation('')
           }}
         />
-        <Btn type="submit" size="sm" variant="ghost">
-          {t('workshop.search')}
-        </Btn>
+        <IconButton type="submit" icon="search" label={t('workshop.search')} tooltipSide="top" />
       </div>
       {supported && !direct && (
         <>
@@ -373,14 +371,15 @@ export default function SteamWorkshop({
         </>
       )}
       {direct && (
-        <Btn
+        <IconButton
+          icon="x"
+          tooltipSide="top"
+          label={t('mods.clearSearch')}
           onClick={() => {
             setInput('')
             run(initial)
           }}
-        >
-          {t('mods.clearSearch')}
-        </Btn>
+        />
       )}
       {!idle && (
         <IconButton
@@ -489,23 +488,21 @@ export default function SteamWorkshop({
         </div>
         {pages > 1 && (
           <div className="workshop-pages">
-            <Btn
-              variant="ghost"
-              size="sm"
+            <IconButton
+              icon="chevron-left"
+              tooltipSide="top"
+              label={t('workshop.previous')}
               disabled={request.page === 1}
               onClick={() => run({ ...request, page: request.page - 1 })}
-            >
-              {t('workshop.previous')}
-            </Btn>
+            />
             {t('workshop.pages', { page: request.page, pages })}
-            <Btn
-              variant="ghost"
-              size="sm"
+            <IconButton
+              icon="chevron-right"
+              tooltipSide="top"
+              label={t('workshop.next')}
               disabled={request.page >= pages}
               onClick={() => run({ ...request, page: request.page + 1 })}
-            >
-              {t('workshop.next')}
-            </Btn>
+            />
           </div>
         )}
       </section>

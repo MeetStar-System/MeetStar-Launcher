@@ -403,22 +403,28 @@ function CurrentMods({
               {checked && !cities && (
                 <div className="mods-item-actions">
                   {t('mods.enabled')} · {index + 1}
-                  <Btn disabled={!sortable || index === 0} onClick={() => move(index, index - 1)}>
-                    {t('mods.up')}
-                  </Btn>
-                  <Btn
+                  <IconButton
+                    icon="arrow-up"
+                    tooltipSide="top"
+                    label={t('mods.up')}
+                    disabled={!sortable || index === 0}
+                    onClick={() => move(index, index - 1)}
+                  />
+                  <IconButton
+                    icon="arrow-down"
+                    tooltipSide="top"
+                    label={t('mods.down')}
                     disabled={!sortable || index === known.length - 1}
                     onClick={() => move(index, index + 1)}
-                  >
-                    {t('mods.down')}
-                  </Btn>
+                  />
                 </div>
               )}
               {applyError != null && <p role="alert">{errorMessage(applyError)}</p>}
               {id && available && (
                 <Menu.Root>
                   <Menu.Trigger disabled={locked} className="btn mods-add-to-pack">
-                    ＋ {t('mods.addToExisting')}
+                    <Icon name="plus" />
+                    {t('mods.addToExisting')}
                   </Menu.Trigger>
                   <Menu.Portal>
                     <DropdownContent className="menu mods-menu" sideOffset={5}>
@@ -432,7 +438,8 @@ function CurrentMods({
                         </Menu.Item>
                       ))}
                       <Menu.Item className="menu-item" onSelect={() => onEdit({ ids: [id] })}>
-                        ＋ {t('mods.newPack')}
+                        <Icon name="plus" />
+                        {t('mods.newPack')}
                       </Menu.Item>
                     </DropdownContent>
                   </Menu.Portal>
@@ -440,14 +447,13 @@ function CurrentMods({
               )}
               <div className="mods-detail-actions">
                 {(provider === 'steam' || provider === 'paradox') && itemId && (
-                  <Btn
-                    size="sm"
-                    variant="ghost"
+                  <IconButton
+                    icon="external-link"
+                    tooltipSide="top"
+                    label={t(provider === 'steam' ? 'mods.viewWorkshop' : 'mods.openPage')}
                     disabled={locked}
                     onClick={() => void openModPage(game, provider, itemId).catch(setApplyError)}
-                  >
-                    {t(provider === 'steam' ? 'mods.viewWorkshop' : 'mods.openPage')}
-                  </Btn>
+                  />
                 )}
                 {canResubscribe && workshopId && (
                   <Btn
@@ -480,9 +486,10 @@ function CurrentMods({
                     active.canUnsubscribe &&
                     (isSubscribed || (!subscriptions && !canResubscribe))) ||
                     (mod?.isAvailable && (provider === 'local' || provider === 'paradox'))) && (
-                    <Btn
-                      size="sm"
-                      variant="ghost"
+                    <IconButton
+                      icon={provider === 'steam' ? 'link-off' : 'trash'}
+                      tooltipSide="top"
+                      label={t(provider === 'steam' ? 'mods.unsubscribe' : 'mods.deleteLocal')}
                       disabled={locked}
                       onClick={() => {
                         const steam = provider === 'steam'
@@ -498,9 +505,8 @@ function CurrentMods({
                           cache: JSON.stringify(active.subscriptions),
                         })
                       }}
-                    >
-                      {t(provider === 'steam' ? 'mods.unsubscribe' : 'mods.deleteLocal')}
-                    </Btn>
+                      danger
+                    />
                   )}
               </div>
             </Dialog.Content>
@@ -539,7 +545,7 @@ function CurrentMods({
             <span className="mods-order" title={sortable ? t('mods.dragOrder') : undefined}>
               {checked && (
                 <>
-                  {sortable && <span aria-hidden="true">⠿</span>}
+                  {sortable && <Icon name="grip-vertical" size={14} />}
                   {String(index + 1).padStart(2, '0')}
                 </>
               )}
@@ -568,14 +574,13 @@ function CurrentMods({
               </span>
             </span>
           </button>
-          <button
-            className="icon-btn"
-            aria-label={t('mods.modDetails')}
+          <IconButton
+            icon="dots"
+            tooltipSide="top"
+            label={t('mods.modDetails')}
             aria-haspopup="dialog"
             onClick={(event) => openDetail(event.currentTarget)}
-          >
-            •••
-          </button>
+          />
           {drawer}
           <div className="mods-item-actions">{control}</div>
         </li>
@@ -584,16 +589,15 @@ function CurrentMods({
   return (
     <section ref={panel} className="mods-view mods-manager mods-current">
       <header className="mods-heading">
-        <Btn
-          variant="ghost"
+        <IconButton
+          icon="chevron-left"
+          tooltipSide="top"
           disabled={busy}
           onClick={() =>
             workshopDetail ? closeWorkshopDetail() : tab !== 'mods' ? onTab('mods') : onBack()
           }
-          aria-label={t(workshopDetail ? 'workshop.back' : 'mods.close')}
-        >
-          <Icon name="chevron-right" className="mods-back-icon" size={17} />
-        </Btn>
+          label={t(workshopDetail ? 'workshop.back' : 'mods.close')}
+        />
         <div className="mods-heading-copy">
           <h1 className="page-title">{t(workshopDetail ? 'workshop.tab' : 'mods.title')}</h1>
           {active && browsing && (
@@ -637,24 +641,23 @@ function CurrentMods({
             </Menu.Root>
           )}
         </div>
-        <div className="mods-pack-actions">
+        <div className={workshopOpen ? 'mods-workshop-link' : 'mods-pack-actions'}>
           {workshopOpen ? (
-            <>
-              <Btn
-                variant="ghost"
-                size="sm"
-                disabled={locked}
-                onClick={() =>
-                  void openModPage(game, 'steam', workshopDetail?.id).catch(setApplyError)
-                }
-              >
-                <Icon name="brand-steam" />
-                {t('workshop.open')}
-              </Btn>
-            </>
+            <IconButton
+              icon="external-link"
+              tooltipSide="top"
+              label={t('workshop.open')}
+              disabled={locked}
+              onClick={() =>
+                void openModPage(game, 'steam', workshopDetail?.id).catch(setApplyError)
+              }
+            />
           ) : packsOpen ? (
             <>
-              <Btn
+              <IconButton
+                icon="file-import"
+                tooltipSide="top"
+                label={t('mods.importPack')}
                 disabled={locked}
                 onClick={() =>
                   void perform(async () => {
@@ -667,17 +670,17 @@ function CurrentMods({
                       )
                   })
                 }
-              >
-                {t('mods.importPack')}
-              </Btn>
+              />
               <Btn variant="primary" disabled={locked} onClick={() => onEdit({})}>
-                ＋ {t('mods.newPack')}
+                <Icon name="plus" />
+                {t('mods.newPack')}
               </Btn>
             </>
           ) : (
             <>
               <Btn disabled={locked} onClick={() => onEdit({ sources: true })}>
-                ＋ {t('mods.addMods')}
+                <Icon name="plus" />
+                {t('mods.addMods')}
               </Btn>
               <Btn variant="primary" disabled={running || locked || !active} onClick={onLaunch}>
                 <Icon name="player-play-filled" size={12} />
@@ -764,17 +767,18 @@ function CurrentMods({
                         .map((value) => ({ value, label: t(`mods.source.${value}`) })),
                     ]}
                   />
-                  <Btn
-                    size="sm"
-                    variant="ghost"
+                  <IconButton
+                    icon="brand-steam"
+                    tooltipSide="top"
+                    label={t('mods.syncSteam')}
                     disabled={locked}
-                    title={
+                    tooltip={`${t('mods.syncSteam')} · ${
                       subscriptions
                         ? t(synced ? 'mods.synced' : 'mods.cachedCount', {
                             count: subscriptions.length,
                           })
                         : t('mods.noSubscriptions')
-                    }
+                    }`}
                     onClick={() =>
                       void perform(async () =>
                         setSynced({
@@ -783,10 +787,7 @@ function CurrentMods({
                         }),
                       )
                     }
-                  >
-                    <Icon name="brand-steam" size={15} />
-                    {t('mods.syncSteam')}
-                  </Btn>
+                  />
                   <IconButton
                     icon="refresh"
                     tooltipSide="top"
@@ -863,14 +864,13 @@ function CurrentMods({
                         {pack.locked && t('mods.locked')}
                       </div>
                       <div className="mods-card-actions">
-                        <Btn
-                          variant="ghost"
-                          size="sm"
+                        <IconButton
+                          icon="pencil"
+                          tooltipSide="top"
+                          label={t('mods.editPack')}
                           disabled={locked}
                           onClick={() => onEdit({ name: pack.name })}
-                        >
-                          {t('mods.editPack')}
-                        </Btn>
+                        />
                         <Btn
                           size="sm"
                           variant="ghost"

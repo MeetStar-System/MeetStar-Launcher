@@ -1,3 +1,4 @@
+import IconButton from '../../components/ui/IconButton'
 import { useEffect, useRef, useState } from 'react'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
@@ -89,14 +90,13 @@ export default function InstallList({
             {t('workshop.queue', { count: items.length })}
             <Icon name="chevron-right" />
           </Btn>
-          <Btn
-            variant="ghost"
-            aria-label={t('workshop.clear')}
+          <IconButton
+            icon="x"
+            tooltipSide="top"
+            label={t('workshop.clear')}
             disabled={running}
             onClick={() => replace([])}
-          >
-            <Icon name="x" />
-          </Btn>
+          />
         </div>
       )}
       <ModalDialog
@@ -161,15 +161,13 @@ export default function InstallList({
               )}
             </span>
             {current === id && <Icon name="refresh" className="icon-spin" />}
-            <Btn
-              size="sm"
-              variant="ghost"
+            <IconButton
+              icon="x"
+              tooltipSide="top"
               disabled={running}
-              aria-label={t('workshop.remove', { name: title })}
+              label={t('workshop.remove', { name: title })}
               onClick={() => remove(id)}
-            >
-              <Icon name="x" />
-            </Btn>
+            />
           </div>
         ))}
       </ModalDialog>

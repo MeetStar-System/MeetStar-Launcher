@@ -524,9 +524,7 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
     expect(switches()[1].getAttribute('aria-checked')).toBe('true')
     await act(async () => switches()[1].click())
     expect(switches()[1].getAttribute('aria-checked')).toBe('false')
-    const sync = [...host.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('mods.syncSteam'),
-    )!
+    const sync = host.querySelector<HTMLButtonElement>('button[aria-label="mods.syncSteam"]')!
     await act(async () => sync.click())
     expect(host.textContent).toContain('mods.waitingInstall')
     expect(switches()).toHaveLength(3)
@@ -681,7 +679,7 @@ it('已安装模组保留工坊与目录入口，退订弹窗默认保留副本�
   const folder = vi.spyOn(api, 'openModFolder').mockResolvedValue(undefined)
   const click = async (key: string, container: Element = host) => {
     const button = [...container.querySelectorAll('button')].find(
-      (value) => value.textContent === key,
+      (value) => value.textContent === key || value.getAttribute('aria-label') === key,
     )!
     await act(async () => button.click())
   }

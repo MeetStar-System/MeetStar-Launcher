@@ -625,7 +625,8 @@
   color: var(--ink);
   font-size: var(--fs-meta);
   line-height: 1.45;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   box-shadow: var(--shadow-pop);
   pointer-events: none;
   animation: tooltip-in var(--dur-fast) var(--ease);

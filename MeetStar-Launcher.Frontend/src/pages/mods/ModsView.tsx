@@ -6,6 +6,7 @@ import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue, missingChoices } from './installQueue'
 import * as Menu from '@radix-ui/react-dropdown-menu'
+import { Tooltip } from '../../components/ui/Tooltip'
 import DropdownContent from '../../components/ui/DropdownContent'
 import ModalDialog from '../../components/ui/ModalDialog'
 import {
@@ -630,9 +631,11 @@ export default function ModsView({
     if (!menu) return actions
     return (
       <Menu.Root>
-        <Menu.Trigger className="icon-btn" aria-label={t('mods.moreActions')}>
-          •••
-        </Menu.Trigger>
+        <Tooltip content={t('mods.moreActions')} side="top">
+          <Menu.Trigger className="icon-btn icon-action" aria-label={t('mods.moreActions')}>
+            <Icon name="dots" size={18} />
+          </Menu.Trigger>
+        </Tooltip>
         <Menu.Portal>
           <DropdownContent className="menu mods-menu" sideOffset={5}>
             {actions}
@@ -791,16 +794,14 @@ export default function ModsView({
   return (
     <section ref={panel} className="mods-view mods-manager">
       <header className="mods-heading">
-        <Btn
-          variant="ghost"
-          title={t('mods.close')}
-          aria-label={t('mods.close')}
+        <IconButton
+          icon="chevron-left"
+          tooltipSide="top"
+          label={t('mods.close')}
           onClick={() => {
             if (confirmLeave()) onBack()
           }}
-        >
-          <Icon name="chevron-right" className="mods-back-icon" size={17} />
-        </Btn>
+        />
         <div className="mods-heading-copy">
           <h1 className="page-title">
             {t(originalName ? 'mods.editPacks' : sourcesOnly ? 'mods.addMods' : 'mods.newPack')}
@@ -843,9 +844,11 @@ export default function ModsView({
                   </Menu.RadioGroup>
                   {data.packs.length > 0 && <Menu.Separator />}
                   <Menu.Item className="menu-item" onSelect={() => openNaming('new')}>
+                    <Icon name="plus" />
                     {t('mods.newPack')}
                   </Menu.Item>
                   <Menu.Item className="menu-item" onSelect={() => void importPack()}>
+                    <Icon name="file-import" />
                     {t('mods.importPack')}
                   </Menu.Item>
                 </DropdownContent>
@@ -856,13 +859,15 @@ export default function ModsView({
             )}
             {isSnapshot && <span className="mods-pack-state">{t('mods.locked')}</span>}
             <Menu.Root>
-              <Menu.Trigger
-                className="btn btn-ghost"
-                aria-label={t('mods.moreActions')}
-                disabled={locked || (!originalName && !draft.modIds.length)}
-              >
-                •••
-              </Menu.Trigger>
+              <Tooltip content={t('mods.moreActions')} side="top">
+                <Menu.Trigger
+                  className="icon-btn icon-action"
+                  aria-label={t('mods.moreActions')}
+                  disabled={locked || (!originalName && !draft.modIds.length)}
+                >
+                  <Icon name="dots" size={18} />
+                </Menu.Trigger>
+              </Tooltip>
               <Menu.Portal>
                 <DropdownContent
                   className="menu mods-menu"
@@ -874,9 +879,11 @@ export default function ModsView({
                     <>
                       {' '}
                       <Menu.Item className="menu-item" onSelect={() => openNaming('rename')}>
+                        <Icon name="pencil" />
                         {t('mods.edit')}
                       </Menu.Item>
                       <Menu.Item className="menu-item" onSelect={() => openNaming('copy')}>
+                        <Icon name="copy" />
                         {t('mods.copy')}
                       </Menu.Item>
                       <Menu.Item
@@ -893,6 +900,7 @@ export default function ModsView({
                           })
                         }}
                       >
+                        <Icon name="git-compare" />
                         {t('mods.compare')}
                       </Menu.Item>
                       <Menu.Item
@@ -900,6 +908,7 @@ export default function ModsView({
                         disabled={locked || isDirty || !originalName}
                         onSelect={() => reviewExport(false)}
                       >
+                        <Icon name="file-export" />
                         {t('mods.exportPack')}
                       </Menu.Item>
                       {isSnapshot && (
@@ -908,6 +917,7 @@ export default function ModsView({
                           disabled={locked}
                           onSelect={() => reviewExport(true)}
                         >
+                          <Icon name="file-export" />
                           {t('mods.exportReferences')}
                         </Menu.Item>
                       )}
@@ -918,6 +928,7 @@ export default function ModsView({
                     disabled={locked || (!draft.name.trim() && !draft.modIds.length)}
                     onSelect={() => void runAnalysis(false)}
                   >
+                    <Icon name="search" />
                     {t('mods.analyze')}
                   </Menu.Item>
                   {deepAnalysis && (
@@ -926,6 +937,7 @@ export default function ModsView({
                       disabled={locked || !draft.modIds.length}
                       onSelect={() => void runAnalysis(true)}
                     >
+                      <Icon name="radar-2" />
                       {t(
                         stellaris
                           ? 'mods.deepAnalyzeStellaris'
@@ -942,6 +954,7 @@ export default function ModsView({
                         disabled={locked || isDirty || !originalName}
                         onSelect={() => void refresh(true)}
                       >
+                        <Icon name="checklist" />
                         {t('mods.checkPack')}
                       </Menu.Item>
                       <Menu.Item
@@ -954,6 +967,7 @@ export default function ModsView({
                           })
                         }
                       >
+                        <Icon name="history" />
                         {t('mods.history')}
                       </Menu.Item>
                       <Menu.Item
@@ -980,6 +994,7 @@ export default function ModsView({
                           })
                         }
                       >
+                        <Icon name="lock" />
                         {t('mods.lockVersion')}
                       </Menu.Item>
                       <Menu.Separator />
@@ -987,6 +1002,7 @@ export default function ModsView({
                         className="menu-item danger"
                         onSelect={() => setConfirmDelete(true)}
                       >
+                        <Icon name="trash" />
                         {t('common.delete')}
                       </Menu.Item>
                     </>
@@ -1337,18 +1353,16 @@ export default function ModsView({
                   aria-label={t('mods.search')}
                 />
                 {query && (
-                  <button
-                    className="icon-btn mods-search-clear"
-                    type="button"
-                    title={t('mods.clearSearch')}
-                    aria-label={t('mods.clearSearch')}
+                  <IconButton
+                    icon="x"
+                    className="mods-search-clear"
+                    tooltipSide="top"
+                    label={t('mods.clearSearch')}
                     onClick={() => {
                       setQuery('')
                       searchRef.current?.focus()
                     }}
-                  >
-                    <Icon name="x" size={14} />
-                  </button>
+                  />
                 )}
               </div>
               <div className="mods-utilities">
@@ -1369,7 +1383,7 @@ export default function ModsView({
                       setShowSources(!showSources)
                     }}
                   >
-                    <span aria-hidden="true">＋</span>
+                    <Icon name="plus" />
                     {t('mods.addMods')}
                   </Btn>
                 )}
@@ -1845,14 +1859,13 @@ export default function ModsView({
                         {modLabel(mod, id)}
                         <div className="mods-item-actions">
                           {sourceButton(id, false, 'menu')}
-                          <Btn
-                            variant="ghost"
-                            aria-label={t('mods.addToPack', { name })}
+                          <IconButton
+                            icon="plus"
+                            tooltipSide="top"
+                            label={t('mods.addToPack', { name })}
                             disabled={locked || !mod?.isAvailable}
                             onClick={() => toggle(id)}
-                          >
-                            ＋
-                          </Btn>
+                          />
                         </div>
                       </li>
                     )
@@ -1916,39 +1929,31 @@ export default function ModsView({
                         {sourceButton(id, false, 'menu')}
                         {!cities && (
                           <>
-                            <Btn
-                              size="sm"
-                              variant="ghost"
-                              aria-label={t('mods.up')}
-                              title={t('mods.up')}
+                            <IconButton
+                              icon="arrow-up"
+                              tooltipSide="top"
+                              label={t('mods.up')}
                               disabled={locked || index === 0}
                               onClick={() => move(id, index - 1)}
-                            >
-                              ↑
-                            </Btn>
-                            <Btn
-                              size="sm"
-                              variant="ghost"
-                              aria-label={t('mods.down')}
-                              title={t('mods.down')}
+                            />
+                            <IconButton
+                              icon="arrow-down"
+                              tooltipSide="top"
+                              label={t('mods.down')}
                               disabled={locked || index === draft.modIds.length - 1}
                               onClick={() => move(id, index + 1)}
-                            >
-                              ↓
-                            </Btn>
+                            />
                           </>
                         )}
-                        <Btn
-                          size="sm"
-                          variant="ghost"
+                        <IconButton
+                          icon="x"
+                          tooltipSide="top"
                           disabled={locked}
-                          aria-label={t('mods.removeFromPack', {
+                          label={t('mods.removeFromPack', {
                             name: modById.get(id)?.name ?? id,
                           })}
                           onClick={() => toggle(id)}
-                        >
-                          <Icon name="x" />
-                        </Btn>
+                        />
                       </div>
                     </li>
                   ))}
