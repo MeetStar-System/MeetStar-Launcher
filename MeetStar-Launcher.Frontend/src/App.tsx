@@ -111,6 +111,7 @@ import { requestGameVersion } from './games/game-version'
 import type { AppearanceSettings, GameItem, LauncherApp } from './types'
 import StartupScreen from './app/StartupScreen'
 import { useStartupStage } from './app/useStartupStage'
+import LaunchButton from './pages/home/LaunchButton'
 import RecentCard from './pages/home/RecentCard'
 import SteamNews from './pages/home/SteamNews'
 import HomeWelcome from './pages/home/HomeWelcome'
@@ -1384,24 +1385,26 @@ function LauncherApp({
   }
 
   const [resume, setResume] = useState<{ game: LauncherApp; save: ResumeSave } | null>(null)
+  const resumeGame = selected ?? (isHome ? recentGames[0]?.app : undefined)
   const canQueryResume =
     startupReady &&
     !startupBlocking &&
     (isHome || (showSaves && preferencesName === selected?.name)) &&
     sharedConfig &&
-    !selectedRunning &&
+    !!resumeGame &&
+    !running.includes(resumeGame.name) &&
     launching === null
   useEffect(() => {
     if (
       !hasCommandTransport() ||
       !canQueryResume ||
-      !selected ||
-      !/(?:^|[/\\])hoi4\.exe$/i.test(selected.executablePath)
+      !resumeGame ||
+      !/(?:^|[/\\])hoi4\.exe$/i.test(resumeGame.executablePath)
     )
       return
     let current = true
     let queryId = 0
-    const game = selected
+    const game = resumeGame
     function refreshResume() {
       const id = ++queryId
       void gameResumeTarget(game.name).then(
@@ -1420,7 +1423,7 @@ function LauncherApp({
       window.removeEventListener('focus', refreshResume)
       setResume(null)
     }
-  }, [canQueryResume, selected, preferencesName])
+  }, [canQueryResume, resumeGame, preferencesName])
 
   function openGamePage(page: typeof gamePage) {
     if (selected)
@@ -1429,7 +1432,25 @@ function LauncherApp({
         setPreferencesName(selected.name)
       })
   }
-  const resumeSave = canQueryResume && resume?.game === selected ? resume.save : null
+  const resumeSave = canQueryResume && resume && resume.game === resumeGame ? resume.save : null
+  const resumeButton = resumeGame && resumeSave && (
+    <div className="home-action-bar home-save-row">
+      <Btn
+        className="home-resume-btn"
+        variant="ghost"
+        disabled={switchingConfig}
+        title={resumeSave.name}
+        aria-label={t('saves.resumeNamed').replace('{name}', resumeSave.name)}
+        onClick={() => void onLaunch(resumeGame, undefined, resumeSave)}
+      >
+        <Icon name="history" size={20} />
+        <span>
+          <strong>{t('saves.resume')}</strong>
+          <small>{resumeSave.title.trim() || resumeSave.name}</small>
+        </span>
+      </Btn>
+    </div>
+  )
   const saveButton = (
     <Tooltip side="top" content={t('saves.title')}>
       <Btn
@@ -1888,6 +1909,7 @@ function LauncherApp({
                     {recentGames.length > 0 && (
                       <RecentCard
                         entries={recentGames}
+                        resumeButton={resumeButton}
                         launching={launching}
                         running={running}
                         launch={onLaunch}
@@ -1928,50 +1950,17 @@ function LauncherApp({
                 )}
                 {selected && (
                   <div className="home-launch" data-layout-motion>
-                    {hasSaves && resumeSave && (
-                      <div className="home-action-bar home-save-row">
-                        <Btn
-                          className="home-resume-btn"
-                          variant="ghost"
-                          disabled={switchingConfig}
-                          title={resumeSave.name}
-                          aria-label={t('saves.resumeNamed').replace('{name}', resumeSave.name)}
-                          onClick={() => void onLaunch(selected, undefined, resumeSave)}
-                        >
-                          <Icon name="history" size={20} />
-                          <span>
-                            <strong>{t('saves.resume')}</strong>
-                            <small>{resumeSave.title.trim() || resumeSave.name}</small>
-                          </span>
-                        </Btn>
-                      </div>
-                    )}
+                    {hasSaves && resumeButton}
                     <div ref={gameActionsRef} className="home-action-bar home-mods-actions">
-                      <Btn
-                        variant="ghost"
-                        className="home-launch-btn"
+                      <LaunchButton
+                        busy={selectedBusy}
+                        running={selectedRunning}
                         disabled={launching !== null || selectedRunning}
-                        aria-busy={selectedBusy}
-                        title={launchText}
-                        aria-label={launchText}
-                        onClick={launchSelected}
+                        label={launchText}
+                        onLaunch={launchSelected}
                       >
-                        <span className="home-launch-symbol" aria-hidden="true">
-                          {selectedBusy ? (
-                            <Icon name="refresh" size={18} className="icon-spin" />
-                          ) : selectedRunning ? (
-                            <Icon name="check" size={20} />
-                          ) : (
-                            <span className="home-play-track">
-                              <Icon name="player-play-filled" size={18} />
-                              <Icon name="player-play-filled" size={18} />
-                            </span>
-                          )}
-                        </span>
-                        <span className="home-launch-text" aria-live="polite">
-                          {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
-                        </span>
-                      </Btn>
+                        {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
+                      </LaunchButton>
                       {(hasSaves || hasMods || hasPreferences) && (
                         <span className="home-launch-divider" aria-hidden="true" />
                       )}

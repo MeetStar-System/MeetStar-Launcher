@@ -663,7 +663,7 @@ it('三个小图标位置共用 Steam 图标，解码失败时沿用封面', asy
   try {
     await act(async () => root.render(<App />))
     const images = container.querySelectorAll<HTMLImageElement>(
-      '.news-cover img, .sb-recent-emblem img, .home-recent > .recent-row img',
+      '.news-cover img, .sb-recent-emblem img, .recent-actions .home-launch-btn img',
     )
     expect(images.length).toBe(3)
     for (const img of images) expect(img.src).toBe(icon)
@@ -1041,45 +1041,58 @@ it('使用确认和登录协议独立升级，取消登录不恢复旧会话', a
   }
 })
 
-it('续玩使用当前记录的修订，失效后保留普通启动', async () => {
-  installMockHost()
-  writeSelectedGame('Hearts of Iron IV')
-  const bridge = await import('./api/bridge')
-  const saves = await import('./api/gameSaves')
-  const target = vi.spyOn(saves, 'gameResumeTarget')
-  const launch = vi.spyOn(bridge, 'launchApp').mockRejectedValue(new Error('SAVE_CHANGED'))
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const root = createRoot(container)
-  const resume = () => container.querySelector<HTMLButtonElement>('.home-resume-btn')
-  try {
-    await act(async () => root.render(<App />))
-    expect(resume()?.title).toBe('campaign.hoi4')
-    target.mockResolvedValueOnce({ name: 'next.hoi4', title: ' ', revision: 'next', modifiedAt: 1 })
-    await act(async () => {
-      window.dispatchEvent(new Event('focus'))
-    })
-    expect(resume()?.textContent).toContain('next.hoi4')
-    target.mockResolvedValue(null)
-    await act(async () => resume()!.click())
-    expect(launch).toHaveBeenCalledWith('Hearts of Iron IV', undefined, false, {
-      name: 'next.hoi4',
-      revision: 'next',
-    })
-    expect(resume()).toBeNull()
-    expect(container.querySelector('.home-save-row')).toBeNull()
-    expect(
-      container.querySelector('.home-mods-actions .home-saves-btn + .home-dlc-btn'),
-    ).not.toBeNull()
-    expect(container.querySelector<HTMLButtonElement>('.home-launch-btn')?.disabled).toBe(false)
-  } finally {
-    await act(async () => root.unmount())
-    launch.mockRestore()
-    target.mockRestore()
-    container.remove()
-    localStorage.clear()
-  }
-})
+it.each([null, 'Hearts of Iron IV'])(
+  '续玩使用当前记录的修订，失效后保留普通启动 (%s)',
+  async (selected) => {
+    installMockHost()
+    writeSelectedGame(selected)
+    localStorage.setItem(
+      'meetstar.launches',
+      JSON.stringify([{ name: 'Hearts of Iron IV', at: Date.now() }]),
+    )
+    const bridge = await import('./api/bridge')
+    const saves = await import('./api/gameSaves')
+    const target = vi.spyOn(saves, 'gameResumeTarget')
+    const launch = vi.spyOn(bridge, 'launchApp').mockRejectedValue(new Error('SAVE_CHANGED'))
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const resume = () => container.querySelector<HTMLButtonElement>('.home-resume-btn')
+    try {
+      await act(async () => root.render(<App />))
+      expect(resume()?.title).toBe('campaign.hoi4')
+      target.mockResolvedValueOnce({
+        name: 'next.hoi4',
+        title: ' ',
+        revision: 'next',
+        modifiedAt: 1,
+      })
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'))
+      })
+      expect(resume()?.textContent).toContain('next.hoi4')
+      target.mockResolvedValue(null)
+      await act(async () => resume()!.click())
+      expect(launch).toHaveBeenCalledWith('Hearts of Iron IV', undefined, false, {
+        name: 'next.hoi4',
+        revision: 'next',
+      })
+      expect(resume()).toBeNull()
+      expect(container.querySelector('.home-save-row')).toBeNull()
+      if (selected)
+        expect(
+          container.querySelector('.home-mods-actions .home-saves-btn + .home-dlc-btn'),
+        ).not.toBeNull()
+      expect(container.querySelector<HTMLButtonElement>('.home-launch-btn')?.disabled).toBe(false)
+    } finally {
+      await act(async () => root.unmount())
+      launch.mockRestore()
+      target.mockRestore()
+      container.remove()
+      localStorage.clear()
+    }
+  },
+)
 
 it('空存档库在启动栏显示存档管理，DLC 可直接打开并返回首页', async () => {
   installMockHost()

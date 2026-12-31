@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import LaunchButton from './LaunchButton'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import { playStaggerEnter, useForceMountPresence } from '../../motion'
 import Icon from '../../components/ui/Icon'
@@ -9,10 +10,12 @@ import type { LauncherApp } from '../../types'
 /** 展示最近启动记录，点击条目时由宿主页面发起启动。 */
 export default function RecentCard({
   entries,
+  resumeButton,
   launching,
   running,
   launch,
 }: {
+  resumeButton: ReactNode
   entries: { app: LauncherApp; at: number }[]
   launching: string | null
   running: string[]
@@ -52,7 +55,7 @@ export default function RecentCard({
       document.removeEventListener('keydown', escape, true)
     }
   }, [open])
-  function row({ app, at }: (typeof entries)[number], primary = false) {
+  function row({ app, at }: (typeof entries)[number]) {
     const active = running.includes(app.name)
     const label = t('home.launchNamed').replace('{name}', app.name)
     return (
@@ -73,7 +76,6 @@ export default function RecentCard({
         </GameIcon>
         <span>
           <small>
-            {primary && t('home.recent') + ' · '}
             {launching === app.name
               ? t('home.launching')
               : active
@@ -91,21 +93,48 @@ export default function RecentCard({
       </button>
     )
   }
+  const { app, at } = entries[0]
+  const busy = launching === app.name
+  const active = running.includes(app.name)
   return (
     <div className="home-recent" ref={root}>
-      {row(entries[0], true)}
-      <button
-        type="button"
-        className="recent-toggle"
-        ref={toggle}
-        aria-expanded={open}
-        aria-controls="recent-history"
-        title={t('detail.history')}
-        aria-label={t('detail.history')}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name="chevron-right" size={18} />
-      </button>
+      {!open && resumeButton}
+      <div className="home-action-bar recent-actions">
+        <LaunchButton
+          busy={busy}
+          running={active}
+          disabled={launching !== null || active}
+          label={t('home.launchNamed').replace('{name}', app.name)}
+          onLaunch={() => {
+            setOpen(false)
+            void launch(app)
+          }}
+          icon={
+            <GameIcon app={app}>
+              <Icon name="device-gamepad-2" size={28} />
+            </GameIcon>
+          }
+        >
+          <small>
+            {t('home.recent')} ·{' '}
+            {busy ? t('home.launching') : active ? t('home.running') : relativeTime(at, now)}
+          </small>
+          <strong>{app.name}</strong>
+        </LaunchButton>
+        <span className="home-launch-divider" aria-hidden="true" />
+        <button
+          type="button"
+          className="recent-toggle"
+          ref={toggle}
+          aria-expanded={open}
+          aria-controls="recent-history"
+          title={t('detail.history')}
+          aria-label={t('detail.history')}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name="chevron-right" size={18} />
+        </button>
+      </div>
       <div id="recent-history" ref={attach} hidden={hidden} inert={!open} className="recent-popup">
         <header>{t('detail.history')}</header>
         {!hidden && <div className="recent-list">{entries.map((entry) => row(entry))}</div>}

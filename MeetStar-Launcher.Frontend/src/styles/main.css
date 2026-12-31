@@ -1052,12 +1052,11 @@ html[data-motion-off] *::after {
   color: var(--ink-2);
 }
 
-html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip, .home-action-bar) {
+html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-bar) {
   --pane-solid: #303944;
   --pane-fill: color-mix(in srgb, var(--pane-solid) var(--pane-opacity), transparent);
 }
 
-.home-recent,
 .recent-popup,
 .home-action-bar,
 .steam-news {
@@ -1072,19 +1071,39 @@ html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip,
   left: auto;
   right: 0;
   bottom: 0;
-  display: flex;
-  align-items: center;
   width: 326px;
-  padding: 5px;
   z-index: 6;
-  transition: box-shadow var(--dur-base) var(--ease);
+}
+.home-recent .home-save-row {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+}
+.recent-actions .home-launch-btn {
+  flex: 1;
+  justify-content: flex-start;
+  text-align: start;
+}
+.recent-actions .home-launch-text {
+  line-height: 1.15;
+}
+.recent-actions small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recent-actions img {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-emblem);
 }
 .home-action-bar:hover,
-.home-recent:hover,
 .recent-popup {
   box-shadow: var(--shadow-pop);
 }
-.home-recent button,
+.recent-popup button,
 .steam-news button {
   color: inherit;
   border: 0;
@@ -1098,12 +1117,12 @@ html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip,
     color var(--dur-base) var(--ease);
 }
 .home-action-bar button:enabled:is(:hover, :focus-visible),
-.home-recent button:enabled:is(:hover, :focus-visible),
+.recent-popup button:enabled:is(:hover, :focus-visible),
 .steam-news button:is(:hover, :focus-visible) {
   background: var(--accent-soft);
   color: var(--accent-text);
 }
-.home-recent button:disabled {
+.recent-popup button:disabled {
   cursor: default;
   opacity: 0.7;
 }
@@ -1151,21 +1170,10 @@ html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip,
   color: var(--accent-text);
   background: var(--accent-soft);
 }
-.recent-toggle {
-  width: 34px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  margin-left: 5px;
-  position: relative;
-}
-.recent-toggle::before {
-  content: '';
-  position: absolute;
-  left: -3px;
-  height: 24px;
-  width: 1px;
-  background: var(--line);
+.recent-actions .recent-toggle {
+  width: 42px;
+  padding: 0;
+  color: var(--ink-2);
 }
 .recent-toggle svg {
   transform: rotate(-90deg);
@@ -1232,10 +1240,10 @@ html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip,
 html[data-material='acrylic']
   .window[data-background-kind='grid']
   .home:not(.on-backdrop)
-  :is(.steam-news, .home-recent, .home-tip, .home-action-bar) {
+  :is(.steam-news, .home-tip, .home-action-bar) {
   background: color-mix(in srgb, var(--pane-solid) 45%, transparent);
 }
-.is-home-transparent :is(.steam-news, .home-recent, .home-tip, .home-action-bar) {
+.is-home-transparent :is(.steam-news, .home-tip, .home-action-bar) {
   background: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 60%), transparent);
 }
 
@@ -1808,7 +1816,7 @@ html[data-material='acrylic']
   color: var(--ink-2);
 }
 
-.home-mods-actions .home-launch-btn {
+.home-action-bar .home-launch-btn {
   width: 148px;
   min-width: 0;
   gap: var(--sp-2);
@@ -1824,7 +1832,7 @@ html[data-material='acrylic']
   background: var(--line-strong);
 }
 
-.home-mods-actions .home-launch-btn:disabled {
+.home-action-bar .home-launch-btn:disabled {
   opacity: 1;
   color: var(--ink-2);
 }
