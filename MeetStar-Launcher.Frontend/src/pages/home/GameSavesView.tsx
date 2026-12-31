@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState } from 'react'
+import { useEffect, useEffectEvent, useImperativeHandle, useState } from 'react'
 import Icon from '../../components/ui/Icon'
 import { gameSaves, type ResumeSave, type SaveFile, type SaveLibrary } from '../../api/gameSaves'
 import { IpcError } from '../../api/ipc'
@@ -48,16 +48,38 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
   }>()
   const [stem, setStem] = useState('')
   const [selectedName, setSelectedName] = useState('')
-  const [refresh, setRefresh] = useState(0)
+  const [refresh, setRefresh] = useState({ manual: false })
+  const [refreshing, setRefreshing] = useState(false)
+  function refreshList() {
+    setBusy(true)
+    setRefreshing(true)
+    setRefresh({ manual: true })
+  }
+  const finishRefresh = useEffectEvent((files: SaveLibrary | null, failure?: string) => {
+    const problem =
+      failure ||
+      (!files
+        ? 'saves.unavailable'
+        : cloud && files.cloudStatus === 'error'
+          ? 'saves.cloudError'
+          : undefined)
+    setRefreshing(false)
+    setBusy(false)
+    notify(t(problem || 'saves.refreshed'), { tone: problem ? 'error' : 'success' })
+  })
 
   useEffect(() => {
     let current = true
-    void gameSaves(name, { kind: 'list' }).then(
+    void gameSaves(name, { kind: refresh.manual ? 'details' : 'list' }).then(
       (files) => {
         if (!current) return
         setData(files)
         setLoaded(true)
         setError('')
+        if (refresh.manual) {
+          finishRefresh(files)
+          return
+        }
         if (files && (files.files.length || files.cloud?.length)) {
           void gameSaves(name, { kind: 'details' }).then(
             (details) => {
@@ -73,6 +95,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
         if (!current) return
         setLoaded(true)
         setError(errorKey(reason))
+        if (refresh.manual) finishRefresh(null, errorKey(reason))
       },
     )
     return () => {
@@ -102,7 +125,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
       }
       setEdit(undefined)
       setError('')
-      setRefresh((value) => value + 1)
+      setRefresh({ manual: false })
     } catch (reason) {
       const key = errorKey(reason)
       setError(key)
@@ -235,9 +258,10 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
               <div className="saves-filter">
                 <IconButton
                   icon="refresh"
+                  busy={refreshing}
                   label={t('saves.refresh')}
                   disabled={busy}
-                  onClick={() => setRefresh((value) => value + 1)}
+                  onClick={refreshList}
                 />
                 <Btn
                   disabled={busy || running}
@@ -447,7 +471,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
         {!data && error && (
           <div className="saves-toolbar">
             <p role="alert">{t(error)}</p>
-            <Btn size="sm" onClick={() => setRefresh((value) => value + 1)}>
+            <Btn size="sm" disabled={busy} onClick={refreshList}>
               {t('saves.refresh')}
             </Btn>
           </div>

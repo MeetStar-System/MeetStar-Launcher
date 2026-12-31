@@ -34,6 +34,7 @@ export default {
     running: '游戏运行时仅可查看。',
   },
   saves: {
+    refreshed: '存档列表已刷新',
     cloud: '云存档',
     cloudHint: '显示当前 Steam 账户在本机的云存档缓存。',
     cloudEmpty: '没有找到本机云存档缓存。',

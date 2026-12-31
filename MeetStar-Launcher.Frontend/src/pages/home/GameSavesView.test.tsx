@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { notify } from '../../components/ui/toast'
 import { gameSaves } from '../../api/gameSaves'
 import { LocaleProvider } from '../../i18n/react'
 import GameSavesView from './GameSavesView'
@@ -40,6 +41,12 @@ it('uses the visible file revision for backup and restore and respects a running
   const click = async (selector: string) => act(async () => button(selector).click())
   try {
     await render(false)
+    expect(notify).not.toHaveBeenCalled()
+    await click('.saves-toolbar .icon-action')
+    expect(notify).toHaveBeenCalledWith(expect.any(String), { tone: 'success' })
+    vi.mocked(gameSaves).mockRejectedValueOnce(new Error('read failure'))
+    await click('.saves-toolbar .icon-action')
+    expect(notify).toHaveBeenLastCalledWith(expect.any(String), { tone: 'error' })
     expect(host.querySelector('article strong')?.textContent).toBe('Campaign')
     await click('article > button')
     expect(onResume).toHaveBeenCalledWith(

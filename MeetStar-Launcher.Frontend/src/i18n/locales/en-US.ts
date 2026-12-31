@@ -33,6 +33,7 @@ export default {
     running: 'Read only while the game is running.',
   },
   saves: {
+    refreshed: 'Save list refreshed',
     cloud: 'Cloud',
     cloudHint: 'Showing locally cached Steam Cloud saves for the current account.',
     cloudEmpty: 'No cached Steam Cloud saves.',
