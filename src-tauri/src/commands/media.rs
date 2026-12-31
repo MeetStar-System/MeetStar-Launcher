@@ -105,13 +105,13 @@ pub fn project_open(
             _ => return Err("PROJECT_OPEN_FAILED: unknown member".into()),
         }
     } else if organization.unwrap_or(false) {
-        "https://github.com/MeetStar-System"
+        "https://github.com/MeetStar-Team"
     } else if bilibili.unwrap_or(false) {
         "https://b23.tv/syUbsyQ"
     } else if issues {
-        "https://github.com/MeetStar-System/MeetStar-Launcher/issues"
+        "https://github.com/MeetStar-Team/MeetStar-Launcher/issues"
     } else {
-        "https://github.com/MeetStar-System/MeetStar-Launcher"
+        "https://github.com/MeetStar-Team/MeetStar-Launcher"
     };
     crate::domain::news::open_browser(url).map_err(|e| format!("PROJECT_OPEN_FAILED: {e}"))
 }

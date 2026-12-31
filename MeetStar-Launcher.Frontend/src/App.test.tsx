@@ -327,7 +327,7 @@ it('关于页独立展示团队和 B 站入口，头像缺失时保留骨架', a
     expect(link('GitHub').title).toBe('GitHub')
     await act(async () => link('GitHub').click())
     expect(open).toHaveBeenLastCalledWith(
-      'https://github.com/MeetStar-System',
+      'https://github.com/MeetStar-Team',
       '_blank',
       'noopener,noreferrer',
     )

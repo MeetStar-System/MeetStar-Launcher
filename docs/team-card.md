@@ -6,6 +6,6 @@
 
 成员按 GitHub 用户名的英文字母顺序排列，头像和名称共用一个按钮。给 project_open 增加可选 member 参数，宿主仅识别 kojo-joly 和 Wuchang325，其他值返回 PROJECT_OPEN_FAILED。省略时保留团队 B 站及原有 GitHub 行为。
 
-团队标题右侧并排展示 GitHub 和哔哩哔哩。project_open 增加可选 organization 参数，启用时打开 https://github.com/MeetStar-System 。验证浏览器和宿主链接分发及旧调用兼容性。
+团队标题右侧并排展示 GitHub 和哔哩哔哩。project_open 增加可选 organization 参数，启用时打开 https://github.com/MeetStar-Team 。验证浏览器和宿主链接分发及旧调用兼容性。
 
 验证中英文显示、链接分发、旧调用兼容和错误提示，运行前端测试及宿主检查。

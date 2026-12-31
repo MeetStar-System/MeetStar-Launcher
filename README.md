@@ -7,7 +7,7 @@
 **MSL启动器 —— 把你的 Paradox 游戏收拢到一个地方**
 
 [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue?style=flat-square)](./LICENSE)
-[![Platform](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS-64748b?style=flat-square)](https://github.com/MeetStar-System/MeetStar-Launcher)
+[![Platform](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS-64748b?style=flat-square)](https://github.com/MeetStar-Team/MeetStar-Launcher)
 
 </div>
 
@@ -42,7 +42,7 @@
 
 项目尚未发布安装包，当前可以从源码运行：
 
-1. 克隆仓库：`git clone --recurse-submodules https://github.com/MeetStar-System/MeetStar-Launcher.git`
+1. 克隆仓库：`git clone --recurse-submodules https://github.com/MeetStar-Team/MeetStar-Launcher.git`
 2. 按下方「从源码运行」完成构建并启动
 3. 打开「设置 → 游戏 → 扫描本机游戏」，让启动器找到已安装的 Paradox 游戏
 4. 在「游戏库」中选中游戏，点击「启动游戏」
@@ -53,7 +53,7 @@
 
 ## 遇到问题或有建议？
 
-在 [GitHub Issues](https://github.com/MeetStar-System/MeetStar-Launcher/issues) 反馈时，请说明遇到的问题、之前的操作，并按需附上截图；提交前遮住账号等个人信息。
+在 [GitHub Issues](https://github.com/MeetStar-Team/MeetStar-Launcher/issues) 反馈时，请说明遇到的问题、之前的操作，并按需附上截图；提交前遮住账号等个人信息。
 
 ---
 
@@ -66,7 +66,7 @@
 需要 Rust + Tauri 2 环境，以及 Node.js 与 pnpm：
 
 ```bash
-git clone --recurse-submodules https://github.com/MeetStar-System/MeetStar-Launcher.git
+git clone --recurse-submodules https://github.com/MeetStar-Team/MeetStar-Launcher.git
 cd MeetStar-Launcher
 pnpm --dir MeetStar-Launcher.Frontend install --frozen-lockfile
 pnpm run dev

@@ -2,4 +2,4 @@
 # downloader_invoke 报 DOWNLOADER_UNAVAILABLE，应用主体不受影响。
 [submodule "MeetStar-Launcher.Downloader"]
 	path = MeetStar-Launcher.Downloader
-	url = https://github.com/MeetStar-System/MeetStar-Launcher.Downloader.git
+	url = https://github.com/MeetStar-Team/MeetStar-Launcher.Downloader.git

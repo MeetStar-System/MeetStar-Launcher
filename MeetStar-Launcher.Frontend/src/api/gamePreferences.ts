@@ -32,14 +32,14 @@ export type TeamLogin = (typeof teamLogins)[number]
 export async function projectOpen(
   target: 'github' | 'issues' | 'bilibili' | 'organization' | TeamLogin,
 ): Promise<void> {
-  const repo = 'https://github.com/MeetStar-System/MeetStar-Launcher'
+  const repo = 'https://github.com/MeetStar-Team/MeetStar-Launcher'
   const issues = target === 'issues'
   if (target === 'github' || target === 'issues') {
     if (hasHost()) return invokeCommand('project_open', { issues })
     window.open(repo + (issues ? '/issues' : ''), '_blank', 'noopener,noreferrer')
   } else if (target === 'organization') {
     if (hasHost()) return invokeCommand('project_open', { issues, organization: true })
-    window.open('https://github.com/MeetStar-System', '_blank', 'noopener,noreferrer')
+    window.open('https://github.com/MeetStar-Team', '_blank', 'noopener,noreferrer')
   } else if (target === 'bilibili') {
     if (hasHost()) return invokeCommand('project_open', { issues, bilibili: true })
     window.open('https://b23.tv/syUbsyQ', '_blank', 'noopener,noreferrer')
