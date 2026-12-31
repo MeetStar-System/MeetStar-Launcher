@@ -4,6 +4,8 @@
 //! `docs/development.md`「契约」与前端 `src/api/`。
 //! 总线句柄在 `setup` 阶段绑定，领域服务随后可经 `bus::publish` 推事件给前端。
 
+use tauri::Manager;
+
 mod bus;
 mod commands;
 mod domain;
@@ -29,6 +31,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(second_instance::PendingPluginPath::default())
         .invoke_handler(tauri::generate_handler![
+            startup::startup_begin,
+            startup::startup_stage,
             startup::startup_ready,
             commands::app::list_apps,
             commands::app::running_apps,
@@ -115,24 +119,25 @@ pub fn run() {
             commands::plugins::plugin_take_complete,
         ])
         .setup(|app| {
-            if let Err(error) = startup::prepare(app.handle()) {
-                startup::fail(app.handle(), &format!("创建原生加载窗口失败：{error}"));
-            }
+            startup::prepare(app.handle());
             // 冷启动的双击路径：本进程就是第一个实例，argv 由自己消费。
             // 放在 setup 里而非 main 之前：队列状态要先 manage 好。
             second_instance::seed_from_env(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
-            startup::on_window_event(window, event);
+            #[cfg(not(windows))]
+            let _ = (window, event);
             #[cfg(windows)]
             domain::window_effects::resize_frame(window, event);
             #[cfg(windows)]
             domain::window_effects::update_memory_target(window, event);
         })
         .on_page_load(|window, _payload| {
-            // 页面加载后推一次库整表 + 外观设置，首帧不闪；后续刷新走订阅
-            bus::bridge::push_initial_state(&window);
+            // 首次加载时服务尚未就绪，首屏由前端主动读取；刷新时继续推送快照。
+            if startup::is_ready(window.app_handle()) {
+                bus::bridge::push_initial_state(&window);
+            }
         })
         .build(tauri::generate_context!())
         .expect("Tauri 应用启动失败");

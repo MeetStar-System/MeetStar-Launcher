@@ -26,9 +26,9 @@ Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切�
 
 依赖方向单向向下：`commands/` → `domain/` → `bus/` `logging/`；`bus/` 通过 `bridge.rs` 把事件推给前端，`plugins/` 经 `bus/` 订阅与发布事件并经 `logging/` 写日志。领域服务改状态后调用 `bus::publish`，总线先在锁内取订阅者快照、锁外分发到 Rust 订阅者（含插件订阅者），再推给前端。前端只做布局与渲染，经 command 拉取初始数据、经事件订阅刷新。
 
-启动窗口由 `startup.rs` 装配，在 Windows 上用 Win32 绘制，在 macOS 上用 AppKit 布局。窗口沿用已保存的明暗主题。宿主先显示原生窗口，再创建隐藏的主 WebView。首屏数据加载并提交渲染后，前端调用 `startup_ready`。原生窗口按初始化进度显示游戏库、插件和主界面的加载阶段。冷启动参数 `--splash-duration-ms 3000` 指定从启动窗显示起算的最短展示毫秒数，支持空格或等号赋值，缺省或无效时为 0。首屏就绪后，宿主仅等待剩余展示时间，再显示主窗口并销毁加载窗口。30 秒首屏超时不计入就绪后的展示时间。启动失败或等待超时时，宿主通过原生对话框提示退出。主窗口交接后显示当前渠道提示，进入首页时播放首页入场动画。启动期间通过文件关联收到的路径继续入队，主窗口显示后由插件分区接管。
+主窗口由 `startup.rs` 在后台线程发起创建。主 WebView 绘制加载页后调用 `startup_begin` 显示窗口，宿主初始化游戏库、下载器和插件。服务就绪后才挂载应用内容，首屏提交后调用 `startup_ready`，同一窗口撤下加载页并显示渠道提示。普通启动只恢复所选游戏，未选择游戏时显示欢迎首页。分区与返回栈只保留到本次会话结束。文件关联请求在交接后由插件分区接管。冷启动参数 `--splash-duration-ms 3000` 从网页加载页显示起算最短展示时间，支持空格或等号赋值，默认 0。首屏超时为 30 秒，首屏就绪后的额外等待不计入超时。启动失败时宿主使用系统对话框提示并退出。
 
-验证顺序为 Windows 宿主构建与测试、前端构建与测试、冷启动窗口交接、关闭加载窗口、WebView 未就绪时的超时退出。macOS 的原生窗口显示与交接需在 macOS 实机验证。
+在 Windows 和 macOS 分别验证网页加载页、加载中关闭、首屏超时、文件关联与首页入场。
 
 账户协议、数据形状、处理器与业务错误码位于宿主的 `src-tauri/src/domain/account/`。命令层的 `commands/account.rs` 负责方法名校验与 IPC 转发。真实端点、客户端参数和响应字段映射由宿主构建脚本读取。禁用 `accounts` 时返回 `ACCOUNT_UNAVAILABLE`。启用 `accounts` 的开发构建缺少全部配置时返回 `ACCOUNT_NOT_CONFIGURED`，账户入口按错误码区分未包含模块与缺少账户协议配置。启用 `accounts` 的发布构建需要完整配置。
 
@@ -102,7 +102,7 @@ MeetStar-Launcher/
    └─ src/
       ├─ main.rs                    入口
       ├─ lib.rs                     装配
-      ├─ startup.rs                 原生加载窗口与主窗口交接
+      ├─ startup.rs                 主窗口创建与网页加载阶段
       ├─ models.rs                  数据形状
       ├─ commands/                  命令层（目录=技术层，文件=业务域）
       │  ├─ mod.rs
@@ -251,7 +251,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 分享与同名导入：modpack_import(game, compareExisting?) 在 compareExisting 为 true 且同名时返回更新预览，保留原包。modpack_update(game, token, unlock, copyName?) 提供新名称时重新核对文件、修订及名称，另存候选清单并保留锁。modpack_export 可传 expectedRevision，导出前在库锁内复核预览修订。过期或重名返回 MOD_INVALID。
 - 整合包交换：`modpack_import(game)` 返回已保存的新整合包（取消为 `null`）；`modpack_export(game, name, referencesOnly?)` 导出已保存的整合包（取消为 `false`），显式 `referencesOnly: true` 导出 v1 引用清单。文件格式见 [社区整合包规范](modpack-format.md)。
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
-- 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
+- 启动使用 `startup_begin` 显示主窗口并启动一次初始化，`startup_stage` 返回当前阶段，`startup_ready` 在首屏提交后完成交接。重复调用不会重新初始化。
 - 外观与配置：`set_game_config_shared(shared)`、`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
 - 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。debugSupported 表示当前程序具有匹配的官启调试项。通过 expectedOverrides 和 overrideChanges.debugMode 保存调试选择，null 恢复跟随。缺少适配返回 null，缺少显示设置文件时仍可返回调试项。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
   返回的 `overrides` 是当前条目的独立值快照，字段的 `independentOptions` 是经宿主验证的候选，空表表示该游戏与平台未验证。编辑可附带 `expectedOverrides` 和 `overrideChanges`（值为 null 切回共用，同一键禁止同时提交共用值和独立值）。独立值不写入官启文件。混合提交若共用字段已保存但条目持久化失败，返回 `GAME_SETTINGS_PARTIAL:`，界面重读并提示重试独立项。未验证覆盖或启动参数冲突返回 `GAME_SETTINGS_ARGUMENT:`，界面提示检查独立项和手动参数。
@@ -295,7 +295,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 
 下载器事件由 `downloader-bridge` 经 `AppHandle::emit` 转发子模块事件，载荷是 camelCase 业务对象。
 
-启动交接由 `startup.rs` 在原生加载窗口退出后发送 `startup.mainShown`，传输名为 `startup-mainShown`，载荷为 `null`。前端在调用 `startup_ready` 前订阅，事件缺失时查询主窗口可见性。
+主 WebView 先订阅 `startup-stage` 再调用 `startup_begin`。阶段值依次为 `starting`、`library`、`plugins`、`interface`、`waiting`、`ready`，失败时为 `failed`。前端可用 `startup_stage` 补读阶段。宿主完成交接后发送 `startup-mainShown`，载荷为 `null`。
 
 ### 错误码前缀
 

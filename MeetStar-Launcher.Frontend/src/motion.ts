@@ -1905,16 +1905,22 @@ export function useTaglineChars(text: string): React.RefObject<HTMLParagraphElem
 export function useTypeChars(
   text: string,
   isSlow = false,
+  onDone?: () => void,
 ): React.RefObject<HTMLParagraphElement | null> {
   const ref = useRef<HTMLParagraphElement | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const tweens = playTaglineChars(el, isSlow)
+    const last = tweens.at(-1)
+    if (onDone) {
+      if (last && !prefersReducedMotion()) last.eventCallback('onComplete', onDone)
+      else onDone()
+    }
     return () => {
       tweens.forEach((tween) => tween.kill())
     }
-  }, [text, isSlow])
+  }, [text, isSlow, onDone])
   return ref
 }
 

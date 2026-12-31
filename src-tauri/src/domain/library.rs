@@ -4,7 +4,7 @@
 //! 与「启动失败」的提示会各写一遍，且顺序容易错（先改内存后落盘 vs 反过来）。
 //!
 //! 库状态变更后由 `crate::bus` 发布 `apps.changed` / `appearance.changed`，
-//! 前端经订阅刷新；初始整表由 `bus::bridge::push_initial_state` 推送。
+//! 前端经订阅刷新；首屏主动读取整表，已就绪的窗口刷新时由 `bus::bridge::push_initial_state` 补发。
 
 use std::fs;
 use std::path::{Path, PathBuf};

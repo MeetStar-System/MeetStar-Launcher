@@ -158,7 +158,7 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
     }
 }
 
-/// 主窗口交接完成前保留启动流程，避免提前显示未加载的 WebView。
+/// 启动期间仅排队，避免第二实例打断主窗口的网页加载流程。
 fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
     if !crate::startup::is_ready(app) {
         return;

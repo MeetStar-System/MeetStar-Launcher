@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { notifyStartupReady } from '../api/bridge'
-import { isMainWindowVisible, onStartupMainShown } from '../api/windowApi'
+import { readStartupStage, onStartupMainShown } from '../api/windowApi'
 
-/** 确认冷启动的主窗口已显示。恢复焦点时沿用已完成的交接状态。 */
-export function useStartupExperience(ready: boolean, desktop: boolean): boolean {
+/** 确认首屏和启动页打字动画均已完成。恢复焦点时沿用已完成的交接状态。 */
+export function useStartupExperience(ready: boolean, desktop: boolean, typed = true): boolean {
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
-    if (!ready) return
+    if (!ready || !typed) return
     let active = true
     let shown = false
     let unlisten: (() => void) | undefined
@@ -25,17 +25,15 @@ export function useStartupExperience(ready: boolean, desktop: boolean): boolean 
       return () => cancelAnimationFrame(frame)
     }
 
-    async function checkVisibility() {
+    async function checkStage() {
       if (!active || shown) return
       try {
-        if (await isMainWindowVisible()) onShown()
+        if ((await readStartupStage()) === 'ready') onShown()
       } catch (error) {
-        console.warn('读取启动窗口可见性失败', error)
-        // 自定义 WebView 权限可能禁用查询，首屏仍需恢复可操作状态。
-        onShown()
-        return
+        console.warn('读取启动阶段失败', error)
+        // 窗口在加载页阶段已可见，查询失败时仍需等待就绪事件或下一次补读。
       }
-      if (active && !shown) timer = window.setTimeout(() => void checkVisibility(), 250)
+      if (active && !shown) timer = window.setTimeout(() => void checkStage(), 250)
     }
 
     void (async () => {
@@ -55,8 +53,8 @@ export function useStartupExperience(ready: boolean, desktop: boolean): boolean 
       } catch (error) {
         console.warn('通知宿主首屏就绪失败', error)
       }
-      // 优先接收原生交接通知，查询仅用于补足漏掉的事件。
-      if (active && !shown) timer = window.setTimeout(() => void checkVisibility(), 250)
+      // 优先接收首屏交接通知，查询仅用于补足漏掉的事件。
+      if (active && !shown) timer = window.setTimeout(() => void checkStage(), 250)
     })()
 
     return () => {
@@ -64,7 +62,7 @@ export function useStartupExperience(ready: boolean, desktop: boolean): boolean 
       window.clearTimeout(timer)
       unlisten?.()
     }
-  }, [ready, desktop])
+  }, [ready, desktop, typed])
 
   return visible
 }

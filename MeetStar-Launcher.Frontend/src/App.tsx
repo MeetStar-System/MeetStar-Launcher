@@ -96,6 +96,8 @@ import { coverFor } from './games/game-covers'
 import { requestArtwork } from './games/artwork'
 import { requestGameVersion } from './games/game-version'
 import type { AppearanceSettings, GameItem, LauncherApp } from './types'
+import StartupScreen from './app/StartupScreen'
+import { useStartupStage } from './app/useStartupStage'
 import RecentCard from './pages/home/RecentCard'
 import SteamNews from './pages/home/SteamNews'
 import HomeWelcome from './pages/home/HomeWelcome'
@@ -254,13 +256,19 @@ function syncAppearance(
 
 type View = 'library' | 'collection' | 'settings' | 'downloads'
 
-function LauncherApp() {
+function LauncherApp({
+  startupReady,
+  setStartupReady,
+  startupBlocking,
+}: {
+  startupReady: boolean
+  setStartupReady: (ready: boolean) => void
+  startupBlocking: boolean
+}) {
   const { t, locale } = useLocale()
 
   const [apps, setApps] = useState<LauncherApp[]>([])
-  const [startupReady, setStartupReady] = useState(false)
   const desktop = isDesktop()
-  const startupBlocking = !useStartupExperience(startupReady, desktop)
   const [startupNoticeDismissed, dismissStartupNotice] = useState(() => {
     if (__APP_RELEASE_CHANNEL__ !== 'development') return false
     try {
@@ -1005,7 +1013,7 @@ function LauncherApp() {
       if (desktop && readScanOnStart()) void scanGames(false)
     })()
 
-    // 总线订阅与首次拉取并行：订阅先于 push_initial_state 落位，后续刷新走事件。
+    // 总线订阅与首次拉取并行：后续刷新走事件。
     const unlisten: (() => void)[] = []
     // 双击 .mslplugin（或第二实例转交 argv）时弹出插件面板：
     // 插件分区挂载后自行读取安装队列。
@@ -1516,6 +1524,7 @@ function LauncherApp() {
   return (
     <div
       ref={frameRef}
+      inert={startupBlocking}
       data-background-kind={background.kind}
       className={`window${isHome ? ' is-home' : ''}${isTransparentHome ? ' is-home-transparent' : ''}${hasPageSurfaces ? ' has-page-surfaces' : ''}${windowFocused ? '' : ' is-inactive'}`}
       style={{ '--chrome-opacity': `${chromeOpacity}%` } as React.CSSProperties}
@@ -1561,7 +1570,7 @@ function LauncherApp() {
         }
       />
 
-      <div className="body" inert={startupBlocking}>
+      <div className="body">
         <Sidebar
           ref={sidebarRef}
           homeActive={view === 'library'}
@@ -1925,9 +1934,23 @@ function LauncherApp() {
 }
 
 export default function App() {
+  const stage = useStartupStage()
+  const [startupReady, setStartupReady] = useState(false)
+  const [typed, setTyped] = useState(false)
+  const finishTyping = useCallback(() => setTyped(true), [])
+  const startupBlocking = !useStartupExperience(startupReady, isDesktop(), typed)
   return (
     <LocaleProvider>
-      <LauncherApp />
+      {stage === 'interface' && (
+        <LauncherApp
+          startupReady={startupReady}
+          setStartupReady={setStartupReady}
+          startupBlocking={startupBlocking}
+        />
+      )}
+      {startupBlocking && (
+        <StartupScreen stage={stage} ready={startupReady} onTyped={finishTyping} />
+      )}
     </LocaleProvider>
   )
 }

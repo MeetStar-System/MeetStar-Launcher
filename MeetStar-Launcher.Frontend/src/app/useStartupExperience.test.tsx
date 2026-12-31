@@ -2,12 +2,12 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { notifyStartupReady } from '../api/bridge'
-import { isMainWindowVisible, onStartupMainShown } from '../api/windowApi'
+import { readStartupStage, onStartupMainShown } from '../api/windowApi'
 import { useStartupExperience } from './useStartupExperience'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../api/bridge', () => ({ notifyStartupReady: vi.fn() }))
-vi.mock('../api/windowApi', () => ({ isMainWindowVisible: vi.fn(), onStartupMainShown: vi.fn() }))
+vi.mock('../api/windowApi', () => ({ readStartupStage: vi.fn(), onStartupMainShown: vi.fn() }))
 
 it('先订阅交接再通知宿主，主窗口显示后保持就绪', async () => {
   let handleShown = () => {}
@@ -17,7 +17,7 @@ it('先订阅交接再通知宿主，主窗口显示后保持就绪', async () =
     return unlisten
   })
   vi.mocked(notifyStartupReady).mockResolvedValue(undefined)
-  vi.mocked(isMainWindowVisible).mockResolvedValue(false)
+  vi.mocked(readStartupStage).mockResolvedValue('waiting')
 
   function TestView() {
     return useStartupExperience(true, true) ? 'visible' : 'waiting'
@@ -37,4 +37,32 @@ it('先订阅交接再通知宿主，主窗口显示后保持就绪', async () =
     await act(async () => root.unmount())
   }
   expect(unlisten).toHaveBeenCalledOnce()
+})
+
+it('名称显示完整后才通知宿主，首屏等待期间保持加载页，丢失交接事件后读取就绪状态', async () => {
+  vi.useFakeTimers()
+  vi.clearAllMocks()
+  vi.mocked(onStartupMainShown).mockResolvedValue(() => {})
+  vi.mocked(readStartupStage).mockResolvedValueOnce('waiting').mockResolvedValueOnce('ready')
+  function Page({ typed }: { typed: boolean }) {
+    return useStartupExperience(true, true, typed) ? 'home' : 'loading'
+  }
+  const node = document.createElement('div')
+  const root = createRoot(node)
+  try {
+    await act(async () => root.render(<Page typed={false} />))
+    expect(notifyStartupReady).not.toHaveBeenCalled()
+    await act(async () => root.render(<Page typed />))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250)
+    })
+    expect(node.textContent).toBe('loading')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250)
+    })
+    expect(node.textContent).toBe('home')
+  } finally {
+    await act(async () => root.unmount())
+    vi.useRealTimers()
+  }
 })

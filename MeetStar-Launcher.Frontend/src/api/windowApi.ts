@@ -17,15 +17,29 @@ export async function previewWindowRadius(radius: number): Promise<void> {
   if (hasHost()) await invokeCommand('window_radius_preview', { radius })
 }
 
-/** 订阅原生加载窗向主窗口的交接，调用方应在通知首屏就绪前建立监听。 */
+/** 订阅网页启动页交接，调用方应在通知首屏就绪前建立监听。 */
 export async function onStartupMainShown(handler: () => void): Promise<() => void> {
   if (!hasHost()) return () => {}
   return currentWindow().listen('startup-mainShown', handler)
 }
 
-/** 主窗口已经显示时返回真，供交接事件丢失时恢复入场。 */
-export async function isMainWindowVisible(): Promise<boolean> {
-  return hasHost() && (await currentWindow().isVisible())
+/** 冷启动阶段，与宿主 Phase 的序列化值一致。 */
+export type StartupStage =
+  'starting' | 'library' | 'plugins' | 'interface' | 'waiting' | 'ready' | 'failed'
+
+/** 显示已绘制的主窗口并返回当前服务阶段，刷新时沿用已有进度。 */
+export function beginStartup(): Promise<StartupStage> {
+  return invokeCommand<StartupStage>('startup_begin')
+}
+
+/** 查询宿主阶段以补足订阅前或丢失的通知。 */
+export function readStartupStage(): Promise<StartupStage> {
+  return invokeCommand<StartupStage>('startup_stage')
+}
+
+/** 订阅宿主加载进度，清理由调用方负责。 */
+export function onStartupStage(handler: (stage: StartupStage) => void): Promise<() => void> {
+  return currentWindow().listen<StartupStage>('startup-stage', (event) => handler(event.payload))
 }
 
 export async function minimizeWindow(): Promise<void> {
