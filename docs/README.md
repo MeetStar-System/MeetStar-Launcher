@@ -8,6 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [saves-dlc-plan.md](saves-dlc-plan.md) | 存档页面、续玩适配与 DLC 管理实施方案 |
 | [Steamworks 进程隔离](steam-process.md) | Windows 工坊与账号绑定的进程边界 |
 | [使用与登录确认](consent.md) | 首次使用、账号协议与版本更新 |
 | [MSL 启动器设置方案](launcher-settings.md) | 即时保存、官方配置共用开关、独立配置初始化与启动验证 |
