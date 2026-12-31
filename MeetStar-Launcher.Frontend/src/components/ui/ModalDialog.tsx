@@ -9,6 +9,7 @@ interface ModalDialogProps {
   open: boolean
   title: string
   icon?: string
+  symbol?: ReactNode
   tone?: 'default' | 'danger'
   returnFocusRef?: React.RefObject<HTMLElement | null>
   width?: number
@@ -30,6 +31,7 @@ export default function ModalDialog({
   open,
   title,
   icon = 'info-circle',
+  symbol,
   tone = 'default',
   returnFocusRef,
   width,
@@ -97,7 +99,7 @@ export default function ModalDialog({
         >
           <div className="dialog-head">
             <span className="dialog-symbol" aria-hidden="true">
-              <Icon name={icon} size={20} />
+              {symbol ?? <Icon name={icon} size={20} />}
             </span>
             <RadixDialog.Title asChild>
               <h2>{title}</h2>

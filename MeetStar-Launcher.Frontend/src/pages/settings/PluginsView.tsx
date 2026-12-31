@@ -1,3 +1,5 @@
+import DeleteMark from '../../components/ui/DeleteMark'
+import { playDeleteMark } from '../../motion'
 /**
  * 插件管理面板。
  *
@@ -52,6 +54,7 @@ export default function PluginsView() {
   const [invoke, setInvoke] = useState<InvokeState | null>(null)
   const [removal, setRemoval] = useState<{ plugin: InstalledPlugin; open: boolean } | null>(null)
   const [uninstalling, setUninstalling] = useState(false)
+  const deleteMark = useRef<SVGSVGElement>(null)
   const uninstallTrigger = useRef<HTMLButtonElement>(null)
   const invokeTrigger = useRef<HTMLButtonElement>(null)
   const disposed = useRef(false)
@@ -225,6 +228,7 @@ export default function PluginsView() {
     setUninstalling(true)
     try {
       await uninstallPlugin(removal.plugin.id)
+      await playDeleteMark(deleteMark.current)
       closeRemoval()
       await refresh()
     } catch {
@@ -368,7 +372,7 @@ export default function PluginsView() {
 
       <ModalDialog
         open={!!removal?.open}
-        icon="trash"
+        symbol={<DeleteMark ref={deleteMark} />}
         tone="danger"
         title={t('plugins.uninstallTitle')}
         width={400}

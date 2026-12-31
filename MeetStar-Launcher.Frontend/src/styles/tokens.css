@@ -61,6 +61,7 @@
 
   /* 动效：press 是按下反馈，fast 是状态切换，base 是层级切换，
      drawer 是浮层滑入（更长、先慢后极慢落地，带轻微弹簧） */
+  --dur-delete-mark: 1250ms;
   --dur-toast: 620ms;
   --dur-toast-exit: 260ms;
   --dur-toast-mark: 500ms;

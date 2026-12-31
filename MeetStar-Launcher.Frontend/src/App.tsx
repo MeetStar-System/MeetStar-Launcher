@@ -13,6 +13,7 @@ import {
 import { avatarEmail } from './account/avatar'
 import { LocaleProvider, useLocale } from './i18n/react'
 import {
+  playDeleteMark,
   playTipChange,
   revealAppearance,
   useChangeTween,
@@ -36,6 +37,7 @@ import SettingsView, {
   readSettingsSection,
   type SettingsSection,
 } from './pages/settings/SettingsView'
+import DeleteMark from './components/ui/DeleteMark'
 import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
@@ -401,6 +403,7 @@ function LauncherApp({
 
   const [dialogVisible, setDialogVisible] = useState(false)
   const [editing, setEditing] = useState<LauncherApp | null>(null)
+  const deleteMark = useRef<SVGSVGElement>(null)
   const [pendingDelete, setPendingDelete] = useState<LauncherApp | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; app: LauncherApp } | null>(null)
 
@@ -1355,6 +1358,7 @@ function LauncherApp({
     setGameWritePending(true)
     try {
       await removeApp(target.name)
+      await playDeleteMark(deleteMark.current)
       setApps((current) => current.filter((item) => item.name !== target.name))
       if (selectedName === target.name) {
         setSelectedName(null)
@@ -2051,7 +2055,7 @@ function LauncherApp({
       <ModalDialog
         open={pendingDelete !== null}
         title={t('dialog.remove.title')}
-        icon="trash"
+        symbol={<DeleteMark ref={deleteMark} />}
         tone="danger"
         width={380}
         onClose={() => {

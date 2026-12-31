@@ -40,6 +40,7 @@ function applySpeed(next: MotionSpeed): void {
   const tokens = [
     '--stagger',
     ...[
+      'delete-mark',
       'toast',
       'toast-exit',
       'toast-mark',
@@ -91,6 +92,7 @@ export function setMotionSpeed(next: MotionSpeed): void {
 export function durations(): Record<string, number> {
   if (cachedDuration) return cachedDuration
   const fallback: Record<string, number> = {
+    'delete-mark': 1250,
     toast: 620,
     'toast-exit': 260,
     'toast-mark': 500,
@@ -110,6 +112,7 @@ export function durations(): Record<string, number> {
     const read = (name: string): number =>
       durationMs(style.getPropertyValue(`--dur-${name}`), fallback[name] ?? 170)
     cachedDuration = {
+      'delete-mark': read('delete-mark'),
       toast: read('toast'),
       'toast-exit': read('toast-exit'),
       'toast-mark': read('toast-mark'),
@@ -2123,4 +2126,53 @@ export function useSliderMotion(percent: number) {
     })
   }
   return { track, start, move, release }
+}
+
+/** 播放删除成功图标，完成后调用方关闭弹窗。动效关闭时立即返回。 */
+export async function playDeleteMark(mark: SVGSVGElement | null): Promise<void> {
+  if (!mark?.animate || prefersReducedMotion()) return
+  const lid = mark.querySelector('[data-delete-lid]')
+  const paper = mark.querySelector('[data-delete-paper]')
+  const bin = mark.querySelector('[data-delete-bin]')
+  if (!lid || !paper || !bin) return
+  const options = { duration: durations()['delete-mark'], easing: 'linear' }
+  const animations = [
+    lid.animate(
+      [
+        { transform: 'rotate(0deg)', easing: 'cubic-bezier(.3, 1.3, .5, 1)' },
+        { transform: 'rotate(-38deg)', offset: 0.22 },
+        { transform: 'rotate(-38deg)', offset: 0.58, easing: 'ease-in' },
+        { transform: 'rotate(7deg)', offset: 0.74 },
+        { transform: 'rotate(0deg)', offset: 0.86 },
+        { transform: 'rotate(0deg)' },
+      ],
+      options,
+    ),
+    paper.animate(
+      [
+        { opacity: 0, transform: 'translateY(-14px) rotate(-8deg)', offset: 0.14 },
+        {
+          opacity: 1,
+          transform: 'translateY(-12px) rotate(-4deg)',
+          offset: 0.26,
+          easing: 'ease-in',
+        },
+        { opacity: 1, transform: 'translateY(10px)', offset: 0.58 },
+        { opacity: 1, transform: 'translateY(14px)' },
+      ],
+      options,
+    ),
+    bin.animate(
+      [
+        { transform: 'none', offset: 0 },
+        { transform: 'none', offset: 0.72 },
+        { transform: 'scale(1.07, .9)', offset: 0.8 },
+        { transform: 'scale(.97, 1.04)', offset: 0.9 },
+        { transform: 'none', offset: 1 },
+      ],
+      options,
+    ),
+  ]
+  // 切页移除节点时，动画取消也应释放等待中的删除流程。
+  await Promise.allSettled(animations.map((animation) => animation.finished))
 }
