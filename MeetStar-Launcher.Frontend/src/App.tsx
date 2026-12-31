@@ -14,6 +14,8 @@ import { avatarEmail } from './account/avatar'
 import { LocaleProvider, useLocale } from './i18n/react'
 import {
   playDeleteMark,
+  playEnter,
+  prefersReducedMotion,
   playDialogAction,
   playTipChange,
   revealAppearance,
@@ -121,6 +123,15 @@ import HomeMark from './pages/home/HomeMark'
 type LaunchEvent = { name: string; at: number }
 
 type NavigationEntry = { view: View }
+
+// 续玩目标异步返回，按钮挂载时页面入场动画可能已经结束。
+function enterResumeButton(row: HTMLDivElement | null): (() => void) | undefined {
+  if (!row || prefersReducedMotion()) return
+  const tween = playEnter(row, 'homeAction')
+  return () => {
+    tween.kill()
+  }
+}
 
 function isHomeEntry(entry: NavigationEntry): boolean {
   return entry.view === 'library'
@@ -1446,7 +1457,7 @@ function LauncherApp({
   }
   const resumeSave = canQueryResume && resume && resume.game === resumeGame ? resume.save : null
   const resumeButton = resumeGame && resumeSave && (
-    <div className="home-action-bar home-save-row">
+    <div ref={enterResumeButton} className="home-action-bar home-save-row">
       <Btn
         className="home-resume-btn"
         variant="ghost"
