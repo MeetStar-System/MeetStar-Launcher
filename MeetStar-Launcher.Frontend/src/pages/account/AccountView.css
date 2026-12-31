@@ -237,21 +237,19 @@
   gap: 24px;
   padding: 0 6px 16px;
 }
-.profile,
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
 .profile-text {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  flex: 1;
+  min-width: 0;
   gap: 4px;
   overflow-wrap: anywhere;
-}
-.profile {
-  gap: 12px;
-  padding-bottom: 4px;
-}
-.profile-text {
-  max-width: 100%;
 }
 .profile-name {
   font-size: 18px;
@@ -266,11 +264,6 @@
   color: var(--accent-text);
 }
 
-.account-profile .btn-sm {
-  height: 30px;
-  padding: 0 13px;
-  font-size: 13px;
-}
 .account-profile .row-sub:has(.binding-status) {
   display: flex;
   align-items: center;
@@ -296,15 +289,6 @@
   }
   .account-profile {
     gap: 16px;
-  }
-  .profile {
-    flex-direction: row;
-    padding: 0 4px;
-  }
-  .profile-text {
-    align-items: flex-start;
-    text-align: left;
-    min-width: 0;
   }
 }
 .section-label {
@@ -577,12 +561,21 @@
   :root:not([data-motion-off]) {
     & .auth-input > svg,
     & .auth-input .icon-btn > svg,
+    & .account-profile .icon-action > svg,
     & .account-profile .brand-glyph,
     & .account-profile .row-button > svg:not(.icon-spin),
     & .account-profile .profile .avatar {
       transition:
         transform var(--dur-enter) var(--ease-spring),
         color var(--dur-enter) var(--ease-swift);
+    }
+
+    & .account-profile .profile .icon-action:is(:hover, :focus-visible) > svg {
+      transform: translateX(3px);
+    }
+
+    & .account-profile .row .icon-action:is(:hover, :focus-visible) > svg {
+      transform: rotate(-15deg) scale(1.12);
     }
 
     & .auth-input:focus-within > svg {

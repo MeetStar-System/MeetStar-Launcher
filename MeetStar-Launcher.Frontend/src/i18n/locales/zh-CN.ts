@@ -811,8 +811,8 @@ export default {
       title: '第三方绑定',
       linked: '已绑定',
       unlinked: '未绑定',
-      bind: '绑定',
-      unbind: '解绑',
+      bind: '绑定 {platform}',
+      unbind: '解绑 {platform}',
       steamGame: '使用：',
     },
     newsletter: {
@@ -822,7 +822,7 @@ export default {
       unsubscribed: '未订阅',
     },
     legal: {
-      title: '协议与账户',
+      title: '协议',
       eula: '用户协议',
       version: '版本 {version}',
       empty: '未获取到协议正文。',

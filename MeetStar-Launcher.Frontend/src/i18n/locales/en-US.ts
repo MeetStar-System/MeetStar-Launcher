@@ -838,8 +838,8 @@ export default {
       title: 'Platform links',
       linked: 'Linked',
       unlinked: 'Not linked',
-      bind: 'Link',
-      unbind: 'Unlink',
+      bind: 'Link {platform}',
+      unbind: 'Unlink {platform}',
       steamGame: 'Use:',
     },
     newsletter: {
@@ -849,7 +849,7 @@ export default {
       unsubscribed: 'Not subscribed',
     },
     legal: {
-      title: 'Agreements & account',
+      title: 'Agreements',
       eula: 'Terms of Service',
       version: 'Version {version}',
       empty: 'Could not load the agreement text.',

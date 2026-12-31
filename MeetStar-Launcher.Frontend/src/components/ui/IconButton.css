@@ -1,0 +1,20 @@
+.icon-action {
+  width: var(--h-control);
+  height: var(--h-control);
+  color: var(--ink-2);
+}
+
+.icon-action:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.icon-action:is(:hover, :focus-visible) {
+  background: var(--face-hover);
+  color: var(--accent-text);
+}
+
+.icon-action.danger:is(:hover, :focus-visible) {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}

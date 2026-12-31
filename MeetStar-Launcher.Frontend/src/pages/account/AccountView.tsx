@@ -46,6 +46,7 @@ import EulaDocument from '../../components/EulaDocument'
 import { avatarEmail } from '../../account/avatar'
 import Avatar from '../../components/ui/Avatar'
 import Icon from '../../components/ui/Icon'
+import IconButton from '../../components/ui/IconButton'
 import { notify } from '../../components/ui/toast'
 import './AccountView.css'
 
@@ -699,6 +700,13 @@ export default function AccountView({
                   {profile?.country && ` · ${profile.country}`}
                 </span>
               </div>
+              <IconButton
+                icon="logout"
+                label={t('account.actions.signOut')}
+                danger
+                disabled={busy}
+                onClick={() => void doSignOut()}
+              />
             </div>
 
             <section className="account-section">
@@ -732,25 +740,18 @@ export default function AccountView({
                           )}
                         </div>
                       </div>
-                      {item.linked ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          disabled={busy}
-                          onClick={() => void doUnbind(item.platform)}
-                        >
-                          {t('account.bindings.unbind')}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          disabled={busy || bindBlocked(item.platform)}
-                          onClick={() => void doBind(item.platform)}
-                        >
-                          {t('account.bindings.bind')}
-                        </button>
-                      )}
+                      <IconButton
+                        icon={item.linked ? 'link-off' : 'link'}
+                        label={t(
+                          item.linked ? 'account.bindings.unbind' : 'account.bindings.bind',
+                          { platform: PLATFORM_LABELS[item.platform] },
+                        )}
+                        danger={item.linked}
+                        disabled={busy || (!item.linked && bindBlocked(item.platform))}
+                        onClick={() =>
+                          void (item.linked ? doUnbind(item.platform) : doBind(item.platform))
+                        }
+                      />
                     </div>
 
                     {item.platform === 'steam' && !item.linked && steamGames.length > 0 && (
@@ -825,19 +826,6 @@ export default function AccountView({
                   ) : (
                     <Icon name="chevron-right" size={13} />
                   )}
-                </button>
-                <button
-                  type="button"
-                  className="row row-button"
-                  disabled={busy}
-                  onClick={() => void doSignOut()}
-                >
-                  <span className="brand-glyph">
-                    <Icon name="logout" size={19} />
-                  </span>
-                  <span className="row-body">
-                    <span className="row-title">{t('account.actions.signOut')}</span>
-                  </span>
                 </button>
               </div>
             </section>
