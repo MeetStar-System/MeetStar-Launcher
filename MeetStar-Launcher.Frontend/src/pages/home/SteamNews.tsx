@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppLocale } from '../../i18n'
 import { useLocale } from '../../i18n/react'
 import { useForceMountPresence, useNewsTurn } from '../../motion'
+import Btn from '../../components/ui/Btn'
 import { Skeleton } from '../../components/ui/Skeleton'
 import Icon from '../../components/ui/Icon'
 import { notify } from '../../components/ui/toast'
@@ -33,7 +34,7 @@ function readNewsHistory(): string[] {
   return []
 }
 
-/** 展示当前游戏的 Steam 资讯，读取失败时沿用现有错误提示。 */
+/** 展示当前游戏的 Steam 资讯，没有可展示的公告时区分加载、失败与空列表。 */
 export default function SteamNews({
   apps,
   selected,
@@ -49,6 +50,8 @@ export default function SteamNews({
   const [byLocale, setByLocale] = useState<Partial<Record<AppLocale, Map<string, NewsItem[]>>>>({})
   const byGame = byLocale[locale]
   const [pendingNews, setPendingNews] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [expanded, setExpanded] = useState(readNewsExpanded)
   const [hidden, attachNews] = useForceMountPresence(expanded, 'disclosure')
   const toggleLabel = t(expanded ? 'home.collapseNews' : 'home.expandNews')
@@ -76,6 +79,7 @@ export default function SteamNews({
     if (preferred > 0) games.unshift(...games.splice(preferred, 1))
     async function refresh() {
       setPendingNews(true)
+      let hasFailure = false
       const pending = games.values()
       function remember(name: string, items: NewsItem[]) {
         setByLocale((previous) => ({
@@ -93,7 +97,10 @@ export default function SteamNews({
             if (stale) return
             const code = error instanceof IpcError ? error.code : null
             if (code === 'APP_NOT_FOUND') remember(game.name, [])
-            else if (code !== 'STEAM_NEWS_UNAVAILABLE') console.warn('Steam News', error)
+            else {
+              hasFailure = true
+              if (code !== 'STEAM_NEWS_UNAVAILABLE') console.warn('Steam News', error)
+            }
           }
         }
       }
@@ -101,6 +108,7 @@ export default function SteamNews({
       await Promise.all([worker(), worker()])
       if (!stale) {
         setNow(Date.now())
+        setFailed(hasFailure)
         setPendingNews(false)
       }
       if (!stale) timer = window.setTimeout(refresh, 30 * 60 * 1000)
@@ -110,7 +118,7 @@ export default function SteamNews({
       stale = true
       window.clearTimeout(timer)
     }
-  }, [apps, selected, lastPlayed, locale])
+  }, [apps, selected, lastPlayed, locale, attempt])
   const groups = [...(byGame ?? [])]
     .filter(
       ([name, items]) =>
@@ -126,9 +134,10 @@ export default function SteamNews({
   const { cardRef, previous, begin, cancel } = useNewsTurn(
     expanded,
     index - start,
-    visible && (loading || groups.length > 0),
+    visible && apps.length > 0,
     groups.length > 0,
   )
+  if (!apps.length) return null
   if (!groups.length)
     return loading ? (
       <section
@@ -139,7 +148,17 @@ export default function SteamNews({
       >
         <Skeleton shape="text" width="80%" />
       </section>
-    ) : null
+    ) : (
+      <section ref={cardRef} className="steam-news news-status">
+        <span role="status">{t(failed ? 'home.newsFailed' : 'home.newsEmpty')}</span>
+        {failed && (
+          <Btn size="sm" onClick={() => setAttempt((value) => value + 1)}>
+            <Icon name="refresh" size={16} />
+            {t('home.retryNews')}
+          </Btn>
+        )}
+      </section>
+    )
   const [name, items] = groups[index]
   const pages = groups.filter(([game]) => game === name || game === previous)
   function turn(step: number) {

@@ -2,7 +2,7 @@
 //!
 //! Steam 公告只在读取游戏路径时持有库锁。网络请求与系统浏览器调用在锁外执行。
 
-/// 读取库内游戏的公告。未安装时返回空列表，读取失败时由前端隐藏资讯。
+/// 读取库内游戏的公告。未安装时返回空列表，请求失败且无缓存时由前端提供重试。
 #[tauri::command]
 pub async fn steam_news(
     app: tauri::AppHandle,
@@ -18,7 +18,14 @@ pub async fn steam_news(
                 .map(|item| item.executable_path.clone())
                 .ok_or_else(|| format!("APP_NOT_FOUND: {name}"))
         })?;
-        crate::domain::news::load(&path, locale.as_deref())
+        let cache_dir = app
+            .path()
+            .app_cache_dir()
+            .map_err(|error| {
+                crate::logging::warn("news", &error.to_string());
+            })
+            .ok();
+        crate::domain::news::load(&path, locale.as_deref(), cache_dir.as_deref())
             .map_err(|e| format!("STEAM_NEWS_UNAVAILABLE: {e}"))
     })
     .await

@@ -8,7 +8,7 @@ import { writeSelectedGame } from './games/selected-game'
 import { writeBackground } from './appearance/wallpaper'
 import { introFor } from './pages/home/game-intros'
 import { toContentLocale } from './i18n/content-locale'
-import { currentLocale } from './i18n'
+import { currentLocale, translate } from './i18n'
 
 beforeEach(() => {
   rememberConsent('launcher')
@@ -813,7 +813,43 @@ it('首页资讯默认显示最近启动的游戏，收起时可用滚轮翻页�
   }
 })
 
-it('资讯未返回时保留占位，空列表返回后移除', async () => {
+it('资讯请求失败可重试，重试期间显示占位，成功后恢复公告', async () => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  const news = await import('./api/news')
+  const { IpcError } = await import('./api/bridge')
+  const spy = vi
+    .spyOn(news, 'loadNews')
+    .mockRejectedValue(new IpcError('STEAM_NEWS_UNAVAILABLE', 'offline'))
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    expect(container.querySelector('.news-status')?.textContent).toContain(
+      translate(currentLocale(), 'home.newsFailed'),
+    )
+    let finish!: () => void
+    spy.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve([{ gid: '33', title: '恢复公告', date: 1, image: null }])
+      }),
+    )
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.news-status button')!.click(),
+    )
+    expect(container.querySelector('.news-loading')).not.toBeNull()
+    await act(async () => finish())
+    expect(container.querySelector('.news-summary')?.textContent).toContain('恢复公告')
+  } finally {
+    spy.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('资讯未返回时保留占位，空列表与请求失败分别展示', async () => {
   installMockHost()
   writeSelectedGame('Hearts of Iron IV')
   const news = await import('./api/news')
@@ -831,7 +867,10 @@ it('资讯未返回时保留占位，空列表返回后移除', async () => {
     expect(container.querySelector('.game-settings-btn')).not.toBeNull()
     expect(container.querySelector('.home-launch-key')).toBeNull()
     await act(async () => finish([]))
-    expect(container.querySelector('.steam-news')).toBeNull()
+    expect(container.querySelector('.news-status')?.textContent).toContain(
+      translate(currentLocale(), 'home.newsEmpty'),
+    )
+    expect(container.querySelector('.news-status button')).toBeNull()
   } finally {
     spy.mockRestore()
     await act(async () => root.unmount())

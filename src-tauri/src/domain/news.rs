@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     io::Read,
+    path::Path,
     sync::{LazyLock, Mutex},
     time::{Duration, Instant},
 };
@@ -226,17 +227,123 @@ fn news_client() -> Result<Client, String> {
         .map_err(|e| e.to_string())
 }
 
-/// 未匹配到 Steam 安装时返回空列表。刷新失败时优先返回旧缓存，无缓存时上报错误。
-pub fn load(executable_path: &str, locale: Option<&str>) -> Result<Vec<Item>, String> {
+// 磁盘只存摘要，原文地址仍由宿主根据数字 ID 和来源拼接。
+#[derive(Serialize, Deserialize)]
+struct Summary {
+    gid: String,
+    title: String,
+    date: u64,
+    store: bool,
+}
+
+fn read_summaries(file: &Path, app_id: u32) -> Result<Vec<Item>, String> {
+    let input = std::fs::File::open(file).map_err(|e| e.to_string())?;
+    let summaries: Vec<Summary> =
+        serde_json::from_reader(input.take(1024 * 1024)).map_err(|e| e.to_string())?;
+    if summaries.is_empty()
+        || summaries.len() > 2
+        || summaries
+            .iter()
+            .any(|s| s.gid.parse::<u64>().is_err() || s.title.trim().is_empty())
+    {
+        return Err("公告缓存格式错误".into());
+    }
+    Ok(summaries
+        .into_iter()
+        .map(|s| Item {
+            gid: s.gid,
+            title: s.title,
+            date: s.date,
+            image: None,
+            store_app_id: s.store.then_some(app_id),
+        })
+        .collect())
+}
+
+fn refresh(
+    key: (u32, bool),
+    cache_dir: Option<&Path>,
+    request: impl FnOnce() -> Result<Vec<Item>, String>,
+) -> Result<Vec<Item>, String> {
+    let (app_id, chinese) = key;
+    let Some(dir) = cache_dir else {
+        return request();
+    };
+    let file = dir
+        .join("news")
+        .join(format!("{app_id}-{}.json", store_language(chinese)));
+    match request() {
+        Ok(items) => {
+            let summaries: Vec<_> = items
+                .iter()
+                .map(|item| Summary {
+                    gid: item.gid.clone(),
+                    title: item.title.clone(),
+                    date: item.date,
+                    store: item.store_app_id.is_some(),
+                })
+                .collect();
+            let saved = if summaries.is_empty() {
+                match std::fs::remove_file(&file) {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    result => result,
+                }
+            } else {
+                serde_json::to_vec(&summaries)
+                    .map_err(std::io::Error::other)
+                    .and_then(|bytes| super::mods::atomic_write(&file, &bytes))
+            };
+            if let Err(e) = saved {
+                crate::logging::warn("news", &format!("写入公告缓存失败：{e}"));
+            }
+            Ok(items)
+        }
+        Err(error) => {
+            // 已加载的公告还带有配图，交给外层缓存优先复用。
+            if CACHE
+                .lock()
+                .map_err(|e| e.to_string())?
+                .get(&key)
+                .is_some_and(|entry| !entry.items.is_empty())
+                || !file.exists()
+            {
+                return Err(error);
+            }
+            match read_summaries(&file, app_id) {
+                Ok(items) => {
+                    crate::logging::warn("news", &format!("使用本地公告：{error}"));
+                    Ok(items)
+                }
+                Err(e) => {
+                    crate::logging::warn("news", &format!("读取公告缓存失败：{e}"));
+                    Err(error)
+                }
+            }
+        }
+    }
+}
+
+/// 未匹配 Steam 安装时返回空列表。两个来源均失败且没有可用缓存时由页面提示重试。
+pub fn load(
+    executable_path: &str,
+    locale: Option<&str>,
+    cache_dir: Option<&Path>,
+) -> Result<Vec<Item>, String> {
     let app_id = super::steam::resolve_app_id(executable_path);
     if app_id == 0 {
         return Ok(vec![]);
     }
     let chinese = is_chinese(locale);
-    cached((app_id, chinese), || {
-        fetch_store(&news_client()?, app_id, chinese)
+    let key = (app_id, chinese);
+    cached(key, || {
+        refresh(key, cache_dir, || {
+            let client = news_client()?;
+            fetch_store(&client, app_id, chinese).or_else(|error| {
+                crate::logging::warn("news", &error);
+                fetch_legacy(&client, app_id)
+            })
+        })
     })
-    .or_else(|_| cached((app_id, chinese), || fetch_legacy(&news_client()?, app_id)))
 }
 
 fn cached(
@@ -270,7 +377,11 @@ fn cached(
         }
         Err(e) => {
             crate::logging::warn("news", &e);
-            cache()?.get(&key).map(|entry| entry.items.clone()).ok_or(e)
+            cache()?
+                .get(&key)
+                .filter(|entry| !entry.items.is_empty())
+                .map(|entry| entry.items.clone())
+                .ok_or(e)
         }
     }
 }
@@ -354,7 +465,7 @@ mod tests {
     }
     #[test]
     fn unknown_game_and_announcement() {
-        assert!(load("", None).unwrap().is_empty());
+        assert!(load("", None, None).unwrap().is_empty());
         assert!(open("https://example.com", None).is_err());
         assert!(open("1", None).is_err());
     }
@@ -379,6 +490,34 @@ mod tests {
         );
         assert!(article_url("81", Some("en-US")).is_err());
         CACHE.lock().unwrap().remove(&key);
+    }
+
+    #[test]
+    fn disk_cache_restores_links_and_respects_empty_results() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = (424242, true);
+        let path = Some(dir.path());
+        let offline = || Err("offline".to_string());
+        refresh(key, path, || {
+            Ok(vec![Item {
+                gid: "934".into(),
+                title: "公告".into(),
+                date: 1,
+                image: Some("image".into()),
+                store_app_id: Some(key.0),
+            }])
+        })
+        .unwrap();
+        assert!(refresh((key.0, false), path, offline).is_err());
+        let restored = cached(key, || refresh(key, path, offline)).unwrap();
+        assert_eq!(restored[0].title, "公告");
+        assert!(restored[0].image.is_none());
+        assert!(article_url("934", Some("zh-CN"))
+            .unwrap()
+            .contains("/424242/view/934"));
+        CACHE.lock().unwrap().remove(&key);
+        refresh(key, path, || Ok(vec![])).unwrap();
+        assert!(refresh(key, path, offline).is_err());
     }
 
     #[test]

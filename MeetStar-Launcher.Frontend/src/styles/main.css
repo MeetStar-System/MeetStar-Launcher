@@ -1552,6 +1552,15 @@ html[data-material='acrylic']
 .window:has(> .drawer-root.open) .home-links {
   visibility: hidden;
 }
+.news-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: 54px;
+  padding-inline: var(--sp-3);
+  font-size: var(--fs-sm);
+}
 .news-loading {
   display: grid;
   align-items: center;
