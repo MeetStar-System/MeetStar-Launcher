@@ -19,7 +19,9 @@ import { SUPPORTED_LOCALES, isAppLocale, translate } from '../../i18n'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import DropdownContent from '../../components/ui/DropdownContent'
 import { projectOpen, teamLogins, type TeamLogin } from '../../api/gamePreferences'
-import { Skeleton } from '../../components/ui/Skeleton'
+import ModalDialog from '../../components/ui/ModalDialog'
+import LoadingBar from '../../components/ui/LoadingBar'
+import { SkeletonGroup, Skeleton } from '../../components/ui/Skeleton'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import Input from '../../components/ui/Input'
@@ -291,6 +293,104 @@ export function readSettingsSection(): SettingsSection {
     // 存储不可用时停在默认分区
   }
   return 'theme'
+}
+
+const previewTones = ['success', 'info', 'error'] as const
+const previewDialogs = ['confirm', 'danger', 'loading'] as const
+
+function ComponentPreviews() {
+  const { t } = useLocale()
+  const [dialog, setDialog] = useState<(typeof previewDialogs)[number]>('confirm')
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const danger = dialog === 'danger'
+
+  function previewToast(tone: (typeof previewTones)[number]) {
+    notify(t('release.developer.' + tone + 'Message'), { tone, dismissible: tone !== 'success' })
+  }
+
+  return (
+    <>
+      <div className="set-row component-previews">
+        <div className="set-copy">
+          <h3>{t('release.developer.notifications')}</h3>
+        </div>
+        <div className="set-control set-actions">
+          {previewTones.map((tone) => (
+            <Btn key={tone} onClick={() => previewToast(tone)}>
+              {t('release.developer.' + tone)}
+            </Btn>
+          ))}
+          <Btn
+            onClick={() =>
+              notify(t('release.developer.undoMessage'), { undo: () => Promise.resolve() })
+            }
+          >
+            {t('release.developer.undo')}
+          </Btn>
+          <Btn onClick={() => previewTones.forEach(previewToast)}>
+            {t('release.developer.stack')}
+          </Btn>
+        </div>
+      </div>
+      <div className="set-row component-previews">
+        <div className="set-copy">
+          <h3>{t('release.developer.dialogs')}</h3>
+        </div>
+        <div className="set-control set-actions">
+          {previewDialogs.map((kind) => (
+            <Btn
+              key={kind}
+              onClick={(event) => {
+                trigger.current = event.currentTarget
+                setDialog(kind)
+                setOpen(true)
+              }}
+            >
+              {t('release.developer.' + kind)}
+            </Btn>
+          ))}
+        </div>
+      </div>
+      <ModalDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        originRef={trigger}
+        title={t('release.developer.' + dialog)}
+        tone={danger ? 'danger' : 'default'}
+        icon={danger ? 'trash' : 'info-circle'}
+        footer={
+          <>
+            <Btn data-dialog-cancel onClick={() => setOpen(false)}>
+              {t(dialog === 'loading' ? 'common.close' : 'common.cancel')}
+            </Btn>
+            {dialog !== 'loading' && (
+              <Btn
+                variant={danger ? 'danger' : 'primary'}
+                onClick={() => {
+                  setOpen(false)
+                  notify(t('release.developer.confirmed'))
+                }}
+              >
+                {t(danger ? 'common.delete' : 'common.confirm')}
+              </Btn>
+            )}
+          </>
+        }
+      >
+        {dialog === 'loading' ? (
+          <>
+            <LoadingBar label={t('common.loading')} width={320} />
+            <SkeletonGroup shapes={['line', 'line', 'line']} aria-busy="true" />
+          </>
+        ) : (
+          <p>
+            {t(danger ? 'release.developer.dangerMessage' : 'release.developer.confirmMessage')}
+          </p>
+        )}
+      </ModalDialog>
+    </>
+  )
 }
 
 export default function SettingsView(props: SettingsViewProps) {
@@ -872,6 +972,7 @@ export default function SettingsView(props: SettingsViewProps) {
                     </div>
                   </div>
                 )}
+                {props.developerMode && <ComponentPreviews />}
               </div>
             )}
             {section === 'games' && (

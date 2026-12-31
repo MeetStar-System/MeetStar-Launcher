@@ -407,6 +407,11 @@ html[data-material='frosted'] .settings {
   gap: 10px;
 }
 
+.component-previews,
+.component-previews .set-actions {
+  flex-wrap: wrap;
+}
+
 .set-count {
   font-size: var(--fs-meta);
   color: var(--ink-3);

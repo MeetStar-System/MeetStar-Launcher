@@ -455,6 +455,25 @@ export default {
     startupNotice: 'Current build: {channel} ({version})',
     startupCaution: 'This build is intended for testing and may contain unresolved issues.',
     developer: {
+      notifications: 'Notification previews',
+      dialogs: 'Dialog previews',
+      success: 'Success',
+      info: 'Info',
+      error: 'Error',
+      undo: 'With undo',
+      stack: 'Stack three',
+      confirm: 'Confirm action',
+      danger: 'Confirm deletion',
+      loading: 'Loading state',
+      successMessage: 'Test notification sent.',
+      infoMessage: 'Hover over this notification to pause the countdown.',
+      errorMessage:
+        'Simulated error: Could not read the file. Check folder permissions and try again.',
+      undoMessage: 'Sample item removed.',
+      confirmMessage: 'Confirm to close the dialog and show a success notification.',
+      dangerMessage:
+        'Delete the sample item? This preview only demonstrates the confirmation step.',
+      confirmed: 'Preview action confirmed.',
       title: 'Debug mode',
       description:
         'Show debug tools and live logs. Supported games follow this setting by default.',
