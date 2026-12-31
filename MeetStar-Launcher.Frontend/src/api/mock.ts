@@ -568,6 +568,44 @@ function mockPaths(params: Record<string, unknown> | null): ModPaths {
 }
 
 const stellarisHandlers = createModHandlers('Stellaris')
+const saveLibraries = new Map<string, import('./gameSaves').SaveLibrary>()
+function mockSaveLibrary(name: string): import('./gameSaves').SaveLibrary {
+  const cached = saveLibraries.get(name)
+  if (cached) return cached
+  const library: import('./gameSaves').SaveLibrary = {
+    directory: 'Documents / save games',
+    isCustom: false,
+    files:
+      name === 'Hearts of Iron IV'
+        ? [
+            {
+              name: 'campaign.hoi4',
+              saveType: 'manual',
+              revision: 'demo-1',
+              modifiedAt: Date.now(),
+              bytes: 34720000,
+            },
+          ]
+        : [],
+    backups: [],
+    cloudStatus: 'ready',
+    cloud:
+      name === 'Hearts of Iron IV'
+        ? [
+            {
+              name: 'autosave.hoi4',
+              revision: 'cloud-1',
+              modifiedAt: Date.now(),
+              bytes: 16500000,
+              saveType: 'auto',
+            },
+          ]
+        : [],
+  }
+  saveLibraries.set(name, library)
+  return library
+}
+
 const demoOptions = new Map<string, import('./gameOptions').GameOptions>()
 const citiesHandlers = createModHandlers('Cities_Skylines')
 const eu4Handlers = createModHandlers('Europa Universalis IV')
@@ -686,36 +724,43 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     return result
   },
   running_apps: () => [],
-  game_saves: (params) => ({
-    directory: 'Documents / save games',
-    isCustom: false,
-    files:
-      params?.name === 'Hearts of Iron IV'
-        ? [
-            {
-              name: 'campaign.hoi4',
-              saveType: 'manual',
-              revision: 'demo-1',
-              modifiedAt: Date.now(),
-              bytes: 34720000,
-            },
-          ]
-        : [],
-    backups: [],
-    cloudStatus: 'ready',
-    cloud:
-      params?.name === 'Hearts of Iron IV'
-        ? [
-            {
-              name: 'autosave.hoi4',
-              revision: 'cloud-1',
-              modifiedAt: Date.now(),
-              bytes: 16500000,
-              saveType: 'auto',
-            },
-          ]
-        : [],
-  }),
+  game_saves: (params) => structuredClone(mockSaveLibrary(String(params?.name))),
+  game_saves_batch: (params) => {
+    const library = mockSaveLibrary(String(params?.name))
+    const operation = params?.operation
+    const source = ['recycle', 'restore', 'exportBackup'].includes(String(operation))
+      ? library.backups
+      : ['copyCloud', 'exportCloud'].includes(String(operation))
+        ? (library.cloud ?? [])
+        : library.files
+    const targets = params?.files as { file: string; revision: string }[]
+    const failures: { file: string; code: string }[] = []
+    for (const target of targets) {
+      const index = source.findIndex(
+        (file) => file.name === target.file && file.revision === target.revision,
+      )
+      if (index < 0) {
+        failures.push({ file: target.file, code: 'SAVE_CHANGED' })
+        continue
+      }
+      if (
+        operation === 'backup' ||
+        operation === 'delete' ||
+        operation === 'restore' ||
+        operation === 'copyCloud'
+      ) {
+        const destination = source === library.files ? library.backups : library.files
+        const original = source[index]
+        let name = original.name
+        let n = 1
+        while (destination.some((file) => file.name === name))
+          name = original.name.replace(/(\.[^.]+)$/, ' (' + n++ + ')$1')
+        destination.unshift({ ...original, name, revision: crypto.randomUUID() })
+      }
+      if (operation === 'recycle' || operation === 'delete') source.splice(index, 1)
+    }
+    return { succeeded: targets.length - failures.length, failures }
+  },
   game_resume_target: (params) =>
     params?.name === 'Hearts of Iron IV'
       ? {

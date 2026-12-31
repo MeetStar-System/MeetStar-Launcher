@@ -225,3 +225,22 @@
     max-height: 13rem;
   }
 }
+
+.saves-check-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
+  padding-inline-start: var(--sp-2);
+}
+.save-selection {
+  max-height: 25vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-sm);
+  padding-inline-start: var(--sp-4);
+}
+.saves-detail .save-heading {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}

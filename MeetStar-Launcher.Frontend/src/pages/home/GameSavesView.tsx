@@ -1,6 +1,14 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useState } from 'react'
 import Icon from '../../components/ui/Icon'
-import { gameSaves, type ResumeSave, type SaveFile, type SaveLibrary } from '../../api/gameSaves'
+import Checkbox from '../../components/ui/Checkbox'
+import {
+  batchSaves,
+  type SaveBatchOperation,
+  gameSaves,
+  type ResumeSave,
+  type SaveFile,
+  type SaveLibrary,
+} from '../../api/gameSaves'
 import { IpcError } from '../../api/ipc'
 import IconButton from '../../components/ui/IconButton'
 import Btn from '../../components/ui/Btn'
@@ -47,10 +55,26 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
     stem: string
   }>()
   const [stem, setStem] = useState('')
+  const [batch, setBatch] = useState(false)
+  const [marked, setMarked] = useState(new Set<string>())
+  const [failures, setFailures] = useState<{ file: string; code: string }[]>([])
+  const [pending, setPending] = useState<SaveFile[]>([])
+  function clearSelection() {
+    setMarked(new Set())
+    setFailures([])
+  }
+  function toggle(file: SaveFile) {
+    setMarked((previous) => {
+      const next = new Set(previous)
+      if (!next.delete(file.revision)) next.add(file.revision)
+      return next
+    })
+  }
   const [selectedName, setSelectedName] = useState('')
   const [refresh, setRefresh] = useState({ manual: false })
   const [refreshing, setRefreshing] = useState(false)
   function refreshList() {
+    clearSelection()
     setBusy(true)
     setRefreshing(true)
     setRefresh({ manual: true })
@@ -135,6 +159,35 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
     }
   }
 
+  async function runBatch(operation: SaveBatchOperation, targets: SaveFile[]) {
+    if (busy || !targets.length) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await batchSaves(name, operation, targets)
+      if (!result) return
+      setPending([])
+      const failed = new Set(result.failures.map((item) => item.file))
+      setMarked(
+        new Set(targets.filter((file) => failed.has(file.name)).map((file) => file.revision)),
+      )
+      setFailures(result.failures)
+      const message = t(failed.size ? 'saves.partial' : 'saves.batchDone', {
+        count: result.succeeded,
+        failed: failed.size,
+      })
+      notify(message, { tone: failed.size ? 'error' : 'success' })
+      if (!batch && failed.size) setError(errorCodeToKey(result.failures[0].code) ?? 'error.saveIo')
+      if (result.succeeded) setRefresh({ manual: false })
+    } catch (reason) {
+      setPending([])
+      setError(errorKey(reason))
+      notify(t(errorKey(reason)), { tone: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function isResume(file: SaveFile): boolean {
     return (
       source === 'local' &&
@@ -169,6 +222,9 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
     if (cloud) return 'saves.cloudEmpty'
     return showBackups ? 'saves.noBackups' : 'saves.empty'
   }
+  const checked = visible.filter((file) => marked.has(file.revision))
+  const primary = cloud ? 'copyCloud' : showBackups ? 'restore' : 'backup'
+  const exportOperation = cloud ? 'exportCloud' : showBackups ? 'exportBackup' : 'exportLocal'
   const selected = visible.find((file) => file.name === selectedName) ?? visible[0]
   const panel = useEnter<HTMLElement>('page')
   const content = useChangeTween<HTMLDivElement>(source, (el) => playEnter(el, 'page'))
@@ -220,7 +276,8 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                   },
                 ]}
                 onChange={(value) => {
-                  if (source === value) return
+                  if (busy || source === value) return
+                  clearSelection()
                   setSource(value)
                   setFilter('all')
                   setSelectedName('')
@@ -233,12 +290,20 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                   aria-label={t('saves.search')}
                   placeholder={t('saves.search')}
                   value={query}
-                  onChange={(event) => setQuery(event.currentTarget.value)}
+                  disabled={busy}
+                  onChange={(event) => {
+                    clearSelection()
+                    setQuery(event.currentTarget.value)
+                  }}
                 />
                 <Select
                   label={t('saves.type')}
                   value={filter}
-                  onChange={setFilter}
+                  disabled={busy}
+                  onChange={(value) => {
+                    clearSelection()
+                    setFilter(value)
+                  }}
                   options={['all', 'manual', 'auto', 'unknown'].map((value) => ({
                     value,
                     label: t('saves.' + value),
@@ -256,6 +321,16 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                 />
               </div>
               <div className="saves-filter">
+                <Btn
+                  aria-pressed={batch}
+                  disabled={busy}
+                  onClick={() => {
+                    clearSelection()
+                    setBatch(!batch)
+                  }}
+                >
+                  {t(batch ? 'saves.finish' : 'saves.batch')}
+                </Btn>
                 <IconButton
                   icon="refresh"
                   busy={refreshing}
@@ -264,7 +339,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                   onClick={refreshList}
                 />
                 <Btn
-                  disabled={busy || running}
+                  disabled={busy || running || batch}
                   onClick={() => void perform({ kind: 'import' }, 'saves.imported')}
                 >
                   <Icon name="download" size={17} />
@@ -273,6 +348,15 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
               </div>
             </div>
             <div ref={content} className="saves-content">
+              {batch && failures.length > 0 && (
+                <ul className="save-selection" role="alert">
+                  {failures.map((item) => (
+                    <li key={item.file}>
+                      {item.file} · {t(errorCodeToKey(item.code) ?? 'error.saveIo')}
+                    </li>
+                  ))}
+                </ul>
+              )}
               {error && <p role="alert">{t(error)}</p>}
               {cloud && data.cloudStatus === 'ready' && <p>{t('saves.cloudHint')}</p>}
               {showBackups && <p>{t('saves.restoreHint')}</p>}
@@ -282,14 +366,23 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                   <div className="saves-list" ref={list}>
                     <ul key={source}>
                       {visible.map((file) => (
-                        <li key={file.name}>
+                        <li key={file.name} className={batch ? 'saves-check-row' : undefined}>
+                          {batch && (
+                            <Checkbox
+                              aria-label={file.name}
+                              checked={marked.has(file.revision)}
+                              disabled={busy}
+                              onChange={() => toggle(file)}
+                            />
+                          )}
                           <Btn
                             className="saves-entry"
                             variant="ghost"
-                            aria-pressed={file === selected}
-                            onClick={() => setSelectedName(file.name)}
+                            disabled={batch && busy}
+                            aria-pressed={batch ? marked.has(file.revision) : file === selected}
+                            onClick={() => (batch ? toggle(file) : setSelectedName(file.name))}
                           >
-                            {file === selected && (
+                            {!batch && file === selected && (
                               <span
                                 className="save-marker"
                                 data-layout-key="selection"
@@ -316,117 +409,169 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                                   .join(' · ')}
                               </small>
                             </span>
-                            <Icon name="chevron-right" size={16} />
+                            {!batch && <Icon name="chevron-right" size={16} />}
                           </Btn>
                         </li>
                       ))}
                     </ul>
                   </div>
-                  <article key={source} ref={detail} className="saves-detail" aria-live="polite">
-                    <header className="save-heading">
-                      <span className="save-symbol">
-                        <Icon name={saveIcon(selected)} size={25} />
-                      </span>
-                      <strong>{title(selected)}</strong>
-                    </header>
-                    <dl>
-                      {[
-                        [
-                          t('saves.byName'),
-                          title(selected) !== selected.name ? selected.name : null,
-                        ],
-                        [t('saves.type'), t('saves.' + (selected.saveType ?? 'unknown'))],
-                        [t('saves.country'), selected.country],
-                        [t('saves.gameDate'), selected.date],
-                        [t('saves.version'), selected.version],
-                        [
-                          t(showBackups ? 'saves.backupTime' : 'saves.modified'),
-                          selected.modifiedAt ? date.format(selected.modifiedAt) : null,
-                        ],
-                        [t('saves.bySize'), size(selected.bytes)],
-                      ].map(
-                        ([label, value]) =>
-                          value && (
-                            <div key={label}>
-                              <dt>{label}</dt>
-                              <dd className="selectable">{value}</dd>
-                            </div>
-                          ),
-                      )}
-                    </dl>
-                    {isResume(selected) && resume && onResume && (
-                      <Btn
-                        disabled={running || busy}
-                        variant="primary"
-                        onClick={() => onResume(resume)}
-                      >
-                        <Icon name="player-play-filled" />
-                        {t('saves.resume')}
-                      </Btn>
-                    )}
-                    <div className="saves-filter">
-                      {source === 'local' &&
-                        (['rename', 'duplicate', 'delete'] as const).map((kind) => (
-                          <Btn
-                            key={kind}
-                            size="sm"
-                            disabled={busy || running}
-                            variant="ghost"
-                            onClick={() => {
-                              const base = selected.name
-                                .split('/')
-                                .pop()!
-                                .replace(/\.[^.]+$/, '')
-                              setStem(kind === 'duplicate' ? base + ' (1)' : base)
-                              setError('')
-                              setEdit({ ...target, kind, stem: base })
-                            }}
-                          >
-                            {t('saves.' + kind)}
-                          </Btn>
-                        ))}
-                      <Btn
-                        variant="default"
-                        disabled={busy}
-                        onClick={() =>
-                          void perform({ ...target, kind: 'export', backup: showBackups, cloud })
-                        }
-                      >
-                        {t('saves.export')}
-                      </Btn>
-                      {cloud ? (
+                  {batch ? (
+                    <article className="saves-detail">
+                      <header className="save-heading">
+                        <strong aria-live="polite">
+                          {t('saves.selected', { count: checked.length })}
+                        </strong>
                         <Btn
-                          variant="primary"
-                          disabled={busy || running}
-                          onClick={() =>
-                            void perform({ ...target, kind: 'copyCloud' }, 'saves.copied')
-                          }
-                        >
-                          {t('saves.copyCloud')}
-                        </Btn>
-                      ) : showBackups ? (
-                        <Btn
-                          variant="primary"
-                          disabled={busy || running}
-                          onClick={() =>
-                            void perform({ ...target, kind: 'restore' }, 'saves.restored')
-                          }
-                        >
-                          {t('saves.restore')}
-                        </Btn>
-                      ) : (
-                        <Btn
-                          variant={isResume(selected) && onResume ? 'default' : 'primary'}
+                          size="sm"
                           disabled={busy}
                           onClick={() =>
-                            void perform({ ...target, kind: 'backup' }, 'saves.backedUp')
+                            setMarked(
+                              checked.length === visible.length
+                                ? new Set()
+                                : new Set(visible.map((file) => file.revision)),
+                            )
                           }
                         >
-                          {t('saves.backup')}
+                          {t(checked.length === visible.length ? 'saves.clear' : 'saves.selectAll')}
+                        </Btn>
+                      </header>
+                      <div className="saves-filter">
+                        <Btn
+                          variant="primary"
+                          disabled={busy || !checked.length || (running && source !== 'local')}
+                          onClick={() => void runBatch(primary, checked)}
+                        >
+                          {t('saves.' + primary)}
+                        </Btn>
+                        <Btn
+                          disabled={busy || !checked.length}
+                          onClick={() => void runBatch(exportOperation, checked)}
+                        >
+                          {t('saves.export')}
+                        </Btn>
+                        {!cloud && (
+                          <Btn
+                            variant="danger"
+                            disabled={busy || !checked.length || (running && !showBackups)}
+                            onClick={() => setPending(checked)}
+                          >
+                            {t(showBackups ? 'saves.recycle' : 'saves.delete')}
+                          </Btn>
+                        )}
+                      </div>
+                    </article>
+                  ) : (
+                    <article key={source} ref={detail} className="saves-detail" aria-live="polite">
+                      <header className="save-heading">
+                        <span className="save-symbol">
+                          <Icon name={saveIcon(selected)} size={25} />
+                        </span>
+                        <strong>{title(selected)}</strong>
+                      </header>
+                      <dl>
+                        {[
+                          [
+                            t('saves.byName'),
+                            title(selected) !== selected.name ? selected.name : null,
+                          ],
+                          [t('saves.type'), t('saves.' + (selected.saveType ?? 'unknown'))],
+                          [t('saves.country'), selected.country],
+                          [t('saves.gameDate'), selected.date],
+                          [t('saves.version'), selected.version],
+                          [
+                            t(showBackups ? 'saves.backupTime' : 'saves.modified'),
+                            selected.modifiedAt ? date.format(selected.modifiedAt) : null,
+                          ],
+                          [t('saves.bySize'), size(selected.bytes)],
+                        ].map(
+                          ([label, value]) =>
+                            value && (
+                              <div key={label}>
+                                <dt>{label}</dt>
+                                <dd className="selectable">{value}</dd>
+                              </div>
+                            ),
+                        )}
+                      </dl>
+                      {isResume(selected) && resume && onResume && (
+                        <Btn
+                          disabled={running || busy}
+                          variant="primary"
+                          onClick={() => onResume(resume)}
+                        >
+                          <Icon name="player-play-filled" />
+                          {t('saves.resume')}
                         </Btn>
                       )}
-                    </div>
-                  </article>
+                      <div className="saves-filter">
+                        {showBackups && (
+                          <Btn disabled={busy} onClick={() => setPending([selected])}>
+                            {t('saves.recycle')}
+                          </Btn>
+                        )}
+                        {source === 'local' &&
+                          (['rename', 'duplicate', 'delete'] as const).map((kind) => (
+                            <Btn
+                              key={kind}
+                              size="sm"
+                              disabled={busy || running}
+                              variant="ghost"
+                              onClick={() => {
+                                const base = selected.name
+                                  .split('/')
+                                  .pop()!
+                                  .replace(/\.[^.]+$/, '')
+                                setStem(kind === 'duplicate' ? base + ' (1)' : base)
+                                setError('')
+                                setEdit({ ...target, kind, stem: base })
+                              }}
+                            >
+                              {t('saves.' + kind)}
+                            </Btn>
+                          ))}
+                        <Btn
+                          variant="default"
+                          disabled={busy}
+                          onClick={() =>
+                            void perform({ ...target, kind: 'export', backup: showBackups, cloud })
+                          }
+                        >
+                          {t('saves.export')}
+                        </Btn>
+                        {cloud ? (
+                          <Btn
+                            variant="primary"
+                            disabled={busy || running}
+                            onClick={() =>
+                              void perform({ ...target, kind: 'copyCloud' }, 'saves.copied')
+                            }
+                          >
+                            {t('saves.copyCloud')}
+                          </Btn>
+                        ) : showBackups ? (
+                          <Btn
+                            variant="primary"
+                            disabled={busy || running}
+                            onClick={() =>
+                              void perform({ ...target, kind: 'restore' }, 'saves.restored')
+                            }
+                          >
+                            {t('saves.restore')}
+                          </Btn>
+                        ) : (
+                          <Btn
+                            variant={isResume(selected) && onResume ? 'default' : 'primary'}
+                            disabled={busy}
+                            onClick={() =>
+                              void perform({ ...target, kind: 'backup' }, 'saves.backedUp')
+                            }
+                          >
+                            {t('saves.backup')}
+                          </Btn>
+                        )}
+                      </div>
+                    </article>
+                  )}
                 </div>
               ) : (
                 <div className="saves-empty" role="status">
@@ -447,7 +592,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                 <Btn
                   size="sm"
                   variant="ghost"
-                  disabled={busy}
+                  disabled={busy || batch}
                   onClick={() => void perform({ kind: 'chooseDirectory' })}
                 >
                   {t('saves.choose')}
@@ -456,7 +601,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                   <Btn
                     size="sm"
                     variant="ghost"
-                    disabled={busy}
+                    disabled={busy || batch}
                     onClick={() => void perform({ kind: 'resetDirectory' })}
                   >
                     {t('saves.reset')}
@@ -477,6 +622,38 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
           </div>
         )}
       </div>
+      <ModalDialog
+        open={pending.length > 0}
+        tone="danger"
+        icon="trash"
+        title={t(showBackups ? 'saves.batchRecycle' : 'saves.batchDelete', {
+          count: pending.length,
+        })}
+        onClose={() => {
+          if (!busy) setPending([])
+        }}
+        footer={
+          <>
+            <Btn data-dialog-cancel disabled={busy} onClick={() => setPending([])}>
+              {t('common.cancel')}
+            </Btn>
+            <Btn
+              variant="danger"
+              disabled={busy || (!showBackups && running)}
+              onClick={() => void runBatch(showBackups ? 'recycle' : 'delete', pending)}
+            >
+              {t(showBackups ? 'saves.recycle' : 'saves.delete')}
+            </Btn>
+          </>
+        }
+      >
+        <p>{t(showBackups ? 'saves.recycleHint' : 'saves.deleteHint')}</p>
+        <ul className="save-selection">
+          {pending.map((file) => (
+            <li key={file.name}>{file.name}</li>
+          ))}
+        </ul>
+      </ModalDialog>
       <ModalDialog
         open={!!edit}
         title={edit ? t('saves.' + edit.kind) : ''}

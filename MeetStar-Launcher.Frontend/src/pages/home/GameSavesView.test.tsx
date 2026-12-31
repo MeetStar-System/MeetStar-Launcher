@@ -2,11 +2,11 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { notify } from '../../components/ui/toast'
-import { gameSaves } from '../../api/gameSaves'
+import { batchSaves, gameSaves } from '../../api/gameSaves'
 import { LocaleProvider } from '../../i18n/react'
 import GameSavesView from './GameSavesView'
 
-vi.mock('../../api/gameSaves', () => ({ gameSaves: vi.fn() }))
+vi.mock('../../api/gameSaves', () => ({ gameSaves: vi.fn(), batchSaves: vi.fn() }))
 vi.mock('../../components/ui/toast', () => ({ notify: vi.fn() }))
 
 it('uses the visible file revision for backup and restore and respects a running game', async () => {
@@ -71,6 +71,20 @@ it('uses the visible file revision for backup and restore and respects a running
       file: second.name,
       revision: '3',
     })
+    await click('.saves-toolbar [value="local"]')
+    await click('.saves-toolbar button[aria-pressed]')
+    await click('.save-heading button')
+    vi.mocked(batchSaves).mockResolvedValue({
+      succeeded: 1,
+      failures: [{ file: second.name, code: 'SAVE_IO' }],
+    })
+    await click('article .saves-filter button:first-child')
+    expect(batchSaves).toHaveBeenCalledWith('HOI4', 'backup', [first, second])
+    expect(host.querySelectorAll('li input:checked')).toHaveLength(1)
+    await click('article .saves-filter button:first-child')
+    expect(batchSaves).toHaveBeenLastCalledWith('HOI4', 'backup', [second])
+    await click('.saves-toolbar [value="backups"]')
+    expect(host.querySelectorAll('li input:checked')).toHaveLength(0)
   } finally {
     await act(async () => root.unmount())
     host.remove()

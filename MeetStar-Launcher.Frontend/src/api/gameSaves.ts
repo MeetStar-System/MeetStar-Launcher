@@ -47,3 +47,27 @@ export function gameSaves(name: string, action: Action): Promise<SaveLibrary | n
 export function supportsSaves(executablePath: string): boolean {
   return /(?:^|[/\\])(?:hoi4|eu4|stellaris)(?:\.exe)?$/i.test(executablePath)
 }
+
+/** 操作名同时限定存档来源，云缓存只允许读取。 */
+export type SaveBatchOperation =
+  | 'backup'
+  | 'delete'
+  | 'restore'
+  | 'recycle'
+  | 'copyCloud'
+  | 'exportLocal'
+  | 'exportBackup'
+  | 'exportCloud'
+
+/** 取消导出返回 null；部分失败时只重试返回的文件。 */
+export function batchSaves(
+  name: string,
+  operation: SaveBatchOperation,
+  files: Pick<SaveFile, 'name' | 'revision'>[],
+): Promise<{ succeeded: number; failures: { file: string; code: string }[] } | null> {
+  return invokeCommand('game_saves_batch', {
+    name,
+    operation,
+    files: files.map(({ name: file, revision }) => ({ file, revision })),
+  })
+}

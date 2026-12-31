@@ -114,7 +114,7 @@ MeetStar-Launcher/
       ├─ models.rs                  数据形状
       ├─ commands/                  命令层（目录=技术层，文件=业务域）
       │  ├─ mod.rs
-      │  ├─ saves.rs                 game_saves / game_resume_target
+      │  ├─ saves.rs                 game_saves / game_saves_batch / game_resume_target
       │  ├─ app.rs                   list_apps / save_app / remove_app / scan_games / launch_app / running_apps / app_version / game_preferences
       │  ├─ appearance.rs            get_appearance / save_appearance / toggle_theme / set_locale / set_selected_game / record_launch / config_path / open_config_folder
       │  ├─ media.rs                 artwork_get / cover_get / avatar_resolve / image_read / steam_news / steam_news_open / project_open
@@ -266,6 +266,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 首次使用时 `startup_preview` 只显示窗口。正常启动使用 `startup_begin` 显示主窗口并启动一次初始化，`startup_stage` 返回当前阶段，`startup_ready` 在首屏提交后完成交接。重复调用不会重新初始化。
 - 外观与配置：`set_game_config_shared(shared)`、`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
 - 游戏设置：`game_options(game, change)` 传 null 读取，传 {revision, enabled} 批量保存可编辑项，返回 {revision, items}。DLC 项可含 iconPath，由宿主限定在条目目录内，前端按需通过 image_read 加载。内置与整合 DLC 只读，授权由平台判定。沿用 MOD_IO、MOD_INVALID、APP_ALREADY_RUNNING、GAME_SETTINGS_CHANGED 和 GAME_CONFIG_UNVERIFIED。
+- 批量存档：`game_saves_batch(name, operation, files)` 接收非空且文件名唯一的文件名与修订列表（file、revision）。本地用 backup、delete、exportLocal，备份用 restore、recycle、exportBackup，云缓存用 copyCloud、exportCloud。导出选一次目录，取消返回 null，同名追加序号。delete 先备份，recycle 只将备份移入系统回收站。返回 succeeded 和 failures（file、code），逐项复核并报告失败。
 - 存档：`game_saves(name, action)` 按游戏条目列出存档和备份，支持打开目录、选择目录、导入、导出、备份和恢复。写入以独立文件原子发布，重名保留副本。游戏页通过 `game_resume_target(name)` 读取当前续玩目标。通过 `launch_app` 的可选 `resume` 参数传入该目标的 name 与 revision。读取与文件操作失败返回 `SAVE_IO:`，目标变化返回 `SAVE_CHANGED:`。游戏运行中拒绝导入、恢复、复制、重命名和删除。rename、duplicate、delete、copyCloud 接收 file 和 revision，rename 与 duplicate 另传不含扩展名的 stem。delete 先备份再复核原档。重名返回 SAVE_EXISTS:。export 可传 cloud 标记选择云缓存。列表返回 cloud、cloudStatus（ready、unknown、error）及条目的 saveType（auto、manual、unknown）。Windows 按 Steam ActiveUser 读取本机缓存，账户未知时禁用云操作。
 - 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。debugSupported 表示当前程序具有匹配的官启调试项。通过 expectedOverrides 和 overrideChanges.debugMode 保存调试选择，null 恢复跟随。缺少适配返回 null，缺少显示设置文件时仍可返回调试项。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
   返回的 `overrides` 是当前条目的独立值快照，字段的 `independentOptions` 是经宿主验证的候选，空表表示该游戏与平台未验证。编辑可附带 `expectedOverrides` 和 `overrideChanges`（值为 null 切回共用，同一键禁止同时提交共用值和独立值）。独立值不写入官启文件。混合提交若共用字段已保存但条目持久化失败，返回 `GAME_SETTINGS_PARTIAL:`，界面重读并提示重试独立项。未验证覆盖或启动参数冲突返回 `GAME_SETTINGS_ARGUMENT:`，界面提示检查独立项和手动参数。

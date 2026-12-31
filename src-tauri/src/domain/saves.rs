@@ -186,6 +186,18 @@ impl SaveFolders {
         })
     }
 
+    /// 仅回收指定修订的备份。系统拒绝时报告错误，保留原文件。
+    pub(crate) fn recycle_backup(&self, file: &str, expected: &str) -> Result<(), String> {
+        let path = self.checked(true, file, expected)?;
+        trash::delete(path).map_err(save_io)
+    }
+
+    pub(crate) fn copy_cloud(&self, file: &str, expected: &str) -> Result<(), String> {
+        let cloud = self.cloud_folders()?.ok_or(CHANGED)?;
+        let path = cloud.checked(false, file, expected)?;
+        self.copy(&path, Destination::Cloud(&cloud.directory))
+    }
+
     pub(crate) fn delete_local(&self, file: &str, expected: &str) -> Result<(), String> {
         let source = self.checked(false, file, expected)?;
         self.copy(&source, Destination::Backup)?;
@@ -328,6 +340,9 @@ impl SaveFolders {
         let (dir, name, allow_suffix) = match destination {
             Destination::Library | Destination::Cloud(_) => (&self.directory as &Path, name, true),
             Destination::Backup => (&self.backups_dir as &Path, name, true),
+            Destination::ExportDirectory(dir) if dir.is_absolute() && dir.is_dir() => {
+                (dir, name, true)
+            }
             Destination::Export(path) if path.is_absolute() => (
                 path.parent().ok_or_else(|| save_io("导出目录无效"))?,
                 path.file_name()
@@ -335,10 +350,15 @@ impl SaveFolders {
                     .ok_or_else(|| save_io("导出文件名无效"))?,
                 false,
             ),
-            Destination::Export(_) => return Err(save_io("导出目录无效")),
+            Destination::Export(_) | Destination::ExportDirectory(_) => {
+                return Err(save_io("导出目录无效"))
+            }
         };
         // 群星不同战役常有同名自动存档。仅由已校验的库内来源继承战役目录。
-        let campaign = if self.extension == "sav" && allow_suffix {
+        let campaign = if self.extension == "sav"
+            && allow_suffix
+            && !matches!(destination, Destination::ExportDirectory(_))
+        {
             let from = if let Destination::Cloud(root) = destination {
                 root
             } else if dir == self.backups_dir {
@@ -411,6 +431,7 @@ pub(crate) enum Destination<'a> {
     Cloud(&'a Path),
     Backup,
     Export(&'a Path),
+    ExportDirectory(&'a Path),
 }
 
 fn modified(info: &fs::Metadata) -> std::time::Duration {
@@ -797,7 +818,19 @@ fn edits_preserve_backups_and_reject_conflicts() {
         .unwrap();
     assert_eq!(fs::read(directory.join(file)).unwrap(), b"HOI4txt");
     assert!(directory.join("autosave (1).hoi4").exists());
+    let export_dir = root.path().join("export");
+    fs::create_dir(&export_dir).unwrap();
+    fs::write(export_dir.join(file), b"existing").unwrap();
+    folders
+        .copy(
+            &directory.join(file),
+            Destination::ExportDirectory(&export_dir),
+        )
+        .unwrap();
+    assert_eq!(fs::read(export_dir.join(file)).unwrap(), b"existing");
+    assert!(export_dir.join("autosave (1).hoi4").exists());
     let rev = &files[0].revision;
+    assert!(folders.recycle_backup(file, rev).is_err());
     assert!(folders.edit_local(file, rev, "../escape", true).is_err());
     folders.edit_local(file, rev, "copy", false).unwrap();
     assert_eq!(

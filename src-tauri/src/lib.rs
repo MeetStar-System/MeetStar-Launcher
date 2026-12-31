@@ -49,6 +49,7 @@ pub fn run() {
             commands::app::app_version,
             commands::app::game_preferences,
             commands::saves::game_saves,
+            commands::saves::game_saves_batch,
             commands::saves::game_resume_target,
             commands::media::project_open,
             commands::mods::mods_adapters,
