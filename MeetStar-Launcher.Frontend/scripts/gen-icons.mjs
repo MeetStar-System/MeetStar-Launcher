@@ -31,6 +31,7 @@ const ICONS = [
   'download',
   'chevron-right',
   'trash',
+  'terminal-2',
   'sun-filled',
   'moon-filled',
   'shield',

@@ -26,6 +26,7 @@ import { notify } from '../../components/ui/toast'
 import { BUS_TOPICS, onPluginEvent, onPluginOpenRequested, type UnlistenFn } from '../../api/bus'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
+import IconButton from '../../components/ui/IconButton'
 import Input from '../../components/ui/Input'
 import ModalDialog from '../../components/ui/ModalDialog'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -49,6 +50,10 @@ export default function PluginsView() {
   const [busy, setBusy] = useState(false)
   const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set())
   const [invoke, setInvoke] = useState<InvokeState | null>(null)
+  const [removal, setRemoval] = useState<{ plugin: InstalledPlugin; open: boolean } | null>(null)
+  const [uninstalling, setUninstalling] = useState(false)
+  const uninstallTrigger = useRef<HTMLButtonElement>(null)
+  const invokeTrigger = useRef<HTMLButtonElement>(null)
   const disposed = useRef(false)
   /** 正在处理的文件关联路径：预览对话框关闭前挡住重复入队。 */
   const openBusy = useRef(false)
@@ -210,12 +215,22 @@ export default function PluginsView() {
     }
   }
 
-  const handleUninstall = async (pluginId: string): Promise<void> => {
+  function closeRemoval() {
+    // 出场补间结束前保留插件名。
+    setRemoval((current) => current && { ...current, open: false })
+  }
+
+  const handleUninstall = async (): Promise<void> => {
+    if (!removal?.open || uninstalling || togglingIds.has(removal.plugin.id)) return
+    setUninstalling(true)
     try {
-      await uninstallPlugin(pluginId)
+      await uninstallPlugin(removal.plugin.id)
+      closeRemoval()
       await refresh()
     } catch {
       notify(t('plugins.uninstallFailed'), { dismissible: true })
+    } finally {
+      setUninstalling(false)
     }
   }
 
@@ -305,30 +320,33 @@ export default function PluginsView() {
                       />
                     </td>
                     <td>
-                      <div className="plugins-actions">
-                        <Btn
-                          variant="ghost"
-                          size="sm"
+                      <div className="plugins-actions" role="group" aria-label={plugin.name}>
+                        <IconButton
+                          icon="terminal-2"
+                          tooltipSide="top"
+                          label={t('plugins.invoke')}
                           disabled={!plugin.enabled || togglingIds.has(plugin.id)}
-                          onClick={() =>
+                          onClick={(event) => {
+                            invokeTrigger.current = event.currentTarget
                             setInvoke({
                               pluginId: plugin.id,
                               exportName: 'on_command',
                               argsJson: '{}',
                               result: '',
                             })
-                          }
-                        >
-                          {t('plugins.invoke')}
-                        </Btn>
-                        <Btn
-                          variant="danger"
-                          size="sm"
+                          }}
+                        />
+                        <IconButton
+                          icon="trash"
+                          tooltipSide="top"
+                          label={t('plugins.uninstall')}
+                          danger
                           disabled={togglingIds.has(plugin.id)}
-                          onClick={() => void handleUninstall(plugin.id)}
-                        >
-                          {t('plugins.uninstall')}
-                        </Btn>
+                          onClick={(event) => {
+                            uninstallTrigger.current = event.currentTarget
+                            setRemoval({ plugin, open: true })
+                          }}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -348,11 +366,41 @@ export default function PluginsView() {
         />
       )}
 
+      <ModalDialog
+        open={!!removal?.open}
+        icon="trash"
+        tone="danger"
+        title={t('plugins.uninstallTitle')}
+        width={400}
+        returnFocusRef={uninstallTrigger}
+        onClose={() => {
+          if (!uninstalling) closeRemoval()
+        }}
+        footer={
+          <>
+            <Btn data-dialog-cancel disabled={uninstalling} onClick={closeRemoval}>
+              {t('common.cancel')}
+            </Btn>
+            <Btn
+              variant="danger"
+              disabled={!removal?.open || uninstalling}
+              aria-busy={uninstalling}
+              onClick={() => void handleUninstall()}
+            >
+              {t('plugins.uninstall')}
+            </Btn>
+          </>
+        }
+      >
+        <p>{t('plugins.confirmUninstall', { name: removal?.plugin.name ?? '' })}</p>
+      </ModalDialog>
+
       {invoke && (
         <ModalDialog
           open
           title={t('plugins.invokeTitle')}
-          icon="puzzle"
+          icon="terminal-2"
+          returnFocusRef={invokeTrigger}
           width={520}
           onClose={() => setInvoke(null)}
           footer={

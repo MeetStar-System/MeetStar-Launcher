@@ -10,15 +10,17 @@ export default function IconButton({
   disabled,
   onClick,
   danger = false,
+  tooltipSide = 'left',
 }: {
   label: string
   icon: string
   disabled?: boolean
   onClick: MouseEventHandler<HTMLButtonElement>
   danger?: boolean
+  tooltipSide?: 'left' | 'top'
 }) {
   return (
-    <Tooltip content={label} side="left">
+    <Tooltip content={label} side={tooltipSide}>
       <button
         type="button"
         aria-label={label}

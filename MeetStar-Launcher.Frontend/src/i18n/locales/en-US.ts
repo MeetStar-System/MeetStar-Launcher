@@ -928,6 +928,8 @@ export default {
     title: 'Plugins',
     installConfirmTitle: 'Confirm plugin installation',
     install: 'Install plugin',
+    uninstallTitle: 'Uninstall plugin',
+    confirmUninstall: 'Uninstall “{name}”?',
     uninstall: 'Uninstall',
     empty: 'No plugins installed',
     name: 'Name',

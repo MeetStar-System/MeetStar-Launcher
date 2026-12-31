@@ -900,6 +900,8 @@ export default {
     title: '插件',
     installConfirmTitle: '确认安装插件',
     install: '安装插件',
+    uninstallTitle: '卸载插件',
+    confirmUninstall: '确定要卸载「{name}」吗？',
     uninstall: '卸载',
     empty: '尚未安装任何插件',
     name: '名称',

@@ -13,10 +13,10 @@
 }
 .plugins-list {
   overflow: auto;
+  container-type: inline-size;
 }
 .plugins-list table {
   width: 100%;
-  min-width: 560px;
   border-collapse: collapse;
   table-layout: fixed;
   text-align: left;
@@ -45,7 +45,7 @@
   width: 76px;
 }
 .plugins-list th:last-child {
-  width: 174px;
+  width: 92px;
   text-align: right;
   padding-right: var(--sp-3);
 }
@@ -77,7 +77,62 @@
 }
 .plugins-actions {
   justify-content: flex-end;
+  flex-wrap: nowrap;
 }
+@container (max-width: 520px) {
+  .plugins-list table,
+  .plugins-list tbody {
+    display: block;
+  }
+
+  .plugins-list thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .plugins-list tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-2);
+    align-items: center;
+    padding-block: var(--sp-3);
+    border-top: 1px solid var(--line);
+  }
+
+  .plugins-list td {
+    border: 0;
+    padding: 0;
+  }
+
+  .plugins-list td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .plugins-list .plugins-version {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .plugins-list td:nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+
+  .plugins-list td:last-child:not(.plugins-status) {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .plugins-list td:nth-child(3) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+
 .plugins-grant-none {
   color: var(--ink-3);
   font-size: var(--fs-meta);
