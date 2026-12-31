@@ -1756,16 +1756,13 @@ html[data-material='acrylic']
   contain: inline-size;
   margin-bottom: var(--sp-2);
 }
-.home-save-row :is(.home-resume-btn, .home-save-summary) {
+.home-save-row .home-resume-btn {
   flex: 1;
   min-width: 0;
   justify-content: flex-start;
   gap: var(--sp-3);
   text-align: start;
   font-weight: 600;
-}
-.home-save-summary strong {
-  margin-inline-end: auto;
 }
 .home-mods-actions .home-dlc-btn {
   width: 42px;

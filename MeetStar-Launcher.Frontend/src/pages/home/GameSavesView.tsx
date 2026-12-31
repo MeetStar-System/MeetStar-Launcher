@@ -114,11 +114,14 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
   const selected = visible.find((file) => file.name === selectedName) ?? visible[0]
   const target = selected && { file: selected.name, revision: selected.revision }
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
-  const size = new Intl.NumberFormat(locale, {
-    style: 'unit',
-    unit: 'megabyte',
-    maximumFractionDigits: 2,
-  })
+  function size(bytes: number): string {
+    const scale = bytes >= 1_000_000 ? 2 : bytes >= 1000 ? 1 : 0
+    return (bytes / 1000 ** scale).toLocaleString(locale, {
+      style: 'unit',
+      unit: ['byte', 'kilobyte', 'megabyte'][scale],
+      maximumFractionDigits: 2,
+    })
+  }
 
   return (
     <section className="game-preferences game-saves">
@@ -221,9 +224,14 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                         <span className="save-summary">
                           <strong>{title(file)}</strong>
                           <small>
+                            {[isResume(file) ? t('saves.campaign') : null, file.country, file.date]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </small>
+                          <small>
                             {[
-                              isResume(file) ? t('saves.campaign') : file.date,
                               file.modifiedAt ? date.format(file.modifiedAt) : null,
+                              size(file.bytes),
                             ]
                               .filter(Boolean)
                               .join(' · ')}
@@ -236,7 +244,10 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                 </ul>
                 <article className="saves-detail" aria-live="polite">
                   <header className="save-heading">
-                    <Icon name={showBackups ? 'history' : 'device-floppy'} size={25} />
+                    <Icon
+                      name={isResume(selected) ? 'history' : showBackups ? 'copy' : 'device-floppy'}
+                      size={25}
+                    />
                     <strong>{title(selected)}</strong>
                   </header>
                   <dl>
@@ -249,7 +260,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                         t(showBackups ? 'saves.backupTime' : 'saves.modified'),
                         selected.modifiedAt ? date.format(selected.modifiedAt) : null,
                       ],
-                      [t('saves.bySize'), size.format(selected.bytes / 1_000_000)],
+                      [t('saves.bySize'), size(selected.bytes)],
                     ].map(
                       ([label, value]) =>
                         value && (
@@ -306,7 +317,12 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                 </article>
               </div>
             ) : (
-              <p>{t(term ? 'saves.noResults' : showBackups ? 'saves.noBackups' : 'saves.empty')}</p>
+              <div className="saves-empty" role="status">
+                <Icon name={term ? 'search' : showBackups ? 'copy' : 'device-floppy'} size={32} />
+                <p>
+                  {t(term ? 'saves.noResults' : showBackups ? 'saves.noBackups' : 'saves.empty')}
+                </p>
+              </div>
             )}
             <div className="saves-directory">
               <p className="saves-path">{data.directory}</p>

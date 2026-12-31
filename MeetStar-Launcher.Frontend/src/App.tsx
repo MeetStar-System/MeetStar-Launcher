@@ -1928,38 +1928,24 @@ function LauncherApp({
                 )}
                 {selected && (
                   <div className="home-launch" data-layout-motion>
-                    {hasSaves && (
+                    {hasSaves && resumeSave && (
                       <div className="home-action-bar home-save-row">
-                        {resumeSave ? (
-                          <>
-                            <Btn
-                              className="home-resume-btn"
-                              variant="ghost"
-                              disabled={switchingConfig}
-                              title={resumeSave.name}
-                              aria-label={t('saves.resumeNamed').replace('{name}', resumeSave.name)}
-                              onClick={() => void onLaunch(selected, undefined, resumeSave)}
-                            >
-                              <Icon name="history" size={20} />
-                              <span>
-                                <strong>{t('saves.resume')}</strong>
-                                <small>{resumeSave.title.trim() || resumeSave.name}</small>
-                              </span>
-                            </Btn>
-                            <span className="home-launch-divider" aria-hidden="true" />
-                            {saveButton}
-                          </>
-                        ) : (
-                          <Btn
-                            className="home-save-summary"
-                            variant="ghost"
-                            onClick={() => openGamePage('saves')}
-                          >
-                            <Icon name="device-floppy" size={21} />
-                            <strong>{t('saves.title')}</strong>
-                            <Icon name="chevron-right" size={16} />
-                          </Btn>
-                        )}
+                        <Btn
+                          className="home-resume-btn"
+                          variant="ghost"
+                          disabled={switchingConfig}
+                          title={resumeSave.name}
+                          aria-label={t('saves.resumeNamed').replace('{name}', resumeSave.name)}
+                          onClick={() => void onLaunch(selected, undefined, resumeSave)}
+                        >
+                          <Icon name="history" size={20} />
+                          <span>
+                            <strong>{t('saves.resume')}</strong>
+                            <small>{resumeSave.title.trim() || resumeSave.name}</small>
+                          </span>
+                        </Btn>
+                        <span className="home-launch-divider" aria-hidden="true" />
+                        {saveButton}
                       </div>
                     )}
                     <div ref={gameActionsRef} className="home-action-bar home-mods-actions">
@@ -1991,6 +1977,7 @@ function LauncherApp({
                       {(hasSaves || hasMods || hasPreferences) && (
                         <span className="home-launch-divider" aria-hidden="true" />
                       )}
+                      {hasSaves && !resumeSave && saveButton}
                       {hasDlc && (
                         <Tooltip side="top" content={t('gameOptions.dlc')}>
                           <Btn
