@@ -130,23 +130,11 @@ function profile() {
 /** mock 支持的方法名（供测试断言），与 handlers 键一致 */
 function createModHandlers(directory: string) {
   const cities = directory === 'Cities_Skylines'
-  const mods: InstalledMod[] = cities
-    ? [
-        {
-          id: 'builtin:UnlimitedMoney',
-          name: 'Unlimited Money',
-          version: null,
-          supportedVersion: null,
-          source: 'builtin',
-          isAvailable: true,
-        },
-        DEMO_MODS[0],
-      ]
-    : [...DEMO_MODS]
+  const mods: InstalledMod[] = cities ? [DEMO_MODS[0]] : [...DEMO_MODS]
   const workshopNames: Record<string, string> = {}
   let subscriptions = ['1001', '1002']
   const state: { activeIds: string[]; packs: Modpack[] } = {
-    activeIds: cities ? ['builtin:UnlimitedMoney'] : ['local:demo.mod'],
+    activeIds: cities ? [] : ['local:demo.mod'],
     packs: [{ name: 'Demo', modIds: ['steam:1001'] }],
   }
   const demoTracked = new Map<
@@ -580,6 +568,7 @@ function mockPaths(params: Record<string, unknown> | null): ModPaths {
 }
 
 const stellarisHandlers = createModHandlers('Stellaris')
+const demoOptions = new Map<string, import('./gameOptions').GameOptions>()
 const citiesHandlers = createModHandlers('Cities_Skylines')
 const eu4Handlers = createModHandlers('Europa Universalis IV')
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
@@ -653,6 +642,48 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     const fresh = DEMO_APPS.filter((app) => !known.has(app.executablePath.toLowerCase()))
     state.apps.push(...fresh)
     return fresh
+  },
+  game_options: (params) => {
+    const game = String(params?.game)
+    const cities = game === 'Cities: Skylines'
+    const previous = demoOptions.get(game) ?? {
+      revision: '0',
+      items: cities
+        ? ['UnlimitedMoney', 'HardMode', 'UnlimitedOilAndOre', 'UnlimitedSoil', 'UnlockAll'].map(
+            (name, index) => ({
+              id: 'builtin:' + name,
+              name,
+              enabled: index === 0,
+              source: 'cities',
+            }),
+          )
+        : [
+            {
+              id: 'dlc/sample/demo.dlc',
+              name: 'Historical German Portraits',
+              enabled: true,
+              source: 'dlc',
+            },
+            {
+              id: 'integrated_dlc/sample/demo.dlc',
+              name: 'Together for Victory',
+              enabled: null,
+              source: 'integrated_dlc',
+            },
+          ],
+    }
+    const change = params?.change as { enabled: string[]; revision: string } | null
+    if (!change) return previous
+    if (previous.revision !== change.revision) throw new Error('GAME_SETTINGS_CHANGED')
+    const result = {
+      revision: String(Number(previous.revision) + 1),
+      items: previous.items.map((item) => ({
+        ...item,
+        enabled: item.enabled === null ? null : change.enabled.includes(item.id),
+      })),
+    }
+    demoOptions.set(game, result)
+    return result
   },
   running_apps: () => [],
   game_resume_target: (params) =>

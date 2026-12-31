@@ -877,3 +877,24 @@ pub async fn mods_workshop_lookup(
 pub fn mods_open_page(game: String, source: String, id: Option<String>) -> Result<(), String> {
     mods::online::open_page(&game, &source, id.as_deref())
 }
+
+/// 读取或应用 DLC 与内置选项。配置变化时拒绝写入，前端提示刷新。
+#[tauri::command]
+pub(crate) async fn game_options(
+    app: AppHandle,
+    game: String,
+    change: Option<mods::game_options::Change>,
+) -> Result<mods::game_options::Options, String> {
+    let documents = app
+        .path()
+        .document_dir()
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            mods::game_options::query(lib, &game, &documents, change, super::saves::ensure_stopped)
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}

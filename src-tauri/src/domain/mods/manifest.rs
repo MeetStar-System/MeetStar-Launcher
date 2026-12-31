@@ -86,7 +86,7 @@ pub(super) fn parse(
     bytes: &[u8],
     game_id: &str,
 ) -> Result<(Modpack, Option<super::revisions::Locks>), String> {
-    let manifest: Manifest =
+    let mut manifest: Manifest =
         serde_json::from_slice(bytes).map_err(|e| format!("MOD_INVALID: {e}"))?;
     if manifest.format != "meetstar.modpack"
         || !matches!(manifest.format_version, 1 | 2)
@@ -97,6 +97,10 @@ pub(super) fn parse(
             .any(|entry| !valid_reference(game_id, &entry.source, &entry.id))
     {
         return Err("MOD_INVALID: 整合包格式、游戏或来源无效".into());
+    }
+    // 旧版分享清单可能含内置选项，导入时不改变玩家自己的设置。
+    if game_id == "cities_skylines" {
+        manifest.mods.retain(|entry| entry.source != "builtin");
     }
     let locks = if manifest.format_version == 2 {
         if manifest.lock_algorithm.as_deref() != Some("meetstar-content-sha256-v1")
@@ -188,11 +192,7 @@ mod tests {
         let path = dir.path().join("cities.mslmodpack");
         let pack = Modpack {
             name: "City".into(),
-            mod_ids: vec![
-                "builtin:UnlimitedMoney".into(),
-                "local:Traffic".into(),
-                "steam:456".into(),
-            ],
+            mod_ids: vec!["local:Traffic".into(), "steam:456".into()],
         };
         write_versioned(&path, &pack, "cities_skylines", None).unwrap();
         assert_eq!(read_versioned(&path, "cities_skylines").unwrap().0, pack);

@@ -19,7 +19,7 @@ use super::{AppliedConfig, Entry};
 const USER_DIR_COMPANY: &str = "Colossal Order";
 const USER_DIR_PRODUCT: &str = "Cities_Skylines";
 const EXECUTABLE_STEM: &str = "cities";
-/// 内置目录名占位：C:S 内置模组始终存在，展示但不可由整合包引用。
+/// 游戏设置沿用既有的本地化键。
 const BUILTIN_PREFIX: &str = "builtin:";
 
 // ---------- 目录与扫描 ----------
@@ -105,27 +105,18 @@ fn children(path: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
-/// 所有入口传入游戏可执行文件，内置插件相对程序所在目录定位。
+/// 仅扫描工坊与玩家安装的模组。
 pub(super) fn scan(executable: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
-    let game_dir = executable
-        .parent()
-        .filter(|dir| dir.is_absolute())
-        .ok_or("MOD_INVALID: 游戏目录无效")?;
+    if !executable.is_absolute() {
+        return Err("MOD_INVALID: 游戏目录无效".into());
+    }
     let user_root = data_dir().join("Addons").join("Mods");
-    let game_roots = builtin_roots(game_dir);
     let workshop_roots = workshop_dirs();
     let mut entries = Vec::new();
     let mut warnings = Vec::new();
     for path in children(&user_root)? {
         if path.is_dir() && !is_underscored(&path) {
             push_entry(&mut entries, &mut warnings, path, "local");
-        }
-    }
-    for root in &game_roots {
-        for path in children(root)? {
-            if path.is_dir() && !is_underscored(&path) {
-                push_entry(&mut entries, &mut warnings, path, "builtin");
-            }
         }
     }
     for root in &workshop_roots {
@@ -150,7 +141,7 @@ pub(super) fn scan(executable: &Path) -> Result<(Vec<Entry>, Vec<String>), Strin
     Ok((entries, warnings))
 }
 
-/// 后台分析与下载对账不持有游戏库锁，从已保存的游戏定位内置插件。
+/// 后台分析与下载对账不持有游戏库锁，从已保存的游戏校验可执行文件。
 pub(super) fn scan_game(game: &str) -> Result<(Vec<Entry>, Vec<String>), String> {
     let app = crate::domain::config::load_apps()?
         .into_iter()
@@ -159,10 +150,22 @@ pub(super) fn scan_game(game: &str) -> Result<(Vec<Entry>, Vec<String>), String>
     scan(Path::new(&app.executable_path))
 }
 
-/// 内置模组根：游戏目录的 `Files/Mods`。游戏 IL 走 `<gameContentPath>/Mods`，
-/// 其中 gameContentPath = 游戏目录/Files。
-fn builtin_roots(game_dir: &Path) -> Vec<PathBuf> {
-    vec![game_dir.join("Files").join("Mods")]
+/// 只向游戏设置提供内置项，避免应用整合包时覆盖内置选项。
+pub(super) fn builtins(executable: &Path) -> Result<Vec<Entry>, String> {
+    let root = executable
+        .parent()
+        .ok_or("MOD_INVALID: 游戏目录无效")?
+        .join("Files")
+        .join("Mods");
+    let mut entries = Vec::new();
+    for path in children(&root)? {
+        if path.is_dir() && !is_underscored(&path) {
+            if let Some(entry) = mod_entry(path, "builtin")? {
+                entries.push(entry);
+            }
+        }
+    }
+    Ok(entries)
 }
 
 fn push_entry(entries: &mut Vec<Entry>, warnings: &mut Vec<String>, path: PathBuf, source: &str) {
@@ -310,7 +313,10 @@ fn config_path() -> PathBuf {
     data_dir().join("userGameState.cgs")
 }
 
-fn enabled_ids(document: &cgsf::Document, entries: &[Entry]) -> Result<Vec<String>, String> {
+pub(super) fn enabled_ids(
+    document: &cgsf::Document,
+    entries: &[Entry],
+) -> Result<Vec<String>, String> {
     let mut ids = Vec::new();
     for entry in entries {
         if document.bool_value(&enabled_key(Path::new(&entry.reference))?) == Some(true) {
@@ -331,9 +337,6 @@ pub(super) fn active(
     // 轮询只查配置与目录时间，避免每次都解析所有 DLL。
     let mut roots = workshop_dirs();
     roots.push(data_dir().join("Addons").join("Mods"));
-    roots.extend(builtin_roots(
-        executable.parent().ok_or("MOD_INVALID: 游戏目录无效")?,
-    ));
     let mut times = Vec::new();
     for root in roots {
         let time = match fs::metadata(&root) {
@@ -441,7 +444,7 @@ pub(super) fn ensure_stopped() -> Result<(), String> {
     Ok(())
 }
 
-fn apply_checked(
+pub(super) fn apply_checked(
     ids: &[String],
     entries: &[Entry],
     known: Option<&[String]>,
@@ -520,16 +523,10 @@ mod tests {
     fn installed_plugins() {
         let path = PathBuf::from(std::env::var_os("MSL_TEST_CITIES").unwrap());
         let (entries, warnings) = scan(&path).unwrap();
-        let builtin = entries
-            .iter()
-            .filter(|e| e.info.source == "builtin")
-            .count();
-        eprintln!(
-            "{} plugins, {builtin} builtins, {} warnings",
-            entries.len(),
-            warnings.len()
-        );
-        assert!(entries
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(entries.iter().all(|e| e.info.source != "builtin"));
+        assert!(builtins(&path)
+            .unwrap()
             .iter()
             .any(|e| e.info.id == "builtin:UnlimitedMoney"));
         let state = active(&path, &data_dir(), None).unwrap().unwrap();
@@ -581,6 +578,12 @@ mod tests {
         document.set_bool("keep", true);
         cgsf::save(&path, &document).unwrap();
         apply(&ids, &[]).unwrap();
+        // 普通模组目录为空时执行停用全部，内置开关仍由游戏设置维护。
+        apply_checked(&[], &[], None, path.clone(), || Ok(())).unwrap();
+        assert_eq!(
+            enabled_ids(&cgsf::load(&path).unwrap().0, &entries).unwrap(),
+            ids
+        );
         let enabled = fs::read(&path).unwrap();
         let disabled = apply(&[], &ids).unwrap();
         let (document, _) = cgsf::load(&path).unwrap();

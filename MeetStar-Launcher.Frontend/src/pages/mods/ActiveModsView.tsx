@@ -766,8 +766,8 @@ function CurrentMods({
                     onChange={setSource}
                     options={[
                       { value: '', label: t('mods.allSources') },
-                      ...(['steam', 'local', 'paradox', 'builtin'] as const)
-                        .filter((key) => key !== 'builtin' || cities)
+                      ...(['steam', 'local', 'paradox'] as const)
+                        .filter((key) => key !== 'paradox' || !cities)
                         .map((value) => ({ value, label: t(`mods.source.${value}`) })),
                     ]}
                   />

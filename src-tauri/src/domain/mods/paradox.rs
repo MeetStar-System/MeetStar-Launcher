@@ -417,7 +417,7 @@ pub(super) fn active(
     }))
 }
 
-fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
+pub(super) fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.file_type().is_file() => {
             return Err(format!("MOD_IO: 配置路径不是普通文件：{}", path.display()))

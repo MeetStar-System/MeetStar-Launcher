@@ -10,6 +10,7 @@ mod descriptor;
 mod events;
 pub(crate) mod files;
 pub(crate) mod game_config;
+pub(crate) mod game_options;
 pub(crate) use events::{begin, cancel};
 mod adapters;
 mod dotnet;
@@ -283,6 +284,21 @@ fn load_records(path: &Path) -> Result<Vec<revisions::Record>, String> {
             let mut ids = HashSet::new();
             for record in &mut packs {
                 record.migrate();
+                if path
+                    .file_name()
+                    .is_some_and(|name| name == "cities_skylines.json")
+                {
+                    record.pack.mod_ids.retain(|id| !id.starts_with("builtin:"));
+                    for revision in &mut record.history {
+                        revision
+                            .pack
+                            .mod_ids
+                            .retain(|id| !id.starts_with("builtin:"));
+                        if let Some(locks) = &mut revision.locks {
+                            locks.retain(|id, _| !id.starts_with("builtin:"));
+                        }
+                    }
+                }
                 let pack = &record.pack;
                 if !record.valid()
                     || pack.name.trim() != pack.name
@@ -316,10 +332,9 @@ fn valid_draft(pack: &Modpack) -> bool {
     pack.name.chars().count() <= 100
         && !pack.name.chars().any(char::is_control)
         && pack.mod_ids.len() <= 2000
-        && pack
-            .mod_ids
-            .iter()
-            .all(|id| !id.is_empty() && id.len() <= 512 && unique.insert(id))
+        && pack.mod_ids.iter().all(|id| {
+            !id.starts_with("builtin:") && !id.is_empty() && id.len() <= 512 && unique.insert(id)
+        })
 }
 
 fn persist_records(kind: Kind, packs: &[revisions::Record]) -> Result<Vec<Modpack>, String> {
@@ -775,6 +790,23 @@ pub fn launch(
 mod tests {
     use super::*;
 
+    #[test]
+    fn cities_records_drop_builtin_references() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cities_skylines.json");
+        let pack = Modpack {
+            name: "city".into(),
+            mod_ids: vec!["builtin:UnlimitedMoney".into(), "steam:456".into()],
+        };
+        fs::write(
+            &path,
+            serde_json::to_vec(&[revisions::Record::new(pack)]).unwrap(),
+        )
+        .unwrap();
+        let records = load_records(&path).unwrap();
+        assert_eq!(records[0].pack.mod_ids, ["steam:456"]);
+        assert_eq!(records[0].current().pack, records[0].pack);
+    }
     #[test]
     fn stored_modpacks_round_trip_and_io_failure_is_reported() {
         let dir = tempfile::tempdir().unwrap();

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { gameOptions } from './gameOptions'
 import { installMockHost, mockMethods } from './mock'
 import { invokeCommand, IpcError } from './ipc'
 import { loadApps, removeApp, saveApp } from './bridge'
@@ -79,13 +80,15 @@ describe('mock 宿主', () => {
     }
   })
 
-  it('都市天际线识别内置插件并禁用脚本深入分析', async () => {
+  it('都市天际线内置项独立于模组与整合包', async () => {
     const adapters = await loadModAdapters()
     const cities = (await loadApps()).find(
       (app) => modAdapter(app, adapters)?.gameId === 'cities_skylines',
     )!
     expect(modAdapter(cities, adapters)).toMatchObject({ steamAppId: 255710, deepAnalysis: false })
-    expect((await loadMods(cities.name)).mods).toContainEqual(
+    const options = await gameOptions(cities.name)
+    expect(options.items.map((item) => item.id)).toContain('builtin:UnlimitedMoney')
+    expect((await loadMods(cities.name)).mods).not.toContainEqual(
       expect.objectContaining({ source: 'builtin', id: 'builtin:UnlimitedMoney' }),
     )
   })

@@ -13,6 +13,24 @@ export default {
     gotIt: 'Got it',
     loading: 'Loading…',
   },
+  gameOptions: {
+    dlc: 'DLC manager',
+    cities: 'Built-in game settings',
+    dlcHint: 'DLC changes take effect at next launch. The platform checks ownership.',
+    citiesHint: 'These options are independent of mods and packs.',
+    search: 'Search by name',
+    all: 'All',
+    enabled: 'Enabled',
+    disabled: 'Disabled',
+    builtin_dlc: 'Built in',
+    integrated_dlc: 'Integrated',
+    apply: 'Apply changes',
+    discard: 'Discard unapplied changes?',
+    empty: 'No content found.',
+    noResults: 'No matches.',
+    updated: 'Settings updated',
+    running: 'Read only while the game is running.',
+  },
   saves: {
     country: 'Country',
     gameDate: 'Game date',
@@ -348,7 +366,7 @@ export default {
     citiesEmpty: 'No plugins selected.',
     citiesLocal: 'Choose a folder or ZIP containing an IUserMod plugin DLL.',
     citiesHint:
-      'Switching packs and disabling all also affect built-in plugins. The game loads installed plugins independently of list order.',
+      'Manage built-in options in game settings. The game loads installed plugins independently of list order.',
     citiesLock:
       'Snapshots preserve history. The game still loads installed plugins. Save a snapshot?',
     source: {

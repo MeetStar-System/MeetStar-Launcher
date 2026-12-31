@@ -40,6 +40,8 @@ Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切�
 
 平台边界：仅 Windows 与 macOS。`domain/config.rs`、`domain/steam.rs`、`commands/appearance.rs` 的其他目标直接 `compile_error!`。用户输入视为不可信，路径与参数在进入领域服务前校验绝对路径、存在性与上限。
 
+游戏设置边界：domain/mods/game_options.rs 按适配器读取安装目录中的 DLC 描述文件或都市天际线内置项。宿主在游戏库锁内复核修订，仅更新 disabled_dlcs 或内置 CGSF 键，保留模组和其他字段。前端维护未应用的选择。
+
 存档边界：存档服务按游戏适配器定位游戏文档目录。游戏级存档库可指定独立扫描目录，备份存放于 MSL 数据目录。导入和恢复创建新文件，目录内操作只接受文件名和扫描修订。首批支持 HOI4、EU4、Stellaris；Windows Steam 版 HOI4 1.20.2.1 支持续玩游戏记录的本地档。目标来自游戏生成的 continue_game.json，宿主启动前复核目标并附加 --continuelastsave。自定义扫描目录或自定义启动参数启用时隐藏续玩入口。Steam 云端内容由 Steam 提供。
 
 外观边界：`Library.appearance` 是外观唯一权威，`commands/normalize.rs` 是写入唯一归一化入口，持久化到 `appearance.json`。前端经 `get_appearance` / `save_appearance` 与 `appearance.changed` 订阅取得外观，不另建设置语义缓存。
@@ -62,7 +64,7 @@ Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切�
 
 钢铁雄心 IV、欧陆风云 IV 和群星共用 `domain/mods/paths.rs`。游戏设置页管理额外扫描目录和安装位置。默认 mod 目录保留注册文件。迁移仅处理当前安装位置直属、具有本地注册文件的模组内容，排除工坊、外部扫描条目、链接与共享引用。移动前显示清单并核对空间。目标卷暂存并校验完成后更新描述文件，最后提交路径配置。失败时撤销已发布的更改。Steam 订阅、整合包和 dlc_load.json 保持原样。
 
-Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，adapters.rs 按可执行文件注册游戏标识、Steam 应用、用户目录和分析能力。cs.rs 负责都市天际线一代的 IUserMod 扫描和 CGSF 配置。启用状态取自 userGameState.cgs，内置插件、工坊插件与用户插件按集合匹配，停用全部包括内置插件。游戏运行时禁止写入，备份为 userGameState.cgs.msl.bak。仅显示已识别的工坊插件，以免将资产当成模组。paradox.rs 负责 HOI4、EU4 与 Stellaris 的描述文件和加载配置。游戏库入口按宿主返回的能力显示，宿主对每次操作重新识别游戏。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，Windows accounts 构建通过账户模块的 Steamworks 会话查询和订阅条目，下载由 Steam 负责。模组页按游戏将搜索、来源和工坊查询条件存入前端 localStorage。待安装清单只在前端会话内保留选择，整合包编辑器只提取明确缺失的 Steam 引用。确认批量操作后先同步账号订阅，再逐项调用现有订阅命令。停止操作保留未处理项，用户显式订阅后更新订阅状态，本机可用性仍取自扫描。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
+Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，adapters.rs 按可执行文件注册游戏标识、Steam 应用、用户目录和分析能力。cs.rs 负责都市天际线一代的 IUserMod 扫描和 CGSF 配置。启用状态取自 userGameState.cgs，工坊插件与用户插件按集合匹配。内置选项由游戏设置单独管理，切换整合包和停用全部保留内置状态。游戏运行时禁止写入，备份为 userGameState.cgs.msl.bak。仅显示已识别的工坊插件，以免将资产当成模组。paradox.rs 负责 HOI4、EU4 与 Stellaris 的描述文件和加载配置。游戏库入口按宿主返回的能力显示，宿主对每次操作重新识别游戏。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，Windows accounts 构建通过账户模块的 Steamworks 会话查询和订阅条目，下载由 Steam 负责。模组页按游戏将搜索、来源和工坊查询条件存入前端 localStorage。待安装清单只在前端会话内保留选择，整合包编辑器只提取明确缺失的 Steam 引用。确认批量操作后先同步账号订阅，再逐项调用现有订阅命令。停止操作保留未处理项，用户显式订阅后更新订阅状态，本机可用性仍取自扫描。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
 
 整合包预检由 domain/mods 在库锁外读取已保存修订、任务及本机内容，返回前核对记录 ID 与修订号。预检只读，启动仍由游戏适配器复核。锁定包缺少快照时，锁定操作保留已校验的目标快照，只从本机补齐摘要匹配的缺失内容，整包目标哈希保持不变。模组首页按 HOI4 的 dlc_load.json 中 enabled_mods 展示当前顺序，窗口聚焦与页面可见时定时复查官启修改。选择整合包立即应用，停用全部须确认。二级整合包编辑器的切换和保存只影响草稿与修订，显式按包启动时仍应用所选顺序；HOI4 普通包共享本机内容，锁定包使用独立校验的快照，游戏设置与存档仍共享。
 
@@ -211,7 +213,7 @@ MeetStar-Launcher/
 | `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`、`gameOverrides?`（字段到独立值的映射，debugMode 为 on 或 off，省略时跟随 MSL 调试模式，缺省为空，改绑程序清空，普通条目编辑不得注入）；首次运行自动创建空数组 |
 | `appearance.json` | `AppearanceSettings`：日志保留天数（`logRetentionDays`，7、14、30、90 或 0 永久，默认 30）、窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground，Windows 纯自绘且圆角大于 0 时仅使用网页叠色），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
 | `modpacks/<gameId>.workshop.json` | 本机按游戏保留主动订阅和退订的工坊编号、标题，供文件移除后再次订阅。当前账号订阅状态以 Steam 为准。 |
-| `modpacks/cities_skylines.json` | 都市天际线整合包，引用 builtin、local 和 steam，快照保留历史，游戏读取本机插件 |
+| `modpacks/cities_skylines.json` | 都市天际线整合包，引用 local 和 steam，读取旧修订时排除 builtin，快照保留历史，游戏读取本机插件 |
 | `modpacks/hoi4.json`、`modpacks/eu4.json`、`modpacks/stellaris.json` | HOI4、EU4 与 Stellaris 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |
 | `modpacks/objects/<sha256>/` | 独立锁定模组的 `effective.mod` 与 `content/`；同哈希复用，启动前校验。删除整合包不删除内容快照 |
 | `mod-tasks/tasks.json`、`mod-tasks/<id>.zip` | 模组任务关联及下载完成的暂存 ZIP。下载进度由下载器内核提供，业务任务保留安装结果 |
@@ -263,6 +265,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
 - 首次使用时 `startup_preview` 只显示窗口。正常启动使用 `startup_begin` 显示主窗口并启动一次初始化，`startup_stage` 返回当前阶段，`startup_ready` 在首屏提交后完成交接。重复调用不会重新初始化。
 - 外观与配置：`set_game_config_shared(shared)`、`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
+- 游戏设置：`game_options(game, change)` 传 null 读取，传 {revision, enabled} 批量保存可编辑项，返回 {revision, items}。内置与整合 DLC 只读，授权由平台判定。沿用 MOD_IO、MOD_INVALID、APP_ALREADY_RUNNING、GAME_SETTINGS_CHANGED 和 GAME_CONFIG_UNVERIFIED。
 - 存档：`game_saves(name, action)` 按游戏条目列出存档和备份，支持打开目录、选择目录、导入、导出、备份和恢复。写入以独立文件原子发布，重名保留副本。游戏页通过 `game_resume_target(name)` 读取当前续玩目标。通过 `launch_app` 的可选 `resume` 参数传入该目标的 name 与 revision。读取与文件操作失败返回 `SAVE_IO:`，目标变化返回 `SAVE_CHANGED:`。游戏运行中拒绝导入和恢复。
 - 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。debugSupported 表示当前程序具有匹配的官启调试项。通过 expectedOverrides 和 overrideChanges.debugMode 保存调试选择，null 恢复跟随。缺少适配返回 null，缺少显示设置文件时仍可返回调试项。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
   返回的 `overrides` 是当前条目的独立值快照，字段的 `independentOptions` 是经宿主验证的候选，空表表示该游戏与平台未验证。编辑可附带 `expectedOverrides` 和 `overrideChanges`（值为 null 切回共用，同一键禁止同时提交共用值和独立值）。独立值不写入官启文件。混合提交若共用字段已保存但条目持久化失败，返回 `GAME_SETTINGS_PARTIAL:`，界面重读并提示重试独立项。未验证覆盖或启动参数冲突返回 `GAME_SETTINGS_ARGUMENT:`，界面提示检查独立项和手动参数。

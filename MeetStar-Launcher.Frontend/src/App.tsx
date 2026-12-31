@@ -762,7 +762,9 @@ function LauncherApp({
   )
   const hasPreferences =
     selected &&
-    ['hoi4', 'eu4', 'stellaris'].includes(modAdapter(selected, modAdapters)?.executable ?? '')
+    ['hoi4', 'eu4', 'stellaris', 'cities'].includes(
+      modAdapter(selected, modAdapters)?.executable ?? '',
+    )
   const hasSaves = !!selected && supportsSaves(selected.executablePath)
   const hasMods = !!selected && !!modAdapter(selected, modAdapters)
   const gameActionsRef = useGameActions(
@@ -1811,6 +1813,7 @@ function LauncherApp({
                     key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
                     ref={preferencesRef}
                     name={preferencesName}
+                    cities={modAdapter(selected, modAdapters)?.gameId === 'cities_skylines'}
                     developerMode={developerMode}
                     shared={sharedConfig}
                     running={running.includes(preferencesName)}

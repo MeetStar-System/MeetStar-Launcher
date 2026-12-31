@@ -81,3 +81,14 @@
     flex: 1 1 150px;
   }
 }
+
+.options-open {
+  margin-inline-start: auto;
+}
+.options-panel {
+  padding-block: var(--sp-4);
+}
+.option-label {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
