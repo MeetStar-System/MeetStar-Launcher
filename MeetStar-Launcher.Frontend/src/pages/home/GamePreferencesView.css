@@ -82,9 +82,6 @@
   }
 }
 
-.options-open {
-  margin-inline-start: auto;
-}
 .options-panel {
   padding-block: var(--sp-4);
 }

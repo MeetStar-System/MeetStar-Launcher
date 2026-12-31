@@ -15,6 +15,7 @@ export default {
     loading: '读取中…',
   },
   gameOptions: {
+    short: 'DLC',
     dlc: 'DLC 管理',
     cities: '内置游戏设置',
     dlcHint: '独立 DLC 可在下次启动时启用或停用。平台负责校验授权。',
@@ -33,6 +34,8 @@ export default {
     running: '游戏运行时仅可查看。',
   },
   saves: {
+    single: '1 个存档',
+    count: '{count} 个存档',
     campaign: '上次战役',
     backupTime: '备份时间',
     country: '国家',

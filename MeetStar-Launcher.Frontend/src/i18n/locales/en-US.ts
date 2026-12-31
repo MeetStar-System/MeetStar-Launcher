@@ -14,6 +14,7 @@ export default {
     loading: 'Loading…',
   },
   gameOptions: {
+    short: 'DLC',
     dlc: 'DLC manager',
     cities: 'Built-in game settings',
     dlcHint: 'DLC changes take effect at next launch. The platform checks ownership.',
@@ -32,6 +33,8 @@ export default {
     running: 'Read only while the game is running.',
   },
   saves: {
+    single: '1 save',
+    count: '{count} saves',
     campaign: 'Last campaign',
     backupTime: 'Backed up',
     country: 'Country',

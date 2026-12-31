@@ -8,7 +8,6 @@ import Input from '../../components/ui/Input'
 import Icon from '../../components/ui/Icon'
 import Select from '../../components/ui/Select'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
-import GameOptionsView from './GameOptionsView'
 import ModDirectories from './ModDirectories'
 import './GamePreferencesView.css'
 
@@ -28,31 +27,20 @@ interface Props {
   name: string
   ref?: React.Ref<PreferencesHandle>
   onBack: () => void
-  cities?: boolean
   developerMode?: boolean
   shared?: boolean
   running?: boolean
 }
 
 /** 当前游戏的设置页。游戏或配置来源改变时通过 key 隔离异步响应。 */
-export default function GamePreferencesView(props: Props) {
-  const [options, setOptions] = useState(false)
-  if (props.cities || options)
-    return (
-      <GameOptionsView {...props} onBack={props.cities ? props.onBack : () => setOptions(false)} />
-    )
-  return <GeneralPreferences {...props} onOptions={() => setOptions(true)} />
-}
-
-function GeneralPreferences({
-  onOptions,
+export default function GamePreferencesView({
   name,
   ref,
   onBack,
   running,
   developerMode,
   shared = true,
-}: Props & { onOptions: () => void }) {
+}: Props) {
   const { t } = useLocale()
   const [data, setData] = useState<GamePreferences | null>()
   const [error, setError] = useState<string | null>(null)
@@ -133,15 +121,6 @@ function GeneralPreferences({
           {t('home.preferences')}
         </h1>
         <span className="preferences-game">{name}</span>
-        <Btn
-          size="sm"
-          className="options-open"
-          disabled={saving || changingPaths}
-          onClick={onOptions}
-        >
-          <Icon name="blocks" size={17} />
-          {t('gameOptions.dlc')}
-        </Btn>
       </header>
       <div className="preferences-panel" inert={changingPaths} aria-busy={reading}>
         <div className="preference-actions">

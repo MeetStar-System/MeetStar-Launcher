@@ -686,6 +686,15 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     return result
   },
   running_apps: () => [],
+  game_saves: (params) => ({
+    directory: 'Documents / save games',
+    isCustom: false,
+    files:
+      params?.name === 'Hearts of Iron IV'
+        ? [{ name: 'campaign.hoi4', revision: 'demo-1', modifiedAt: Date.now(), bytes: 34720000 }]
+        : [],
+    backups: [],
+  }),
   game_resume_target: (params) =>
     params?.name === 'Hearts of Iron IV'
       ? {

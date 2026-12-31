@@ -44,9 +44,9 @@ import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
 import { Tooltip } from './components/ui/Tooltip'
-import { gameResumeTarget, supportsSaves, type ResumeSave } from './api/gameSaves'
+import { gameSaves, gameResumeTarget, supportsSaves, type ResumeSave } from './api/gameSaves'
 import type { PreferencesHandle } from './pages/home/GamePreferencesView'
-import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
+import { Skeleton, SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import RefreshIcon from './components/ui/RefreshIcon'
 import Menu from './components/ui/Menu'
@@ -140,6 +140,7 @@ const MAX_CACHED_GAMES = 40
 const ActiveModsView = lazy(() => import('./pages/mods/ActiveModsView'))
 const DownloadsView = lazy(() => import('./pages/downloads/DownloadsView'))
 const GameSavesView = lazy(() => import('./pages/home/GameSavesView'))
+const GameOptionsView = lazy(() => import('./pages/home/GameOptionsView'))
 const GamePreferencesView = lazy(() => import('./pages/home/GamePreferencesView'))
 
 /** 启动期骨架按目标视图取形状：与各视图真实内容同构，数据到位后不跳版 */
@@ -386,7 +387,8 @@ function LauncherApp({
       disposed = true
     }
   }, [])
-  const [showSaves, setShowSaves] = useState(false)
+  const [gamePage, setGamePage] = useState<'saves' | 'dlc' | 'settings'>('settings')
+  const showSaves = gamePage === 'saves'
   const [preferencesName, setPreferencesName] = useState<string | null>(null)
   const [modsGameName, setModsGameName] = useState<string | null>(null)
   const requestView = useCallback(
@@ -760,13 +762,12 @@ function LauncherApp({
     startupReady && showHomeTip ? homeTip : null,
     playTipChange,
   )
-  const hasPreferences =
-    selected &&
-    ['hoi4', 'eu4', 'stellaris', 'cities'].includes(
-      modAdapter(selected, modAdapters)?.executable ?? '',
-    )
+  const adapter = modAdapter(selected, modAdapters)
+  const cities = adapter?.gameId === 'cities_skylines'
+  const hasDlc = !!adapter && ['hoi4', 'eu4', 'stellaris'].includes(adapter.executable)
+  const hasPreferences = cities || hasDlc
   const hasSaves = !!selected && supportsSaves(selected.executablePath)
-  const hasMods = !!selected && !!modAdapter(selected, modAdapters)
+  const hasMods = !!adapter
   const gameActionsRef = useGameActions(
     startupReady && !startupBlocking && isHome ? selectedTipsName : null,
     hasMods,
@@ -1421,6 +1422,60 @@ function LauncherApp({
     }
   }, [canQueryResume, selected, preferencesName])
 
+  function openGamePage(page: typeof gamePage) {
+    if (selected)
+      enterGamePage(() => {
+        setGamePage(page)
+        setPreferencesName(selected.name)
+      })
+  }
+  const resumeSave = canQueryResume && resume?.game === selected ? resume.save : null
+  const [summary, setSummary] = useState<{ game: LauncherApp; count: number | null }>()
+  const querySaves = isHome && hasSaves && startupReady && !startupBlocking && !resumeSave
+  useEffect(() => {
+    if (!selected || !querySaves || !hasCommandTransport()) return
+    let request = 0
+    const game = selected
+    function refresh() {
+      const id = ++request
+      void gameSaves(game.name, { kind: 'list' }).then(
+        (library) => {
+          if (id === request) setSummary({ game, count: library?.files.length ?? 0 })
+        },
+        (reason) => {
+          if (id === request) {
+            console.warn('存档数量读取失败', reason)
+            setSummary({ game, count: null })
+          }
+        },
+      )
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      request++
+      window.removeEventListener('focus', refresh)
+    }
+  }, [selected, querySaves, selectedRunning])
+  const count = !hasCommandTransport()
+    ? null
+    : summary?.game === selected
+      ? summary.count
+      : undefined
+  const showSaveRow = hasSaves && (resumeSave !== null || count === undefined || (count ?? 0) > 0)
+  const saveButton = (
+    <Tooltip side="top" content={t('saves.title')}>
+      <Btn
+        variant="ghost"
+        className="home-saves-btn"
+        aria-label={t('saves.title')}
+        onClick={() => openGamePage('saves')}
+      >
+        <Icon name="device-floppy" size={22} />
+      </Btn>
+    </Tooltip>
+  )
+
   async function onLaunch(app: LauncherApp, modpack?: string, resume?: ResumeSave) {
     if (launchPending.current || running.includes(app.name)) return
     if (!sharedConfig || switchingConfig) {
@@ -1814,12 +1869,21 @@ function LauncherApp({
                     }
                     onBack={() => transitionMods(() => setPreferencesName(null))}
                   />
+                ) : gamePage === 'dlc' || cities ? (
+                  <GameOptionsView
+                    key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
+                    ref={preferencesRef}
+                    name={preferencesName}
+                    cities={cities}
+                    shared={sharedConfig}
+                    running={running.includes(preferencesName)}
+                    onBack={() => transitionMods(() => setPreferencesName(null))}
+                  />
                 ) : (
                   <GamePreferencesView
                     key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
                     ref={preferencesRef}
                     name={preferencesName}
-                    cities={modAdapter(selected, modAdapters)?.gameId === 'cities_skylines'}
                     developerMode={developerMode}
                     shared={sharedConfig}
                     running={running.includes(preferencesName)}
@@ -1897,23 +1961,51 @@ function LauncherApp({
                 )}
                 {selected && (
                   <div className="home-launch" data-layout-motion>
-                    {canQueryResume && resume?.game === selected && (
-                      <Btn
-                        className="home-resume-btn"
-                        variant="ghost"
-                        disabled={switchingConfig}
-                        title={resume.save.name}
-                        aria-label={t('saves.resumeNamed').replace('{name}', resume.save.name)}
-                        onClick={() => void onLaunch(selected, undefined, resume.save)}
-                      >
-                        <Icon name="history" size={20} />
-                        <span>
-                          <strong>{t('saves.resume')}</strong>
-                          <small>{resume.save.title.trim() || resume.save.name}</small>
-                        </span>
-                      </Btn>
+                    {showSaveRow && (
+                      <div className="home-action-bar home-save-row">
+                        {resumeSave ? (
+                          <>
+                            <Btn
+                              className="home-resume-btn"
+                              variant="ghost"
+                              disabled={switchingConfig}
+                              title={resumeSave.name}
+                              aria-label={t('saves.resumeNamed').replace('{name}', resumeSave.name)}
+                              onClick={() => void onLaunch(selected, undefined, resumeSave)}
+                            >
+                              <Icon name="history" size={20} />
+                              <span>
+                                <strong>{t('saves.resume')}</strong>
+                                <small>{resumeSave.title.trim() || resumeSave.name}</small>
+                              </span>
+                            </Btn>
+                            <span className="home-launch-divider" aria-hidden="true" />
+                            {saveButton}
+                          </>
+                        ) : (
+                          <Btn
+                            className="home-save-summary"
+                            variant="ghost"
+                            onClick={() => openGamePage('saves')}
+                          >
+                            <Icon name="device-floppy" size={21} />
+                            <strong>{t('saves.title')}</strong>
+                            {count === undefined ? (
+                              <Skeleton shape="text" width="5rem" />
+                            ) : (
+                              <small>
+                                {t(count === 1 ? 'saves.single' : 'saves.count').replace(
+                                  '{count}',
+                                  String(count),
+                                )}
+                              </small>
+                            )}
+                            <Icon name="chevron-right" size={16} />
+                          </Btn>
+                        )}
+                      </div>
                     )}
-                    <div ref={gameActionsRef} className="home-mods-actions">
+                    <div ref={gameActionsRef} className="home-action-bar home-mods-actions">
                       <Btn
                         variant="ghost"
                         className="home-launch-btn"
@@ -1942,20 +2034,17 @@ function LauncherApp({
                       {(hasSaves || hasMods || hasPreferences) && (
                         <span className="home-launch-divider" aria-hidden="true" />
                       )}
-                      {hasSaves && (
-                        <Tooltip side="top" content={t('saves.title')}>
+                      {hasSaves && !showSaveRow && saveButton}
+                      {hasDlc && (
+                        <Tooltip side="top" content={t('gameOptions.dlc')}>
                           <Btn
                             variant="ghost"
-                            className="home-saves-btn"
-                            aria-label={t('saves.title')}
-                            onClick={() =>
-                              enterGamePage(() => {
-                                setShowSaves(true)
-                                setPreferencesName(selected.name)
-                              })
-                            }
+                            className="home-dlc-btn"
+                            aria-label={t('gameOptions.dlc')}
+                            disabled={launching !== null}
+                            onClick={() => openGamePage('dlc')}
                           >
-                            <Icon name="device-floppy" size={22} />
+                            {t('gameOptions.short')}
                           </Btn>
                         </Tooltip>
                       )}
@@ -1981,12 +2070,7 @@ function LauncherApp({
                             className="home-mods-btn game-settings-btn"
                             disabled={launching !== null || selectedRunning}
                             aria-label={t('home.preferences')}
-                            onClick={() =>
-                              enterGamePage(() => {
-                                setShowSaves(false)
-                                setPreferencesName(selected.name)
-                              })
-                            }
+                            onClick={() => openGamePage('settings')}
                           >
                             <Icon name="adjustments-horizontal" size={21} />
                           </Btn>

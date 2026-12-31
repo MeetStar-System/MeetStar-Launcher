@@ -1052,15 +1052,14 @@ html[data-motion-off] *::after {
   color: var(--ink-2);
 }
 
-html[data-theme='dark']
-  :is(.home-recent, .recent-popup, .steam-news, .home-tip, .home-mods-actions) {
+html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip, .home-action-bar) {
   --pane-solid: #303944;
   --pane-fill: color-mix(in srgb, var(--pane-solid) var(--pane-opacity), transparent);
 }
 
 .home-recent,
 .recent-popup,
-.home-mods-actions,
+.home-action-bar,
 .steam-news {
   background: var(--pane-fill);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
@@ -1080,7 +1079,7 @@ html[data-theme='dark']
   z-index: 6;
   transition: box-shadow var(--dur-base) var(--ease);
 }
-.home-mods-actions:hover,
+.home-action-bar:hover,
 .home-recent:hover,
 .recent-popup {
   box-shadow: var(--shadow-pop);
@@ -1098,7 +1097,7 @@ html[data-theme='dark']
     background var(--dur-base) var(--ease),
     color var(--dur-base) var(--ease);
 }
-.home-mods-actions button:enabled:is(:hover, :focus-visible),
+.home-action-bar button:enabled:is(:hover, :focus-visible),
 .home-recent button:enabled:is(:hover, :focus-visible),
 .steam-news button:is(:hover, :focus-visible) {
   background: var(--accent-soft);
@@ -1233,10 +1232,10 @@ html[data-theme='dark']
 html[data-material='acrylic']
   .window[data-background-kind='grid']
   .home:not(.on-backdrop)
-  :is(.steam-news, .home-recent, .home-tip, .home-mods-actions) {
+  :is(.steam-news, .home-recent, .home-tip, .home-action-bar) {
   background: color-mix(in srgb, var(--pane-solid) 45%, transparent);
 }
-.is-home-transparent :is(.steam-news, .home-recent, .home-tip, .home-mods-actions) {
+.is-home-transparent :is(.steam-news, .home-recent, .home-tip, .home-action-bar) {
   background: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 60%), transparent);
 }
 
@@ -1753,25 +1752,28 @@ html[data-material='acrylic']
   z-index: 3;
 }
 
-.home-resume-btn.btn {
-  display: flex;
+.home-save-row {
+  contain: inline-size;
+  margin-bottom: var(--sp-2);
+}
+.home-save-row :is(.home-resume-btn, .home-save-summary) {
+  flex: 1;
+  min-width: 0;
   justify-content: flex-start;
   gap: var(--sp-3);
-  width: 100%;
-  contain: inline-size;
-  height: auto;
-  margin-bottom: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
-  border-radius: var(--r-card);
-  background: var(--pane-fill);
-  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-  box-shadow: var(--shadow-card);
   text-align: start;
+  font-weight: 600;
 }
-
-.home-resume-btn.btn:is(:hover, :focus-visible) {
-  background: var(--pane-fill-strong);
-  color: var(--accent-text);
+.home-save-summary small {
+  margin-inline-start: auto;
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.home-mods-actions .home-dlc-btn {
+  width: 42px;
+  padding: 0;
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .home-resume-btn > span {
@@ -1785,7 +1787,7 @@ html[data-material='acrylic']
   color: var(--ink-2);
 }
 
-.home-mods-actions {
+.home-action-bar {
   display: flex;
   align-items: center;
   gap: var(--sp-1);
@@ -1793,7 +1795,7 @@ html[data-material='acrylic']
   transition: box-shadow var(--dur-base) var(--ease);
 }
 
-.home-mods-actions .btn {
+.home-action-bar .btn {
   height: 42px;
   border: 0;
   background: transparent;
@@ -1803,7 +1805,7 @@ html[data-material='acrylic']
     scale var(--dur-enter) var(--ease-spring);
 }
 
-.home-mods-actions :is(.home-mods-btn, .home-saves-btn) {
+.home-action-bar :is(.home-mods-btn, .home-saves-btn) {
   width: 42px;
   flex: none;
   padding: 0;
@@ -1851,12 +1853,12 @@ html[data-material='acrylic']
   flex: none;
 }
 
-.home-mods-actions .btn:enabled:active {
+.home-action-bar .btn:enabled:active {
   transform: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion-off]) .home-mods-actions {
+  :root:not([data-motion-off]) .home-action-bar {
     .btn:enabled:active {
       scale: 0.94;
       transition-duration: var(--dur-press);

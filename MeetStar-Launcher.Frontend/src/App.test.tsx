@@ -88,7 +88,8 @@ it('游戏设置独占主区，返回、切换游戏和移除条目均退出设�
     await click('.preferences-heading button')
     const actions = container.querySelectorAll('.home-mods-actions button')
     expect(actions).toHaveLength(4)
-    expect(actions[1].matches('.home-saves-btn')).toBe(true)
+    expect(actions[1].matches('.home-dlc-btn')).toBe(true)
+    expect(container.querySelector('.home-save-row .home-saves-btn')).not.toBeNull()
     expect(actions[0].matches('.home-launch-btn')).toBe(true)
     expect(actions[2].matches('.home-mods-btn:not(.game-settings-btn)')).toBe(true)
     expect(actions[3].matches('.game-settings-btn')).toBe(true)
@@ -1065,11 +1066,37 @@ it('续玩使用当前记录的修订，失效后保留普通启动', async () =
       revision: 'next',
     })
     expect(resume()).toBeNull()
+    expect(container.querySelector('.home-save-summary')).not.toBeNull()
+    expect(container.querySelector('.home-mods-actions .home-saves-btn')).toBeNull()
     expect(container.querySelector<HTMLButtonElement>('.home-launch-btn')?.disabled).toBe(false)
   } finally {
     await act(async () => root.unmount())
     launch.mockRestore()
     target.mockRestore()
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('空存档库把导入入口放回启动栏，DLC 可直接打开并返回首页', async () => {
+  installMockHost()
+  writeSelectedGame('Stellaris')
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    expect(container.querySelector('.home-save-row')).toBeNull()
+    expect(container.querySelector('.home-mods-actions .home-saves-btn')).not.toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('.home-dlc-btn')!.click())
+    await act(() => vi.dynamicImportSettled())
+    expect(container.querySelector('.options-panel')).not.toBeNull()
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.preferences-heading button')!.click(),
+    )
+    expect(container.querySelector('.home-dlc-btn')).not.toBeNull()
+  } finally {
+    await act(async () => root.unmount())
     container.remove()
     localStorage.clear()
   }

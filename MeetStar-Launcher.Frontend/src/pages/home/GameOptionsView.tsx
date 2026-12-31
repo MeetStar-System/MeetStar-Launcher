@@ -11,6 +11,7 @@ import Select from '../../components/ui/Select'
 import Switch from '../../components/ui/Switch'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { notify } from '../../components/ui/toast'
+import './GamePreferencesView.css'
 import type { PreferencesHandle } from './GamePreferencesView'
 
 interface Props {
