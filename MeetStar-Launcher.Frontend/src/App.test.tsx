@@ -1058,8 +1058,11 @@ it('启动记录只切换首页游戏，续玩跟随选择，点击主按钮才�
     act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
   try {
     await act(async () => root.render(<App />))
+    const resume = container.querySelector('.home-resume-btn')
+    expect(resume).not.toBeNull()
     await click('.recent-toggle')
-    expect(container.querySelector('.home-resume-btn')).not.toBeNull()
+    expect(container.querySelector('.home-resume-btn')).toBe(resume)
+    expect(resume?.closest('[inert]')).not.toBeNull()
     await click('.recent-row:nth-child(2)')
     expect(launch).not.toHaveBeenCalled()
     expect(container.querySelector('.home-resume-btn')).toBeNull()

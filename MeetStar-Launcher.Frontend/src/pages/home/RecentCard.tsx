@@ -38,7 +38,6 @@ export default function RecentCard({
   const root = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const [hidden, attach] = useForceMountPresence(open, 'pop', toggle)
-  const [closingHeight, setClosingHeight] = useState<number>()
   const [slide, setSlide] = useState<{ from: Entry; direction: number } | null>(null)
   const track = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -97,8 +96,6 @@ export default function RecentCard({
         aria-pressed={chosen}
         title={app.name}
         onClick={() => {
-          // 切换游戏时续玩按钮可能增减，收起动画仍从点击时的位置开始。
-          setClosingHeight(root.current?.offsetHeight)
           if (open) toggle.current?.focus()
           setOpen(false)
           if (chosen) return
@@ -159,7 +156,9 @@ export default function RecentCard({
   }
   return (
     <div className="home-recent" ref={root}>
-      {resumeButton}
+      <div className="recent-resume" inert={!hidden}>
+        {resumeButton}
+      </div>
       <div className="home-action-bar recent-actions">
         <div className="recent-track" ref={track}>
           {slide && launchButton(slide.from, true)}
@@ -174,22 +173,12 @@ export default function RecentCard({
           aria-controls="recent-history"
           title={t('detail.history')}
           aria-label={t('detail.history')}
-          onClick={() => {
-            setClosingHeight(undefined)
-            setOpen(!open)
-          }}
+          onClick={() => setOpen(!open)}
         >
           <Icon name="chevron-right" size={18} />
         </button>
       </div>
-      <div
-        id="recent-history"
-        ref={attach}
-        hidden={hidden}
-        inert={!open}
-        className="recent-popup"
-        style={!open && closingHeight ? { bottom: `calc(${closingHeight}px + 9px)` } : undefined}
-      >
+      <div id="recent-history" ref={attach} hidden={hidden} inert={!open} className="recent-popup">
         <header>{t('detail.history')}</header>
         {!hidden && <div className="recent-list">{entries.map((entry) => row(entry))}</div>}
       </div>

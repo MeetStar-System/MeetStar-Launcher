@@ -1074,6 +1074,15 @@ html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-
   width: 326px;
   z-index: 6;
 }
+.recent-resume {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  pointer-events: none;
+}
+.recent-resume > .home-save-row {
+  pointer-events: auto;
+}
 .recent-track {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1178,6 +1187,7 @@ html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-
 }
 .recent-popup {
   position: absolute;
+  z-index: 1;
   bottom: calc(100% + 9px);
   left: -1px;
   right: -1px;
