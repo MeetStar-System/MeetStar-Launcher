@@ -50,6 +50,7 @@ import {
   getConfigPath,
   loadAppearance,
   saveAppearance,
+  setGameConfigShared,
   isDesktop,
   IpcError,
 } from './api/bridge'
@@ -500,6 +501,8 @@ function LauncherApp() {
   const [accent, setAccentState] = useState<string>(readAccent)
   const [background, setBackgroundState] = useState<BackgroundSettings>(readBackground)
   const [homeCopy, setHomeCopyState] = useState<HomeCopy>(readHomeCopy)
+  const [sharedConfig, setSharedConfig] = useState(true)
+  const [switchingConfig, setSwitchingConfig] = useState(false)
   const [scanOnStart, setScanOnStartState] = useState<boolean>(readScanOnStart)
   /**
    * 日志级别：宿主外观里持久化，首帧先用 info 占位。
@@ -830,6 +833,7 @@ function LauncherApp() {
       appearance = { ...appearance, ...pending.patch }
     }
     hostAppearanceRef.current = appearance
+    setSharedConfig(!appearance.independentGameConfig)
     setWindowFrame(appearance.windowFrame)
     setWindowRadius(appearance.windowRadius)
     setLogRetentionDays(appearance.logRetentionDays ?? 30)
@@ -871,6 +875,10 @@ function LauncherApp() {
         patch: Partial<AppearanceSettings>,
       ) =>
         void saveAppearance(next).catch((error: unknown) => {
+          if (hostAppearanceRef.current === next && 'logLevel' in patch) {
+            hostAppearanceRef.current = base
+            setLogLevelState(base.logLevel)
+          }
           if (
             hostAppearanceRef.current === next &&
             ('windowFrame' in patch || 'windowRadius' in patch || 'logRetentionDays' in patch)
@@ -1290,6 +1298,10 @@ function LauncherApp() {
 
   async function onLaunch(app: LauncherApp, modpack?: string) {
     if (launchPending.current || running.includes(app.name)) return
+    if (!sharedConfig || switchingConfig) {
+      notify(t('error.gameConfigUnverified'), { dismissible: true })
+      return
+    }
     launchPending.current = true
 
     setLaunching(app.name)
@@ -1382,6 +1394,19 @@ function LauncherApp() {
     persistAppearance({ homeTitle: '', homeTagline: '' })
   }
 
+  async function changeConfigSource(shared: boolean) {
+    if (switchingConfig || launchPending.current) return
+    setSwitchingConfig(true)
+    try {
+      await setGameConfigShared(shared)
+      setSharedConfig(shared)
+    } catch (error) {
+      notify(errorMessage(error), { dismissible: true })
+    } finally {
+      setSwitchingConfig(false)
+    }
+  }
+
   function setScanOnStart(value: boolean) {
     setScanOnStartState(value)
     try {
@@ -1453,10 +1478,11 @@ function LauncherApp() {
   }
 
   function setDeveloperMode(enabled: boolean) {
-    setDeveloperModeState(enabled)
     try {
       localStorage.setItem('meetstar.developer-mode', String(enabled))
+      setDeveloperModeState(enabled)
     } catch (error) {
+      notify(t('error.actionFailed'), { dismissible: true })
       console.warn('保存开发者模式失败', error)
     }
   }
@@ -1593,6 +1619,10 @@ function LauncherApp() {
                 preferencesRef={preferencesRef}
                 selectedName={selectedName}
                 running={running}
+                sharedConfig={sharedConfig}
+                switchingConfig={switchingConfig || !!launching}
+                onConfigChange={changeConfigSource}
+                gameNames={apps.map((app) => app.name)}
                 scanOnStart={scanOnStart}
                 logRetentionDays={logRetentionDays}
                 onRetentionChange={(days) => persistAppearance({ logRetentionDays: days })}
@@ -1813,7 +1843,8 @@ function LauncherApp() {
 
       {preferencesName && (
         <GamePreferencesEditor
-          key={preferencesName}
+          key={JSON.stringify([preferencesName, sharedConfig])}
+          shared={sharedConfig}
           running={running.includes(preferencesName)}
           name={preferencesName}
           close={() => setPreferencesName(null)}

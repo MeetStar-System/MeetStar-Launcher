@@ -24,6 +24,7 @@ const CODE_TO_KEY: Record<string, string> = {
   [IpcErrorCode.APP_NOT_FOUND]: 'error.appNotFound',
   [IpcErrorCode.EXECUTABLE_NOT_FOUND]: 'error.executableNotFound',
   [IpcErrorCode.GAME_SETTINGS_PARTIAL]: 'error.gameSettingsPartial',
+  [IpcErrorCode.GAME_CONFIG_UNVERIFIED]: 'error.gameConfigUnverified',
   [IpcErrorCode.GAME_SETTINGS_ARGUMENT]: 'error.gameSettingsArgument',
   [IpcErrorCode.GAME_SETTINGS_IO]: 'error.gameSettingsIo',
   [IpcErrorCode.GAME_SETTINGS_INVALID]: 'error.gameSettingsInvalid',

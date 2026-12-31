@@ -9,6 +9,23 @@ use crate::domain::{config, window_effects};
 use crate::models::AppearanceSettings;
 use tauri::Manager;
 
+/// 在库锁内初始化副本并切换来源。失败时界面沿用上次成功的开关值。
+#[tauri::command]
+pub async fn set_game_config_shared(app: tauri::AppHandle, shared: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("GAME_SETTINGS_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            crate::domain::mods::game_config::switch(lib, &documents, shared)
+        })
+    })
+    .await
+    .map_err(|e| format!("GAME_SETTINGS_IO: {e}"))?
+}
+
 /// 整份外观设置拉取（页面启动时初始化用）。
 #[tauri::command]
 pub fn get_appearance(state: LibState<'_>) -> Result<AppearanceSettings, String> {
@@ -45,6 +62,10 @@ pub fn save_appearance(
     with_library(&state, |lib| {
         let current = lib.appearance.clone();
         let mut next = settings;
+        // 旧的外观请求可能晚于配置切换抵达，不能让它切回原来源。
+        next.independent_game_config = current.independent_game_config;
+        next.game_config_copies
+            .clone_from(&current.game_config_copies);
         next.theme = normalize::theme(&next.theme, &current.theme);
         next.material = normalize::material(&next.material, &current.material);
         next.surface = normalize::surface(&next.surface, &current.surface);

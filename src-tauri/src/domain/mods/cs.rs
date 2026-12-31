@@ -321,10 +321,11 @@ fn enabled_ids(document: &cgsf::Document, entries: &[Entry]) -> Result<Vec<Strin
 
 pub(super) fn active(
     executable: &Path,
+    config_dir: &Path,
     known: Option<&str>,
 ) -> Result<Option<super::Active>, String> {
     use sha2::Digest;
-    let (document, previous) = cgsf::load(&config_path())?;
+    let (document, previous) = cgsf::load(&config_dir.join("userGameState.cgs"))?;
     let cache = super::online::cached_subscriptions(super::Kind::Cities.app_id());
     // 轮询只查配置与目录时间，避免每次都解析所有 DLL。
     let mut roots = workshop_dirs();
@@ -593,8 +594,10 @@ mod tests {
         assert!(entries
             .iter()
             .any(|e| e.info.id == "builtin:UnlimitedMoney"));
-        let state = active(&path, None).unwrap().unwrap();
-        assert!(active(&path, Some(&state.revision)).unwrap().is_none());
+        let state = active(&path, &data_dir(), None).unwrap().unwrap();
+        assert!(active(&path, &data_dir(), Some(&state.revision))
+            .unwrap()
+            .is_none());
     }
 
     #[test]

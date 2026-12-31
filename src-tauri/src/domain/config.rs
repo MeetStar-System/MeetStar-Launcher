@@ -134,7 +134,8 @@ fn save_settings(path: &PathBuf, settings: &AppearanceSettings) -> Result<(), St
         fields.extend(values);
     }
     let json = serde_json::to_string(&fields).map_err(|e| e.to_string())?;
-    persist(path, &json)
+    // 模式与副本摘要必须一起落盘，失败时保留原配置。
+    super::mods::atomic_write(path, json.as_bytes()).map_err(|e| e.to_string())
 }
 
 #[test]

@@ -143,6 +143,7 @@ export interface AppearanceSettings {
   /** 自定义首页副标题；空串表示用语言包默认值 */
   homeTagline: string
   /** 启动时静默扫描本机已装的游戏 */
+  independentGameConfig?: boolean
   scanOnStart: boolean
   /** "zh-CN" / "en-US" */
   locale: string

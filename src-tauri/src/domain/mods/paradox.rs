@@ -311,6 +311,7 @@ fn active_entry(game_dir: &Path, reference: String) -> ActiveEntry {
 pub(super) fn active(
     profile: Profile,
     game_dir: &Path,
+    config_dir: &Path,
     known: Option<&str>,
     records: impl FnOnce() -> Result<Vec<super::revisions::Record>, String>,
 ) -> Result<Option<Active>, String> {
@@ -318,7 +319,7 @@ pub(super) fn active(
     struct Config {
         enabled_mods: Vec<String>,
     }
-    let bytes = read_optional(&game_dir.join("dlc_load.json"))?;
+    let bytes = read_optional(&config_dir.join("dlc_load.json"))?;
     let configured = bytes.is_some();
     let refs = match bytes {
         None => vec![],
@@ -598,7 +599,7 @@ mod tests {
             mod_ids: vec!["local:test.mod".into()],
         };
         let saved = apply(STELLARIS, &dir, &pack).unwrap();
-        let current = active(STELLARIS, &dir, None, || Ok(vec![]))
+        let current = active(STELLARIS, &dir, &dir, None, || Ok(vec![]))
             .unwrap()
             .unwrap();
         assert_eq!(current.entries[0].name.as_deref(), Some("Space"));
@@ -626,7 +627,9 @@ mod tests {
             mod_ids: vec!["local:test.mod".into()],
         };
         let saved = apply(EU4, &game, &pack).unwrap();
-        let selected = active(EU4, &game, None, || Ok(vec![])).unwrap().unwrap();
+        let selected = active(EU4, &game, &game, None, || Ok(vec![]))
+            .unwrap()
+            .unwrap();
         assert_eq!(selected.entries[0].reference, "mod/test.mod");
         toggle(EU4, &game, &["mod/test.mod".into()], None, Some(0)).unwrap();
         assert_eq!(
@@ -668,9 +671,11 @@ mod tests {
         let game = temp.path();
         let config = game.join("dlc_load.json");
         let read = || {
-            active(super::super::adapters::HOI4, game, None, || Ok(vec![]))
-                .unwrap()
-                .unwrap()
+            active(super::super::adapters::HOI4, game, game, None, || {
+                Ok(vec![])
+            })
+            .unwrap()
+            .unwrap()
         };
         assert!(!read().configured);
         fs::create_dir_all(game.join("mod/local")).unwrap();
@@ -689,7 +694,7 @@ mod tests {
             r#"{"enabled_mods":["mod/test.mod"],"disabled_dlcs":["keep"],"other":7}"#,
         )
         .unwrap();
-        let current = active(super::super::adapters::HOI4, game, None, records)
+        let current = active(super::super::adapters::HOI4, game, game, None, records)
             .unwrap()
             .unwrap();
         assert!(current.packs[0].matches);
@@ -699,6 +704,7 @@ mod tests {
         assert!(active(
             super::super::adapters::HOI4,
             game,
+            game,
             Some(&current.revision),
             || panic!()
         )
@@ -707,6 +713,7 @@ mod tests {
         fs::write(&config,r#"{"enabled_mods":["mod/../test.mod","mod/missing.mod"],"disabled_dlcs":["keep"],"other":7}"#).unwrap();
         let changed = active(
             super::super::adapters::HOI4,
+            game,
             game,
             Some(&current.revision),
             records,
@@ -755,7 +762,7 @@ mod tests {
         assert_eq!(value["disabled_dlcs"], json!(["keep"]));
         assert_eq!(value["other"], 7);
         fs::write(&config, "{").unwrap();
-        assert!(active(super::super::adapters::HOI4, game, None, records).is_err());
+        assert!(active(super::super::adapters::HOI4, game, game, None, records).is_err());
         assert!(apply_entries(game, &pack, &[]).is_err());
         assert_eq!(fs::read(&config).unwrap(), b"{");
     }

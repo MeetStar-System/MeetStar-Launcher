@@ -5,7 +5,8 @@
 
 ## 架构与边界
 
-首页游戏设置弹窗与「设置 → 游戏」复用 `components/GamePreferencesEditor.tsx`。按库条目选择游戏，编辑对象与首页选择分离。Rust 按游戏适配器读取安装目录的 `settings-layout.json` 和文档目录的 `pdx_settings.txt`，只编辑两者共有的字段。显示器服从布局限制，渲染器采用游戏声明的候选值。共用模式在游戏停止时核对快照、备份并原子替换。独立模式按条目与字段保存覆盖，启动计划只追加宿主验证过的参数，禁止临时替换官启文件。当前没有通过实机验证的独立参数，界面显示禁用原因。
+首页游戏设置弹窗与「设置 → 游戏」共用 `GamePreferencesEditor`。选择后自动保存，文本在失焦或回车时提交。宿主按游戏读取安装目录的 settings-layout.json 和当前来源的 pdx_settings.txt，仅修改双方已有字段。共用模式在游戏停止时核对快照、备份并原子替换。
+「设置 → 启动器」统一选择游戏设置、模组顺序与 DLC 来源。Library 串行处理切换、配置写入和启动。独立模式读取 MSL 副本，模组内容仍从安装位置读取。当前所有游戏均未验证独立启动，副本只读，普通启动、按包启动和应用配置均返回 `GAME_CONFIG_UNVERIFIED:`。切回共用恢复官方目录，保留副本。
 
 Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切回正常目标，后台任务继续运行。
 
@@ -142,6 +143,7 @@ MeetStar-Launcher/
       │  │  ├─ adapters.rs           游戏识别、存储标识与功能范围
       │  │  └─ paradox.rs            HOI4、EU4、Stellaris 本地与创意工坊适配、加载配置
       │  ├─ covers.rs                封面
+      │  ├─ mods/game_config.rs      游戏配置来源切换、快照和独立模式守卫
       │  ├─ preferences.rs           官启游戏设置读取、校验和写入
       │  ├─ news.rs                  Steam 公告、配图缓存与原文跳转
       │  ├─ artwork.rs               hero 图
@@ -182,6 +184,8 @@ MeetStar-Launcher/
 重复启动时，已有实例弹出激活确认框。确认后恢复最小化的主窗口并请求焦点，取消时保持原窗口状态。连续请求共用同一个确认框，插件包路径独立入队。
 
 ## 配置存储
+
+`appearance.json` 的 `independentGameConfig` 默认 false，`gameConfigCopies` 默认空，记录已初始化适配器及文件摘要。仅 `set_game_config_shared(shared)` 切换来源，普通外观保存保留宿主值。成功后发布 `appearance.changed`。首次关闭共用时将已登记游戏的 pdx_settings.txt、dlc_load.json 或都市天际线的 userGameState.cgs 复制到配置目录 game-config/<适配器标识>/。首次缺文件保留缺省状态，新增游戏首次读取时初始化。副本丢失或损坏返回 `GAME_SETTINGS_INVALID:`，源文件变化返回 `GAME_SETTINGS_CHANGED:`。
 
 启动时按 `AppearanceSettings::default()` 补齐 `appearance.json` 缺少的顶层字段。字段齐全时跳过写入。用户修改设置时保留未知顶层字段。文件读取或解析失败时记录日志并使用默认设置启动。
 
@@ -242,7 +246,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 整合包交换：`modpack_import(game)` 返回已保存的新整合包（取消为 `null`）；`modpack_export(game, name, referencesOnly?)` 导出已保存的整合包（取消为 `false`），显式 `referencesOnly: true` 导出 v1 引用清单。文件格式见 [社区整合包规范](modpack-format.md)。
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
 - 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
-- 外观与配置：`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
+- 外观与配置：`set_game_config_shared(shared)`、`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
 - 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。缺少适配或文件返回 null。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
   返回的 `overrides` 是当前条目的独立值快照，字段的 `independentOptions` 是经宿主验证的候选，空表表示该游戏与平台未验证。编辑可附带 `expectedOverrides` 和 `overrideChanges`（值为 null 切回共用，同一键禁止同时提交共用值和独立值）。独立值不写入官启文件。混合提交若共用字段已保存但条目持久化失败，返回 `GAME_SETTINGS_PARTIAL:`，界面重读并提示重试独立项。未验证覆盖或启动参数冲突返回 `GAME_SETTINGS_ARGUMENT:`，界面提示检查独立项和手动参数。
 - 项目链接：`project_open(issues, bilibili?, member?, organization?)` 只允许打开本仓库主页、问题列表、组织主页、团队固定的哔哩哔哩链接或成员主页。提供 `member` 时只接受 kojo-joly 和 Wuchang325，其他值返回错误。未提供成员且 organization 为真时打开 GitHub 组织主页 https://github.com/MeetStar-System 。其余情况下，`bilibili` 为真时优先打开团队链接，省略时沿用原有逻辑，失败返回 `PROJECT_OPEN_FAILED:`，页面显示错误提示。

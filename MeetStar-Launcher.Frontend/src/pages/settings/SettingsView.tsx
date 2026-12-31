@@ -10,7 +10,8 @@ import {
   useCountUp,
   useLayoutMotion,
 } from '../../motion'
-import { persistLocale, SUPPORTED_LOCALES, isAppLocale, translate } from '../../i18n'
+import { notify } from '../../components/ui/toast'
+import { SUPPORTED_LOCALES, isAppLocale, translate } from '../../i18n'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import DropdownContent from '../../components/ui/DropdownContent'
 import { projectOpen, teamLogins, type TeamLogin } from '../../api/gamePreferences'
@@ -69,6 +70,10 @@ interface SettingsViewProps {
   preferencesRef: React.RefObject<PreferencesHandle | null>
   selectedName: string | null
   running: string[]
+  sharedConfig: boolean
+  switchingConfig: boolean
+  gameNames: string[]
+  onConfigChange: (shared: boolean) => void
   scanOnStart: boolean
   /** 日志落盘阈值：'debug' / 'info' / 'warn' / 'error' */
   logRetentionDays: number
@@ -97,7 +102,7 @@ interface SettingsViewProps {
 }
 
 function LanguageSelector() {
-  const { locale, t } = useLocale()
+  const { locale, t, setLocale } = useLocale()
   const [open, setOpen] = useState(false)
   // 调整窗口时内容区有缩放动效，收起菜单以免浮层在变换中反复测量锚点。
   useEffect(() => {
@@ -108,8 +113,11 @@ function LanguageSelector() {
   }, [open])
   function setLocaleAndPersist(value: string) {
     if (!isAppLocale(value) || value === locale) return
-    persistLocale(value)
-    window.location.reload()
+    try {
+      setLocale(value)
+    } catch {
+      notify(t('error.actionFailed'), { dismissible: true })
+    }
   }
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen}>
@@ -778,6 +786,32 @@ export default function SettingsView(props: SettingsViewProps) {
                   </div>
                   <LanguageSelector />
                 </div>
+                <div className="set-row">
+                  <div className="set-copy">
+                    <h3>{t('settings.shareConfig.title')}</h3>
+                    <p>{t('settings.shareConfig.description')}</p>
+                    <p>
+                      {t(
+                        props.running.length || props.switchingConfig
+                          ? 'settings.shareConfig.busy'
+                          : 'settings.shareConfig.warning',
+                      )}
+                    </p>
+                    {!props.sharedConfig && props.gameNames.length > 0 && (
+                      <p>
+                        {t('settings.shareConfig.games', { names: props.gameNames.join(', ') })}
+                      </p>
+                    )}
+                  </div>
+                  <div className="set-control">
+                    <Switch
+                      label={t('settings.shareConfig.title')}
+                      checked={props.sharedConfig}
+                      disabled={props.switchingConfig || props.running.length > 0}
+                      onCheckedChange={props.onConfigChange}
+                    />
+                  </div>
+                </div>
                 {props.developerMode && (
                   <div className="set-row">
                     <div className="set-copy">
@@ -862,6 +896,7 @@ export default function SettingsView(props: SettingsViewProps) {
                   </div>
                 </div>
                 <GameSettings
+                  shared={props.sharedConfig}
                   games={props.preferenceGames}
                   selectedName={props.selectedName}
                   preferencesRef={props.preferencesRef}
@@ -1073,11 +1108,13 @@ function AboutSection() {
 }
 
 function GameSettings({
+  shared,
   games,
   selectedName,
   preferencesRef,
   running,
 }: {
+  shared: boolean
   games: LauncherApp[]
   selectedName: string | null
   preferencesRef: React.RefObject<PreferencesHandle | null>
@@ -1107,7 +1144,8 @@ function GameSettings({
       </div>
       {game && (
         <GamePreferencesEditor
-          key={JSON.stringify([game.name, game.executablePath])}
+          key={JSON.stringify([game.name, game.executablePath, shared])}
+          shared={shared}
           ref={preferencesRef}
           name={game.name}
           running={running.includes(game.name)}

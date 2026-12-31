@@ -180,11 +180,20 @@ pub(crate) fn game_preferences(
     edit: Option<super::preferences::Edit>,
 ) -> Result<Option<super::preferences::Preferences>, String> {
     let index = find_index(&lib.items, name).ok_or("APP_NOT_FOUND:")?;
+    if edit.is_some() {
+        super::mods::game_config::ensure_writable(lib)?;
+    }
+    let Some(kind @ super::mods::Kind::Paradox(_)) =
+        super::mods::game_kind(&lib.items[index].executable_path)
+    else {
+        return Ok(None);
+    };
+    let dir = super::mods::game_config::directory(lib, kind, documents)?;
     let item = &lib.items[index];
     let exe = Path::new(&item.executable_path);
     let result = super::preferences::access(
         exe,
-        documents,
+        &dir,
         monitors,
         edit,
         &item.game_overrides,

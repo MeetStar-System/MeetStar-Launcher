@@ -169,7 +169,9 @@ fn replace_enabled(
     replacement: Option<&Entry>,
 ) -> Result<Option<SelectionChange>, String> {
     let (item, kind) = super::require_game(lib, game)?;
-    let current = super::active(lib, game, docs, None)?.ok_or(STALE)?;
+    super::game_config::ensure_writable(lib)?;
+    let dir = super::game_config::source(kind, docs);
+    let current = super::active_from(lib, game, docs, None, &dir)?.ok_or(STALE)?;
     if !current.entries.iter().map(|e| &e.reference).eq(known) {
         return Err(STALE.into());
     }

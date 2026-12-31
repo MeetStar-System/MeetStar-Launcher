@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { gamePreferences, type GamePreferences } from '../api/gamePreferences'
 import { errorCodeToKey } from '../i18n/errorKeys'
 import { IpcError } from '../api/ipc'
@@ -6,10 +6,8 @@ import { useLocale } from '../i18n/react'
 import Btn from './ui/Btn'
 import Input from './ui/Input'
 import ModalDialog from './ui/ModalDialog'
-import Segmented from './ui/Segmented'
 import Select from './ui/Select'
 import { SkeletonGroup } from './ui/Skeleton'
-import { notify } from './ui/toast'
 import './GamePreferencesEditor.css'
 
 function errorKey(error: unknown) {
@@ -19,7 +17,7 @@ function errorKey(error: unknown) {
   return errorCodeToKey(error.code) ?? 'error.actionFailed'
 }
 
-/** 切换游戏或离开设置页前检查未保存的修改。 */
+/** 切换游戏或离开设置页前等待当前写入结束。 */
 export interface PreferencesHandle {
   confirmLeave: () => boolean
 }
@@ -28,18 +26,17 @@ interface Props {
   name: string
   ref?: React.Ref<PreferencesHandle>
   close?: () => void
+  shared?: boolean
   running?: boolean
 }
 
-type Draft = Record<string, { independent: boolean; value: string }>
-
-/** 首页弹窗与设置页共用编辑器。调用者用游戏标识作为 key 隔离异步请求与草稿。 */
-export default function GamePreferencesEditor({ name, ref, close, running }: Props) {
+/** 首页弹窗与设置页共用编辑器。游戏或配置来源改变时通过 key 隔离异步响应。 */
+export default function GamePreferencesEditor({ name, ref, close, running, shared = true }: Props) {
   const { t } = useLocale()
   const [data, setData] = useState<GamePreferences | null>()
-  const [draft, setDraft] = useState<Draft>({})
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const pending = useRef(false)
   const [reload, setReload] = useState(0)
   useEffect(() => {
     let stale = false
@@ -55,102 +52,44 @@ export default function GamePreferencesEditor({ name, ref, close, running }: Pro
     }
   }, [name, reload])
 
-  const values: Record<string, string> = {}
-  const overrideChanges: Record<string, string | null> = {}
-  if (data) {
-    for (const [key, change] of Object.entries(draft)) {
-      const override = data.overrides[key]
-      if (change.independent) {
-        if (override !== change.value) overrideChanges[key] = change.value
-      } else if (override !== undefined) overrideChanges[key] = null
-      else if (data.fields.find((field) => field.key === key)?.value !== change.value)
-        values[key] = change.value
-    }
-  }
-  const dirty = Object.keys(values).length + Object.keys(overrideChanges).length > 0
-  function confirmLeave() {
-    return !saving && (!dirty || window.confirm(t('gamePreferences.discard')))
-  }
-  useImperativeHandle(ref, () => ({ confirmLeave }))
+  useImperativeHandle(ref, () => ({ confirmLeave: () => !pending.current }))
   function refresh() {
-    if (!confirmLeave()) return
+    if (pending.current) return
     setData(undefined)
-    setDraft({})
     setError(null)
     setReload((n) => n + 1)
   }
-  async function save() {
-    if (!data || !dirty || saving || running) return
+  async function save(key: string, value: string) {
+    if (!data || pending.current || running || !shared) return
+    if (data.fields.find((field) => field.key === key)?.value === value) return
+    pending.current = true
     setSaving(true)
+    setError(null)
     try {
       const result = await gamePreferences(name, {
         revision: data.revision,
-        values,
+        values: { [key]: value },
         expectedOverrides: data.overrides,
-        overrideChanges,
       })
-      if (!result) {
-        setError('home.missing')
-        return
-      }
       setData(result)
-      setDraft({})
-      setError(null)
-      notify(t('home.saved'), { dismissible: true })
-      close?.()
     } catch (reason) {
-      const key = errorKey(reason)
-      setError(key)
-      if (key === 'error.gameSettingsPartial') {
-        setDraft(
-          Object.fromEntries(Object.entries(draft).filter(([field]) => field in overrideChanges)),
-        )
-        setData(undefined)
-        setReload((n) => n + 1)
-      }
+      setError(errorKey(reason))
+      setData(undefined)
+      setReload((n) => n + 1)
     } finally {
+      pending.current = false
       setSaving(false)
     }
   }
 
-  const canSave =
-    dirty &&
-    data &&
-    !saving &&
-    !running &&
-    error !== 'error.gameSettingsChanged' &&
-    error !== 'home.missing'
-  const buttons = (
-    <>
-      {close ? (
-        <Btn
-          disabled={saving}
-          onClick={() => {
-            if (confirmLeave()) close()
-          }}
-        >
-          {t('common.cancel')}
-        </Btn>
-      ) : (
-        <Btn disabled={saving || !dirty} onClick={() => setDraft({})}>
-          {t('gamePreferences.reset')}
-        </Btn>
-      )}
-      <Btn variant="primary" disabled={!canSave} aria-busy={saving} onClick={() => void save()}>
-        {t('common.save')}
-      </Btn>
-    </>
-  )
-  const hasIndependentOptions = data?.fields.some((field) => field.independentOptions.length > 0)
   const content = (
     <div className="game-preferences">
       {close && <strong>{name}</strong>}
+      <p>{t(shared ? 'gamePreferences.shared' : 'gamePreferences.independent')}</p>
       {data === undefined && !error && <SkeletonGroup shapes={5} aria-busy="true" />}
       {data === null && <p>{t('home.missing')}</p>}
       {data && (
         <>
-          <p>{t(hasIndependentOptions ? 'gamePreferences.hint' : 'home.shared')}</p>
-          {!hasIndependentOptions && <p>{t('gamePreferences.unverified')}</p>}
           {['renderer', 'display_index']
             .filter((key) => !data.fields.some((f) => f.key === key))
             .map((key) => (
@@ -160,71 +99,37 @@ export default function GamePreferencesEditor({ name, ref, close, running }: Pro
               </div>
             ))}
           {data.fields.map((field) => {
-            const { key, independentOptions } = field
+            const { key, options, value } = field
             const label = t('home.' + key)
-            const override = data.overrides[key]
-            const current = draft[key] ?? {
-              independent: override !== undefined,
-              value: override ?? field.value,
-            }
-            const options = current.independent ? independentOptions : field.options
-            const reverting = override !== undefined && !current.independent
-            const stale = current.independent && !options.some(([id]) => id === current.value)
-            const disabled = saving || reverting || stale
-            function change(value: string, independent = current.independent) {
-              setDraft((previous) => ({ ...previous, [key]: { value, independent } }))
-            }
+            const disabled = saving || running || !shared || data.overrides[key] !== undefined
             return (
               <div className="preference-row" key={key}>
-                <div>
-                  <span>{label}</span>
-                  {hasIndependentOptions && !independentOptions.length && (
-                    <p>{t('gamePreferences.fieldUnavailable')}</p>
-                  )}
-                </div>
+                <span>{label}</span>
                 <div className="preference-controls">
-                  <Segmented<'shared' | 'independent'>
-                    label={t('gamePreferences.source', { field: label })}
-                    value={current.independent ? 'independent' : 'shared'}
-                    options={[
-                      { value: 'shared', label: t('gamePreferences.shared'), disabled: saving },
-                      {
-                        value: 'independent',
-                        label: t('gamePreferences.independent'),
-                        disabled: saving || !independentOptions.length,
-                      },
-                    ]}
-                    onChange={(mode) => {
-                      const independent = mode === 'independent'
-                      if (independent === current.independent) return
-                      const next =
-                        independentOptions.find(([id]) => id === (override ?? current.value)) ??
-                        independentOptions[0]
-                      change(independent && next ? next[0] : field.value, independent)
-                    }}
-                  />
                   <div className="preference-value">
-                    {stale ? (
-                      <p>{t('gamePreferences.stale')}</p>
-                    ) : options.length ? (
+                    {options.length ? (
                       <Select
                         label={label}
-                        value={current.value}
+                        value={value}
                         disabled={disabled || options.length === 1}
-                        options={options.map(([value, text]) => ({
-                          value,
-                          label:
-                            key === 'display_mode' || key === 'vsync' ? t('home.' + value) : text,
+                        options={options.map(([id, text]) => ({
+                          value: id,
+                          label: key === 'display_mode' || key === 'vsync' ? t('home.' + id) : text,
                         }))}
-                        onChange={(value) => change(value)}
+                        onChange={(next) => void save(key, next)}
                       />
                     ) : (
                       <Input
+                        key={data.revision}
                         aria-label={label}
                         disabled={disabled}
                         maxLength={12}
-                        value={current.value}
-                        onChange={(event) => change(event.target.value)}
+                        defaultValue={value}
+                        onBlur={(event) => void save(key, event.currentTarget.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+                            event.currentTarget.blur()
+                        }}
                       />
                     )}
                   </div>
@@ -232,6 +137,9 @@ export default function GamePreferencesEditor({ name, ref, close, running }: Pro
               </div>
             )
           })}
+          {Object.keys(data.overrides).length > 0 && (
+            <p role="alert">{t('error.gameSettingsArgument')}</p>
+          )}
         </>
       )}
       {running && <p>{t('home.busy')}</p>}
@@ -240,7 +148,7 @@ export default function GamePreferencesEditor({ name, ref, close, running }: Pro
         <Btn variant="ghost" disabled={saving} onClick={refresh}>
           {t('gamePreferences.reload')}
         </Btn>
-        {!close && buttons}
+        {saving && <span role="status">{t('gamePreferences.saving')}</span>}
       </div>
     </div>
   )
@@ -250,9 +158,8 @@ export default function GamePreferencesEditor({ name, ref, close, running }: Pro
       title={t('home.preferences')}
       width={660}
       onClose={() => {
-        if (confirmLeave()) close()
+        if (!pending.current) close()
       }}
-      footer={buttons}
     >
       {content}
     </ModalDialog>

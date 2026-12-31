@@ -431,6 +431,8 @@ export default {
     newsUnavailable: 'Could not load Steam news',
     gameSettingsChanged: 'Settings changed elsewhere. Reload before saving.',
     gameSettingsPartial: 'Shared settings saved. Review and retry the independent settings.',
+    gameConfigUnverified:
+      'Independent configuration is unverified for this game. Enable sharing in Settings → Launcher.',
     gameSettingsArgument:
       'An override is unverified or conflicts with existing launch arguments. Check both settings and arguments.',
     gameSettingsIo: 'Could not read or write settings. Check file permissions.',
@@ -535,18 +537,12 @@ export default {
   gamePreferences: {
     game: 'Choose game',
     empty: 'No games in your library support official launcher settings.',
-    shared: 'Shared',
-    independent: 'MeetStar only',
-    source: 'Settings source for {field}',
-    hint: 'Shared changes update the official configuration. MeetStar-only values use launch arguments.',
-    fieldUnavailable: 'No independent argument verified for this setting.',
-    unverified:
-      'No independent launch arguments have been verified for this game. Only shared settings can be edited.',
+    shared:
+      'Shared with the official launcher. Changes save automatically and apply on the next launch.',
+    independent: 'MSL copy (read-only). Enable sharing in Settings → Launcher to edit.',
+    saving: 'Saving…',
     unsupported: 'Unavailable in the official layout or current configuration',
     reload: 'Reload',
-    discard: 'Discard unsaved game settings?',
-    reset: 'Undo changes',
-    stale: 'This override is no longer supported. Switch back to shared settings.',
   },
   home: {
     preferences: 'Game settings',
@@ -606,6 +602,15 @@ export default {
     empty: 'No games yet. Scan for installed Paradox games, or add one from Settings.',
   },
   settings: {
+    shareConfig: {
+      title: 'Share game configuration with the official launcher',
+      description:
+        'Includes game settings, enabled mods, load order and DLC selections. MSL copies existing settings the first time you turn sharing off.',
+      warning:
+        'All independent copies are currently read-only. Turn sharing back on to launch games or edit settings.',
+      busy: 'Wait for pending changes and exit running games before switching.',
+      games: 'Independent launch unavailable for: {names}',
+    },
     title: 'Settings',
     nav: {
       theme: 'Appearance',

@@ -1,6 +1,6 @@
 # MSL 启动器设置实施方案
 
-本方案待确认。现行行为见[逐游戏设置方案](game-preferences.md)和[开发文档](development.md)。
+本方案已确认。原有行为和当前契约分别见[逐游戏设置方案](game-preferences.md)和[开发文档](development.md)。
 
 ## 操作与生效时间
 

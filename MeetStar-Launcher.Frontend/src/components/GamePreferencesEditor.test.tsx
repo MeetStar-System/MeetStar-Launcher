@@ -21,59 +21,69 @@ const snapshot: api.GamePreferences = {
       ],
       independentOptions: [['two', 'Two']],
     },
+    { key: 'refreshRate', value: '60', options: [], independentOptions: [] },
     { key: 'display_index', value: '0', options: [['0', 'Main']], independentOptions: [] },
   ],
 }
 
-it('独立设置只提交覆盖值，切回共用仅删除覆盖；未验证字段禁用', async () => {
+function edit(host: HTMLElement, value: string) {
+  const input = host.querySelector('input')!
+  input.value = value
+  input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+}
+
+it('失焦自动提交，写入期间锁定切换，独立副本只读', async () => {
+  let finish!: (result: api.GamePreferences) => void
   const request = vi
     .spyOn(api, 'gamePreferences')
     .mockResolvedValueOnce(snapshot)
-    .mockResolvedValueOnce({ ...snapshot, overrides: { renderer: 'two' } })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
     .mockResolvedValueOnce(snapshot)
   const host = document.createElement('div')
   const root = createRoot(host)
   const ref = createRef<PreferencesHandle>()
-  const click = async (query: string) =>
-    act(async () => host.querySelector<HTMLButtonElement>(query)!.click())
-  try {
-    await act(async () =>
+  const render = (shared: boolean) =>
+    act(async () =>
       root.render(
         <LocaleProvider>
-          <GamePreferencesEditor ref={ref} name="test" />
+          <GamePreferencesEditor key={String(shared)} name="test" ref={ref} shared={shared} />
         </LocaleProvider>,
       ),
     )
-    const independent = host.querySelectorAll<HTMLButtonElement>('button[value="independent"]')
-    expect(independent[1].disabled).toBe(true)
-    await click('[value="independent"]')
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
-    expect(ref.current?.confirmLeave()).toBe(false)
-    await click('.btn-primary')
+  try {
+    await render(true)
+    expect(host.querySelector('.btn-primary')).toBeNull()
+    await act(async () => edit(host, '120'))
     expect(request).toHaveBeenLastCalledWith('test', {
       revision: 'original',
-      values: {},
+      values: { refreshRate: '120' },
       expectedOverrides: {},
-      overrideChanges: { renderer: 'two' },
     })
+    expect(ref.current?.confirmLeave()).toBe(false)
+    expect(host.querySelector('input')!.disabled).toBe(true)
+    await act(async () =>
+      finish({ ...snapshot, revision: 'next', fields: [{ ...snapshot.fields[1], value: '120' }] }),
+    )
     expect(ref.current?.confirmLeave()).toBe(true)
-    await click('[value="shared"]')
-    await click('.btn-primary')
-    expect(request).toHaveBeenLastCalledWith('test', {
-      revision: 'original',
-      values: {},
-      expectedOverrides: { renderer: 'two' },
-      overrideChanges: { renderer: null },
-    })
+    expect(host.querySelector('input')!.value).toBe('120')
+    await render(false)
+    expect(host.querySelector('input')!.disabled).toBe(true)
+    expect(host.querySelector('[value="independent"]')).toBeNull()
   } finally {
     await act(async () => root.unmount())
     vi.restoreAllMocks()
   }
 })
 
-it('配置冲突保留草稿并阻止覆盖，切换游戏后丢弃旧请求的返回值', async () => {
+it('外部修改后自动重读，切换游戏时忽略旧响应', async () => {
   let resolveOld!: (value: api.GamePreferences) => void
-  vi.spyOn(api, 'gamePreferences')
+  const request = vi
+    .spyOn(api, 'gamePreferences')
     .mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -82,9 +92,14 @@ it('配置冲突保留草稿并阻止覆盖，切换游戏后丢弃旧请求的�
     )
     .mockResolvedValueOnce(snapshot)
     .mockRejectedValueOnce(new IpcError('GAME_SETTINGS_CHANGED', 'changed'))
+    .mockResolvedValueOnce({
+      ...snapshot,
+      revision: 'external',
+      fields: [{ ...snapshot.fields[1], value: '90' }],
+    })
   const host = document.createElement('div')
   const root = createRoot(host)
-  const render = async (name: string) =>
+  const render = (name: string) =>
     act(async () =>
       root.render(
         <LocaleProvider>
@@ -96,11 +111,10 @@ it('配置冲突保留草稿并阻止覆盖，切换游戏后丢弃旧请求的�
     await render('old')
     await render('new')
     await act(async () => resolveOld({ ...snapshot, fields: [] }))
-    await act(async () => host.querySelector<HTMLButtonElement>('[value="independent"]')!.click())
-    await act(async () => host.querySelector<HTMLButtonElement>('.btn-primary')!.click())
+    await act(async () => edit(host, '120'))
+    expect(request).toHaveBeenLastCalledWith('new')
     expect(host.querySelector('[role="alert"]')).not.toBeNull()
-    expect(host.querySelector('[value="independent"]')?.getAttribute('aria-checked')).toBe('true')
-    expect(host.querySelector<HTMLButtonElement>('.btn-primary')!.disabled).toBe(true)
+    expect(host.querySelector('input')!.value).toBe('90')
   } finally {
     await act(async () => root.unmount())
     vi.restoreAllMocks()

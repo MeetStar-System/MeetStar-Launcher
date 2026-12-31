@@ -165,6 +165,11 @@ export async function saveAppearance(settings: AppearanceSettings): Promise<void
   await invokeCommand('save_appearance', { settings })
 }
 
+/** 切换全局配置来源，宿主初始化副本失败时拒绝切换。 */
+export async function setGameConfigShared(shared: boolean): Promise<void> {
+  if (hasHost()) await invokeCommand('set_game_config_shared', { shared })
+}
+
 export { minimizeWindow, toggleMaximizeWindow, closeWindow } from './windowApi'
 
 export { IpcError, IpcErrorCode } from './ipc'

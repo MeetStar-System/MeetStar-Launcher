@@ -9,6 +9,7 @@ mod cs;
 mod descriptor;
 mod events;
 pub(crate) mod files;
+pub(crate) mod game_config;
 pub(crate) use events::{begin, cancel};
 mod adapters;
 mod dotnet;
@@ -614,15 +615,28 @@ pub fn export_pack(
 
 /// 读取游戏当前启用顺序；配置损坏时保留原文件并返回错误。
 pub fn active(
-    lib: &Library,
+    lib: &mut Library,
     game: &str,
     documents: &Path,
     known: Option<&str>,
 ) -> Result<Option<Active>, String> {
+    let (_, kind) = require_game(lib, game)?;
+    let dir = game_config::directory(lib, kind, documents)?;
+    active_from(lib, game, documents, known, &dir)
+}
+
+fn active_from(
+    lib: &Library,
+    game: &str,
+    documents: &Path,
+    known: Option<&str>,
+    dir: &Path,
+) -> Result<Option<Active>, String> {
     let (item, kind) = require_game(lib, game)?;
+    let exe = &item.executable_path;
     let mut result = match kind {
-        Kind::Cities => cs::active(Path::new(&item.executable_path), known)?,
-        Kind::Paradox(p) => paradox::active(p, &p.data_dir(documents), known, || {
+        Kind::Cities => cs::active(Path::new(exe), dir, known)?,
+        Kind::Paradox(p) => paradox::active(p, &p.data_dir(documents), dir, known, || {
             load_records(&packs_path(kind))
         })?,
     };
@@ -659,6 +673,7 @@ pub fn reorder(
     known: &[String],
     order: &[usize],
 ) -> Result<(), String> {
+    game_config::ensure_writable(lib)?;
     let (_, kind) = require_game(lib, game)?;
     let Kind::Paradox(profile) = kind else {
         return Err("MOD_UNSUPPORTED: 游戏不支持加载顺序".into());
@@ -675,6 +690,7 @@ pub fn toggle(
     enable_id: Option<&str>,
     disable_index: Option<usize>,
 ) -> Result<(), String> {
+    game_config::ensure_writable(lib)?;
     let (item, kind) = require_game(lib, game)?;
     if kind == Kind::Cities {
         return cs::toggle(
@@ -690,6 +706,7 @@ pub fn toggle(
 
 /// 明确选择整合包后应用；空名称清空启用列表，校验失败时不替换配置。
 pub fn apply(lib: &Library, game: &str, documents: &Path, name: &str) -> Result<(), String> {
+    game_config::ensure_writable(lib)?;
     let (item, kind) = require_game(lib, game)?;
     if kind == Kind::Cities {
         let ids = if name.is_empty() {
@@ -723,6 +740,7 @@ pub fn launch(
     name: &str,
     documents_dir: &Path,
 ) -> Result<crate::domain::launcher::LaunchOutcome, String> {
+    game_config::ensure_writable(lib)?;
     let (item, kind) = require_game(lib, game)?;
     let executable_path = Path::new(&item.executable_path);
     if !executable_path.is_absolute() || !executable_path.is_file() {

@@ -413,6 +413,7 @@ export default {
     newsUnavailable: '无法读取 Steam 公告',
     gameSettingsChanged: '配置已被修改，请重新读取后再保存。',
     gameSettingsPartial: '共用项已保存，独立项保存失败。请检查后重试独立项。',
+    gameConfigUnverified: '此游戏尚未验证独立配置，请在「设置 → 启动器」开启与官方启动器共用。',
     gameSettingsArgument: '独立参数未验证或与已有启动参数冲突，请检查游戏设置和启动参数。',
     gameSettingsIo: '无法读写游戏设置，请检查文件权限。',
     gameSettingsInvalid: '请检查设置值和配置文件格式，分辨率使用 1920x1080 格式。',
@@ -515,17 +516,11 @@ export default {
   gamePreferences: {
     game: '选择游戏',
     empty: '游戏库中暂无支持官启设置的游戏。',
-    shared: '与官启共用',
-    independent: '仅 MeetStar',
-    source: '{field} 的设置来源',
-    hint: '共用项保存到官启配置，仅 MeetStar 的设置通过启动参数生效。',
-    fieldUnavailable: '此项暂无已验证的独立参数。',
-    unverified: '此游戏尚无已验证的独立启动参数，仅可编辑共用项。',
+    shared: '与官方启动器共用。修改后自动保存，下次启动游戏时生效。',
+    independent: 'MSL 独立副本（只读）。请在「设置 → 启动器」开启共用后再修改。',
+    saving: '正在保存…',
     unsupported: '官启布局或当前配置未提供此项',
     reload: '重新读取',
-    discard: '放弃尚未保存的游戏设置？',
-    reset: '撤销修改',
-    stale: '独立设置已失效，请切回共用。',
   },
   home: {
     preferences: '游戏设置',
@@ -584,6 +579,14 @@ export default {
     empty: '库里还没有游戏。扫描本机已安装的 Paradox 游戏，或从设置里手动添加。',
   },
   settings: {
+    shareConfig: {
+      title: '与官方启动器共用游戏配置',
+      description:
+        '包括游戏设置、模组启用状态和加载顺序、DLC 启用状态。首次关闭时，MSL 会复制现有配置。',
+      warning: '当前所有游戏的独立配置均为只读。关闭共用后，需重新开启才能启动游戏或修改配置。',
+      busy: '请等待当前操作完成并退出游戏后再切换。',
+      games: '暂不支持独立启动的游戏：{names}',
+    },
     title: '设置',
     nav: {
       theme: '外观',
@@ -697,7 +700,8 @@ export default {
         sleep: '眯一会儿…',
       },
       team: '我们的团队',
-      teamIntro: '我们是 MeetStar 团队，一起开发和维护这款开源启动器，让玩家更方便地管理游戏、模组和整合包。',
+      teamIntro:
+        '我们是 MeetStar 团队，一起开发和维护这款开源启动器，让玩家更方便地管理游戏、模组和整合包。',
       github: 'GitHub',
       bilibili: '哔哩哔哩',
       name: 'MeetStar Launcher',

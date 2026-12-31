@@ -1,12 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import {
-  currentLocale,
-  detectLocale,
-  persistLocale,
-  translate,
-  type AppLocale,
-} from './index'
+import { currentLocale, detectLocale, persistLocale, translate, type AppLocale } from './index'
 
 interface LocaleContextValue {
   locale: AppLocale
@@ -38,8 +32,8 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<AppLocale>(initialLocale)
 
   const setLocale = useCallback((next: AppLocale) => {
-    setLocaleState(next)
     persistLocale(next)
+    setLocaleState(next)
   }, [])
 
   const value = useMemo<LocaleContextValue>(

@@ -1,7 +1,9 @@
-//! 共享官启的 pdx_settings.txt。仅处理已存在的标准分行字段，未知行按原字节保留。
+//! 读取当前配置目录的 pdx_settings.txt，共用模式允许写入。仅处理已存在的标准分行字段，未知行按原字节保留。
 //! 游戏目录的布局仅用于筛选选项，不接受前端提供的路径或任意配置键。
 
-use super::mods::{self, Kind};
+use super::mods;
+#[cfg(test)]
+use super::mods::Kind;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io::Read, path::Path};
 
@@ -272,16 +274,12 @@ fn patch(text: &str, fields: &[Field], edit: Edit) -> Result<String, String> {
 /// 缺少适配、布局或用户文件时返回 None。版本冲突由界面要求重新打开，写失败保留备份。
 pub(crate) fn access(
     exe: &Path,
-    documents: &Path,
+    dir: &Path,
     monitors: &[String],
     edit: Option<Edit>,
     overrides: &BTreeMap<String, String>,
     rules: &[VerifiedOption],
 ) -> Result<Option<Preferences>, String> {
-    let Some(Kind::Paradox(profile)) = mods::game_kind(&exe.to_string_lossy()) else {
-        return Ok(None);
-    };
-    let dir = profile.data_dir(documents);
     let path = dir.join("pdx_settings.txt");
     let Some(mut text) = read(&path)? else {
         return Ok(None);
@@ -382,7 +380,7 @@ mod tests {
         fs::write(&file, source).unwrap();
         fs::write(root.join("settings-layout.json"),r#"[{"category":"Graphics","settings":[{"name":"renderer","options":[{"value":"dx11"},{"value":"opengl"}]}]}]"#).unwrap();
         let load = |edit| {
-            access(&exe, root, &[], edit, &BTreeMap::new(), &[])
+            access(&exe, &dir, &[], edit, &BTreeMap::new(), &[])
                 .unwrap()
                 .unwrap()
         };
@@ -421,7 +419,7 @@ mod tests {
         )
         .unwrap();
         let load = |edit| {
-            access(exe, temp.path(), &["1".into()], edit, &BTreeMap::new(), &[])
+            access(exe, &copy_dir, &["1".into()], edit, &BTreeMap::new(), &[])
                 .unwrap()
                 .unwrap()
         };
@@ -515,14 +513,14 @@ mod tests {
             ..Default::default()
         };
         assert!(
-            matches!(access(&exe,root,&[],Some(change()),&BTreeMap::new(),&[]),Err(e) if e==ARGUMENT)
+            matches!(access(&exe,&dir,&[],Some(change()),&BTreeMap::new(),&[]),Err(e) if e==ARGUMENT)
         );
-        let saved = access(&exe, root, &[], Some(change()), &BTreeMap::new(), &rules)
+        let saved = access(&exe, &dir, &[], Some(change()), &BTreeMap::new(), &rules)
             .unwrap()
             .unwrap();
         assert_eq!(saved.overrides["renderer"], "two");
         assert!(
-            matches!(access(&exe,root,&[],Some(change()),&saved.overrides,&rules),Err(e) if e==CHANGED)
+            matches!(access(&exe,&dir,&[],Some(change()),&saved.overrides,&rules),Err(e) if e==CHANGED)
         );
         let mut args = vec![];
         append_arguments(&mut args, &saved.overrides, &rules).unwrap();
@@ -540,7 +538,7 @@ mod tests {
             override_changes: BTreeMap::from([("renderer".into(), None)]),
             ..Default::default()
         };
-        let shared = access(&exe, root, &[], Some(reset), &saved.overrides, &[])
+        let shared = access(&exe, &dir, &[], Some(reset), &saved.overrides, &[])
             .unwrap()
             .unwrap();
         assert!(shared.overrides.is_empty());

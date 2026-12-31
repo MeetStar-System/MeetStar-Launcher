@@ -77,6 +77,7 @@ pub fn run() {
             commands::appearance::open_config_folder,
             commands::appearance::get_appearance,
             commands::appearance::save_appearance,
+            commands::appearance::set_game_config_shared,
             commands::appearance::window_radius_preview,
             commands::appearance::toggle_theme,
             commands::appearance::set_locale,

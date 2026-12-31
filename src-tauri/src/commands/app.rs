@@ -82,6 +82,7 @@ fn launch_app_inner(
             .iter()
             .find(|item| item.name == name)
             .ok_or_else(|| format!("APP_NOT_FOUND: 找不到应用「{name}」。"))?;
+        crate::domain::mods::game_config::ensure_writable(lib)?;
         launcher::ensure_stopped(std::path::Path::new(&item.executable_path))?;
         if let Some((pack, documents_dir)) = modpack.zip(documents_dir) {
             crate::domain::mods::launch(lib, &name, &pack, &documents_dir)
@@ -106,7 +107,7 @@ pub fn app_version(executable_path: String) -> Result<Option<String>, String> {
     Ok(library::version_label_for(&executable_path))
 }
 
-/// 加载或保存官启图形设置。库锁保证本启动器不会同时启动游戏和改写配置。
+/// 读取当前来源的游戏设置，共用模式下允许保存。库锁保证本启动器不会同时启动游戏和改写配置。
 #[tauri::command]
 pub async fn game_preferences(
     app: AppHandle,

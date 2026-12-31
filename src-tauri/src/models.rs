@@ -77,6 +77,12 @@ pub struct AppearanceSettings {
     pub home_title: String,
     /// 自定义首页副标题；空串表示用语言包默认值。
     pub home_tagline: String,
+    /// 旧配置继续共用官方目录。仅配置切换命令可修改。
+    #[serde(default)]
+    pub independent_game_config: bool,
+    /// 已初始化游戏的配置摘要，区分首次缺文件与副本丢失。
+    #[serde(default)]
+    pub game_config_copies: std::collections::BTreeMap<String, String>,
     /// 启动时静默扫描本机已装的 Paradox 游戏。
     pub scan_on_start: bool,
     /// "zh-CN" / "en-US"
@@ -133,6 +139,8 @@ impl Default for AppearanceSettings {
             home_art: true,
             home_title: String::new(),
             home_tagline: String::new(),
+            independent_game_config: false,
+            game_config_copies: Default::default(),
             scan_on_start: true,
             locale: String::new(),
             selected_game: String::new(),
