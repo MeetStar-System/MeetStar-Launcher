@@ -1019,6 +1019,7 @@ export default function ModsView({
       </header>
       <ModalDialog
         open={!!sharing}
+        icon="file-text"
         title={t('mods.shareTitle')}
         width={480}
         onClose={() => setSharing(null)}
@@ -1085,6 +1086,7 @@ export default function ModsView({
       </ModalDialog>
       <ModalDialog
         open={!!preview}
+        icon="refresh"
         title={
           preview?.rollbackNumber !== undefined
             ? t('mods.restoreTitle', { number: preview.rollbackNumber })
@@ -1222,6 +1224,7 @@ export default function ModsView({
       </ModalDialog>
       <ModalDialog
         open={!!naming}
+        icon="pencil"
         title={
           naming === 'rename'
             ? t('mods.edit')

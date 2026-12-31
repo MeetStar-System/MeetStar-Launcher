@@ -102,6 +102,7 @@ export default function InstallList({
       <ModalDialog
         open={open}
         title={t('workshop.queue', { count: items.length })}
+        icon="download"
         onClose={close}
         footer={
           <>

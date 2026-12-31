@@ -1869,7 +1869,11 @@ function LauncherApp() {
         title={startupNotice}
         width={420}
         onClose={() => dismissStartupNotice(true)}
-        footer={<Btn onClick={() => dismissStartupNotice(true)}>{t('common.close')}</Btn>}
+        footer={
+          <Btn variant="primary" onClick={() => dismissStartupNotice(true)}>
+            {t('common.close')}
+          </Btn>
+        }
       >
         <p>{t('release.startupCaution')}</p>
       </ModalDialog>
@@ -1877,14 +1881,19 @@ function LauncherApp() {
       <ModalDialog
         open={pendingDelete !== null}
         title={t('dialog.remove.title')}
+        icon="trash"
+        tone="danger"
         width={380}
         onClose={() => {
           if (!gameWritePending) setPendingDelete(null)
         }}
         footer={
           <>
-            <span className="spacer" />
-            <Btn disabled={gameWritePending} onClick={() => setPendingDelete(null)}>
+            <Btn
+              data-dialog-cancel
+              disabled={gameWritePending}
+              onClick={() => setPendingDelete(null)}
+            >
               {t('common.cancel')}
             </Btn>
             <Btn
@@ -1898,9 +1907,7 @@ function LauncherApp() {
           </>
         }
       >
-        <p style={{ fontSize: 'var(--fs-sm)', color: 'var(--ink-2)', lineHeight: 1.7 }}>
-          {t('dialog.remove.body').replace('{name}', pendingDelete?.name ?? '')}
-        </p>
+        <p>{t('dialog.remove.body').replace('{name}', pendingDelete?.name ?? '')}</p>
       </ModalDialog>
 
       {menu && (

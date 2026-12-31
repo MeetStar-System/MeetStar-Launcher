@@ -913,6 +913,8 @@ function CurrentMods({
       )}
       <ModalDialog
         open={!!removal}
+        tone={keepLocal ? 'default' : 'danger'}
+        icon={removal?.steam ? 'link-off' : 'trash'}
         width={500}
         title={t(removal?.steam ? 'mods.unsubscribeTitle' : 'mods.deleteLocal')}
         onClose={() => {
@@ -920,7 +922,7 @@ function CurrentMods({
         }}
         footer={
           <>
-            <Btn disabled={busy} onClick={() => setRemoval(null)}>
+            <Btn data-dialog-cancel disabled={busy} onClick={() => setRemoval(null)}>
               {t('common.cancel')}
             </Btn>
             <Btn

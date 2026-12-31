@@ -174,13 +174,14 @@ export default function ModDirectories({ game, canMigrate, saving, onBusy }: Pro
       <ModalDialog
         open={!!proposal}
         title={t('modPaths.confirm')}
+        icon="folder"
         onClose={() => {
           if (!moving) setProposal(undefined)
         }}
         footer={
           proposal && (
             <>
-              <Btn disabled={moving} onClick={() => setProposal(undefined)}>
+              <Btn data-dialog-cancel disabled={moving} onClick={() => setProposal(undefined)}>
                 {t('common.cancel')}
               </Btn>
               <Btn

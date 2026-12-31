@@ -249,11 +249,12 @@
 .scrim {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  /* 遮罩和面板按 Portal 插入顺序叠放，二次确认的遮罩要盖住前一个面板。 */
+  z-index: 41;
   display: grid;
   place-items: center;
   background: var(--scrim);
-  backdrop-filter: blur(1.5px);
+  backdrop-filter: blur(3px);
 }
 
 /* hidden 属性被上面的 display 作者样式盖掉，UA 的 [hidden]{display:none} 不生效；
@@ -264,13 +265,11 @@
 }
 
 .dialog {
-  /* radix Portal 把 Overlay 与 Content 渲染成兄弟节点，.dialog 不再是 .scrim 的子元素：
-     居中与层级要自己承担，否则会贴左上角并被遮罩盖住。
-     用 translate 负偏移而非 transform——GSAP 的入场补间占用 transform，两者互不覆盖。 */
+  /* GSAP 会合并独立的 translate 与 transform，用自动外边距保持补间期间居中。 */
   position: fixed;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
   z-index: 41;
   width: 440px;
   max-width: calc(100vw - 48px);
@@ -278,49 +277,103 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--r-modal);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--line);
   background-color: var(--pop-fill);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   box-shadow:
     inset 0 1px 0 var(--line-top),
-    var(--shadow-pop);
+    var(--shadow-pop),
+    var(--shadow-hover);
 }
 
 .dialog-head {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: 14px 12px 12px 18px;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-4) var(--sp-3) var(--sp-5);
+}
+
+.dialog-symbol {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-control);
+  color: var(--accent-text);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.dialog[data-tone='danger'] .dialog-symbol {
+  color: var(--danger);
+}
+
+.dialog[data-morphing] .dialog-symbol {
+  visibility: hidden;
 }
 
 .dialog-head h2 {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
   font-family: var(--font-display);
-  font-size: var(--fs-title);
+  font-size: var(--fs-h2);
   font-weight: 600;
 }
 
 .dialog-head .icon-btn {
   margin-left: auto;
+  color: var(--ink-2);
 }
 
 .dialog-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 18px 4px;
+  padding: var(--sp-1) var(--sp-5) var(--sp-2);
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
+.dialog-body > p {
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.dialog-body:last-child {
+  padding-bottom: var(--sp-5);
+}
+
 .dialog-foot {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--sp-2);
-  padding: 16px 18px 18px;
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
+}
+
+.dialog-foot > .btn {
+  min-width: 76px;
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: var(--h-control);
+  padding-block: var(--sp-1);
+}
+
+.dialog[data-tone='danger'] .dialog-foot .btn-danger {
+  background: var(--danger-solid);
+  color: var(--danger-ink);
+}
+
+.dialog[data-tone='danger'] .dialog-foot .btn-danger:hover {
+  background: color-mix(in srgb, var(--danger-solid) 90%, black);
 }
 
 .spacer {

@@ -407,6 +407,7 @@ type EnterVariant =
   | 'view'
   | 'deal'
   | 'pop'
+  | 'dialog'
   | 'menu'
   | 'toast'
   | 'scrim'
@@ -445,6 +446,11 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
     },
     deal: slideUp,
     pop: slideUp,
+    dialog: {
+      from: { opacity: 0, scale: 0.96, y: 4 },
+      duration: duration.enter,
+      ease: easeOf('--ease-swift'),
+    },
     menu: {
       ...slideUp,
       from: { opacity: 0, scaleX: 0.76, scaleY: 0.4 },
@@ -520,7 +526,7 @@ const morphProgress = new WeakMap<HTMLElement, { value: number }>()
 function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, done?: () => void) {
   const progress = morphProgress.get(el) ?? { value: opening ? 0 : 1 }
   const button = origin.getBoundingClientRect()
-  // 移除上次补间的缩放后再测量，保留 CSS translate 的居中偏移。
+  // 先移除上次补间的缩放，再测量浮层的布局位置。
   el.style.transform = ''
   el.style.borderRadius = ''
   const card = el.getBoundingClientRect()
@@ -615,7 +621,7 @@ export function playEnter(
 }
 
 /** 遮罩只淡出，其他浮层淡出时下移。 */
-type ExitVariant = 'drawer' | 'fade' | 'rise' | 'pop' | 'menu'
+type ExitVariant = 'drawer' | 'fade' | 'rise' | 'pop' | 'dialog' | 'menu'
 
 /**
  * 出场补间：把元素补到目标态，onComplete 交给调用方卸载。
@@ -653,6 +659,7 @@ export function playExit(
     fade: { opacity: 0 },
     rise: { opacity: 0, y: 10 },
     pop: { opacity: 0, y: 12 },
+    dialog: { opacity: 0, scale: 0.98, y: 2 },
     menu: { opacity: 0, y: 4 },
   }[variant]
   return gsap.to(el, {
@@ -693,7 +700,7 @@ export function useEnter<E extends HTMLElement>(
  */
 export function useForceMountPresence(
   visible: boolean,
-  enter: 'pop' | 'scrim' | 'drawer' | 'disclosure',
+  enter: 'dialog' | 'pop' | 'scrim' | 'drawer' | 'disclosure',
   originRef?: React.RefObject<HTMLElement | null>,
 ): [hidden: boolean, elementRef: React.RefCallback<HTMLDivElement>] {
   const [hidden, setHidden] = useState(!visible)
@@ -780,7 +787,7 @@ export function useInnerDialog(visible: boolean): {
     const scrim = scrimRef.current
     const dialog = dialogRef.current
     if (scrim) playExit(scrim, 'fade')
-    if (dialog) playExit(dialog, 'pop')
+    if (dialog) playExit(dialog, 'dialog')
     const timer = window.setTimeout(() => setKeeping(false), wait)
     return () => window.clearTimeout(timer)
   }, [visible, keeping])
@@ -792,7 +799,7 @@ export function useInnerDialog(visible: boolean): {
     const scrim = scrimRef.current
     const dialog = dialogRef.current
     if (scrim) playEnter(scrim, 'scrim')
-    if (dialog) playEnter(dialog, 'pop')
+    if (dialog) playEnter(dialog, 'dialog')
   })
 
   return { keeping, scrimRef, dialogRef }

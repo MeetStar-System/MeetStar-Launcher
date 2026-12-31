@@ -12,7 +12,19 @@ it('关闭的弹窗不锁定页面，出场结束后释放滚动锁', async () =
   const render = (open: boolean) =>
     root.render(
       <LocaleProvider>
-        <ModalDialog open={open} title="测试弹窗" onClose={() => {}}>
+        <ModalDialog
+          open={open}
+          title="测试弹窗"
+          onClose={() => {}}
+          icon="logout"
+          tone="danger"
+          footer={
+            <>
+              <button data-dialog-cancel>取消</button>
+              <button>退出</button>
+            </>
+          }
+        >
           内容
         </ModalDialog>
       </LocaleProvider>,
@@ -23,7 +35,8 @@ it('关闭的弹窗不锁定页面，出场结束后释放滚动锁', async () =
     expect(document.body.hasAttribute('data-scroll-locked')).toBe(false)
 
     await act(async () => render(true))
-    expect(document.body.querySelector('.dialog')).not.toBeNull()
+    expect(document.body.querySelector('.dialog[data-tone="danger"] .dialog-symbol')).not.toBeNull()
+    expect(document.activeElement).toBe(document.body.querySelector('[data-dialog-cancel]'))
     expect(document.body.hasAttribute('data-scroll-locked')).toBe(true)
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

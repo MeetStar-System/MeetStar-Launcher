@@ -352,16 +352,14 @@ export default function PluginsView() {
         <ModalDialog
           open
           title={t('plugins.invokeTitle')}
+          icon="puzzle"
           width={520}
           onClose={() => setInvoke(null)}
           footer={
             <>
-              <span className="spacer" />
+              <Btn onClick={() => setInvoke(null)}>{t('plugins.close')}</Btn>
               <Btn variant="primary" onClick={() => void runInvoke()}>
                 {t('plugins.invokeRun')}
-              </Btn>
-              <Btn variant="ghost" onClick={() => setInvoke(null)}>
-                {t('plugins.close')}
               </Btn>
             </>
           }

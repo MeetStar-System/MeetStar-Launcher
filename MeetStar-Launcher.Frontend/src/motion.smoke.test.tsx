@@ -259,6 +259,21 @@ describe('动效运行时冒烟', () => {
     expect(el.style.transform).toBe('')
   })
 
+  it('弹窗轻缩放并淡入淡出，入场结束后交还布局', () => {
+    const el = mount(<div />)
+    const enter = playEnter(el, 'dialog').pause()
+    enter.progress(0.3)
+    expect(Number(gsap.getProperty(el, 'scaleX'))).toBeGreaterThanOrEqual(0.96)
+    expect(Number(gsap.getProperty(el, 'scaleX'))).toBeLessThan(1)
+    expect(Number(el.style.opacity)).toBeLessThan(1)
+    enter.progress(1)
+    expect(el.style.transform).toBe('')
+    const exit = playExit(el, 'dialog').pause()
+    exit.progress(1)
+    expect(Number(gsap.getProperty(el, 'scaleX'))).toBeCloseTo(0.98)
+    expect(el.style.opacity).toBe('0')
+  })
+
   it.each(['page', 'pop', 'deal', 'rise'] as const)('%s 只向上滑入且不回弹', (variant) => {
     const el = mount(<div />)
     const tween = playEnter(el, variant).pause()

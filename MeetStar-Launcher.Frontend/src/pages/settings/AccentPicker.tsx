@@ -86,6 +86,7 @@ export default function AccentPicker({ color, active, onPreview, onChange }: Acc
       <ModalDialog
         open={open}
         originRef={trigger}
+        icon="palette"
         title={title}
         width={356}
         onClose={() => {

@@ -47,6 +47,7 @@ export default function PluginInstallDialog({
     <ModalDialog
       open
       title={t('plugins.installConfirmTitle')}
+      icon="puzzle"
       width={560}
       onClose={() => {
         if (!busy) onReject()
@@ -54,7 +55,7 @@ export default function PluginInstallDialog({
       footer={
         <>
           <span className="spacer" />
-          <Btn variant="ghost" disabled={busy} onClick={onReject}>
+          <Btn data-dialog-cancel disabled={busy} onClick={onReject}>
             {t('plugins.reject')}
           </Btn>
           <Btn variant="primary" disabled={busy} onClick={() => onConfirm([...granted])}>

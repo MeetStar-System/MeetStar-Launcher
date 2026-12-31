@@ -677,11 +677,15 @@ export default function AccountView({
         open={open && content === 'profile' && confirmation.visible}
         title={confirmLabel}
         width={380}
-        originRef={confirmTrigger}
+        icon={confirmation.action === 'signOut' ? 'logout' : 'link-off'}
+        tone="danger"
+        returnFocusRef={confirmTrigger}
         onClose={dismissConfirmation}
         footer={
           <>
-            <Btn onClick={dismissConfirmation}>{t('common.cancel')}</Btn>
+            <Btn data-dialog-cancel onClick={dismissConfirmation}>
+              {t('common.cancel')}
+            </Btn>
             <Btn variant="danger" disabled={busy || !confirmation.visible} onClick={confirmAction}>
               {confirmLabel}
             </Btn>
@@ -1108,6 +1112,9 @@ export default function AccountView({
               onClick={(event) => event.stopPropagation()}
             >
               <div className="dialog-head">
+                <span className="dialog-symbol">
+                  <Icon name="device-gamepad-2" size={20} />
+                </span>
                 <h2>{t('account.epic.title')}</h2>
                 <button
                   type="button"
@@ -1170,6 +1177,9 @@ export default function AccountView({
             onClick={(event) => event.stopPropagation()}
           >
             <div className="dialog-head">
+              <span className="dialog-symbol">
+                <Icon name="file-text" size={20} />
+              </span>
               <h2>{eula?.title || t('account.legal.eula')}</h2>
               <button
                 type="button"

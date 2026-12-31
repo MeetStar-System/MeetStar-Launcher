@@ -106,6 +106,7 @@ export default function AppEditDialog({
   return (
     <ModalDialog
       open={visible}
+      icon="pencil"
       title={isNew ? t('editor.addTitle') : t('editor.editTitle')}
       width={460}
       onClose={onClose}

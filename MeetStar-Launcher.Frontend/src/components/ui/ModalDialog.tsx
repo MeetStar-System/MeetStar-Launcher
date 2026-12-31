@@ -8,6 +8,9 @@ import Icon from './Icon'
 interface ModalDialogProps {
   open: boolean
   title: string
+  icon?: string
+  tone?: 'default' | 'danger'
+  returnFocusRef?: React.RefObject<HTMLElement | null>
   width?: number
   originRef?: React.RefObject<HTMLElement | null>
   onClose: () => void
@@ -26,6 +29,9 @@ interface ModalDialogProps {
 export default function ModalDialog({
   open,
   title,
+  icon = 'info-circle',
+  tone = 'default',
+  returnFocusRef,
   width,
   originRef,
   onClose,
@@ -33,7 +39,7 @@ export default function ModalDialog({
   footer,
 }: ModalDialogProps) {
   const { t } = useLocale()
-  // radix 的 onOpenChange 在 Esc 与点遮罩时都会触发；统一走调用方的 onClose。
+  const focusRef = returnFocusRef ?? originRef
   // 不在渲染期写 ref（react-hooks/refs）：useRef 初值已是最新 onClose，后续由 effect 跟进
   const closeRef = useRef(onClose)
 
@@ -41,7 +47,7 @@ export default function ModalDialog({
     closeRef.current = onClose
   }, [onClose])
 
-  const [contentHidden, contentRef] = useForceMountPresence(open, 'pop', originRef)
+  const [contentHidden, contentRef] = useForceMountPresence(open, 'dialog', originRef)
   const [overlayHidden, overlayRef] = useForceMountPresence(open, 'scrim')
 
   if (!open && contentHidden && overlayHidden) return null
@@ -59,6 +65,22 @@ export default function ModalDialog({
         <RadixDialog.Overlay className="scrim" forceMount ref={overlayRef} hidden={overlayHidden} />
         <RadixDialog.Content
           className="dialog"
+          data-tone={tone}
+          onOpenAutoFocus={(event) => {
+            const target = event.currentTarget
+            if (!(target instanceof HTMLElement)) return
+            const initial =
+              target.querySelector<HTMLElement>('[data-dialog-cancel]:enabled') ??
+              target.querySelector<HTMLElement>(
+                '.dialog-body button[aria-pressed="true"]:enabled, .dialog-body input:not([type="hidden"]):enabled, .dialog-body textarea:enabled, .dialog-foot .btn-primary:enabled',
+              )
+            if (initial) {
+              event.preventDefault()
+              // 调色板展开时正文暂时 inert，先把键盘焦点移入弹窗。
+              const destination = initial.closest('[inert]') ? target : initial
+              destination.focus({ preventScroll: true })
+            }
+          }}
           forceMount
           ref={contentRef}
           hidden={contentHidden}
@@ -66,14 +88,17 @@ export default function ModalDialog({
           style={width ? { width: `${width}px` } : undefined}
           onCloseAutoFocus={(event) => {
             // 受控弹窗没有 Radix Trigger，返回发起操作的按钮。
-            if (originRef?.current?.isConnected) {
+            if (focusRef?.current?.isConnected) {
               event.preventDefault()
-              originRef.current.focus({ preventScroll: true })
+              focusRef.current.focus({ preventScroll: true })
             }
           }}
           onInteractOutside={(event) => event.preventDefault()}
         >
           <div className="dialog-head">
+            <span className="dialog-symbol" aria-hidden="true">
+              <Icon name={icon} size={20} />
+            </span>
             <RadixDialog.Title asChild>
               <h2>{title}</h2>
             </RadixDialog.Title>
