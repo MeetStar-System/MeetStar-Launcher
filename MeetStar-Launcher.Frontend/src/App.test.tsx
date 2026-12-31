@@ -87,11 +87,11 @@ it('游戏设置独占主区，返回、切换游戏和移除条目均退出设�
     expect(document.querySelector('.dialog .game-preferences')).toBeNull()
     await click('.preferences-heading button')
     const actions = container.querySelectorAll('.home-mods-actions button')
-    expect(actions).toHaveLength(3)
-    expect(container.querySelector('.home-launch-tools .home-saves-btn')).not.toBeNull()
+    expect(actions).toHaveLength(4)
+    expect(actions[1].matches('.home-saves-btn')).toBe(true)
     expect(actions[0].matches('.home-launch-btn')).toBe(true)
-    expect(actions[1].matches('.home-mods-btn:not(.game-settings-btn)')).toBe(true)
-    expect(actions[2].matches('.game-settings-btn')).toBe(true)
+    expect(actions[2].matches('.home-mods-btn:not(.game-settings-btn)')).toBe(true)
+    expect(actions[3].matches('.game-settings-btn')).toBe(true)
     await click('.game-settings-btn')
     await click('.sb-recent-game')
     expect(container.querySelector('.game-preferences')).toBeNull()
@@ -1034,6 +1034,42 @@ it('使用确认和登录协议独立升级，取消登录不恢复旧会话', a
   } finally {
     restore.mockRestore()
     await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('续玩使用当前记录的修订，失效后保留普通启动', async () => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  const bridge = await import('./api/bridge')
+  const saves = await import('./api/gameSaves')
+  const target = vi.spyOn(saves, 'gameResumeTarget')
+  const launch = vi.spyOn(bridge, 'launchApp').mockRejectedValue(new Error('SAVE_CHANGED'))
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const resume = () => container.querySelector<HTMLButtonElement>('.home-resume-btn')
+  try {
+    await act(async () => root.render(<App />))
+    expect(resume()?.title).toBe('campaign.hoi4')
+    target.mockResolvedValueOnce({ name: 'next.hoi4', title: ' ', revision: 'next', modifiedAt: 1 })
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(resume()?.textContent).toContain('next.hoi4')
+    target.mockResolvedValue(null)
+    await act(async () => resume()!.click())
+    expect(launch).toHaveBeenCalledWith('Hearts of Iron IV', undefined, false, {
+      name: 'next.hoi4',
+      revision: 'next',
+    })
+    expect(resume()).toBeNull()
+    expect(container.querySelector<HTMLButtonElement>('.home-launch-btn')?.disabled).toBe(false)
+  } finally {
+    await act(async () => root.unmount())
+    launch.mockRestore()
+    target.mockRestore()
     container.remove()
     localStorage.clear()
   }

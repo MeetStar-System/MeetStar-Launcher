@@ -763,6 +763,7 @@ function LauncherApp({
   const hasPreferences =
     selected &&
     ['hoi4', 'eu4', 'stellaris'].includes(modAdapter(selected, modAdapters)?.executable ?? '')
+  const hasSaves = !!selected && supportsSaves(selected.executablePath)
   const hasMods = !!selected && !!modAdapter(selected, modAdapters)
   const gameActionsRef = useGameActions(
     startupReady && !startupBlocking && isHome ? selectedTipsName : null,
@@ -1389,7 +1390,7 @@ function LauncherApp({
     launching === null
   useEffect(() => {
     if (
-      !desktop ||
+      !hasCommandTransport() ||
       !canQueryResume ||
       !selected ||
       !/(?:^|[/\\])hoi4\.exe$/i.test(selected.executablePath)
@@ -1414,8 +1415,9 @@ function LauncherApp({
     return () => {
       current = false
       window.removeEventListener('focus', refreshResume)
+      setResume(null)
     }
-  }, [canQueryResume, desktop, selected])
+  }, [canQueryResume, selected])
 
   async function onLaunch(app: LauncherApp, modpack?: string, resume?: ResumeSave) {
     if (launchPending.current || running.includes(app.name)) return
@@ -1886,42 +1888,22 @@ function LauncherApp({
                 )}
                 {selected && (
                   <div className="home-launch" data-layout-motion>
-                    <div className="home-launch-tools">
-                      {' '}
-                      {sharedConfig && resume?.game === selected && (
-                        <Btn
-                          className="home-resume-btn"
-                          variant="ghost"
-                          disabled={launching !== null || selectedRunning || switchingConfig}
-                          title={resume.save.name}
-                          aria-label={t('saves.resumeNamed').replace('{name}', resume.save.name)}
-                          onClick={() => void onLaunch(selected, undefined, resume.save)}
-                        >
-                          <Icon name="history" size={20} />
-                          <span>
-                            <strong>{t('saves.resume')}</strong>
-                            <small>{resume.save.title || resume.save.name}</small>
-                          </span>
-                        </Btn>
-                      )}
-                      {supportsSaves(selected.executablePath) && (
-                        <Tooltip side="top" content={t('saves.title')}>
-                          <Btn
-                            variant="ghost"
-                            className="home-saves-btn"
-                            aria-label={t('saves.title')}
-                            onClick={() =>
-                              enterGamePage(() => {
-                                setShowSaves(true)
-                                setPreferencesName(selected.name)
-                              })
-                            }
-                          >
-                            <Icon name="device-floppy" size={22} />
-                          </Btn>
-                        </Tooltip>
-                      )}
-                    </div>
+                    {canQueryResume && resume?.game === selected && (
+                      <Btn
+                        className="home-resume-btn"
+                        variant="ghost"
+                        disabled={switchingConfig}
+                        title={resume.save.name}
+                        aria-label={t('saves.resumeNamed').replace('{name}', resume.save.name)}
+                        onClick={() => void onLaunch(selected, undefined, resume.save)}
+                      >
+                        <Icon name="history" size={20} />
+                        <span>
+                          <strong>{t('saves.resume')}</strong>
+                          <small>{resume.save.title.trim() || resume.save.name}</small>
+                        </span>
+                      </Btn>
+                    )}
                     <div ref={gameActionsRef} className="home-mods-actions">
                       <Btn
                         variant="ghost"
@@ -1948,8 +1930,25 @@ function LauncherApp({
                           {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
                         </span>
                       </Btn>
-                      {(hasMods || hasPreferences) && (
+                      {(hasSaves || hasMods || hasPreferences) && (
                         <span className="home-launch-divider" aria-hidden="true" />
+                      )}
+                      {hasSaves && (
+                        <Tooltip side="top" content={t('saves.title')}>
+                          <Btn
+                            variant="ghost"
+                            className="home-saves-btn"
+                            aria-label={t('saves.title')}
+                            onClick={() =>
+                              enterGamePage(() => {
+                                setShowSaves(true)
+                                setPreferencesName(selected.name)
+                              })
+                            }
+                          >
+                            <Icon name="device-floppy" size={22} />
+                          </Btn>
+                        </Tooltip>
                       )}
                       {hasMods && (
                         <Tooltip side="top" content={t('mods.title')}>

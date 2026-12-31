@@ -655,6 +655,15 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     return fresh
   },
   running_apps: () => [],
+  game_resume_target: (params) =>
+    params?.name === 'Hearts of Iron IV'
+      ? {
+          name: 'campaign.hoi4',
+          title: '1939.09.01 · GER',
+          revision: 'demo-1',
+          modifiedAt: Date.now(),
+        }
+      : null,
   launch_app: (params) => {
     // 浏览器里没法真的启动进程，留个日志方便确认链路走通
     console.warn('[mock] app.launch', params)

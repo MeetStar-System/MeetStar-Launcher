@@ -1753,45 +1753,25 @@ html[data-material='acrylic']
   z-index: 3;
 }
 
-.home-launch-tools:not(:empty) {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-2);
-}
-
-.home-saves-btn.btn {
-  flex: none;
-  width: 42px;
-  height: 42px;
-  margin-inline-end: 6px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  corner-shape: round;
-  color: var(--ink);
-}
-
-.home-saves-btn.btn:is(:hover, :focus-visible, :active) {
-  background: var(--pane-fill-strong);
-  color: var(--accent-text);
-  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-}
-
-.home-saves-btn.btn:active {
-  background: var(--accent-solid);
-  color: var(--accent-ink);
-}
-
 .home-resume-btn.btn {
   display: flex;
-  width: max-content;
-  max-width: 100%;
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--pane-fill-strong);
+  justify-content: flex-start;
+  gap: var(--sp-3);
+  width: 100%;
+  contain: inline-size;
+  height: auto;
+  margin-bottom: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-card);
+  background: var(--pane-fill);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  box-shadow: var(--shadow-card);
   text-align: start;
+}
+
+.home-resume-btn.btn:is(:hover, :focus-visible) {
+  background: var(--pane-fill-strong);
+  color: var(--accent-text);
 }
 
 .home-resume-btn > span {
@@ -1800,7 +1780,6 @@ html[data-material='acrylic']
 }
 
 .home-resume-btn small {
-  max-width: 225px;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--ink-2);
@@ -1824,7 +1803,7 @@ html[data-material='acrylic']
     scale var(--dur-enter) var(--ease-spring);
 }
 
-.home-mods-actions .home-mods-btn {
+.home-mods-actions :is(.home-mods-btn, .home-saves-btn) {
   width: 42px;
   flex: none;
   padding: 0;
@@ -1882,11 +1861,11 @@ html[data-material='acrylic']
       scale: 0.94;
       transition-duration: var(--dur-press);
     }
-    .home-mods-btn svg,
+    :is(.home-mods-btn, .home-saves-btn) svg,
     .home-launch-text {
       transition: transform var(--dur-layout) var(--ease-spring);
     }
-    .home-mods-btn:enabled:is(:hover, :focus-visible) svg {
+    :is(.home-mods-btn, .home-saves-btn):enabled:is(:hover, :focus-visible) svg {
       transform: rotate(-12deg) scale(1.1);
     }
     .home-play-track {
