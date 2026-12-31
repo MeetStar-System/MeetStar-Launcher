@@ -14,6 +14,7 @@ import { avatarEmail } from './account/avatar'
 import { LocaleProvider, useLocale } from './i18n/react'
 import {
   playDeleteMark,
+  playDialogAction,
   playTipChange,
   revealAppearance,
   useChangeTween,
@@ -403,6 +404,7 @@ function LauncherApp({
 
   const [dialogVisible, setDialogVisible] = useState(false)
   const [editing, setEditing] = useState<LauncherApp | null>(null)
+  const saveMark = useRef<HTMLSpanElement>(null)
   const deleteMark = useRef<SVGSVGElement>(null)
   const [pendingDelete, setPendingDelete] = useState<LauncherApp | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; app: LauncherApp } | null>(null)
@@ -1310,6 +1312,7 @@ function LauncherApp({
           ? current.map((item) => (item.name === key ? app : item))
           : [...current, app]
       })
+      await playDialogAction(saveMark.current, 'save')
       onSelect(app.name)
       setDialogVisible(false)
       // 更换执行文件会重置独立游戏配置，不能通过条目表单完整恢复。
@@ -2027,6 +2030,7 @@ function LauncherApp({
       />
 
       <AppEditDialog
+        actionMarkRef={saveMark}
         visible={dialogVisible}
         app={editing}
         takenNames={takenNames}

@@ -5,6 +5,7 @@ import Select from '../../components/ui/Select'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue } from './installQueue'
+import DeleteMark from '../../components/ui/DeleteMark'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import DropdownContent from '../../components/ui/DropdownContent'
@@ -14,6 +15,8 @@ import {
   useEnter,
   useChangeTween,
   playEnter,
+  playDeleteMark,
+  playDialogAction,
   transitionDetail,
   transitionWorkshop,
   transitionModsTab,
@@ -137,6 +140,8 @@ function CurrentMods({
     setManualRefresh(false)
   })
   const [generation, setGeneration] = useState(0)
+  const deleteMark = useRef<SVGSVGElement>(null)
+  const unlinkMark = useRef<HTMLSpanElement>(null)
   const applying = useRef(false)
   useEffect(() => {
     if (busy || removal) return
@@ -225,12 +230,11 @@ function CurrentMods({
   function confirmRemoval() {
     if (!removal || busy) return
     void perform(async () => {
-      try {
-        const ids = await removeMod(game, removal.id, removal.known, removal.steam && keepLocal)
-        if (ids) setSynced({ cache: removal.cache, ids })
-      } finally {
-        setRemoval(null)
-      }
+      const ids = await removeMod(game, removal.id, removal.known, removal.steam && keepLocal)
+      if (ids) setSynced({ cache: removal.cache, ids })
+      if (removal.steam) await playDialogAction(unlinkMark.current, 'unlink')
+      else await playDeleteMark(deleteMark.current)
+      setRemoval(null)
     })
   }
 
@@ -909,7 +913,9 @@ function CurrentMods({
       <ModalDialog
         open={!!removal}
         tone={keepLocal ? 'default' : 'danger'}
-        icon={removal?.steam ? 'link-off' : 'trash'}
+        icon="link-off"
+        actionMarkRef={removal?.steam ? unlinkMark : undefined}
+        symbol={removal?.steam ? undefined : <DeleteMark ref={deleteMark} />}
         width={500}
         title={t(removal?.steam ? 'mods.unsubscribeTitle' : 'mods.deleteLocal')}
         onClose={() => {
@@ -940,6 +946,7 @@ function CurrentMods({
       >
         {removal && (
           <div className="mods-removal">
+            {applyError != null && <p role="alert">{errorMessage(applyError)}</p>}
             <strong>{removal.name}</strong>
             {removal.steam ? (
               <>

@@ -10,6 +10,7 @@ import './AppEditDialog.css'
 
 interface AppEditDialogProps {
   visible: boolean
+  actionMarkRef?: React.Ref<HTMLSpanElement>
   app: LauncherApp | null
   takenNames: string[]
   saving: boolean
@@ -38,6 +39,7 @@ function formForApp(app: LauncherApp | null): FormState {
 
 export default function AppEditDialog({
   visible,
+  actionMarkRef,
   app,
   takenNames,
   saving,
@@ -107,6 +109,7 @@ export default function AppEditDialog({
     <ModalDialog
       open={visible}
       icon="pencil"
+      actionMarkRef={actionMarkRef}
       title={isNew ? t('editor.addTitle') : t('editor.editTitle')}
       width={460}
       onClose={onClose}

@@ -42,7 +42,7 @@ import {
   type AccountCache,
 } from '../../api/accountCache'
 import { countryOptions, type CountryOption } from './countries'
-import { playEnter, useChangeTween, useInnerDialog } from '../../motion'
+import { playDialogAction, playEnter, useChangeTween, useInnerDialog } from '../../motion'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import EulaDocument from '../../components/EulaDocument'
 import { avatarEmail } from '../../account/avatar'
@@ -101,6 +101,7 @@ export default function AccountView({
     action: 'signOut' | AccountPlatform
     visible: boolean
   }>({ action: 'signOut', visible: false })
+  const actionMark = useRef<HTMLSpanElement>(null)
   const confirmTrigger = useRef<HTMLButtonElement>(null)
   const [signedIn, setSignedIn] = useState(false)
   const [profile, setProfile] = useState<AccountProfile | null>(null)
@@ -540,7 +541,6 @@ export default function AccountView({
 
   function confirmAction() {
     if (!confirmation.visible || busy || !open || content !== 'profile') return
-    dismissConfirmation()
     if (confirmation.action === 'signOut') void doSignOut()
     else if (bindings.some((item) => item.platform === confirmation.action && item.linked))
       void doUnbind(confirmation.action)
@@ -551,6 +551,8 @@ export default function AccountView({
     setBusy(true)
     try {
       await signOut()
+      await playDialogAction(actionMark.current, 'exit')
+      dismissConfirmation()
       setSignedIn(false)
       dropAccountData()
       clearAccountCache()
@@ -567,6 +569,8 @@ export default function AccountView({
     setBusy(true)
     try {
       await unbindPlatform(platform)
+      await playDialogAction(actionMark.current, 'unlink')
+      dismissConfirmation()
       const next = await getAccountBindings()
       setBindings(next)
       persist({ bindings: next })
@@ -727,10 +731,13 @@ export default function AccountView({
         icon={confirmation.action === 'signOut' ? 'logout' : 'link-off'}
         tone="danger"
         returnFocusRef={confirmTrigger}
-        onClose={dismissConfirmation}
+        actionMarkRef={actionMark}
+        onClose={() => {
+          if (!busy) dismissConfirmation()
+        }}
         footer={
           <>
-            <Btn data-dialog-cancel onClick={dismissConfirmation}>
+            <Btn data-dialog-cancel disabled={busy} onClick={dismissConfirmation}>
               {t('common.cancel')}
             </Btn>
             <Btn variant="danger" disabled={busy || !confirmation.visible} onClick={confirmAction}>

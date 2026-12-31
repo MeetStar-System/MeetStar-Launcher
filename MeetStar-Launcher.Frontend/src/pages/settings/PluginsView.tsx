@@ -1,5 +1,5 @@
 import DeleteMark from '../../components/ui/DeleteMark'
-import { playDeleteMark } from '../../motion'
+import { playDeleteMark, playDialogAction } from '../../motion'
 /**
  * 插件管理面板。
  *
@@ -54,6 +54,7 @@ export default function PluginsView() {
   const [invoke, setInvoke] = useState<InvokeState | null>(null)
   const [removal, setRemoval] = useState<{ plugin: InstalledPlugin; open: boolean } | null>(null)
   const [uninstalling, setUninstalling] = useState(false)
+  const installMark = useRef<HTMLSpanElement>(null)
   const deleteMark = useRef<SVGSVGElement>(null)
   const uninstallTrigger = useRef<HTMLButtonElement>(null)
   const invokeTrigger = useRef<HTMLButtonElement>(null)
@@ -166,6 +167,7 @@ export default function PluginsView() {
     const path = installPath.current
     try {
       await confirmPluginInstall(granted)
+      await playDialogAction(installMark.current, 'install')
       if (!disposed.current) setPreview(null)
       if (fromQueue && path) {
         await completePendingPluginPath(path).catch(() => undefined)
@@ -363,6 +365,7 @@ export default function PluginsView() {
 
       {preview && (
         <PluginInstallDialog
+          actionMarkRef={installMark}
           preview={preview}
           busy={busy}
           onConfirm={(granted) => void handleConfirm(granted)}

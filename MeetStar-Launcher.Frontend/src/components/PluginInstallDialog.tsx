@@ -15,6 +15,7 @@ import './PluginInstallDialog.css'
 interface PluginInstallDialogProps {
   /** 宿主返回的安装预览 */
   preview: InstallPreview
+  actionMarkRef?: React.Ref<HTMLSpanElement>
   /** 用户同意安装：参数是勾选的权限项数组 */
   onConfirm: (granted: string[]) => void
   /** 用户拒绝安装 */
@@ -30,6 +31,7 @@ function idList(ids: string[], emptyLabel: string): string {
 
 export default function PluginInstallDialog({
   preview,
+  actionMarkRef,
   onConfirm,
   onReject,
   busy = false,
@@ -48,6 +50,7 @@ export default function PluginInstallDialog({
       open
       title={t('plugins.installConfirmTitle')}
       icon="puzzle"
+      actionMarkRef={actionMarkRef}
       width={560}
       onClose={() => {
         if (!busy) onReject()

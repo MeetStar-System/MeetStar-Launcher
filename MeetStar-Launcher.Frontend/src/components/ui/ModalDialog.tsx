@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import * as RadixDialog from '@radix-ui/react-dialog'
 import { useLocale } from '../../i18n/react'
@@ -10,6 +10,7 @@ interface ModalDialogProps {
   title: string
   icon?: string
   symbol?: ReactNode
+  actionMarkRef?: React.Ref<HTMLSpanElement>
   tone?: 'default' | 'danger'
   returnFocusRef?: React.RefObject<HTMLElement | null>
   width?: number
@@ -32,6 +33,7 @@ export default function ModalDialog({
   title,
   icon = 'info-circle',
   symbol,
+  actionMarkRef,
   tone = 'default',
   returnFocusRef,
   width,
@@ -51,6 +53,20 @@ export default function ModalDialog({
 
   const [contentHidden, contentRef] = useForceMountPresence(open, 'dialog', originRef)
   const [overlayHidden, overlayRef] = useForceMountPresence(open, 'scrim')
+
+  const attachContent = useCallback(
+    (element: HTMLDivElement | null) => {
+      if (open && actionMarkRef && element) {
+        // 快速重开时 Portal 可能仍在出场，清除上一次操作留下的补间。
+        const layers = element.querySelectorAll('[data-action-icon], [data-action-done]')
+        layers.forEach((layer) =>
+          layer.getAnimations?.().forEach((animation) => animation.cancel()),
+        )
+      }
+      return contentRef(element)
+    },
+    [open, actionMarkRef, contentRef],
+  )
 
   if (!open && contentHidden && overlayHidden) return null
 
@@ -84,7 +100,7 @@ export default function ModalDialog({
             }
           }}
           forceMount
-          ref={contentRef}
+          ref={attachContent}
           hidden={contentHidden}
           aria-label={title}
           style={width ? { width: `${width}px` } : undefined}
@@ -98,8 +114,19 @@ export default function ModalDialog({
           onInteractOutside={(event) => event.preventDefault()}
         >
           <div className="dialog-head">
-            <span className="dialog-symbol" aria-hidden="true">
-              {symbol ?? <Icon name={icon} size={20} />}
+            <span ref={actionMarkRef} className="dialog-symbol" aria-hidden="true">
+              {actionMarkRef ? (
+                <>
+                  <span data-action-icon style={{ gridArea: '1 / 1', display: 'grid' }}>
+                    {symbol ?? <Icon name={icon} size={20} />}
+                  </span>
+                  <span data-action-done style={{ gridArea: '1 / 1', display: 'grid', opacity: 0 }}>
+                    <Icon name="check" size={20} />
+                  </span>
+                </>
+              ) : (
+                (symbol ?? <Icon name={icon} size={20} />)
+              )}
             </span>
             <RadixDialog.Title asChild>
               <h2>{title}</h2>

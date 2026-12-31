@@ -2176,3 +2176,44 @@ export async function playDeleteMark(mark: SVGSVGElement | null): Promise<void> 
   // 切页移除节点时，动画取消也应释放等待中的删除流程。
   await Promise.allSettled(animations.map((animation) => animation.finished))
 }
+
+const dialogActionMotion = {
+  save: { down: 'translateY(2px) scale(.88)', away: 'translateY(4px) scale(.72)' },
+  install: { down: 'translateY(-3px)', away: 'translateY(6px) scale(.85)' },
+  exit: { down: 'translateX(-2px)', away: 'translateX(12px)' },
+  unlink: { down: 'rotate(-10deg) scale(1.06)', away: 'rotate(20deg) scale(.7)' },
+}
+
+/** 为已完成的弹窗操作播放图标反馈。动画禁用或弹窗已关闭时直接返回。 */
+export async function playDialogAction(
+  mark: HTMLSpanElement | null,
+  action: keyof typeof dialogActionMotion,
+): Promise<void> {
+  if (!mark?.animate || prefersReducedMotion()) return
+  const icon = mark.querySelector('[data-action-icon]')
+  const done = mark.querySelector('[data-action-done]')
+  if (!icon || !done) return
+  const { down, away } = dialogActionMotion[action]
+  const options = { duration: durations().drawer, fill: 'forwards' as const }
+  const motions = [
+    icon.animate(
+      [
+        { opacity: 1, transform: 'none', offset: 0 },
+        { opacity: 1, transform: down, offset: 0.23, easing: 'ease-in' },
+        { opacity: 0, transform: away, offset: 0.59 },
+        { opacity: 0, transform: away, offset: 1 },
+      ],
+      options,
+    ),
+    done.animate(
+      [
+        { opacity: 0, transform: 'scale(.64)', offset: 0 },
+        { opacity: 0, transform: 'scale(.64)', offset: 0.43, easing: 'ease-out' },
+        { opacity: 1, transform: 'scale(1.12)', offset: 0.79 },
+        { opacity: 1, transform: 'scale(1)', offset: 1 },
+      ],
+      options,
+    ),
+  ]
+  await Promise.allSettled(motions.map((animation) => animation.finished))
+}
