@@ -48,6 +48,7 @@ windows-version = "0.1"
 windows-core = "0.62"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
+    "Win32_Storage_FileSystem",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security_Cryptography",
@@ -61,6 +62,7 @@ windows-sys = { version = "0.59", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAccessibility", "NSWorkspace", "NSButton", "NSColor", "NSControl", "NSFont", "NSFontDescriptor", "NSImage", "NSImageView", "NSProgressIndicator", "NSResponder", "NSText", "NSTextField", "NSView", "NSVisualEffectView", "NSWindow", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSData", "NSGeometry", "NSString", "objc2-core-foundation"] }

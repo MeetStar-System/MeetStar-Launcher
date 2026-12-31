@@ -663,6 +663,56 @@ pub fn modpack_delete(
     with_library(&state, |lib| mods::remove(lib, &game, &name))
 }
 
+/// 查询或切换游戏模组目录，迁移前后复用游戏库锁。失败时前端保留原选择。
+#[tauri::command]
+pub async fn mods_paths(
+    app: AppHandle,
+    game: String,
+    action: mods::paths::Action,
+    webview: tauri::Webview,
+    progress: Option<tauri::ipc::JavaScriptChannelId>,
+) -> Result<mods::paths::State, String> {
+    use mods::paths::Action;
+    let progress = progress.map(|id| id.channel_on::<_, u64>(webview));
+    let picked = if matches!(action, Action::Add) {
+        dialogs::pick_mod(&app, "folder")
+            .await
+            .map(std::path::PathBuf::from)
+    } else {
+        None
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            let (item, kind) = mods::require_game(lib, &game)?;
+            let profile = kind.profile()?;
+            if matches!(action, Action::Migrate { .. } | Action::Preview { .. }) {
+                mods::game_config::ensure_writable(lib)?;
+                crate::domain::launcher::ensure_stopped(Path::new(&item.executable_path))?;
+            }
+            mods::paths::execute(
+                profile,
+                &profile.data_dir(&documents),
+                action,
+                picked,
+                |bytes| {
+                    if let Some(channel) = &progress {
+                        if let Err(e) = channel.send(bytes) {
+                            crate::logging::warn("mods", &e.to_string());
+                        }
+                    }
+                },
+            )
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
 /// 选择并导入模组；取消返回 None，安装完成返回新模组 ID。
 #[tauri::command]
 pub async fn mods_import(

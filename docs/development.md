@@ -54,6 +54,8 @@ Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切�
 
 设置页按功能分组，组内使用分隔线。外观分区通过预览图选择主题和窗口材质，下方依次是强调色、背景和首页文字。背景区直接提供图片操作和对应档位的控件。分区导航底色透明，当前选项使用强调色。验证时切换六个分区，检查深浅主题、窄窗口换行、图片与「无」切换和滚动复位。
 
+钢铁雄心 IV、欧陆风云 IV 和群星共用 `domain/mods/paths.rs`。游戏设置页管理额外扫描目录和安装位置。默认 mod 目录保留注册文件。迁移仅处理当前安装位置直属、具有本地注册文件的模组内容，排除工坊、外部扫描条目、链接与共享引用。移动前显示清单并核对空间。目标卷暂存并校验完成后更新描述文件，最后提交路径配置。失败时撤销已发布的更改。Steam 订阅、整合包和 dlc_load.json 保持原样。
+
 Mod 管理由 `domain/mods/` 负责本地模组扫描、安装、整合包持久化与启动配置，adapters.rs 按可执行文件注册游戏标识、Steam 应用、用户目录和分析能力。cs.rs 负责都市天际线一代的 IUserMod 扫描和 CGSF 配置。启用状态取自 userGameState.cgs，内置插件、工坊插件与用户插件按集合匹配，停用全部包括内置插件。游戏运行时禁止写入，备份为 userGameState.cgs.msl.bak。仅显示已识别的工坊插件，以免将资产当成模组。paradox.rs 负责 HOI4、EU4 与 Stellaris 的描述文件和加载配置。游戏库入口按宿主返回的能力显示，宿主对每次操作重新识别游戏。游戏库锁串行化模组安装、整合包写入和启动配置应用，前端经 command 获取列表并提交整合包编辑。社区清单交换与内部持久化分离；在线详情查询独立于游戏库锁，Windows accounts 构建通过账户模块的 Steamworks 会话查询和订阅条目，下载由 Steam 负责。模组页按游戏将搜索、来源和工坊查询条件存入前端 localStorage。待安装清单只在前端会话内保留选择，整合包编辑器只提取明确缺失的 Steam 引用。确认批量操作后先同步账号订阅，再逐项调用现有订阅命令。停止操作保留未处理项，用户显式订阅后更新订阅状态，本机可用性仍取自扫描。依赖图与文件冲突分析由宿主根据当前草稿及扫描内容计算，长时间文件读取在游戏库锁之外进行；前端只显示报告及提交用户选择的顺序。
 
 整合包预检由 domain/mods 在库锁外读取已保存修订、任务及本机内容，返回前核对记录 ID 与修订号。预检只读，启动仍由游戏适配器复核。锁定包缺少快照时，锁定操作保留已校验的目标快照，只从本机补齐摘要匹配的缺失内容，整包目标哈希保持不变。模组首页按 HOI4 的 dlc_load.json 中 enabled_mods 展示当前顺序，窗口聚焦与页面可见时定时复查官启修改。选择整合包立即应用，停用全部须确认。二级整合包编辑器的切换和保存只影响草稿与修订，显式按包启动时仍应用所选顺序；HOI4 普通包共享本机内容，锁定包使用独立校验的快照，游戏设置与存档仍共享。
@@ -143,6 +145,7 @@ MeetStar-Launcher/
       │  │  ├─ adapters.rs           游戏识别、存储标识与功能范围
       │  │  └─ paradox.rs            HOI4、EU4、Stellaris 本地与创意工坊适配、加载配置
       │  ├─ covers.rs                封面
+      │  ├─ mods/paths.rs 和 mods/paths/migration.rs   额外扫描来源、安装位置和本地模组迁移
       │  ├─ mods/game_config.rs      游戏配置来源切换、快照和独立模式守卫
       │  ├─ preferences.rs           官启游戏设置读取、校验和写入
       │  ├─ news.rs                  Steam 公告、配图缓存与原文跳转
@@ -185,6 +188,8 @@ MeetStar-Launcher/
 
 ## 配置存储
 
+`mod-paths/<游戏用户目录摘要>.json` 由宿主管理。roots 为通过文件夹选择器登记的额外目录，install 为选中目录或 null（默认 mod）。首次缺文件使用默认位置。自定义安装在所选目录下按游戏建立 MSL 专用子目录。移除额外来源保留文件和已注册引用，当前安装目录需先切回默认或其他位置。
+
 `appearance.json` 的 `independentGameConfig` 默认 false，`gameConfigCopies` 默认空，记录已初始化适配器及文件摘要。仅 `set_game_config_shared(shared)` 切换来源，普通外观保存保留宿主值。成功后发布 `appearance.changed`。首次关闭共用时将已登记游戏的 pdx_settings.txt、dlc_load.json 或都市天际线的 userGameState.cgs 复制到配置目录 game-config/<适配器标识>/。首次缺文件保留缺省状态，新增游戏首次读取时初始化。副本丢失或损坏返回 `GAME_SETTINGS_INVALID:`，源文件变化返回 `GAME_SETTINGS_CHANGED:`。
 
 启动时按 `AppearanceSettings::default()` 补齐 `appearance.json` 缺少的顶层字段。字段齐全时跳过写入。用户修改设置时保留未知顶层字段。文件读取或解析失败时记录日志并使用默认设置启动。
@@ -221,6 +226,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 单项开关：`mods_toggle(game, known, enableId?, disableIndex?)` 互斥传入要追加的本机模组 ID 或要移除的零基序号。宿主比对已读引用 known，配置变化返回 MOD_INVALID 并刷新。保留其他引用、DLC 与未知字段，不更新整合包。整包应用后重新按配置派生开关。
 - 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的当前游戏工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。删除和退订会同步移除或替换对应的启用引用。
 - Steam 安装刷新：模组页可见时每 1.5 秒检查配置，约每 4.5 秒跳过 known 重新读取安装目录。整合包编辑器空闲可见时每 4.5 秒检查目录，窗口恢复焦点时立即复查。列表或扫描警告变化会使旧报告过期并重新执行已打开的预检，保留当前草稿和游戏启用状态。
+- `mods_paths(game, action, progress?)` 由宿主解析游戏和路径。action 的 kind 为 list、add、open、remove、preview 或 migrate。add 打开原生选择器，取消不写入。open 使用已列出的路径，remove、preview、migrate 仅接收登记目录或默认值。preview 返回源、目标、模组名、字节数和确认摘要。migrate 重查摘要，按请求通过 Channel 发送已复制字节数。返回路径列表、当前安装位置、扫描警告和可选预览。目录冲突、空间不足、清单变化和回滚失败分别返回 `MOD_PATH_INVALID:`、`MOD_PATH_SPACE:`、`MOD_PATH_CHANGED:` 和 `MOD_PATH_RECOVERY:`。
 - 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions, canUnsubscribe, canSubscribe }`。canSubscribe 和 canUnsubscribe 分别表示当前构建支持 Steam 订阅和退订。都市天际线的 entries 按显示名排列，reference 为插件 ID，revision 包含 CGSF 内容、插件根目录修改时间和订阅缓存。其余游戏的 entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches 及用于卡片封面的前四个模组 ID（coverIds）。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、图片、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
 - 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入当前游戏配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
 - `mods_adapters()` 返回支持启停的游戏列表，每项含 executable（不含 .exe）、gameId、steamAppId、directory（游戏数据子目录名）、deepAnalysis（游戏专属分析）。

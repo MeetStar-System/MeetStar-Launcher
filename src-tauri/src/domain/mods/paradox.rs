@@ -53,7 +53,7 @@ fn locked_reference(id: &str, hash: &str) -> String {
     format!("mod/msl_locked_{unique}_{hash}.mod")
 }
 
-fn children(path: &Path) -> Result<Vec<PathBuf>, String> {
+pub(super) fn children(path: &Path) -> Result<Vec<PathBuf>, String> {
     let entries = match fs::read_dir(path) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -67,7 +67,7 @@ fn children(path: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
-fn info(
+pub(super) fn info(
     id: String,
     fields: &HashMap<String, String>,
     fallback: &str,
@@ -216,6 +216,7 @@ fn collect_entries(
             }
         }
     }
+    super::paths::scan_extra(game_dir, &mut entries, &mut warnings)?;
     for workshop_dir in workshop_dirs {
         for path in children(workshop_dir)? {
             if !path.is_dir()
@@ -247,7 +248,11 @@ fn collect_entries(
 }
 
 pub(super) fn scan(profile: Profile, game_dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
-    let workshop_dirs: Vec<_> = steam::libraries()
+    collect_entries(game_dir, &workshop_dirs(profile))
+}
+
+pub(super) fn workshop_dirs(profile: Profile) -> Vec<PathBuf> {
+    steam::libraries()
         .into_iter()
         .map(|library| {
             library
@@ -256,8 +261,7 @@ pub(super) fn scan(profile: Profile, game_dir: &Path) -> Result<(Vec<Entry>, Vec
                 .join("content")
                 .join(profile.steam_app_id.to_string())
         })
-        .collect();
-    collect_entries(game_dir, &workshop_dirs)
+        .collect()
 }
 
 use super::{Active, ActiveEntry, PackChoice};
@@ -336,7 +340,8 @@ pub(super) fn active(
     }
     let cache = super::online::cached_subscriptions(profile.steam_app_id);
     let fingerprint =
-        serde_json::to_vec(&(configured, &refs, &cache)).map_err(|e| format!("MOD_IO: {e}"))?;
+        serde_json::to_vec(&(configured, &refs, &cache, super::paths::load(game_dir)?))
+            .map_err(|e| format!("MOD_IO: {e}"))?;
     let revision = format!("{:x}", sha2::Sha256::digest(fingerprint));
     if known == Some(revision.as_str()) {
         return Ok(None);

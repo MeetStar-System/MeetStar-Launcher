@@ -8,6 +8,7 @@ import Input from '../../components/ui/Input'
 import Icon from '../../components/ui/Icon'
 import Select from '../../components/ui/Select'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
+import ModDirectories from './ModDirectories'
 import './GamePreferencesView.css'
 
 function errorKey(error: unknown) {
@@ -38,6 +39,7 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
   const [saving, setSaving] = useState(false)
   const [reading, setReading] = useState(true)
   const pending = useRef(false)
+  const [changingPaths, setChangingPaths] = useState(false)
   const [reload, setReload] = useState(0)
   useEffect(() => {
     let stale = false
@@ -57,7 +59,7 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
     }
   }, [name, reload])
 
-  useImperativeHandle(ref, () => ({ confirmLeave: () => !pending.current }))
+  useImperativeHandle(ref, () => ({ confirmLeave: () => !pending.current && !changingPaths }))
   function refresh() {
     if (pending.current || reading) return
     setReading(true)
@@ -95,7 +97,7 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
           variant="ghost"
           aria-label={t('gamePreferences.back')}
           title={t('gamePreferences.back')}
-          disabled={saving}
+          disabled={saving || changingPaths}
           onClick={() => {
             if (!pending.current) onBack()
           }}
@@ -107,7 +109,7 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
         </h1>
         <span className="preferences-game">{name}</span>
       </header>
-      <div className="preferences-panel" aria-busy={reading}>
+      <div className="preferences-panel" inert={changingPaths} aria-busy={reading}>
         <div className="preference-actions">
           <p>{t(shared ? 'gamePreferences.shared' : 'gamePreferences.independent')}</p>
           {saving && <span role="status">{t('gamePreferences.saving')}</span>}
@@ -175,6 +177,12 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
         {running && <p>{t('home.busy')}</p>}
         {error && <p role="alert">{t(error)}</p>}
       </div>
+      <ModDirectories
+        game={name}
+        canMigrate={shared && !running}
+        saving={saving}
+        onBusy={setChangingPaths}
+      />
     </section>
   )
 }

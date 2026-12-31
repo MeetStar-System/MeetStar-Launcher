@@ -14,6 +14,7 @@ pub(crate) use events::{begin, cancel};
 mod adapters;
 mod dotnet;
 mod paradox;
+pub(crate) mod paths;
 pub(crate) use adapters::{game_kind, Kind, CITIES, PROFILES};
 mod import;
 pub(crate) mod manifest;

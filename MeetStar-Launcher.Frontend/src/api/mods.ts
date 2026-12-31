@@ -358,3 +358,38 @@ export function removeMod(
 export function subscribeMod(game: string, id: string): Promise<string[]> {
   return invokeCommand('mods_subscribe', { game, id })
 }
+
+/** 宿主返回的注册目录和待确认的迁移清单。 */
+export interface ModPaths {
+  defaultDir: string
+  workshop: string[]
+  directories: { roots: string[]; install: string | null }
+  count: number | null
+  warnings: string[]
+  preview: null | {
+    source: string
+    destination: string
+    bytes: number
+    available: number
+    names: string[]
+    token: string
+  }
+}
+
+/** 路径选择由宿主完成，确认时回传预览摘要。 */
+export type ModPathAction =
+  | { kind: 'list' | 'add' }
+  | { kind: 'remove' | 'open'; path: string }
+  | { kind: 'preview'; target: string | null }
+  | { kind: 'migrate'; target: string | null; token: string }
+
+/** 操作当前游戏的目录。迁移冲突或 I/O 错误由调用方显示并保留原选择。 */
+export function modPaths(
+  game: string,
+  action: ModPathAction,
+  onProgress?: (bytes: number) => void,
+): Promise<ModPaths> {
+  const progress = hasHost() && onProgress ? new Channel<number>() : undefined
+  if (progress && onProgress) progress.onmessage = onProgress
+  return invokeCommand('mods_paths', { game, action, progress })
+}

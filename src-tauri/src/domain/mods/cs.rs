@@ -264,6 +264,7 @@ fn mod_entry(path: PathBuf, source: &str) -> Result<Option<Entry>, String> {
             fields,
             dependencies: Some(Vec::new()),
             replace_paths: Vec::new(),
+            location_ranges: Vec::new(),
             portable_text,
         },
     }))
@@ -626,6 +627,7 @@ mod tests {
                 fields: Default::default(),
                 dependencies: None,
                 replace_paths: vec![],
+                location_ranges: Vec::new(),
                 portable_text: String::new(),
             },
         }];

@@ -2619,6 +2619,7 @@ dependencies = [
  "dotenvy",
  "downloader-bridge",
  "encoding_rs",
+ "libc",
  "libloading 0.8.9",
  "log",
  "md-5",

@@ -20,6 +20,10 @@ pub(crate) fn open_folder(
     } else {
         path
     };
+    open_directory(dir)
+}
+
+pub(super) fn open_directory(dir: &Path) -> Result<(), String> {
     if !dir.is_absolute() || !dir.is_dir() {
         return Err("MOD_IO: 模组目录无效".into());
     }

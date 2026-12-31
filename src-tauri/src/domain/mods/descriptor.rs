@@ -16,6 +16,7 @@ pub(super) struct Details {
     pub dependencies: Option<Vec<String>>,
     pub replace_paths: Vec<String>,
     pub portable_text: String,
+    pub location_ranges: Vec<std::ops::Range<usize>>,
 }
 
 pub(super) fn read_details(path: &Path) -> Result<(String, Details), String> {
@@ -35,6 +36,8 @@ pub(super) fn parse_details_fields(text: &str) -> HashMap<String, String> {
 }
 
 fn parse_details(text: &str) -> Result<Details, String> {
+    let original_len = text.len();
+    let mut location_ranges = Vec::new();
     let text = text.trim_start_matches('\u{feff}');
     let mut chars = text.char_indices().peekable();
     let mut tokens = Vec::new();
@@ -124,6 +127,10 @@ fn parse_details(text: &str) -> Result<Details, String> {
                             }
                         }
                         if matches!(token.0.as_str(), "path" | "archive" | "remote_file_id") {
+                            if token.0 != "remote_file_id" {
+                                let offset = original_len - text.len();
+                                location_ranges.push(offset + value.2..offset + value.3);
+                            }
                             excluded.push((token.2, value.3));
                         }
                     } else if token.0 == "dependencies"
@@ -170,6 +177,7 @@ fn parse_details(text: &str) -> Result<Details, String> {
         dependencies,
         replace_paths,
         portable_text,
+        location_ranges,
     })
 }
 

@@ -200,18 +200,23 @@ pub(super) fn copy_workshop(
     {
         return Err(invalid("本地插件目录无效"));
     }
+    let install_dir = if cities {
+        root.clone()
+    } else {
+        super::paths::install_dir(game_dir)?
+    };
     let stem = format!("msl_local_steam_{id}");
     let mut name = stem.clone();
     for n in 1..=2000 {
-        if !root.join(&name).exists() && !root.join(format!("{name}.mod")).exists() {
+        if !install_dir.join(&name).exists() && !root.join(format!("{name}.mod")).exists() {
             break;
         }
         name = format!("{stem}_{n}");
     }
-    let target = root.join(&name);
+    let target = install_dir.join(&name);
     let staging = tempfile::Builder::new()
         .prefix("_msl_copy_")
-        .tempdir_in(&root)
+        .tempdir_in(&install_dir)
         .map_err(io_error)?;
     let payload = staging.path().join("payload");
     fs::create_dir(&payload).map_err(io_error)?;
@@ -232,7 +237,13 @@ pub(super) fn copy_workshop(
         fs::write(&descriptor_path, &details.portable_text).map_err(io_error)?;
         let mut file = tempfile::NamedTempFile::new_in(&root).map_err(io_error)?;
         use std::io::Write;
-        write!(file, "{}\npath=\"mod/{name}\"\n", details.portable_text).map_err(io_error)?;
+        write!(
+            file,
+            "{}\npath=\"{}\"\n",
+            details.portable_text,
+            super::paths::reference(game_dir, &target)?
+        )
+        .map_err(io_error)?;
         file.as_file().sync_all().map_err(io_error)?;
         registration = Some(file);
     }
@@ -372,7 +383,16 @@ pub(super) fn install(
     {
         return Err(invalid("来源目录包含目标模组目录"));
     }
-    let target = mod_dir.join(&mod_name);
+    let install_dir = super::paths::install_dir(game_dir)?;
+    if metadata.is_dir()
+        && install_dir
+            .canonicalize()
+            .map_err(io_error)?
+            .starts_with(source.canonicalize().map_err(io_error)?)
+    {
+        return Err(invalid("来源目录包含安装目录"));
+    }
+    let target = install_dir.join(&mod_name);
     let descriptor_path = mod_dir.join(format!("{mod_name}.mod"));
     for path in [&target, &descriptor_path] {
         match fs::symlink_metadata(path) {
@@ -381,7 +401,7 @@ pub(super) fn install(
             Err(e) => return Err(io_error(e)),
         }
     }
-    let staging = tempfile::tempdir_in(&mod_dir).map_err(io_error)?;
+    let staging = tempfile::tempdir_in(&install_dir).map_err(io_error)?;
     let payload = staging.path().join("payload");
     fs::create_dir(&payload).map_err(io_error)?;
     if is_zip {
@@ -408,7 +428,8 @@ pub(super) fn install(
     {
         return Err(invalid("descriptor.mod 缺少名称"));
     }
-    let registered = format!("{}\npath=\"mod/{mod_name}\"\n", details.portable_text);
+    let location = super::paths::reference(game_dir, &target)?;
+    let registered = format!("{}\npath=\"{location}\"\n", details.portable_text);
     let mut descriptor_file = tempfile::NamedTempFile::new_in(&mod_dir).map_err(io_error)?;
     use std::io::Write;
     descriptor_file

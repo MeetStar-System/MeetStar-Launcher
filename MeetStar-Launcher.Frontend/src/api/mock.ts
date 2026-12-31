@@ -1,3 +1,4 @@
+import type { ModPaths, ModPathAction } from './mods'
 import type { GamePreferences } from './gamePreferences'
 import type { InstalledMod, LauncherApp, Modpack } from '../types'
 import { setMockDispatcher } from './ipc'
@@ -532,12 +533,49 @@ function mockGamePreferences(params: Record<string, unknown> | null): GamePrefer
   return structuredClone(data)
 }
 
+const pathsByGame = new Map<string, ModPaths>()
+function mockPaths(params: Record<string, unknown> | null): ModPaths {
+  const game = String(params?.game)
+  const action = params?.action as ModPathAction
+  const state = pathsByGame.get(game) ?? {
+    defaultDir: 'C:/Documents/Paradox Interactive/' + game + '/mod',
+    workshop: [
+      'D:/Steam/steamapps/workshop/content/' +
+        (game === 'Stellaris' ? '281990' : game === 'Europa Universalis IV' ? '236850' : '394360'),
+    ],
+    directories: { roots: [] as string[], install: null as string | null },
+    count: 2,
+    warnings: [],
+    preview: null,
+  }
+  const dirs = state.directories
+  if (action.kind === 'add') dirs.roots.push('E:/Mods/' + game + '/' + (dirs.roots.length + 1))
+  if (action.kind === 'remove') dirs.roots = dirs.roots.filter((path) => path !== action.path)
+  if (action.kind === 'migrate') dirs.install = action.target
+  pathsByGame.set(game, state)
+  return structuredClone({
+    ...state,
+    preview:
+      action.kind === 'preview'
+        ? {
+            source: dirs.install ? dirs.install + '/MSL-' + game : state.defaultDir,
+            destination: action.target ? action.target + '/MSL-' + game : state.defaultDir,
+            names: ['Demo expansion'],
+            bytes: 12345678,
+            available: 8000000000,
+            token: 'mock',
+          }
+        : null,
+  })
+}
+
 const stellarisHandlers = createModHandlers('Stellaris')
 const citiesHandlers = createModHandlers('Cities_Skylines')
 const eu4Handlers = createModHandlers('Europa Universalis IV')
 export const mockHandlers: Record<string, (params: Record<string, unknown> | null) => unknown> = {
   list_apps: () => [...state.apps],
   game_preferences: mockGamePreferences,
+  mods_paths: mockPaths,
   mods_adapters: () => [
     {
       executable: 'stellaris',

@@ -6,6 +6,7 @@ import { IpcError } from '../../api/ipc'
 import { LocaleProvider } from '../../i18n/react'
 import GamePreferencesView, { type PreferencesHandle } from './GamePreferencesView'
 
+vi.mock('./ModDirectories', () => ({ default: () => null }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 const snapshot: api.GamePreferences = {
   revision: 'original',
