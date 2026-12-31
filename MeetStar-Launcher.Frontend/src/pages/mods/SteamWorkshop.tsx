@@ -18,6 +18,7 @@ import {
   type WorkshopSearch,
 } from '../../api/mods'
 import { IpcError, IpcErrorCode } from '../../api/ipc'
+import Checkbox from '../../components/ui/Checkbox'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { workshopTagLabel } from '../../i18n'
@@ -454,8 +455,8 @@ export default function SteamWorkshop({
                 !isSubscribed(item) &&
                 !installed.get('steam:' + item.id)?.isAvailable && (
                   <label className="workshop-choice">
-                    <input
-                      type="checkbox"
+                    <Checkbox
+                      variant="overlay"
                       disabled={busy}
                       aria-label={t('workshop.select', { name: item.title })}
                       checked={queue.items.some((choice) => choice.id === item.id)}
@@ -463,9 +464,6 @@ export default function SteamWorkshop({
                         event.target.checked ? queue.add([item]) : queue.remove(item.id)
                       }
                     />
-                    <span aria-hidden="true">
-                      <Icon name="check" size={16} />
-                    </span>
                   </label>
                 )}
               <button

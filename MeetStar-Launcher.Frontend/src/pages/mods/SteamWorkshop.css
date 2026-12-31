@@ -90,61 +90,12 @@
   cursor: pointer;
   transition: opacity var(--dur-fast) var(--ease);
 }
-.workshop-choice input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: inherit;
-}
-.workshop-choice > span {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--r-control);
-  background: var(--pop-fill);
-  border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-card);
-  color: var(--accent-ink);
-  pointer-events: none;
-  transition:
-    background-color var(--dur-base) var(--ease),
-    scale var(--dur-press) var(--ease);
-}
-.workshop-choice svg {
-  opacity: 0;
-  scale: 0.7;
-  transition:
-    opacity var(--dur-fast) var(--ease),
-    scale var(--dur-base) var(--ease-out);
-}
-.workshop-choice input:checked + span {
-  background: var(--accent-solid);
-  border-color: var(--accent-solid);
-}
-.workshop-choice input:checked + span svg {
-  opacity: 1;
-  scale: 1;
-}
-.workshop-choice input:focus-visible + span {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 3px;
-}
-.workshop-choice input:enabled:active + span {
-  scale: 0.9;
-}
-.workshop-choice input:disabled {
+.workshop-choice:has(:disabled) {
   cursor: default;
 }
 @media (hover: hover) {
   .workshop-results:not(:has(:checked)) .workshop-card:not(:hover, :focus-within) .workshop-choice {
     opacity: 0;
-  }
-  .workshop-choice input:enabled:hover + span {
-    border-color: var(--accent-text);
   }
 }
 .workshop-card:has(:checked) .workshop-preview {

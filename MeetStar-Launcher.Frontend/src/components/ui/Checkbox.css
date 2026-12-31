@@ -1,0 +1,91 @@
+.ui-checkbox {
+  --check-size: 18px;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  vertical-align: middle;
+}
+
+.ui-checkbox input,
+.ui-checkbox svg {
+  grid-area: 1 / 1;
+  width: var(--check-size);
+  height: var(--check-size);
+}
+
+.ui-checkbox input {
+  appearance: none;
+  margin: 0;
+  cursor: pointer;
+  background-color: var(--face);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-emblem);
+  transition:
+    background-color var(--dur-base) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+
+.ui-checkbox[data-variant='overlay'] {
+  --check-size: 22px;
+}
+.ui-checkbox[data-variant='overlay'] input:not(:checked) {
+  background-color: var(--pop-fill);
+  box-shadow: var(--shadow-card);
+}
+
+.ui-checkbox input:checked {
+  background-color: var(--accent-solid);
+  border-color: transparent;
+}
+
+.ui-checkbox svg {
+  pointer-events: none;
+  color: var(--accent-ink);
+  opacity: 0;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transform: scale(0.75);
+  transition:
+    stroke-dashoffset var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.ui-checkbox input:checked + svg {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transform: scale(1);
+  transition:
+    stroke-dashoffset var(--dur-enter) var(--ease-out),
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-enter) var(--ease-spring);
+}
+
+label:hover .ui-checkbox input:enabled,
+.ui-checkbox:hover input:enabled {
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.ui-checkbox input:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+.ui-checkbox:has(:disabled) {
+  opacity: 0.45;
+}
+.ui-checkbox input:disabled {
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .ui-checkbox {
+    transition: transform var(--dur-enter) var(--ease-spring);
+  }
+  :root:not([data-motion-off]) :is(label:active .ui-checkbox, .ui-checkbox:active):has(:enabled) {
+    transform: scale(0.86);
+    transition-duration: var(--dur-press);
+  }
+}

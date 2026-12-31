@@ -46,6 +46,7 @@ import EulaDocument from '../../components/EulaDocument'
 import { avatarEmail } from '../../account/avatar'
 import Avatar from '../../components/ui/Avatar'
 import Icon from '../../components/ui/Icon'
+import Checkbox from '../../components/ui/Checkbox'
 import IconButton from '../../components/ui/IconButton'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Btn from '../../components/ui/Btn'
@@ -959,8 +960,7 @@ export default function AccountView({
                   </div>
                 </div>
                 <label className="check">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={loginRemember}
                     onChange={(event) => setLoginRemember(event.target.checked)}
                   />
@@ -1062,8 +1062,7 @@ export default function AccountView({
                   </div>
                 </div>
                 <label className="check">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={regMarketing}
                     onChange={(event) => setRegMarketing(event.target.checked)}
                   />
