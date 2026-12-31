@@ -1,22 +1,34 @@
 import LaunchButton from './LaunchButton'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
-import { playStaggerEnter, useForceMountPresence } from '../../motion'
+import {
+  playEnter,
+  playExit,
+  prefersReducedMotion,
+  playStaggerEnter,
+  useForceMountPresence,
+} from '../../motion'
 import Icon from '../../components/ui/Icon'
 import { relativeTime } from '../../format'
 import GameIcon from '../../components/GameIcon'
 import type { LauncherApp } from '../../types'
 
-/** 展示最近启动记录，点击条目时由宿主页面发起启动。 */
+type Entry = { app: LauncherApp; at: number }
+
+/** 历史列表切换当前游戏，主按钮负责启动。 */
 export default function RecentCard({
   entries,
+  current,
+  onSelect,
   resumeButton,
   launching,
   running,
   launch,
 }: {
   resumeButton: ReactNode
-  entries: { app: LauncherApp; at: number }[]
+  entries: Entry[]
+  current: Entry
+  onSelect: (name: string) => void
   launching: string | null
   running: string[]
   launch: (app: LauncherApp) => Promise<void>
@@ -26,6 +38,22 @@ export default function RecentCard({
   const root = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const [hidden, attach] = useForceMountPresence(open, 'pop', toggle)
+  const [closingHeight, setClosingHeight] = useState<number>()
+  const [slide, setSlide] = useState<{ from: Entry; direction: number } | null>(null)
+  const track = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!slide || !track.current) return
+    const [outgoing, incoming] = track.current.children
+    const enter = playEnter(incoming as HTMLElement, 'gallerySlide', { direction: slide.direction })
+    const exit = playExit(outgoing as HTMLElement, 'gallerySlide', {
+      direction: slide.direction,
+      onDone: () => setSlide(null),
+    })
+    return () => {
+      enter.kill()
+      exit.kill()
+    }
+  }, [slide])
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000)
@@ -33,6 +61,9 @@ export default function RecentCard({
   }, [])
   useLayoutEffect(() => {
     if (!open || !root.current) return
+    root.current
+      .querySelector<HTMLElement>('.recent-row[aria-pressed="true"]')
+      ?.scrollIntoView?.({ block: 'nearest' })
     const tweens = playStaggerEnter(root.current, '.recent-list button', 'soft-reveal', 5)
     function outside(e: Event) {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
@@ -57,18 +88,27 @@ export default function RecentCard({
   }, [open])
   function row({ app, at }: (typeof entries)[number]) {
     const active = running.includes(app.name)
-    const label = t('home.launchNamed').replace('{name}', app.name)
+    const chosen = app.name === current.app.name
     return (
       <button
         key={app.name}
         type="button"
         className="recent-row"
-        disabled={launching !== null || active}
-        title={label}
+        aria-pressed={chosen}
+        title={app.name}
         onClick={() => {
+          // 切换游戏时续玩按钮可能增减，收起动画仍从点击时的位置开始。
+          setClosingHeight(root.current?.offsetHeight)
           if (open) toggle.current?.focus()
           setOpen(false)
-          void launch(app)
+          if (chosen) return
+          if (!prefersReducedMotion())
+            setSlide({
+              from: current,
+              direction:
+                entries.findIndex((item) => item.app === app) > entries.indexOf(current) ? 1 : -1,
+            })
+          onSelect(app.name)
         }}
       >
         <GameIcon app={app}>
@@ -84,22 +124,15 @@ export default function RecentCard({
           </small>
           <strong>{app.name}</strong>
         </span>
-        <svg className="recent-play" viewBox="0 0 32 32" aria-hidden="true">
-          <path
-            fill="currentColor"
-            d="M12 10.9a1.4 1.4 0 0 1 2.1-1.2l8.2 5.1a1.4 1.4 0 0 1 0 2.4l-8.2 5.1a1.4 1.4 0 0 1-2.1-1.2z"
-          />
-        </svg>
+        {chosen && <Icon name="check" size={18} />}
       </button>
     )
   }
-  const { app, at } = entries[0]
-  const busy = launching === app.name
-  const active = running.includes(app.name)
-  return (
-    <div className="home-recent" ref={root}>
-      {!open && resumeButton}
-      <div className="home-action-bar recent-actions">
+  function launchButton({ app, at }: Entry, outgoing = false) {
+    const busy = launching === app.name
+    const active = running.includes(app.name)
+    return (
+      <div className="recent-slide" key={app.name} inert={outgoing} aria-hidden={outgoing}>
         <LaunchButton
           busy={busy}
           running={active}
@@ -121,21 +154,42 @@ export default function RecentCard({
           </small>
           <strong>{app.name}</strong>
         </LaunchButton>
+      </div>
+    )
+  }
+  return (
+    <div className="home-recent" ref={root}>
+      {resumeButton}
+      <div className="home-action-bar recent-actions">
+        <div className="recent-track" ref={track}>
+          {slide && launchButton(slide.from, true)}
+          {launchButton(current)}
+        </div>
         <span className="home-launch-divider" aria-hidden="true" />
         <button
           type="button"
-          className="recent-toggle"
+          className="btn btn-ghost recent-toggle"
           ref={toggle}
           aria-expanded={open}
           aria-controls="recent-history"
           title={t('detail.history')}
           aria-label={t('detail.history')}
-          onClick={() => setOpen(!open)}
+          onClick={() => {
+            setClosingHeight(undefined)
+            setOpen(!open)
+          }}
         >
           <Icon name="chevron-right" size={18} />
         </button>
       </div>
-      <div id="recent-history" ref={attach} hidden={hidden} inert={!open} className="recent-popup">
+      <div
+        id="recent-history"
+        ref={attach}
+        hidden={hidden}
+        inert={!open}
+        className="recent-popup"
+        style={!open && closingHeight ? { bottom: `calc(${closingHeight}px + 9px)` } : undefined}
+      >
         <header>{t('detail.history')}</header>
         {!hidden && <div className="recent-list">{entries.map((entry) => row(entry))}</div>}
       </div>

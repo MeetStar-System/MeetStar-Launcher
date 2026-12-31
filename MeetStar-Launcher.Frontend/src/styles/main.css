@@ -1074,10 +1074,18 @@ html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-
   width: 326px;
   z-index: 6;
 }
-.home-recent .home-save-row {
-  position: absolute;
-  right: 0;
-  bottom: 100%;
+.recent-track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  overflow: clip;
+  border-radius: var(--r-control);
+}
+.recent-slide {
+  grid-area: 1/1;
+  display: flex;
+  min-width: 0;
 }
 .recent-actions .home-launch-btn {
   flex: 1;
@@ -1152,25 +1160,12 @@ html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-
   border-radius: var(--r-emblem);
   object-fit: cover;
 }
-.recent-play {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-control);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-.recent-list .recent-play {
-  width: 28px;
-  height: 28px;
-  background: transparent;
-  color: var(--ink-2);
-}
-.recent-row:enabled:is(:hover, :focus-visible) .recent-play {
+.recent-row[aria-pressed='true'] {
   color: var(--accent-text);
   background: var(--accent-soft);
 }
 .recent-actions .recent-toggle {
+  flex: none;
   width: 42px;
   padding: 0;
   color: var(--ink-2);
@@ -1188,6 +1183,9 @@ html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-
   right: -1px;
   padding: 6px;
   background: var(--pane-solid);
+}
+.recent-popup[inert] > * {
+  opacity: clamp(0, calc(var(--morph-progress, 0) * 2 - 1), 1);
 }
 .recent-popup header,
 .steam-news header {
@@ -1512,9 +1510,6 @@ html[data-material='acrylic']
   }
   .recent-row:enabled:hover img {
     transform: scale(1.07) rotate(-3deg);
-  }
-  .recent-row:enabled:hover .recent-play {
-    transform: scale(1.08);
   }
   .recent-row:enabled:active img {
     transform: scale(0.94);

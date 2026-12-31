@@ -1385,7 +1385,19 @@ function LauncherApp({
   }
 
   const [resume, setResume] = useState<{ game: LauncherApp; save: ResumeSave } | null>(null)
-  const resumeGame = selected ?? (isHome ? recentGames[0]?.app : undefined)
+  const [recentChoice, setRecentChoice] = useState<{
+    name: string
+    latestAt: number
+    latestName: string
+  } | null>(null)
+  const latest = recentGames[0]
+  const recentEntry =
+    (recentChoice &&
+    recentChoice.latestAt === latest?.at &&
+    recentChoice.latestName === latest.app.name
+      ? recentGames.find((entry) => entry.app.name === recentChoice.name)
+      : undefined) ?? latest
+  const resumeGame = selected ?? (isHome ? recentEntry?.app : undefined)
   const canQueryResume =
     startupReady &&
     !startupBlocking &&
@@ -1909,6 +1921,14 @@ function LauncherApp({
                     {recentGames.length > 0 && (
                       <RecentCard
                         entries={recentGames}
+                        current={recentEntry}
+                        onSelect={(name) =>
+                          setRecentChoice({
+                            name,
+                            latestAt: latest.at,
+                            latestName: latest.app.name,
+                          })
+                        }
                         resumeButton={resumeButton}
                         launching={launching}
                         running={running}

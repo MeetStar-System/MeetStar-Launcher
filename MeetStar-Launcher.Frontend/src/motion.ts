@@ -556,6 +556,8 @@ function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, don
     button.width && button.height && card.width && card.height && !prefersReducedMotion()
 
   function draw() {
+    if (!opening && el.classList.contains('recent-popup'))
+      el.style.setProperty('--morph-progress', String(progress.value))
     const remaining = 1 - progress.value
     const sx = 1 + (button.width / card.width - 1) * remaining
     const sy = 1 + (button.height / card.height - 1) * remaining
@@ -579,6 +581,7 @@ function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, don
     onUpdate: canMorph ? draw : undefined,
     onComplete: () => {
       morphProgress.delete(el)
+      el.style.removeProperty('--morph-progress')
       if (opening) {
         delete el.dataset.morphing
         if (body) body.inert = false

@@ -1041,6 +1041,42 @@ it('使用确认和登录协议独立升级，取消登录不恢复旧会话', a
   }
 })
 
+it('启动记录只切换首页游戏，续玩跟随选择，点击主按钮才启动', async () => {
+  installMockHost()
+  writeSelectedGame(null)
+  const history = ['Hearts of Iron IV', 'Stellaris'].map((name, i) => ({
+    name,
+    at: Date.now() - i * 1000,
+  }))
+  localStorage.setItem('meetstar.launches', JSON.stringify(history))
+  const bridge = await import('./api/bridge')
+  const launch = vi.spyOn(bridge, 'launchApp').mockResolvedValue(undefined)
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const click = async (selector: string) =>
+    act(async () => container.querySelector<HTMLButtonElement>(selector)!.click())
+  try {
+    await act(async () => root.render(<App />))
+    await click('.recent-toggle')
+    expect(container.querySelector('.home-resume-btn')).not.toBeNull()
+    await click('.recent-row:nth-child(2)')
+    expect(launch).not.toHaveBeenCalled()
+    expect(container.querySelector('.home-resume-btn')).toBeNull()
+    expect(container.querySelector('.recent-toggle')?.getAttribute('aria-expanded')).toBe('false')
+    expect(container.querySelector('.recent-slide:not([inert]) strong')?.textContent).toBe(
+      'Stellaris',
+    )
+    await click('.recent-slide:not([inert]) button')
+    expect(launch).toHaveBeenCalledWith('Stellaris', undefined, false, undefined)
+  } finally {
+    await act(async () => root.unmount())
+    launch.mockRestore()
+    container.remove()
+    localStorage.clear()
+  }
+})
+
 it.each([null, 'Hearts of Iron IV'])(
   '续玩使用当前记录的修订，失效后保留普通启动 (%s)',
   async (selected) => {
