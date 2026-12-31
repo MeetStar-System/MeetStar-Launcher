@@ -14,6 +14,7 @@
 | [逐游戏设置方案](game-preferences.md) | 设置页入口、逐项共用与独立参数验证 |
 | [界面动效设置方案](motion-preference.md) | 三档动效偏好、旧配置回退与验证 |
 | [前端目录整理方案](frontend-structure.md) | 文件归属、迁移顺序与回归检查 |
+| [App.tsx 状态拆分方案](app-state-refactor-plan.md) | 外观 state 合并、Context 化与按职责抽 hook 的分步方案 |
 | [启动器日志管理方案](log-management.md) | 每日归档、管理入口与实时查看的实施和验收 |
 | [主窗口与圆角方案](window-frame.md) | 窗体模式、圆角范围与桌面验收 |
 | [Steam 游戏资讯方案](steam-news.md) | 游戏主页资讯来源、布局与验证 |
