@@ -41,7 +41,7 @@ import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
-import ModIcon from './ModIcon'
+import ModIcon from '../../components/ModIcon'
 import SteamWorkshop from './SteamWorkshop'
 import ModsView, { type ModsViewProps, type EditorTarget } from './ModsView'
 

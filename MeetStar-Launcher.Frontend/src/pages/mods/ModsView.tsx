@@ -58,7 +58,7 @@ import type {
   ModState,
 } from '../../types'
 import Btn from '../../components/ui/Btn'
-import ModIcon from './ModIcon'
+import ModIcon from '../../components/ModIcon'
 import { workshopItemId } from './workshopItemId'
 import Icon from '../../components/ui/Icon'
 import LoadingBar from '../../components/ui/LoadingBar'

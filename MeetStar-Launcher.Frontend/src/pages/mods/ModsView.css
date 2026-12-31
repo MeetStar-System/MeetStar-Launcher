@@ -625,32 +625,6 @@ button.mods-item-heading:hover .mods-icon {
   border-top: 1px solid var(--line);
 }
 
-.mods-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 44px;
-  height: 44px;
-  overflow: hidden;
-  border-radius: var(--r-control);
-  background: var(--face-sunken);
-  color: var(--ink-2);
-  font-size: var(--fs-h2);
-  font-weight: 600;
-}
-
-.mods-icon img {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.mods-icon:has(img) {
-  color: transparent;
-}
-
 .mods-item-heading {
   gap: var(--sp-3);
   flex: 1;

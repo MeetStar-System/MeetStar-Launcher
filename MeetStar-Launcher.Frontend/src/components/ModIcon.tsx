@@ -1,10 +1,18 @@
 import { useEffect, useRef } from 'react'
-import { loadModIcon } from '../../api/mods'
-import Icon from '../../components/ui/Icon'
-import type { InstalledMod } from '../../types'
+import { loadModIcon } from '../api/mods'
+import Icon from './ui/Icon'
+import './ModIcon.css'
 
 /** 首次缺图时显示首字，同路径刷新失败时保留上一张可用图片。 */
-export default function ModIcon({ mod, name }: { mod?: InstalledMod; name: string }) {
+export default function ModIcon<T extends { iconPath?: string | null }>({
+  mod,
+  name,
+  wide,
+}: {
+  mod?: T
+  name: string
+  wide?: boolean
+}) {
   const frameRef = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
@@ -29,7 +37,7 @@ export default function ModIcon({ mod, name }: { mod?: InstalledMod; name: strin
         if (disposed) URL.revokeObjectURL(url)
         else image.src = url
       } catch (error) {
-        console.warn('读取模组图标失败', error)
+        console.warn('读取本地图标失败', error)
       }
     }
     const observer = new IntersectionObserver(
@@ -50,7 +58,12 @@ export default function ModIcon({ mod, name }: { mod?: InstalledMod; name: strin
 
   const initial = name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase()
   return (
-    <span key={mod?.iconPath} className="mods-icon" ref={frameRef} aria-hidden="true">
+    <span
+      key={mod?.iconPath}
+      className={wide ? 'mods-icon mods-icon-wide' : 'mods-icon'}
+      ref={frameRef}
+      aria-hidden="true"
+    >
       {initial || <Icon name="puzzle" size={20} />}
     </span>
   )

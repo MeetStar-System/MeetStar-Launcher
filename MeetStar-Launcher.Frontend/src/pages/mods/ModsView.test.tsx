@@ -7,7 +7,7 @@ import { loadMods, saveModpack } from '../../api/mods'
 import SteamWorkshop from './SteamWorkshop'
 import ModsView from './ModsView'
 import ActiveModsView from './ActiveModsView'
-import ModIcon from './ModIcon'
+import ModIcon from '../../components/ModIcon'
 import * as api from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

@@ -24,6 +24,8 @@ struct Item {
     name: String,
     source: &'static str,
     enabled: Option<bool>,
+    #[serde(rename = "iconPath", skip_serializing_if = "Option::is_none")]
+    icon_path: Option<String>,
 }
 
 fn io(e: impl std::fmt::Display) -> String {
@@ -110,6 +112,7 @@ fn descriptors(root: &Path, disabled: &[String]) -> Result<Vec<Item>, String> {
                 items.push(Item {
                     id,
                     name,
+                    icon_path: super::local_icon(&dir, fields.get("picture").map(String::as_str)),
                     source,
                     enabled,
                 });
@@ -208,6 +211,7 @@ pub(crate) fn query(
                         id: entry.info.id.clone(),
                         name: entry.info.name.clone(),
                         source: "cities",
+                        icon_path: None,
                         enabled: Some(ids.contains(&entry.info.id)),
                     })
                     .collect();
@@ -242,8 +246,9 @@ mod tests {
         assert!(!items.is_empty());
         assert!(items.iter().all(|item| !item.name.is_empty()));
         eprintln!(
-            "{} entries, {} switches",
+            "{} entries, {} images, {} switches",
             items.len(),
+            items.iter().filter(|item| item.icon_path.is_some()).count(),
             items.iter().filter(|item| item.enabled.is_some()).count()
         );
     }

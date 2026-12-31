@@ -4,6 +4,7 @@ import { IpcError } from '../../api/ipc'
 import { errorCodeToKey } from '../../i18n/errorKeys'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
+import ModIcon from '../../components/ModIcon'
 import Btn from '../../components/ui/Btn'
 import IconButton from '../../components/ui/IconButton'
 import Input from '../../components/ui/Input'
@@ -157,6 +158,7 @@ export default function GameOptionsView({
               const label = modDisplayName(item.id, item.name, locale)
               return (
                 <div className="preference-row" key={item.id}>
+                  {!cities && <ModIcon wide mod={item} name={label} />}
                   <span className="option-label">{label}</span>
                   {item.enabled === null ? (
                     <p>{t('gameOptions.' + item.source)}</p>
