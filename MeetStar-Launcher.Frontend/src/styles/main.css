@@ -1754,6 +1754,8 @@ html[data-material='acrylic']
 
 .home-save-row {
   contain: inline-size;
+  width: min(100%, 15rem);
+  margin-inline-start: auto;
   margin-bottom: var(--sp-2);
 }
 .home-save-row .home-resume-btn {
