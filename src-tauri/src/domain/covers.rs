@@ -1,63 +1,42 @@
-//! 游戏封面。图片在构建期打进二进制（`Assets/covers/*.jpg`，rust-embed 压缩嵌入），
-//! 文件名是标题的 slug。
-//!
-//! slug 规则与 `scripts/prepare-covers.ps1` 一致（小写、非字母数字折成 -、去首尾 -），
-//! 否则匹配不上；没有封面的游戏回退到首字母徽标，调用方拿到 None 自己处理。
+//! 游戏封面按标题 slug 匹配。开发时 Vite 资源尚未打包，直接读取生成目录。
+//! 发布版复用网页封面，文件名由 vite.config.ts 保留。
 
-use std::collections::HashMap;
-use std::sync::Mutex;
-use std::sync::OnceLock;
-
-use rust_embed::RustEmbed;
-
-#[derive(RustEmbed)]
+#[cfg(dev)]
+#[derive(rust_embed::RustEmbed)]
 #[folder = "covers"]
 struct Covers;
 
-/// 已读出的封面。条目数就是封面数，全留在内存里没有代价（单张十几 KB 级）。
-static CACHE: OnceLock<Mutex<HashMap<String, Option<Vec<u8>>>>> = OnceLock::new();
-
-fn cache() -> &'static Mutex<HashMap<String, Option<Vec<u8>>>> {
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+/// 未命中时由前端显示首字母。资源解析器可能回退首页，须校验 JPEG 文件头。
+pub fn for_title(app: &tauri::AppHandle, title: &str) -> Option<Vec<u8>> {
+    #[cfg(dev)]
+    {
+        let _ = app;
+        find_cover(title, |path| {
+            Covers::get(path).map(|file| file.data.into_owned())
+        })
+    }
+    #[cfg(not(dev))]
+    {
+        let assets = app.asset_resolver();
+        find_cover(title, |path| {
+            let asset = assets.get(format!("assets/covers/{path}"))?;
+            asset
+                .bytes
+                .starts_with(&[0xff, 0xd8, 0xff])
+                .then_some(asset.bytes)
+        })
+    }
 }
 
-/// 封面图字节；目录里没有这张图时返回 None。
-pub fn for_title(title: &str) -> Option<Vec<u8>> {
-    if title.trim().is_empty() {
-        return None;
-    }
-
-    let first = slug(title);
-    let hit = load(&first);
-    if hit.is_some() {
-        return hit;
-    }
-
-    // Steam 的显示名常带版本后缀（"Hearts of Iron IV: Cadet Edition"），再按主标题试一次
-    match title.split_once(':') {
-        Some((main, _)) if !main.is_empty() => {
-            let main_slug = slug(main);
-            load(&main_slug)
+fn find_cover(title: &str, load: impl Fn(&str) -> Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let lookup = |name: &str| {
+        let key = slug(name);
+        if key.is_empty() {
+            return None;
         }
-        _ => None,
-    }
-}
-
-fn load(slug: &str) -> Option<Vec<u8>> {
-    if slug.is_empty() {
-        return None;
-    }
-
-    let mut cache = cache().lock().expect("封面缓存锁被毒化");
-    if let Some(cached) = cache.get(slug) {
-        return cached.clone();
-    }
-
-    let path = format!("{slug}.jpg");
-    let bytes = Covers::get(&path).map(|file| file.data.into_owned());
-    // 单张封面读取失败只丢这一张，界面回退首字母；None 也进缓存避免反复扫
-    cache.insert(slug.to_string(), bytes.clone());
-    bytes
+        load(&format!("{key}.jpg"))
+    };
+    lookup(title).or_else(|| lookup(title.split_once(':')?.0))
 }
 
 /// 标题归一化成文件名。规则与生成脚本一致：小写、非字母数字折成 -、去首尾 -。
@@ -95,12 +74,10 @@ mod tests {
 
     #[test]
     fn colon_truncated_fallback() {
-        // 主标题命中（covers 里有 stellaris.jpg），带后缀的名字也能拿到封面
-        assert!(for_title("Stellaris").is_some() == covers_dir_has("stellaris.jpg"));
-        assert!(for_title("Stellaris: Paragons").is_some() == covers_dir_has("stellaris.jpg"));
-    }
-
-    fn covers_dir_has(name: &str) -> bool {
-        Covers::get(name).is_some()
+        let load = |path: &str| (path == "stellaris.jpg").then_some(vec![1]);
+        assert_eq!(find_cover("Stellaris", load), Some(vec![1]));
+        assert_eq!(find_cover("Stellaris: Paragons", load), Some(vec![1]));
+        assert_eq!(find_cover("Unknown", load), None);
+        assert_eq!(find_cover("!!!", load), None);
     }
 }

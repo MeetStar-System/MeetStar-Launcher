@@ -74,8 +74,8 @@ pub async fn artwork_get(
 
 /// 游戏封面 JPEG 字节；没有时返回 None。
 #[tauri::command]
-pub fn cover_get(name: String) -> Option<Vec<u8>> {
-    crate::domain::covers::for_title(&name)
+pub fn cover_get(app: tauri::AppHandle, name: String) -> Option<Vec<u8>> {
+    crate::domain::covers::for_title(&app, &name)
 }
 
 /// Cravatar 头像 URL；邮箱为空或打码时返回 None。

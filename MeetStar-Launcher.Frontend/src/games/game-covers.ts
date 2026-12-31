@@ -5,7 +5,7 @@
  */
 const files = import.meta.glob('../assets/covers/*.jpg', {
   eager: true,
-  query: '?url',
+  query: '?url&no-inline',
   import: 'default',
 }) as Record<string, string>
 

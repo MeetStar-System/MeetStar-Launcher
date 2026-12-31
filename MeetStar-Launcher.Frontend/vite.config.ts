@@ -70,6 +70,15 @@ export default defineConfig(({ command }) => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
+      // 宿主的 cover_get 按标题读取同一份封面，路径需与 slug 对应。
+      rolldownOptions: {
+        output: {
+          assetFileNames: ({ originalFileNames }) =>
+            originalFileNames.some((path) => path.replaceAll('\\', '/').includes('assets/covers/'))
+              ? 'assets/covers/[name][extname]'
+              : 'assets/[name]-[hash][extname]',
+        },
+      },
     },
     test: {
       environment: 'jsdom',

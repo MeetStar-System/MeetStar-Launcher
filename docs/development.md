@@ -97,7 +97,7 @@ MeetStar-Launcher/
    ├─ native/steam_api64.dll        Steamworks redistributable（进版本库；内嵌与安装器共用的唯一来源）
    ├─ downloader-bridge/            下载器装配壳 crate（path 依赖）
    ├─ capabilities/default.json     主窗口权限清单
-   ├─ covers/                       脚本生成的封面资源（rust-embed 嵌入）
+   ├─ covers/                       开发模式用 rust-embed 读取脚本生成的封面，发布版与网页共用 assets/covers/*.jpg
    ├─ tests/fixtures/               sample.mslplugin 插件端到端夹具
    └─ src/
       ├─ main.rs                    入口
