@@ -701,12 +701,14 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
               name: 'Historical German Portraits',
               enabled: true,
               source: 'dlc',
+              category: 'content',
             },
             {
               id: 'integrated_dlc/sample/demo.dlc',
               name: 'Together for Victory',
               enabled: null,
               source: 'integrated_dlc',
+              category: 'expansion',
             },
           ],
     }

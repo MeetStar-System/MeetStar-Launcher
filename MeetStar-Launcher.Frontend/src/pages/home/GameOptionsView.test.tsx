@@ -21,8 +21,8 @@ it('只提交可编辑项，冲突时保留草稿并阻止未确认的退出', a
     .mockResolvedValueOnce({
       revision: 'r1',
       items: [
-        { id: 'first', name: 'First', enabled: false, source: 'dlc' },
-        { id: 'second', name: 'Second', enabled: true, source: 'dlc' },
+        { id: 'first', name: 'First', category: 'content', enabled: false, source: 'dlc' },
+        { id: 'second', name: 'Second', category: 'custom_pack', enabled: true, source: 'dlc' },
         { id: 'fixed', name: 'Fixed', enabled: null, source: 'builtin_dlc' },
       ],
     })
@@ -38,6 +38,8 @@ it('只提交可编辑项，冲突时保留草稿并阻止未确认的退出', a
   try {
     await render(false)
     const switches = host.querySelectorAll<HTMLButtonElement>('[role="switch"]')
+    expect(host.querySelectorAll('.dlc-group')).toHaveLength(3)
+    expect(host.querySelectorAll('.dlc-group h2')[1].textContent).toContain('custom_pack')
     expect(switches.length).toBe(2)
     await act(async () => {
       switches[0].click()

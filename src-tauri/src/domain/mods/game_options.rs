@@ -26,6 +26,8 @@ struct Item {
     enabled: Option<bool>,
     #[serde(rename = "iconPath", skip_serializing_if = "Option::is_none")]
     icon_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<String>,
 }
 
 fn io(e: impl std::fmt::Display) -> String {
@@ -112,6 +114,10 @@ fn descriptors(root: &Path, disabled: &[String]) -> Result<Vec<Item>, String> {
                 items.push(Item {
                     id,
                     name,
+                    category: fields
+                        .remove("category")
+                        .map(|value| value.trim().to_owned())
+                        .filter(|value| !value.is_empty()),
                     icon_path: super::local_icon(&dir, fields.get("picture").map(String::as_str)),
                     source,
                     enabled,
@@ -212,6 +218,7 @@ pub(crate) fn query(
                         name: entry.info.name.clone(),
                         source: "cities",
                         icon_path: None,
+                        category: None,
                         enabled: Some(ids.contains(&entry.info.id)),
                     })
                     .collect();
@@ -260,7 +267,16 @@ mod tests {
         for source in ["dlc", "builtin_dlc", "integrated_dlc"] {
             let folder = dir.join(source).join("sample");
             fs::create_dir_all(&folder).unwrap();
-            fs::write(folder.join("demo.dlc"), "name=\"Example\"").unwrap();
+            let category = match source {
+                "dlc" => r#"category="unit_pack""#,
+                "builtin_dlc" => "category = custom_type",
+                _ => "",
+            };
+            fs::write(
+                folder.join("demo.dlc"),
+                format!("name=\"Example\"\n{category}"),
+            )
+            .unwrap();
         }
         let path = dir.join("dlc_load.json");
         let original = br#"{"enabled_mods":["b","a"],"disabled_dlcs":["unknown"],"other":12}"#;
@@ -275,6 +291,9 @@ mod tests {
             })
         };
         let result = dlcs(dir, dir, change(), || Ok(())).unwrap();
+        assert_eq!(result.items[0].category.as_deref(), Some("unit_pack"));
+        assert_eq!(result.items[1].category.as_deref(), Some("custom_type"));
+        assert_eq!(result.items[2].category, None);
         assert!(dlcs(dir, dir, change(), || Ok(())).is_err());
         assert_eq!(
             fs::read(dir.join("dlc_load.json.msl.bak")).unwrap(),

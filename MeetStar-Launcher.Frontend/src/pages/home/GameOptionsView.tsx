@@ -13,7 +13,29 @@ import Switch from '../../components/ui/Switch'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { notify } from '../../components/ui/toast'
 import './GamePreferencesView.css'
+import './GameOptionsView.css'
 import type { PreferencesHandle } from './GamePreferencesView'
+
+type OptionItem = GameOptions['items'][number]
+const categories = [
+  'expansion',
+  'content',
+  'unit_pack',
+  'music_pack',
+  'story_pack',
+  'species_pack',
+  'immersion_pack',
+  'cosmetic',
+  'flavor_pack',
+  'soundtrack',
+]
+
+function categoryOf(item: OptionItem): string {
+  const original = item.category?.trim() ?? ''
+  const value = original.toLowerCase()
+  if (value === 'music') return 'music_pack'
+  return categories.includes(value) ? value : original
+}
 
 interface Props {
   name: string
@@ -43,6 +65,7 @@ export default function GameOptionsView({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
+  const [category, setCategory] = useState<string | null>(null)
   const [status, setStatus] = useState('all')
   const [reload, setReload] = useState(0)
   const dirty = changed.size > 0
@@ -66,6 +89,7 @@ export default function GameOptionsView({
 
   function refresh() {
     if (!confirmLeave()) return
+    setCategory(null)
     setData(undefined)
     setError('')
     setChanged(new Set())
@@ -93,14 +117,56 @@ export default function GameOptionsView({
     }
   }
   const term = query.trim().toLowerCase()
-  const visible = data?.items.filter(
-    (item) =>
-      modSearchText(item.id, item.name).includes(term) &&
-      (status === 'all' || checked(item) === (status === 'enabled')),
-  )
+  function categoryLabel(value: string): string {
+    if (!value) return t('gameOptions.other')
+    return categories.includes(value) ? t('gameOptions.categories.' + value) : value
+  }
+  const groups = new Map<string, OptionItem[]>()
+  for (const item of data?.items ?? []) {
+    const key = cities ? '' : categoryOf(item)
+    const group = groups.get(key) ?? []
+    group.push(item)
+    groups.set(key, group)
+  }
+  const keys = [...groups.keys()].sort((a, b) => {
+    const rank = (key: string) =>
+      key === ''
+        ? categories.length + 1
+        : categories.includes(key)
+          ? categories.indexOf(key)
+          : categories.length
+    return rank(a) - rank(b) || a.localeCompare(b, locale)
+  })
+  const visible = keys
+    .filter((key) => category === null || category === key)
+    .map((key) => ({
+      key,
+      items: groups.get(key)!.filter((item) => {
+        const enabled = checked(item)
+        const matches =
+          status === 'all' ||
+          (status === 'readonly' ? enabled === null : enabled === (status === 'enabled'))
+        return matches && modSearchText(item.id, item.name).includes(term)
+      }),
+    }))
+    .filter((group) => group.items.length)
   const title = t(cities ? 'gameOptions.cities' : 'gameOptions.dlc')
+  const actions = (
+    <div className="preference-controls">
+      <IconButton
+        icon="refresh"
+        label={t('gamePreferences.reload')}
+        disabled={saving || (!data && !error)}
+        onClick={refresh}
+      />
+      <Btn variant="primary" disabled={locked || !dirty} onClick={() => void apply()}>
+        {saving ? t('gamePreferences.saving') : t('gameOptions.apply')}
+        {dirty ? ' (' + changed.size + ')' : ''}
+      </Btn>
+    </div>
+  )
   return (
-    <section className="game-preferences">
+    <section className={cities ? 'game-preferences' : 'game-preferences dlc-page'}>
       <header className="preferences-heading">
         <IconButton
           icon="chevron-left"
@@ -112,20 +178,12 @@ export default function GameOptionsView({
         />
         <h1 className="page-title">{title}</h1>
         <span className="preferences-game">{name}</span>
+        {!cities && actions}
       </header>
-      <div className="preferences-panel options-panel">
-        <div className="preference-actions">
+      <div className={cities ? 'preferences-panel options-panel' : 'options-panel dlc-panel'}>
+        <div className={cities ? 'preference-actions' : 'dlc-intro'}>
           <p>{t(cities ? 'gameOptions.citiesHint' : 'gameOptions.dlcHint')}</p>
-          <IconButton
-            icon="refresh"
-            label={t('gamePreferences.reload')}
-            disabled={saving || (!data && !error)}
-            onClick={refresh}
-          />
-          <Btn variant="primary" disabled={locked || !dirty} onClick={() => void apply()}>
-            {saving ? t('gamePreferences.saving') : t('gameOptions.apply')}
-            {dirty ? ' (' + changed.size + ')' : ''}
-          </Btn>
+          {cities && actions}
         </div>
         {running && <p>{t('gameOptions.running')}</p>}
         {!shared && <p>{t('error.gameConfigUnverified')}</p>}
@@ -133,7 +191,7 @@ export default function GameOptionsView({
         {!data && !error && <SkeletonGroup shapes={5} aria-busy="true" />}
         {data && (
           <>
-            <div className="preference-actions">
+            <div className={cities ? 'preference-actions' : 'dlc-tools'}>
               <Input
                 type="search"
                 aria-label={t('gameOptions.search')}
@@ -141,44 +199,82 @@ export default function GameOptionsView({
                 value={query}
                 onChange={(e) => setQuery(e.currentTarget.value)}
               />
+
+              {!cities && (
+                <Select
+                  label={t('gameOptions.category')}
+                  value={category === null ? 'all' : 'type:' + category}
+                  onChange={(value) => setCategory(value === 'all' ? null : value.slice(5))}
+                  options={[
+                    { value: 'all', label: t('gameOptions.allCategories') },
+                    ...keys.map((key) => ({ value: 'type:' + key, label: categoryLabel(key) })),
+                  ]}
+                />
+              )}
               <Select
-                label={title}
+                label={t('gameOptions.status')}
                 value={status}
                 onChange={setStatus}
-                options={['all', 'enabled', 'disabled'].map((value) => ({
-                  value,
-                  label: t('gameOptions.' + value),
-                }))}
+                options={['all', 'enabled', 'disabled', ...(cities ? [] : ['readonly'])].map(
+                  (value) => ({ value, label: t('gameOptions.' + value) }),
+                )}
               />
             </div>
-            {!visible?.length && (
-              <p>{t(data.items.length ? 'gameOptions.noResults' : 'gameOptions.empty')}</p>
+            {!visible.length && (
+              <p className={cities ? undefined : 'dlc-empty'}>
+                {t(data.items.length ? 'gameOptions.noResults' : 'gameOptions.empty')}
+              </p>
             )}
-            {visible?.map((item) => {
-              const label = modDisplayName(item.id, item.name, locale)
-              return (
-                <div className="preference-row" key={item.id}>
-                  {!cities && <ModIcon wide mod={item} name={label} />}
-                  <span className="option-label">{label}</span>
-                  {item.enabled === null ? (
-                    <p>{t('gameOptions.' + item.source)}</p>
-                  ) : (
-                    <Switch
-                      label={label}
-                      checked={!!checked(item)}
-                      disabled={locked}
-                      onCheckedChange={() =>
-                        setChanged((prev) => {
-                          const next = new Set(prev)
-                          if (!next.delete(item.id)) next.add(item.id)
-                          return next
-                        })
-                      }
-                    />
-                  )}
+            {visible.map(({ key, items }) => (
+              <div key={key} className={cities ? undefined : 'dlc-group'}>
+                {!cities && (
+                  <h2>
+                    {categoryLabel(key)} <span>{items.length}</span>
+                  </h2>
+                )}
+                <div className={cities ? undefined : 'dlc-grid'}>
+                  {items.map((item) => {
+                    const label = modDisplayName(item.id, item.name, locale)
+                    const state = checked(item)
+                    return (
+                      <div
+                        key={item.id}
+                        className={cities ? 'preference-row' : 'dlc-card'}
+                        data-pending={changed.has(item.id) || undefined}
+                      >
+                        {!cities && <ModIcon wide mod={item} name={label} />}
+                        <span className="option-label">
+                          {label}
+                          {!cities && (
+                            <small>
+                              {t(
+                                'gameOptions.' +
+                                  (state === null ? item.source : state ? 'enabled' : 'disabled'),
+                              )}
+                              {changed.has(item.id) && ' · ' + t('gameOptions.pending')}
+                            </small>
+                          )}
+                        </span>
+                        {state !== null && (
+                          <Switch
+                            label={label}
+                            checked={!!checked(item)}
+                            disabled={locked}
+                            onCheckedChange={() =>
+                              setChanged((prev) => {
+                                const next = new Set(prev)
+                                if (!next.delete(item.id)) next.add(item.id)
+                                return next
+                              })
+                            }
+                          />
+                        )}
+                      </div>
+                    )
+                  })}
                 </div>
-              )
-            })}
+              </div>
+            ))}
           </>
         )}
       </div>
