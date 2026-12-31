@@ -252,8 +252,9 @@ html[data-motion-off] *::after {
   mix-blend-mode: overlay;
 }
 
-/* 画布独立于图片层，换图时仍保持窗口底色。 */
-.backdrop-image {
+/* 游戏图层与底层画布共用底色，换图时遮罩只绘制一次。 */
+.backdrop-image,
+.backdrop-game-layer {
   position: absolute;
   inset: 0;
   overflow: hidden;

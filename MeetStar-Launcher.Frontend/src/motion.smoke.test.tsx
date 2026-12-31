@@ -86,7 +86,11 @@ describe('动效运行时冒烟', () => {
     expect(Number((stack.children[1] as HTMLElement).style.opacity)).toBe(opacity)
     latest().progress(1)
     expect(stack.children).toHaveLength(1)
-    expect((stack.firstElementChild as HTMLElement).style.backgroundImage).toContain('third.jpg')
+    const layer = stack.firstElementChild!
+    expect(layer.className).toBe('backdrop-game-layer')
+    expect(
+      layer.querySelector<HTMLElement>('.backdrop-wallpaper')?.style.backgroundImage,
+    ).toContain('third.jpg')
   })
 
   it('资讯和启动栏同步入场，栏内按钮依次淡入', () => {

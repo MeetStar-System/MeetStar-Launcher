@@ -1230,10 +1230,17 @@ export function useBackdropLayers(
   useLayoutEffect(() => {
     const stack = ref.current
     if (!stack || !url) return
-    const layer = document.createElement('div')
-    layer.className = 'backdrop-wallpaper'
-    layer.style.backgroundImage = `url("${url}")`
-    if (gameBlur !== null) layer.style.setProperty('--wallpaper-blur', gameBlur + 'px')
+    const image = document.createElement('div')
+    image.className = 'backdrop-wallpaper'
+    image.style.backgroundImage = `url("${url}")`
+    let layer = image
+    if (gameBlur !== null) {
+      // 半透明官图与画布一起淡入，避免移除旧图时透出的颜色突变。底色不参与图片滤镜。
+      image.style.setProperty('--wallpaper-blur', gameBlur + 'px')
+      layer = document.createElement('div')
+      layer.className = 'backdrop-game-layer'
+      layer.append(image)
+    }
     if (prefersReducedMotion()) {
       stack.replaceChildren(layer)
       return
