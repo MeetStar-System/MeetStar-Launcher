@@ -375,7 +375,7 @@ zip 容器，扩展名 `.mslplugin`，根目录固定 `manifest.json` + 入口 W
 
 ## 构建与验证
 
-在根目录运行 `pnpm --dir MeetStar-Launcher.Frontend install --frozen-lockfile` 安装前端依赖，随后运行 `pnpm run dev` 启动桌面版或 `pnpm run dev:web` 启动浏览器前端。根目录的桌面命令直接执行前端的 `scripts/dev-desktop.mjs`，参数转交给 Tauri。脚本输出平台、Vite 地址、退出状态和运行时长。前端沿用独立锁文件。
+在根目录运行 `pnpm install` 安装 `lefthook` 并把 `pre-commit` 钩子写入 `.git/hooks`（提交前跑 `scripts/forbidden-words.txt` 自查与暂存前端文件的 `prettier --check`，`LEFTHOOK=0` 可跳过），再运行 `pnpm --dir MeetStar-Launcher.Frontend install --frozen-lockfile` 安装前端依赖，随后运行 `pnpm run dev` 启动桌面版或 `pnpm run dev:web` 启动浏览器前端。根目录的桌面命令直接执行前端的 `scripts/dev-desktop.mjs`，参数转交给 Tauri。脚本输出平台、Vite 地址、退出状态和运行时长。前端沿用独立锁文件。
 
 在 `MeetStar-Launcher.Frontend/` 运行 `pnpm dev:desktop` 启动桌面开发版，`pnpm dev` 只启动浏览器前端。桌面命令从 5173 起逐个检查 IPv4 和 IPv6 回环地址，并把 Vite 的实际监听地址传给 Tauri。直接执行 `cargo tauri dev` 使用 `tauri.conf.json` 中固定的 5173 端口。
 
@@ -387,7 +387,10 @@ zip 容器，扩展名 `.mslplugin`，根目录固定 `manifest.json` + 入口 W
 cargo build --no-default-features --manifest-path src-tauri/Cargo.toml
 cargo test --no-default-features --manifest-path src-tauri/Cargo.toml
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
+cargo clippy --locked --no-default-features --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings -W clippy::dbg_macro
 ```
+
+依赖许可证与来源白名单在 `src-tauri/deny.toml`，由 `.github/workflows/repo-check.yml` 调用 `cargo-deny` 检查；安全公告（advisories）只报告不阻断，`ignore` 列表里的条目写明原因与迁移任务。
 
 单独验证账户服务时，在宿主构建和测试命令的 `--no-default-features` 后加上 `--features accounts`。测试可用 `domain::account::` 筛选账户用例。单独验证下载器时检出下载器子模块，并启用 `--features downloader`。
 
