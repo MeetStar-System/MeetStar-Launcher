@@ -4,6 +4,7 @@ import { IpcError } from '../../api/ipc'
 import { useLocale } from '../../i18n/react'
 import { errorCodeToKey } from '../../i18n/errorKeys'
 import Btn from '../../components/ui/Btn'
+import IconButton from '../../components/ui/IconButton'
 import Icon from '../../components/ui/Icon'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Select from '../../components/ui/Select'
@@ -134,23 +135,24 @@ export default function ModDirectories({ game, canMigrate, saving, onBusy }: Pro
                   <p className="selectable">{path}</p>
                 </div>
                 <div className="mod-path-buttons">
-                  <Btn
-                    variant="ghost"
+                  <IconButton
+                    icon="folder"
+                    tooltipSide="top"
+                    tooltip={t('modPaths.open')}
                     disabled={busy}
-                    aria-label={t('modPaths.openPath', { path })}
+                    label={t('modPaths.openPath', { path })}
                     onClick={() => void run({ kind: 'open', path })}
-                  >
-                    {t('modPaths.open')}
-                  </Btn>
+                  />
                   {kind === 'extra' && (
-                    <Btn
-                      variant="ghost"
+                    <IconButton
+                      icon="x"
+                      tooltipSide="top"
+                      tooltip={t('modPaths.remove')}
+                      danger
                       disabled={busy || install === path}
-                      aria-label={t('modPaths.removePath', { path })}
+                      label={t('modPaths.removePath', { path })}
                       onClick={() => void run({ kind: 'remove', path })}
-                    >
-                      {t('modPaths.remove')}
-                    </Btn>
+                    />
                   )}
                 </div>
               </div>

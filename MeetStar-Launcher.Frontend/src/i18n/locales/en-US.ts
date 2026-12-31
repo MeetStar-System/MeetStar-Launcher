@@ -896,6 +896,7 @@ export default {
     total: 'Storage',
     folder: 'Open folder',
     remove: 'Delete selected',
+    exportFile: 'Export {name}',
     export: 'Export',
     active: 'Writing',
     pending: 'Pending',

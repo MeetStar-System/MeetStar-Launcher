@@ -87,6 +87,19 @@
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
+section.log-view {
+  container-type: inline-size;
+}
+@container (max-width: 320px) {
+  .log-file {
+    grid-template-columns: auto 1fr auto;
+    row-gap: var(--sp-1);
+  }
+  .log-file > div {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+}
 .log-total {
   margin-inline-end: auto;
 }

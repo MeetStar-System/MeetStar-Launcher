@@ -13,6 +13,7 @@ import { list, pause, resume, cancel, remove, type TaskSnapshot } from '../../ap
 import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
+import IconButton from '../../components/ui/IconButton'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { useLayoutMotion } from '../../motion'
 import './DownloadsView.css'
@@ -158,45 +159,42 @@ export default function DownloadsView({ errorMessage }: Props) {
     return (
       <>
         {['queued', 'running'].includes(task.state) && (
-          <Btn
-            size="sm"
-            variant="ghost"
-            title={t('downloads.pause')}
+          <IconButton
+            icon="player-pause"
+            tooltipSide="top"
+            label={t('downloads.pause')}
             disabled={busy}
             onClick={() => void run(() => pause(params))}
-          >
-            <Icon name="player-pause" size={17} />
-            <span className="task-action-label">{t('downloads.pause')}</span>
-          </Btn>
+          />
         )}
         {['paused', 'failed', 'cancelled'].includes(task.state) && (
-          <Btn
-            size="sm"
-            variant="ghost"
-            title={t('downloads.resume')}
+          <IconButton
+            icon="player-play-filled"
+            tooltipSide="top"
+            label={t('downloads.resume')}
             disabled={busy}
             onClick={() => void run(() => resume(params))}
-          >
-            <Icon name="player-play-filled" size={17} />
-            <span className="task-action-label">{t('downloads.resume')}</span>
-          </Btn>
+          />
         )}
         {['queued', 'running', 'paused'].includes(task.state) && (
-          <Btn
-            size="sm"
-            variant="ghost"
-            title={t('common.cancel')}
+          <IconButton
+            icon="x"
+            tooltipSide="top"
+            label={t('common.cancel')}
             disabled={busy}
+            danger
             onClick={() => void run(() => cancel(params))}
-          >
-            <Icon name="x" size={17} />
-            <span className="task-action-label">{t('common.cancel')}</span>
-          </Btn>
+          />
         )}
         {['completed', 'failed', 'cancelled'].includes(task.state) && (
-          <Btn size="sm" disabled={busy} onClick={() => void run(() => remove(params))}>
-            {t('downloads.removeTransfer')}
-          </Btn>
+          <IconButton
+            icon="trash"
+            tooltipSide="top"
+            label={t('downloads.removeTransfer')}
+            disabled={busy}
+            danger
+            onClick={() => void run(() => remove(params))}
+          />
         )}
       </>
     )

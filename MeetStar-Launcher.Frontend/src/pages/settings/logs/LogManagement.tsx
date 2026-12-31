@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { logInventory, deleteLogs, exportLog, openLogs, type LogInventory } from '../../../api/logs'
 import { useLocale } from '../../../i18n/react'
 import Btn from '../../../components/ui/Btn'
+import IconButton from '../../../components/ui/IconButton'
 import Icon from '../../../components/ui/Icon'
 import Segmented from '../../../components/ui/Segmented'
 import Checkbox from '../../../components/ui/Checkbox'
@@ -197,14 +198,13 @@ function Files({ desktop, days, onDays }: Props) {
             </p>
           </div>
           <span className="log-size">{size(f.size)}</span>
-          <Btn
-            variant="ghost"
-            size="sm"
+          <IconButton
+            icon="download"
+            label={t('logView.exportFile', { name: f.name })}
+            tooltip={t('logView.export')}
             disabled={busy}
             onClick={() => void run(() => exportLog(f.id))}
-          >
-            <Icon name="download" /> {t('logView.export')}
-          </Btn>
+          />
         </div>
       ))}
     </section>

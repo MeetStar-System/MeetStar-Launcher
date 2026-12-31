@@ -95,13 +95,6 @@
   grid-row: 1 / span 2;
   justify-content: flex-end;
 }
-.task-action-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  overflow: hidden;
-}
 .task-card:not(:has(.task-progress)) .task-card-heading {
   grid-row: 1 / span 2;
 }

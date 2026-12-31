@@ -868,6 +868,7 @@ export default {
     total: '占用空间',
     folder: '打开目录',
     remove: '删除所选',
+    exportFile: '导出 {name}',
     export: '导出',
     active: '正在写入',
     pending: '待压缩',

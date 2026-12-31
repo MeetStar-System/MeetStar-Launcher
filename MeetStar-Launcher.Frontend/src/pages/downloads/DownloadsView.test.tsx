@@ -128,7 +128,9 @@ it('分别显示真实下载进度、等待安装与外部平台状态', async (
   document.body.appendChild(host)
   const root = createRoot(host)
   const button = (key: string) =>
-    [...host.querySelectorAll('button')].find((item) => item.textContent === key)!
+    [...host.querySelectorAll('button')].find(
+      (item) => item.textContent === key || item.getAttribute('aria-label') === key,
+    )!
   try {
     await act(async () => root.render(<DownloadsView errorMessage={String} />))
     expect(host.textContent).toContain('downloads.state.external')
