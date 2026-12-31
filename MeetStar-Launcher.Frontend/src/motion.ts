@@ -1489,6 +1489,47 @@ export function transitionMods(update: () => void): void {
   document.startViewTransition(() => flushSync(update))
 }
 
+/** 从当前侧栏边缘揭开游戏子页。缺少分类型快照时沿用默认切换。 */
+export function enterGamePage(update: () => void): void {
+  const edge = document.querySelector('.window.is-home .sidebar')?.getBoundingClientRect().right
+  if (
+    !edge ||
+    !document.startViewTransition ||
+    prefersReducedMotion() ||
+    !CSS.supports('selector(:active-view-transition-type(game-page))')
+  ) {
+    transitionMods(update)
+    return
+  }
+
+  const transition = document.startViewTransition({
+    types: ['game-page'],
+    update: () => flushSync(update),
+  })
+  void transition.ready.then(
+    () => {
+      const { fast, layout } = durations()
+      const root = document.documentElement
+      const easing =
+        getComputedStyle(root).getPropertyValue('--ease-swift').trim() ||
+        EASE_FALLBACK['--ease-swift']
+      // 首段仅让侧栏换色，第二段移动裁剪边界，保持文字和图标的尺寸。
+      const rail = `inset(0 ${Math.max(0, innerWidth - edge)}px 0 0)`
+      root.animate(
+        [
+          { clipPath: rail, opacity: 0 },
+          { clipPath: rail, opacity: 1, offset: fast / (fast + layout), easing },
+          { clipPath: 'inset(0 0px 0 0)', opacity: 1 },
+        ],
+        { duration: fast + layout, pseudoElement: '::view-transition-new(root)' },
+      )
+    },
+    () => {
+      // 连续导航时浏览器会跳过上一张快照，页面更新仍由 update 完成。
+    },
+  )
+}
+
 // ---------- 首页入场 ----------
 
 /** 首页可见后依次揭示品牌、文字和交互区，布局补间仍由外层容器管理。 */

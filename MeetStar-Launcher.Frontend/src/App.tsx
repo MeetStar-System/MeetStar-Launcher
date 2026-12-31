@@ -21,6 +21,7 @@ import {
   useBackdropLayers,
   useHomeEntrance,
   useGameActions,
+  enterGamePage,
   transitionMods,
   useLayoutMotion,
   useViewPresence,
@@ -1910,7 +1911,7 @@ function LauncherApp({
                             className="home-saves-btn"
                             aria-label={t('saves.title')}
                             onClick={() =>
-                              transitionMods(() => {
+                              enterGamePage(() => {
                                 setShowSaves(true)
                                 setPreferencesName(selected.name)
                               })
@@ -1958,10 +1959,10 @@ function LauncherApp({
                             aria-label={t('mods.title')}
                             disabled={launching !== null}
                             onClick={() => {
-                              transitionMods(() => setModsGameName(selected.name))
+                              enterGamePage(() => setModsGameName(selected.name))
                             }}
                           >
-                            <Icon name="box" size={22} />
+                            <Icon name="blocks" size={22} />
                           </Btn>
                         </Tooltip>
                       )}
@@ -1973,7 +1974,7 @@ function LauncherApp({
                             disabled={launching !== null || selectedRunning}
                             aria-label={t('home.preferences')}
                             onClick={() =>
-                              transitionMods(() => {
+                              enterGamePage(() => {
                                 setShowSaves(false)
                                 setPreferencesName(selected.name)
                               })

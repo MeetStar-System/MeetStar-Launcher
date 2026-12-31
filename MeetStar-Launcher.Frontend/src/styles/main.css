@@ -150,6 +150,7 @@ html[data-motion-off] *::after {
 }
 
 /* 快照直接采集目标材质，避免圆形揭示结束后再播放局部过渡。 */
+:root:active-view-transition-type(game-page) .sidebar,
 :root:active-view-transition-type(appearance) :is(.sidebar, .settings, .settings *) {
   transition-duration: 0s !important;
 }
@@ -158,6 +159,9 @@ html[data-motion-off] *::after {
   pointer-events: none;
 }
 
+:root:active-view-transition-type(game-page)::view-transition-group(root),
+:root:active-view-transition-type(game-page)::view-transition-old(root),
+:root:active-view-transition-type(game-page)::view-transition-new(root),
 :root:active-view-transition-type(appearance)::view-transition-group(root),
 :root:active-view-transition-type(appearance)::view-transition-old(root),
 :root:active-view-transition-type(appearance)::view-transition-new(root) {
