@@ -356,6 +356,23 @@ export default {
       unavailable: 'Transfer status unavailable',
     },
   },
+  consent: {
+    launcherTitle: 'Using MeetStar-launcher',
+    local:
+      'MSL reads configured game folders and stores your library, preferences and launch history on this device.',
+    changes:
+      'Launching games, managing mods or changing game settings can start programs or modify the relevant files.',
+    online:
+      'News and downloads connect to third-party services. You can manage local games without signing in. Account access requires separate consent.',
+    launcherCheck: 'I have read and agree to these terms of use',
+    read: 'I agree to the',
+    link: 'Login and Account Usage Agreement',
+    accountCheck: 'I have read and agree to the account agreement',
+    exit: 'Decline and exit',
+    accept: 'Agree and continue',
+    switchLanguage: '简体中文',
+    exitError: 'Could not close MSL. Please close the window manually.',
+  },
   release: {
     channels: { development: 'Development', beta: 'Beta', preview: 'Preview', stable: 'Stable' },
     startupNotice: 'Current build: {channel} ({version})',

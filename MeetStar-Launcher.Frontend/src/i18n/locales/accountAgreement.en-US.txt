@@ -1,0 +1,257 @@
+Meetstar Login and Account Usage Agreement
+
+Version: 1.2
+Effective date: December 25, 2026
+Last updated: December 25, 2026
+
+Meetstar (hereinafter referred to as "Meetstar" or "we") provides users with account login and related services.
+
+This Agreement sets out the rights, obligations, and related responsibilities of both parties when a user uses the Meetstar login function.
+
+We adhere to:
+
+Necessary, Transparent, Secure.
+
+The login function does not mean that Meetstar has control over a user's third-party account, nor does it mean that Meetstar has an official partnership or authorization relationship with any third-party platform.
+
+Please read this Agreement before using the login function.
+
+---
+
+I. Who We Are
+
+Meetstar is an independently developed and operated third-party project.
+
+In this Agreement, "Meetstar" and "we" refer to the entity that actually operates the Meetstar-related services.
+
+Meetstar may provide:
+
+- Meetstar account registration and login;
+- Third-party account login;
+- Login state storage;
+- Display of third-party platform agreements;
+- Other account-related functions.
+
+Meetstar does not become the operator or agent of a third-party platform by providing the above functions.
+
+II. Accounts and Login
+
+Meetstar may provide login functions for both Meetstar accounts and third-party platform accounts.
+
+These belong to different account systems.
+
+A Meetstar account is used to access services provided by Meetstar itself.
+
+Third-party platform accounts are managed by the respective platform, and its rules governing registration, authentication, use, and account closure are determined by that platform.
+
+When logging in with a third-party account, the user shall comply with the user agreement and relevant rules of the respective platform.
+
+Meetstar does not acquire ownership or control of a third-party account merely because the user uses it to log in.
+
+III. How Third-Party Account Credentials Are Handled
+
+When a user logs in with a third-party account, they may need to enter the corresponding account and password within the Meetstar client.
+
+This information is used to complete the current login authentication process.
+
+Meetstar does not store the original password entered by the user locally on a long-term basis as a login credential.
+
+After successful authentication, the relevant authentication service may return authentication credentials such as a Token to the client to maintain the login state.
+
+The Meetstar client stores the login state as follows:
+
+1. The user may choose whether to remember the login state.
+2. If the user chooses to remember the login, the client will store the corresponding Token locally.
+3. If the user does not choose to remember the login, the client will not persistently store that Token.
+4. The user can clear the locally stored Token through the function provided by the client.
+
+Meetstar does not proactively upload the above Tokens to its own servers.
+
+A Token is an authentication credential, and the party holding it may use the corresponding authorization during its validity period. Users should properly protect their devices and local data.
+
+IV. Third-Party Platform Agreements
+
+Meetstar may display official agreements, terms of service, or other related documents of third-party platforms within the client.
+
+These documents are provided by the respective third-party platforms.
+
+Users may follow external links provided by the client to view the corresponding pages.
+
+Meetstar will not display modified versions of a third-party platform's agreements as official documents without authorization.
+
+The respective platform is responsible for the content, interpretation, and revision of its agreements.
+
+When using third-party platform services, users should inform themselves of and comply with the relevant rules.
+
+V. Account Security and User Responsibilities
+
+Users shall:
+
+- Ensure that they have the right to use the account they log in with;
+- Properly safeguard their account, password, and authentication credentials;
+- Not disclose Tokens or other authentication information to others;
+- Not use the login function to engage in unlawful acts;
+- Not infringe on the account or information security of others through the login function;
+- Comply with the applicable rules of Meetstar and the relevant third-party platforms.
+
+If a user discovers that their account or authentication credentials may have been used by another person, they should promptly take appropriate measures, such as changing the password, logging out, or revoking the relevant authorization.
+
+For losses caused by the user's voluntary disclosure of credentials, another person gaining control of the user's device, or other reasons attributable to the user, responsibility shall be determined based on the actual circumstances.
+
+VI. Third-Party Services
+
+Some of Meetstar's login functions rely on third-party platforms or authentication services.
+
+These services may experience:
+
+- Service interruptions;
+- API changes;
+- Authentication failures;
+- Token expiration;
+- Revocation of authorization;
+- Changes to service rules;
+- Other circumstances affecting login.
+
+The above services are provided and managed by the respective third parties.
+
+Meetstar will make reasonable efforts to keep the relevant functions operating normally, but cannot guarantee that third-party services will always be available.
+
+The handling of users' accounts, authentication information, and other data by third-party platforms is governed by their own rules and privacy policies.
+
+Meetstar is an independent third-party project, does not represent the official position of Paradox or any other third-party platform, and should not be understood as having received their official endorsement or authorization.
+
+VII. Privacy and Personal Information Protection
+
+Meetstar attaches importance to the protection of users' personal information and privacy.
+
+We adhere to:
+
+Necessary, Minimal, Transparent.
+
+During the login process, Meetstar may process the following according to the actual functions needed:
+
+- Meetstar account information;
+- Login state;
+- Necessary authentication results;
+- Authentication credentials such as Tokens;
+- Login time and necessary security logs;
+- Information required for the client to operate.
+
+We process relevant information only to the extent necessary to provide the login service, maintain account security, and fulfill legal obligations.
+
+Meetstar will not collect user information without limitation for the sake of "it might be useful later."
+
+For the collection, use, storage, and deletion of personal information and user rights, please also read the Meetstar Privacy Policy.
+
+VIII. Authentication Credentials and Security
+
+Authentication credentials such as Tokens are sensitive in nature.
+
+Meetstar will take reasonable measures to protect relevant information according to its actual capabilities.
+
+Users should also note:
+
+- Do not send Tokens to others;
+- Do not display full authentication credentials in public;
+- Do not save the login state on untrusted devices;
+- Log out promptly after using a shared device;
+- Respond promptly if you detect abnormal login activity or credential leakage.
+
+Clearing the Token stored locally by the client does not necessarily equate to revoking the server-side authorization on the third-party platform.
+
+If the user wishes to fully revoke authorization, they should do so through the functions provided by the respective platform.
+
+IX. Service Changes and Suspension
+
+Meetstar may adjust the login function based on product development, security maintenance, technical conditions, or changes in third-party services.
+
+For example:
+
+- Modifying the login process;
+- Adjusting the supported authentication methods;
+- Suspending some login functions;
+- Fixing security issues;
+- Discontinuing functions that are no longer applicable.
+
+If a relevant adjustment has a significant impact on users, we will provide an explanation in an appropriate manner where reasonably practicable.
+
+If continuing to provide a particular login function may pose a security risk or violate applicable laws and regulations, we may suspend or terminate that function.
+
+X. Restrictions on Use
+
+Users shall not use the Meetstar login function to:
+
+- Intrude into, attack, or interfere with Meetstar or third-party services;
+- Bypass authentication or security mechanisms;
+- Impersonate another person;
+- Steal, disseminate, or misuse another person's authentication credentials;
+- Engage in unlawful or non-compliant activities;
+- Engage in any other act that harms the legitimate rights and interests of Meetstar, third parties, or other users.
+
+Meetstar has the right to take measures such as restricting login, suspending functions, or other reasonable actions to the extent necessary to maintain service security.
+
+XI. Intellectual Property
+
+The intellectual property rights in the Meetstar client, interface, logos, programs, and related original content belong to the respective rights holders in accordance with the law.
+
+The names, trademarks, logos, agreements, and related content of third-party platforms belong to their respective rights holders.
+
+Users shall not use the intellectual property of Meetstar or third-party platforms without permission, nor shall they use the Meetstar login function to infringe on the legitimate rights and interests of others.
+
+XII. Disclaimer and Liability
+
+Meetstar will make reasonable efforts to ensure the normal operation of the login function and the security of authentication information.
+
+However, internet services may be affected by network conditions, device status, third-party services, and other factors beyond control.
+
+Meetstar does not guarantee that the login function will always be uninterrupted, error-free, or fully suited to a user's particular needs.
+
+For problems caused by third-party platform service interruptions, changes to authentication interfaces, the user's own actions, or other reasons not reasonably within Meetstar's control, Meetstar will address them within the scope of its actual responsibility.
+
+This Article does not exclude liability that cannot be exempted or limited under applicable laws and regulations.
+
+XIII. Amendment and Termination of This Agreement
+
+Meetstar may, based on:
+
+- Changes in laws and regulations;
+- Changes in product features;
+- Adjustments to login methods;
+- Security needs;
+- Changes in third-party services;
+
+amend this Agreement.
+
+If an amendment involves important rights or obligations of users, we will provide an explanation through a client notice, website notice, or other appropriate means where reasonably practicable.
+
+When a user no longer wishes to use the login function, they may stop using the relevant service and clear the login credentials stored locally by the client.
+
+Stopping use of the Meetstar login function does not necessarily affect any existing account relationship or authorization relationship between the user and a third-party platform.
+
+XIV. Governing Law and Dispute Resolution
+
+The formation, performance, and interpretation of this Agreement shall be governed by the laws and regulations of the People's Republic of China.
+
+In the event of a dispute arising from this Agreement, the parties shall endeavor to resolve it through friendly consultation.
+
+If consultation fails to resolve the dispute, it shall be handled in accordance with the law through the competent dispute resolution channel.
+
+This Article does not affect other rights to which the user is entitled under the law.
+
+XV. Contact Us
+
+If you have any questions about this Agreement, the login function, or account security, you may contact Meetstar using the following:
+
+MeetStar Team
+
+Email: koujou_jouly@163.com
+
+We will handle users' comments, requests, or feedback based on the actual circumstances.
+
+---
+
+MeetStar Team
+
+Open, Clean, Diverse.
+
+Agreement last updated: December 25, 2026

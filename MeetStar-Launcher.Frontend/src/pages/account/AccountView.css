@@ -188,13 +188,23 @@
   position: absolute;
   right: 6px;
 }
-.auth-switch button {
+.account-agreement {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+
+.auth-switch button,
+.agreement-link {
   padding: 4px;
   margin-left: 4px;
   color: var(--accent-text);
   font-weight: 600;
 }
-.auth-switch button:hover {
+.auth-switch button:hover,
+.agreement-link:hover {
   text-decoration: underline;
 }
 .credentials .note,

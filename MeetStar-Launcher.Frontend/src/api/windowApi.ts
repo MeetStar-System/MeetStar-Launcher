@@ -27,6 +27,11 @@ export async function onStartupMainShown(handler: () => void): Promise<() => voi
 export type StartupStage =
   'starting' | 'library' | 'plugins' | 'interface' | 'waiting' | 'ready' | 'failed'
 
+/** 首次使用仅显示加载页，宿主服务等使用说明确认后启动。 */
+export async function previewStartup(): Promise<void> {
+  if (hasHost()) await invokeCommand('startup_preview')
+}
+
 /** 显示已绘制的主窗口并返回当前服务阶段，刷新时沿用已有进度。 */
 export function beginStartup(): Promise<StartupStage> {
   return invokeCommand<StartupStage>('startup_begin')

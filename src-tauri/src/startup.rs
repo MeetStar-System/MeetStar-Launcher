@@ -27,7 +27,7 @@ pub enum Phase {
 
 struct Startup {
     phase: Mutex<Phase>,
-    is_chinese: bool,
+    preview_at: OnceLock<Instant>,
     shown_at: OnceLock<Instant>,
     minimum_duration: Duration,
 }
@@ -66,7 +66,7 @@ impl Phase {
 pub fn prepare(app: &AppHandle) {
     app.manage(Startup {
         phase: Mutex::new(Phase::Starting),
-        is_chinese: crate::domain::config::load_appearance().locale != "en-US",
+        preview_at: OnceLock::new(),
         shown_at: OnceLock::new(),
         minimum_duration: splash_duration(std::env::args().skip(1)),
     });
@@ -77,7 +77,9 @@ pub fn start(app: &AppHandle) {
     let timeout_app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(STARTUP_TIMEOUT);
-        report_failure(&timeout_app, "主 WebView 在等待期限内未确认首屏就绪");
+        if timeout_app.state::<Startup>().preview_at.get().is_none() {
+            report_failure(&timeout_app, "主 WebView 在等待期限内未确认首屏就绪");
+        }
     });
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -129,6 +131,26 @@ fn advance(window: &WebviewWindow, from: Phase, to: Phase) -> bool {
     true
 }
 
+/// 首次使用只显示主窗口，等待使用说明确认期间不访问游戏库或启动服务。
+/// 窗口显示失败时交由启动错误对话框退出。
+#[tauri::command]
+pub async fn startup_preview(window: WebviewWindow) {
+    if window.label() != MAIN_LABEL || startup_stage(window.app_handle().clone()) != Phase::Starting
+    {
+        return;
+    }
+    if let Err(error) = window.show() {
+        fail(window.app_handle(), &format!("显示主窗口失败：{error}"));
+        return;
+    }
+    let startup = window.state::<Startup>();
+    let shown = startup.preview_at.get_or_init(Instant::now);
+    let remaining = startup.minimum_duration.saturating_sub(shown.elapsed());
+    if !remaining.is_zero() {
+        let _ = tauri::async_runtime::spawn_blocking(move || std::thread::sleep(remaining)).await;
+    }
+}
+
 /// 网页已绘制启动页。重复调用只读阶段，避免刷新时重复注册服务。
 #[tauri::command]
 pub fn startup_begin(window: WebviewWindow) -> Phase {
@@ -144,7 +166,17 @@ pub fn startup_begin(window: WebviewWindow) -> Phase {
             return Phase::Failed;
         }
         let _ = window.set_focus();
-        let _ = app.state::<Startup>().shown_at.set(Instant::now());
+        let startup = app.state::<Startup>();
+        let shown = startup.preview_at.get().copied();
+        let _ = startup.shown_at.set(shown.unwrap_or_else(Instant::now));
+        // 阅读说明不计入超时，同意后为服务初始化重新计时。
+        if shown.is_some() {
+            let timeout_app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(STARTUP_TIMEOUT);
+                report_failure(&timeout_app, "主 WebView 在等待期限内未确认首屏就绪");
+            });
+        }
         tauri::async_runtime::spawn_blocking(move || {
             let app = window.app_handle();
             app.manage(crate::domain::library::init_library());
@@ -213,7 +245,7 @@ fn fail(app: &AppHandle, reason: &str) {
         *phase = Phase::Failed;
     }
     crate::logging::error("startup", reason);
-    let message = if startup.is_chinese {
+    let message = if crate::domain::config::load_appearance().locale != "en-US" {
         "启动失败。请关闭程序后重试，详情见运行日志。"
     } else {
         "Startup failed. Close the app and try again. See the log for details."

@@ -18,7 +18,7 @@ jobs:
         shell: bash
         run: |
           check_absent() {
-            if git grep "$@" -- . ':!AGENTS.md' ':!scripts/forbidden-words.txt'; then
+            if git grep "$@" -- . ':!AGENTS.md' ':!scripts/forbidden-words.txt' ':!MeetStar-Launcher.Frontend/src/i18n/locales/accountAgreement.zh-CN.txt'; then
               return 1
             else
               test "$?" = 1

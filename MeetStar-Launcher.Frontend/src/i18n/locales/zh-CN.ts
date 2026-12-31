@@ -342,6 +342,21 @@ export default {
       unavailable: '传输状态暂不可用',
     },
   },
+  consent: {
+    launcherTitle: 'MSL 使用说明',
+    local: 'MSL 会读取已配置的游戏目录，在本机保存游戏库、偏好设置与启动记录。',
+    changes: '启动游戏、管理模组或调整游戏设置时，MSL 会按你的操作启动程序或修改相关文件。',
+    online:
+      '游戏资讯和下载等功能会连接第三方服务。管理本地游戏无需登录，登录前会单独征求你的同意。',
+    launcherCheck: '我已阅读并同意以上使用说明',
+    read: '我已阅读并同意',
+    link: '《登录与账号使用协议》',
+    accountCheck: '我已阅读并同意账号使用协议',
+    exit: '不同意并退出',
+    accept: '同意并继续',
+    switchLanguage: 'English',
+    exitError: '关闭失败，请手动退出启动器。',
+  },
   release: {
     channels: { development: '开发版', beta: '测试版', preview: '预发布版', stable: '正式版' },
     startupNotice: '当前为{channel}（{version}）',

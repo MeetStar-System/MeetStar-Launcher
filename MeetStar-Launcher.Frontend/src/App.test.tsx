@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { rememberConsent } from './app/consent'
 import App from './App'
 import { installMockHost } from './api/mock'
 import { writeSelectedGame } from './games/selected-game'
@@ -8,6 +9,10 @@ import { writeBackground } from './appearance/wallpaper'
 import { introFor } from './pages/home/game-intros'
 import { toContentLocale } from './i18n/content-locale'
 import { currentLocale } from './i18n'
+
+beforeEach(() => {
+  rememberConsent('launcher')
+})
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.stubGlobal('matchMedia', () => ({ matches: true }))
@@ -976,6 +981,56 @@ it('首页与游戏主页在切页和重新挂载后保留资讯展开与收起�
     expect(expanded()).toBe('false')
   } finally {
     load.mockRestore()
+    await act(async () => root.unmount())
+    container.remove()
+    localStorage.clear()
+  }
+})
+
+it('使用确认和登录协议独立升级，取消登录不恢复旧会话', async () => {
+  installMockHost()
+  localStorage.setItem('msl.consent.launcher', 'old')
+  localStorage.setItem('msl.consent.account', 'old')
+  const restore = vi.spyOn(await import('./api/account'), 'restoreAccount')
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  let root = createRoot(container)
+  const click = async (selector: string) => {
+    await act(async () => document.querySelector<HTMLElement>(selector)!.click())
+  }
+  try {
+    await act(async () => root.render(<App />))
+    expect(container.querySelector('.home')).toBeNull()
+    expect(container.querySelector('.startup-skeleton')).not.toBeNull()
+    expect(document.querySelector<HTMLButtonElement>('.dialog-foot .btn-primary')?.disabled).toBe(
+      true,
+    )
+    await click('.consent-check input')
+    await click('.dialog-foot .btn-primary')
+    expect(container.querySelector('.home')).not.toBeNull()
+    await click('.title-account')
+    expect(container.querySelector('#login-email')).not.toBeNull()
+    expect(container.querySelector<HTMLInputElement>('.account-agreement input')?.checked).toBe(
+      false,
+    )
+    await click('.agreement-link')
+    expect(container.querySelector('.eula-doc')?.textContent).toContain('1.2')
+    await click('.eula-modal .icon-btn')
+    expect(restore).not.toHaveBeenCalled()
+    expect(localStorage.getItem('msl.consent.account')).toBe('old')
+    await click('.account-agreement input')
+    expect(container.querySelector<HTMLInputElement>('.account-agreement input')?.checked).toBe(
+      true,
+    )
+    expect(localStorage.getItem('msl.consent.account')).toBe('old')
+    rememberConsent('account')
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    await act(async () => root.render(<App />))
+    expect(document.querySelector('.consent-check')).toBeNull()
+    expect(restore).toHaveBeenCalledTimes(1)
+  } finally {
+    restore.mockRestore()
     await act(async () => root.unmount())
     container.remove()
     localStorage.clear()

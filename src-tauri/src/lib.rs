@@ -31,6 +31,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(second_instance::PendingPluginPath::default())
         .invoke_handler(tauri::generate_handler![
+            startup::startup_preview,
             startup::startup_begin,
             startup::startup_stage,
             startup::startup_ready,

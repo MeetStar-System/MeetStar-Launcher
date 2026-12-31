@@ -1,3 +1,5 @@
+import { hasConsent, rememberConsent } from './app/consent'
+import ConsentDialog from './app/ConsentDialog'
 import {
   lazy,
   Suspense,
@@ -21,7 +23,7 @@ import {
   useLayoutMotion,
   useViewPresence,
 } from './motion'
-import { previewWindowRadius } from './api/windowApi'
+import { previewStartup, previewWindowRadius } from './api/windowApi'
 import TitleBar from './components/TitleBar'
 import { useStartupExperience } from './app/useStartupExperience'
 import { requiresStartupNotice } from './releaseChannel'
@@ -400,6 +402,8 @@ function LauncherApp({
   const [menu, setMenu] = useState<{ x: number; y: number; app: LauncherApp } | null>(null)
 
   /** 账户抽屉的开关（账户内容在 AccountView 内部，这里只管开合） */
+  const [accountAccepted] = useState(() => hasConsent('account'))
+  const [restoringAccount, setRestoringAccount] = useState(accountAccepted)
   const [accountOpen, setAccountOpen] = useState(false)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(readSettingsSection)
   /**
@@ -1005,7 +1009,7 @@ function LauncherApp({
         if (!disposed) notify(errorMessage(error), { dismissible: true })
       }
       if (disposed) return
-      void initializeAccount()
+      if (accountAccepted) void initializeAccount()
 
       // 宿主是外观权威：首次拉取整份设置并增量同步到现有 state 与 DOM。
       // 浏览器预览下降级继续用 localStorage 首帧缓存。
@@ -1122,6 +1126,8 @@ function LauncherApp({
         return
       }
       console.warn('恢复登录状态失败', error)
+    } finally {
+      setRestoringAccount(false)
     }
   }
 
@@ -1884,6 +1890,7 @@ function LauncherApp({
 
       <AccountView
         open={accountOpen}
+        restoring={restoringAccount}
         unavailableCode={accountUnavailable}
         onClose={() => setAccountOpen(false)}
         onChanged={onAccountChanged}
@@ -1963,22 +1970,60 @@ function LauncherApp({
 }
 
 export default function App() {
-  const stage = useStartupStage()
+  const [needsConsent] = useState(() => !hasConsent('launcher'))
+  const [accepted, setAccepted] = useState(!needsConsent)
+  const stage = useStartupStage(accepted)
+  const [previewed, setPreviewed] = useState(false)
   const [startupReady, setStartupReady] = useState(false)
   const [typed, setTyped] = useState(false)
   const finishTyping = useCallback(() => setTyped(true), [])
+  useEffect(() => {
+    if (!needsConsent) return
+    void previewStartup()
+      .then(() => setPreviewed(true))
+      .catch((error) => {
+        console.warn('显示使用说明失败', error)
+        setPreviewed(true)
+      })
+  }, [needsConsent])
   const startupBlocking = !useStartupExperience(startupReady, isDesktop(), typed)
+  const showSplash = needsConsent ? !typed || !previewed : startupBlocking
   return (
     <LocaleProvider>
-      {stage === 'interface' && (
+      {needsConsent && !showSplash && (!accepted || stage !== 'interface') && (
+        <div className="window is-home consent-backdrop" inert>
+          <div className="consent-bar">
+            <SkeletonGroup shapes={['text']} />
+          </div>
+          <div className="body">
+            <SkeletonGroup className="consent-rail" shapes={['circle', 'card', 'card', 'card']} />
+            <main className="main">
+              <div className="view-stage">
+                <div className="startup-skeleton is-home">
+                  <SkeletonGroup shapes={STARTUP_SHAPES.library} />
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      )}
+      {!accepted && !showSplash && (
+        <ConsentDialog
+          onAccept={() => {
+            rememberConsent('launcher')
+            setAccepted(true)
+          }}
+        />
+      )}
+      {accepted && stage === 'interface' && (
         <LauncherApp
           startupReady={startupReady}
           setStartupReady={setStartupReady}
           startupBlocking={startupBlocking}
         />
       )}
-      {startupBlocking && (
-        <StartupScreen stage={stage} ready={startupReady} onTyped={finishTyping} />
+      {showSplash && (
+        <StartupScreen stage={stage} ready={needsConsent || startupReady} onTyped={finishTyping} />
       )}
     </LocaleProvider>
   )

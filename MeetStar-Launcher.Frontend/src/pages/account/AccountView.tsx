@@ -1,3 +1,5 @@
+import { hasConsent, rememberConsent } from '../../app/consent'
+import { agreements } from './accountAgreement'
 import Select from '../../components/ui/Select'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
@@ -54,6 +56,7 @@ import { notify } from '../../components/ui/toast'
 import './AccountView.css'
 
 interface AccountViewProps {
+  restoring: boolean
   open: boolean
   unavailableCode: AccountUnavailableCode | null
   onClose: () => void
@@ -77,6 +80,7 @@ const PLATFORM_GLYPHS: Record<AccountPlatform, string> = {
 const EPIC_POLL_INTERVAL = 2500
 
 export default function AccountView({
+  restoring,
   open,
   unavailableCode,
   onClose,
@@ -130,6 +134,8 @@ export default function AccountView({
   const eulaPresence = useInnerDialog(eulaVisible)
   const epicPresence = useInnerDialog(epicDialogVisible)
 
+  const [agreed, setAgreed] = useState(() => hasConsent('account'))
+  const acceptedRef = useRef(agreed)
   const [loginEmail, setLoginEmail] = useState('')
   const [isPasswordVisible, setPasswordVisible] = useState(false)
   const [loginPassword, setLoginPassword] = useState('')
@@ -239,14 +245,18 @@ export default function AccountView({
 
   // 开页流程：有缓存先渲染缓存（零网络请求），过期或没有缓存才回源
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setAgreed(acceptedRef.current)
+      return
+    }
+    if (restoring) return
     void initialize()
     panelRef.current?.focus()
     return () => {
       stopEpicPolling()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  }, [open, restoring])
 
   function toastError(error: unknown) {
     notify(accountErrorMessage(error), { dismissible: true })
@@ -388,6 +398,10 @@ export default function AccountView({
   }
 
   async function initialize() {
+    if (!acceptedRef.current) {
+      setReady(true)
+      return
+    }
     const cache = readAccountCache()
     if (cache) {
       hydrate(cache)
@@ -463,8 +477,14 @@ export default function AccountView({
     return statusOf(platform)?.ready !== true
   }
 
+  function acceptAgreement() {
+    rememberConsent('account')
+    acceptedRef.current = true
+  }
+
   async function doSignIn() {
-    if (busy) return
+    if (busy || !agreed || !loginEmail.trim() || !loginPassword) return
+    acceptAgreement()
     setBusy(true)
     try {
       const state = await signIn(loginEmail.trim(), loginPassword, loginRemember)
@@ -484,7 +504,8 @@ export default function AccountView({
   }
 
   async function doRegister() {
-    if (busy || !canRegister) return
+    if (busy || !agreed || !canRegister) return
+    acceptAgreement()
     setBusy(true)
     try {
       await registerAccount({
@@ -666,6 +687,31 @@ export default function AccountView({
       if (loadEulaRef.current === loadEula) setEulaLoading(false)
     }
   }
+
+  const agreement = (
+    <div className="account-agreement">
+      <label className="check">
+        <Checkbox
+          checked={agreed}
+          disabled={busy}
+          aria-label={t('consent.accountCheck')}
+          onChange={(event) => setAgreed(event.target.checked)}
+        />
+        <span>{t('consent.read')}</span>
+      </label>
+      <button
+        type="button"
+        className="agreement-link"
+        ref={agreementButtonRef}
+        onClick={() => {
+          setEula({ ...agreements[locale], version: null, url: null })
+          setEulaVisible(true)
+        }}
+      >
+        {t('consent.link')}
+      </button>
+    </div>
+  )
 
   const confirmLabel =
     confirmation.action === 'signOut'
@@ -966,10 +1012,11 @@ export default function AccountView({
                   />
                   <span>{t('account.fields.remember')}</span>
                 </label>
+                {agreement}
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busy || loginEmail.trim() === '' || loginPassword === ''}
+                  disabled={busy || !agreed || loginEmail.trim() === '' || loginPassword === ''}
                   onClick={() => void doSignIn()}
                 >
                   {busy && <span className="btn-spinner" aria-hidden="true" />}
@@ -1068,10 +1115,11 @@ export default function AccountView({
                   />
                   <span>{t('account.fields.marketing')}</span>
                 </label>
+                {agreement}
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busy || !canRegister}
+                  disabled={busy || !agreed || !canRegister}
                   onClick={() => void doRegister()}
                 >
                   {busy && <span className="btn-spinner" aria-hidden="true" />}

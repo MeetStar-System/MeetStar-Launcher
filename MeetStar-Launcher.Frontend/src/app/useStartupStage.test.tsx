@@ -12,8 +12,8 @@ vi.mock('../api/windowApi', () => ({
   onStartupStage: vi.fn(),
 }))
 
-function Stage() {
-  return useStartupStage()
+function Stage({ enabled = true }: { enabled?: boolean }) {
+  return useStartupStage(enabled)
 }
 
 it('启动事件先于快照时不回退，漏掉服务就绪事件后补读并取消订阅', async () => {
@@ -32,6 +32,10 @@ it('启动事件先于快照时不回退，漏掉服务就绪事件后补读并�
   const node = document.createElement('div')
   const root = createRoot(node)
   try {
+    await act(async () => root.render(<Stage enabled={false} />))
+    expect(beginStartup).not.toHaveBeenCalled()
+    expect(onStartupStage).not.toHaveBeenCalled()
+    expect(readStartupStage).not.toHaveBeenCalled()
     await act(async () => root.render(<Stage />))
     expect(onStartupStage).toHaveBeenCalledBefore(vi.mocked(beginStartup))
     expect(node.textContent).toBe('plugins')

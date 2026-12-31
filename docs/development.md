@@ -5,6 +5,8 @@
 
 ## 架构与边界
 
+首次使用时前端先调用 `startup_preview`，宿主只显示主窗口。加载动画结束后显示首页骨架和 MSL 使用说明，关闭或拒绝会退出桌面应用。用户同意后才调用 `startup_begin` 初始化游戏库、下载器和插件，随后读取首页数据、恢复登录并显示渠道提示。阅读不占用初始化超时。登录与注册表单内单独勾选账号协议，提交时记录同意。协议未确认时跳过账号缓存和自动登录。第三方平台协议保持独立。前端在本机 localStorage 分别保存 `msl.consent.launcher` 和 `msl.consent.account` 的已接受版本。更新正文时同步更新 `src/app/consent.ts` 对应版本。两种语言共享版本，写入失败时仅当前会话生效。
+
 游戏主页的「游戏设置」打开 `pages/home/GamePreferencesView.tsx`，与主页和模组管理互斥。返回键或 Esc 回到该游戏主页，菜单展开时 Esc 先关闭菜单。全局「设置 → 游戏」仅管理扫描。选择后自动保存，文本在失焦或回车时提交。宿主按游戏读取安装目录的 settings-layout.json 和当前来源的 pdx_settings.txt，仅修改双方已有字段。共用模式在游戏停止时核对快照、备份并原子替换。
 「设置 → 启动器」统一选择游戏设置、模组顺序与 DLC 来源。Library 串行处理切换、配置写入和启动。独立模式读取 MSL 副本，模组内容仍从安装位置读取。当前所有游戏均未验证独立启动，副本只读，普通启动、按包启动和应用配置均返回 `GAME_CONFIG_UNVERIFIED:`。切回共用恢复官方目录，保留副本。
 
@@ -26,7 +28,7 @@ Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切�
 
 依赖方向单向向下：`commands/` → `domain/` → `bus/` `logging/`；`bus/` 通过 `bridge.rs` 把事件推给前端，`plugins/` 经 `bus/` 订阅与发布事件并经 `logging/` 写日志。领域服务改状态后调用 `bus::publish`，总线先在锁内取订阅者快照、锁外分发到 Rust 订阅者（含插件订阅者），再推给前端。前端只做布局与渲染，经 command 拉取初始数据、经事件订阅刷新。
 
-主窗口由 `startup.rs` 在后台线程发起创建。主 WebView 绘制加载页后调用 `startup_begin` 显示窗口，宿主初始化游戏库、下载器和插件。服务就绪后才挂载应用内容，首屏提交后调用 `startup_ready`，同一窗口撤下加载页并显示渠道提示。普通启动只恢复所选游戏，未选择游戏时显示欢迎首页。分区与返回栈只保留到本次会话结束。文件关联请求在交接后由插件分区接管。冷启动参数 `--splash-duration-ms 3000` 从网页加载页显示起算最短展示时间，支持空格或等号赋值，默认 0。首屏超时为 30 秒，首屏就绪后的额外等待不计入超时。启动失败时宿主使用系统对话框提示并退出。
+主窗口由 `startup.rs` 在后台线程发起创建。已同意使用说明时，主 WebView 绘制加载页后直接调用 `startup_begin` 显示窗口，宿主初始化游戏库、下载器和插件。服务就绪后才挂载应用内容，首屏提交后调用 `startup_ready`，同一窗口撤下加载页并显示渠道提示。普通启动只恢复所选游戏，未选择游戏时显示欢迎首页。分区与返回栈只保留到本次会话结束。文件关联请求在交接后由插件分区接管。冷启动参数 `--splash-duration-ms 3000` 从网页加载页显示起算最短展示时间，支持空格或等号赋值，默认 0。首屏超时为 30 秒，首屏就绪后的额外等待不计入超时。启动失败时宿主使用系统对话框提示并退出。
 
 在 Windows 和 macOS 分别验证网页加载页、加载中关闭、首屏超时、文件关联与首页入场。
 
@@ -251,7 +253,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - 分享与同名导入：modpack_import(game, compareExisting?) 在 compareExisting 为 true 且同名时返回更新预览，保留原包。modpack_update(game, token, unlock, copyName?) 提供新名称时重新核对文件、修订及名称，另存候选清单并保留锁。modpack_export 可传 expectedRevision，导出前在库锁内复核预览修订。过期或重名返回 MOD_INVALID。
 - 整合包交换：`modpack_import(game)` 返回已保存的新整合包（取消为 `null`）；`modpack_export(game, name, referencesOnly?)` 导出已保存的整合包（取消为 `false`），显式 `referencesOnly: true` 导出 v1 引用清单。文件格式见 [社区整合包规范](modpack-format.md)。
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
-- 启动使用 `startup_begin` 显示主窗口并启动一次初始化，`startup_stage` 返回当前阶段，`startup_ready` 在首屏提交后完成交接。重复调用不会重新初始化。
+- 首次使用时 `startup_preview` 只显示窗口。正常启动使用 `startup_begin` 显示主窗口并启动一次初始化，`startup_stage` 返回当前阶段，`startup_ready` 在首屏提交后完成交接。重复调用不会重新初始化。
 - 外观与配置：`set_game_config_shared(shared)`、`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
 - 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。debugSupported 表示当前程序具有匹配的官启调试项。通过 expectedOverrides 和 overrideChanges.debugMode 保存调试选择，null 恢复跟随。缺少适配返回 null，缺少显示设置文件时仍可返回调试项。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
   返回的 `overrides` 是当前条目的独立值快照，字段的 `independentOptions` 是经宿主验证的候选，空表表示该游戏与平台未验证。编辑可附带 `expectedOverrides` 和 `overrideChanges`（值为 null 切回共用，同一键禁止同时提交共用值和独立值）。独立值不写入官启文件。混合提交若共用字段已保存但条目持久化失败，返回 `GAME_SETTINGS_PARTIAL:`，界面重读并提示重试独立项。未验证覆盖或启动参数冲突返回 `GAME_SETTINGS_ARGUMENT:`，界面提示检查独立项和手动参数。

@@ -6,10 +6,10 @@ const stages = ['starting', 'library', 'plugins', 'interface'] as const
 type Stage = (typeof stages)[number]
 
 /** 收到服务就绪通知后才挂载应用。订阅与快照可能交错，迟到的旧阶段不回退进度。 */
-export function useStartupStage(): Stage {
+export function useStartupStage(enabled = true): Stage {
   const [stage, setStage] = useState<Stage>(() => (hasHost() ? 'starting' : 'interface'))
   useEffect(() => {
-    if (!hasHost()) return
+    if (!enabled || !hasHost()) return
     let active = true
     let complete = false
     let off: (() => void) | undefined
@@ -54,6 +54,6 @@ export function useStartupStage(): Stage {
       off?.()
       window.clearTimeout(timer)
     }
-  }, [])
+  }, [enabled])
   return stage
 }

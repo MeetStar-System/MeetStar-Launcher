@@ -1,0 +1,25 @@
+.window.consent-backdrop {
+  background: var(--canvas);
+}
+
+.consent-bar {
+  width: 15%;
+  height: var(--h-titlebar);
+  margin-left: auto;
+  padding: var(--sp-3);
+}
+
+.consent-rail {
+  width: var(--sb-rail);
+  padding: var(--sp-3);
+}
+
+.consent-check {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-body);
+  margin-bottom: var(--sp-2);
+  cursor: pointer;
+}
