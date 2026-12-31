@@ -5,5 +5,8 @@
   "scripts": {
     "dev": "node MeetStar-Launcher.Frontend/scripts/dev-desktop.mjs",
     "dev:web": "pnpm --dir MeetStar-Launcher.Frontend run dev"
+  },
+  "devDependencies": {
+    "lefthook": "^2.3.3"
   }
 }

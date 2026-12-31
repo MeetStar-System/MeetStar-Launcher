@@ -1,0 +1,28 @@
+# 本地提交门禁，与 .github/workflows/repo-check.yml 和 ci.yml 的检查项对齐。
+# 安装：在根目录 pnpm install 后，lefthook 的 postinstall 把钩子写入 .git/hooks。
+# 跳过单次检查：LEFTHOOK=0 git commit ...；跳过钩子安装：LEFTHOOK=0 pnpm install。
+
+pre-commit:
+  parallel: true
+  jobs:
+    # 与 AGENTS.md 第 11.4 节相同的两条自查；豁免文件与 CI 保持一致。
+    # 对举句式的「而」「是」在源码里拆开拼接：直接写出会让本文件命中自己的检查。
+    - name: forbidden-words
+      run: |
+        exempt=(-- . ':!AGENTS.md' ':!scripts/forbidden-words.txt' ':!MeetStar-Launcher.Frontend/src/i18n/locales/accountAgreement.zh-CN.txt')
+        if git grep --cached -nFf scripts/forbidden-words.txt "${exempt[@]}"; then
+          echo "命中 scripts/forbidden-words.txt 中的禁用短语，见上方 文件:行号" >&2
+          exit 1
+        fi
+        contrast="而""是"
+        if git grep --cached -nE "(^|[^不])${contrast}" "${exempt[@]}"; then
+          echo "命中对举句式，把两个状态分别命名并改写为肯定句，见上方 文件:行号" >&2
+          exit 1
+        fi
+
+    # 只检查暂存的前端文件，cwd 为前端目录，{staged_files} 为其相对路径。
+    # prettier 自动读取该目录下的 .prettierrc.json 与 .prettierignore。
+    - name: prettier
+      root: "MeetStar-Launcher.Frontend/"
+      glob: "*.{ts,tsx,css,json,md}"
+      run: pnpm exec prettier --check {staged_files}
