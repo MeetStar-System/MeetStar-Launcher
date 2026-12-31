@@ -1048,14 +1048,14 @@ html[data-motion-off] *::after {
   color: var(--ink-2);
 }
 
-html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip, .home-launch-btn) {
+html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip, .home-mods-actions) {
   --pane-solid: #303944;
   --pane-fill: color-mix(in srgb, var(--pane-solid) var(--pane-opacity), transparent);
 }
 
 .home-recent,
 .recent-popup,
-.home-launch .home-launch-btn,
+.home-mods-actions,
 .steam-news {
   background: var(--pane-fill);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
@@ -1075,6 +1075,7 @@ html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip,
   z-index: 6;
   transition: box-shadow var(--dur-base) var(--ease);
 }
+.home-mods-actions:hover,
 .home-recent:hover,
 .recent-popup {
   box-shadow: var(--shadow-pop);
@@ -1092,6 +1093,7 @@ html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip,
     background var(--dur-base) var(--ease),
     color var(--dur-base) var(--ease);
 }
+.home-mods-actions button:enabled:is(:hover, :focus-visible),
 .home-recent button:enabled:is(:hover, :focus-visible),
 .steam-news button:is(:hover, :focus-visible) {
   background: var(--accent-soft);
@@ -1224,10 +1226,10 @@ html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip,
 }
 /* 纯色画布缺少透出的纹理，降低亚克力填充浓度。 */
 html[data-material='acrylic'] .window[data-background-kind='grid'] .home:not(.on-backdrop)
-  :is(.steam-news, .home-recent, .home-tip, .home-launch-btn) {
+  :is(.steam-news, .home-recent, .home-tip, .home-mods-actions) {
   background: color-mix(in srgb, var(--pane-solid) 45%, transparent);
 }
-.is-home-transparent :is(.steam-news, .home-recent, .home-tip, .home-launch-btn) {
+.is-home-transparent :is(.steam-news, .home-recent, .home-tip, .home-mods-actions) {
   background: color-mix(in srgb, var(--pane-solid) var(--chrome-opacity, 60%), transparent);
 }
 
@@ -1735,99 +1737,110 @@ html[data-material='acrylic'] .window[data-background-kind='grid'] .home:not(.on
   text-shadow: var(--text-shadow-edge-soft);
 }
 
-/* 对齐主区内边距，按钮组无需再向内退一层。 */
 .home-launch {
+  --launch-inset: clamp(8px, 2vw, 24px);
   position: absolute;
-  inset-inline-end: 0;
-  inset-block-end: 0;
-  max-width: min(360px, 100%);
+  inset-inline-end: var(--launch-inset);
+  inset-block-end: clamp(12px, 3vh, 24px);
+  max-width: calc(100% - var(--launch-inset));
   z-index: 3;
 }
 
-.home-game .home-launch {
-  flex-flow: row nowrap;
+.home-mods-actions {
+  display: flex;
   align-items: center;
-  max-width: 100%;
+  gap: var(--sp-1);
+  padding: 5px;
+  transition: box-shadow var(--dur-base) var(--ease);
 }
 
-.home-launch .btn {
-  flex: none;
-  transition:
-    background var(--dur-base) var(--ease),
-    translate var(--dur-base) var(--ease-out),
-    scale var(--dur-press) var(--ease);
-}
-.home-launch .home-mods-btn {
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  background: transparent;
+.home-mods-actions .btn {
+  height: 42px;
   border: 0;
-  box-shadow: none;
+  background: transparent;
+  transition:
+    color var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease),
+    scale var(--dur-enter) var(--ease-spring);
+}
+
+.home-mods-actions .home-mods-btn {
+  width: 42px;
+  flex: none;
+  padding: 0;
   color: var(--ink-2);
-  border-radius: var(--r-control);
 }
-.on-backdrop .home-launch .home-mods-btn {
-  color: var(--text-on-backdrop);
-  filter: drop-shadow(0 1px 3px var(--scrim));
-}
-.home-launch .home-mods-btn:enabled:hover {
-  background: var(--pane-fill-strong);
-  color: var(--accent-text);
-}
-.home-launch .home-launch-btn {
-  position: relative;
-  transition-property: translate, scale;
-  transition-duration: var(--dur-base), var(--dur-press);
-  transition-timing-function: var(--ease-out), var(--ease);
-  height: 50px;
-  min-width: 164px;
-  gap: 11px;
-  margin-left: 8px;
-  /* 抵消播放三角形左侧的视觉留白，图文整体左移 3px。 */
-  padding: 0 30px 0 24px;
+
+.home-mods-actions .home-launch-btn {
+  width: 148px;
+  min-width: 0;
+  gap: var(--sp-2);
+  color: var(--ink);
   font-size: 16px;
   font-weight: 600;
 }
 
-.home-launch-btn:enabled > svg {
-  color: #000;
-  transition: color var(--dur-fast) var(--ease);
+.home-launch-divider {
+  flex: none;
+  height: 24px;
+  width: 1px;
+  background: var(--line-strong);
 }
 
-.home-launch-btn:enabled:is(:hover, :focus-visible) > svg {
-  color: var(--accent-solid);
-}
-
-.home-launch .home-launch-btn:disabled {
-  color: var(--ink-2);
+.home-mods-actions .home-launch-btn:disabled {
   opacity: 1;
-  box-shadow: none;
+  color: var(--ink-2);
+}
+
+.home-launch-symbol {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+}
+
+.home-play-track {
+  display: flex;
+  gap: 6px;
+  width: 18px;
+  transform: translateX(-24px);
+}
+
+.home-play-track svg {
+  flex: none;
+}
+
+.home-mods-actions .btn:enabled:active {
+  transform: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .home-launch-btn:enabled:is(:hover, :focus-visible) > svg {
-    animation: spin var(--dur-enter) var(--ease-swift);
+  :root:not([data-motion-off]) .home-mods-actions {
+    .btn:enabled:active {
+      scale: 0.94;
+      transition-duration: var(--dur-press);
+    }
+    .home-mods-btn svg,
+    .home-launch-text {
+      transition: transform var(--dur-layout) var(--ease-spring);
+    }
+    .home-mods-btn:enabled:is(:hover, :focus-visible) svg {
+      transform: rotate(-12deg) scale(1.1);
+    }
+    .home-play-track {
+      transition: transform var(--dur-layout) var(--ease-swift);
+    }
+    .home-launch-btn:enabled:is(:hover, :focus-visible) {
+      .home-play-track {
+        transform: translateX(0);
+      }
+      .home-launch-text {
+        transform: translateX(2px);
+      }
+    }
   }
-}
-
-.home-launch .home-mods-btn:enabled:hover {
-  translate: 0 -1px;
-}
-
-.home-launch .btn:enabled:active {
-  transform: none;
-  translate: 0;
-  scale: 0.985;
-}
-
-.home-launch .home-mods-btn:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 3px;
-}
-
-.home-launch .home-launch-btn:focus-visible {
-  outline: 0;
 }
 
 .home-launch-text {

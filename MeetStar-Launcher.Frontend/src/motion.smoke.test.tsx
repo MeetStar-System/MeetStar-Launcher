@@ -89,19 +89,34 @@ describe('动效运行时冒烟', () => {
     expect((stack.firstElementChild as HTMLElement).style.backgroundImage).toContain('third.jpg')
   })
 
-  it('资讯和开始游戏使用相同的入场曲线、位移与缩放', () => {
+  it('资讯和启动栏同步入场，栏内按钮依次淡入', () => {
     function Actions() {
       const ref = useGameActions('Stellaris', false)
       const { cardRef } = useNewsTurn(false, 0, true)
       return (
-        <div ref={ref}>
-          <button className="btn" />
+        <>
+          <div ref={ref} className="home-mods-actions">
+            <button className="btn" />
+            <button className="btn" />
+          </div>
           <section ref={cardRef} />
-        </div>
+        </>
       )
     }
     const group = mount(<Actions />)
-    const targets = [group.querySelector('button')!, group.querySelector('section')!]
+    const bar = group.querySelector<HTMLElement>('.home-mods-actions')!
+    const targets = [bar, group.querySelector('section')!]
+    const buttons = Array.from(bar.querySelectorAll('button'))
+    const fades = buttons.map((button) => gsap.getTweensOf(button)[0])
+    expect(fades[1].delay()).toBeGreaterThan(fades[0].delay())
+    fades.forEach((fade, index) => {
+      fade.progress(0.5)
+      expect(Number(buttons[index].style.opacity)).toBeGreaterThan(0)
+      expect(Number(buttons[index].style.opacity)).toBeLessThan(1)
+      expect(buttons[index].style.transform).toBe('')
+      fade.progress(1)
+      expect(buttons[index].style.opacity).toBe('')
+    })
     const [launch, news] = targets.map((target) => gsap.getTweensOf(target)[0])
     expect(news.duration()).toBe(launch.duration())
     for (const progress of [0, 0.35, 0.8, 1]) {

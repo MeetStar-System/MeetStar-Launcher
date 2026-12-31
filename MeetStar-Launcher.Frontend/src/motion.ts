@@ -1403,7 +1403,8 @@ export function useGameActions(
     const group = ref.current
     if (!game || !group || prefersReducedMotion()) return
     const context = gsap.context(() => {
-      playStaggerEnter(group, '.btn', 'homeAction')
+      playEnter(group, 'homeAction')
+      playStaggerEnter(group, '.btn', 'fade')
     }, group)
     return () => context.revert()
   }, [game, hasMods])

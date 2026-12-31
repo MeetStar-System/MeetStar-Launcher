@@ -30,6 +30,7 @@ import SettingsView, {
 import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
+import { Tooltip } from './components/ui/Tooltip'
 import GamePreferencesView, { type PreferencesHandle } from './pages/home/GamePreferencesView'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
@@ -1754,61 +1755,65 @@ function LauncherApp() {
                   </div>
                 )}
                 {selected && (
-                  <div
-                    ref={gameActionsRef}
-                    className="home-launch home-mods-actions"
-                    data-layout-motion
-                  >
-                    {hasMods && (
+                  <div className="home-launch" data-layout-motion>
+                    <div ref={gameActionsRef} className="home-mods-actions">
+                      {hasMods && (
+                        <Tooltip side="top" content={t('mods.title')}>
+                          <Btn
+                            variant="ghost"
+                            className="home-mods-btn"
+                            aria-label={t('mods.title')}
+                            disabled={launching !== null}
+                            onClick={() => {
+                              transitionMods(() => setModsGameName(selected.name))
+                            }}
+                          >
+                            <Icon name="puzzle" size={21} />
+                          </Btn>
+                        </Tooltip>
+                      )}
+                      {hasPreferences && (
+                        <Tooltip side="top" content={t('home.preferences')}>
+                          <Btn
+                            variant="ghost"
+                            className="home-mods-btn game-settings-btn"
+                            disabled={launching !== null || selectedRunning}
+                            aria-label={t('home.preferences')}
+                            onClick={() => transitionMods(() => setPreferencesName(selected.name))}
+                          >
+                            <Icon name="adjustments-horizontal" size={21} />
+                          </Btn>
+                        </Tooltip>
+                      )}
+                      {(hasMods || hasPreferences) && (
+                        <span className="home-launch-divider" aria-hidden="true" />
+                      )}
                       <Btn
                         variant="ghost"
-                        className="home-mods-btn"
-                        title={t('mods.title')}
-                        aria-label={t('mods.title')}
-                        disabled={launching !== null}
-                        onClick={() => {
-                          transitionMods(() => setModsGameName(selected.name))
-                        }}
-                      >
-                        <Icon name="puzzle" size={21} />
-                      </Btn>
-                    )}
-                    {hasPreferences && (
-                      <Btn
-                        variant="ghost"
-                        className="home-mods-btn game-settings-btn"
+                        className="home-launch-btn"
                         disabled={launching !== null || selectedRunning}
-                        title={t('home.preferences')}
-                        aria-label={t('home.preferences')}
-                        onClick={() => transitionMods(() => setPreferencesName(selected.name))}
+                        aria-busy={selectedBusy}
+                        title={launchText}
+                        aria-label={launchText}
+                        onClick={launchSelected}
                       >
-                        <Icon name="adjustments-horizontal" size={21} />
+                        <span className="home-launch-symbol" aria-hidden="true">
+                          {selectedBusy ? (
+                            <Icon name="refresh" size={18} className="icon-spin" />
+                          ) : selectedRunning ? (
+                            <Icon name="check" size={20} />
+                          ) : (
+                            <span className="home-play-track">
+                              <Icon name="player-play-filled" size={18} />
+                              <Icon name="player-play-filled" size={18} />
+                            </span>
+                          )}
+                        </span>
+                        <span className="home-launch-text" aria-live="polite">
+                          {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
+                        </span>
                       </Btn>
-                    )}
-                    <Btn
-                      size="lg"
-                      className="home-launch-btn"
-                      disabled={launching !== null || selectedRunning}
-                      aria-busy={selectedBusy}
-                      title={launchText}
-                      aria-label={launchText}
-                      onClick={launchSelected}
-                    >
-                      <Icon
-                        name={
-                          selectedBusy
-                            ? 'refresh'
-                            : selectedRunning
-                              ? 'check'
-                              : 'player-play-filled'
-                        }
-                        size={18}
-                        className={selectedBusy ? 'icon-spin' : undefined}
-                      />
-                      <span className="home-launch-text" aria-live="polite">
-                        {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
-                      </span>
-                    </Btn>
+                    </div>
                   </div>
                 )}
               </div>
