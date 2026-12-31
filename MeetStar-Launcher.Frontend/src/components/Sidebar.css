@@ -209,10 +209,6 @@
     animation: sb-gear-turn var(--dur-drawer) var(--ease-swift);
   }
 
-  .sb-collection:is(:hover, :focus-visible) svg {
-    animation: sb-gamepad-rock var(--dur-drawer) var(--ease);
-  }
-
   .sb-settings-slot button:is(:hover, :focus-visible) .sb-download-arrow {
     animation: sb-arrow-drop var(--dur-drawer) var(--ease);
   }
@@ -221,15 +217,6 @@
 @keyframes sb-gear-turn {
   to {
     transform: rotate(1turn);
-  }
-}
-
-@keyframes sb-gamepad-rock {
-  30% {
-    transform: translateY(-2px) rotate(-14deg);
-  }
-  65% {
-    transform: translateY(-1px) rotate(7deg);
   }
 }
 

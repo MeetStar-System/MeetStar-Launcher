@@ -347,8 +347,8 @@ export default {
     startupNotice: '当前为{channel}（{version}）',
     startupCaution: '此版本用于测试，可能遇到尚未修复的问题。',
     developer: {
-      title: '开发者模式',
-      description: '显示构建信息和首页动画调试工具。支持调试模式的游戏默认跟随此开关。',
+      title: '调试模式',
+      description: '开启调试工具和实时日志。支持调试的游戏默认跟随。',
       copy: '复制构建信息',
       copySuccess: '已复制构建信息',
       copyFailed: '复制构建信息失败',
@@ -618,12 +618,17 @@ export default {
     empty: '库里还没有游戏。扫描本机已安装的 Paradox 游戏，或从设置里手动添加。',
   },
   settings: {
+    motion: {
+      title: '动画速度',
+      description: '拖到最左侧可关闭动画。',
+      off: '关闭',
+      reduced: '系统已开启“减少动态效果”。',
+    },
     shareConfig: {
       title: '与官方启动器共用游戏配置',
-      description:
-        '包括游戏设置、模组启用状态和加载顺序、DLC 启用状态。首次关闭时，MSL 会复制现有配置。',
-      warning: '当前所有游戏的独立配置均为只读。关闭共用后，需重新开启才能启动游戏或修改配置。',
-      busy: '请等待当前操作完成并退出游戏后再切换。',
+      description: '共用游戏设置、已启用的模组及其顺序、DLC 选择。首次关闭时复制配置。',
+      warning: '独立配置只读，关闭共用后无法启动游戏或修改配置。',
+      busy: '退出游戏并等待当前操作完成后再切换。',
       games: '暂不支持独立启动的游戏：{names}',
     },
     title: '设置',

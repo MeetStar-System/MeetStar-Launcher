@@ -1,5 +1,5 @@
 import gsap from 'gsap'
-import { prefersReducedMotion } from '../motion'
+import { prefersReducedMotion, motionSpeed } from '../motion'
 
 /**
  * 窗口尺寸变化后的果冻回弹。
@@ -95,7 +95,7 @@ export function playJelly(element: HTMLElement, amplitude: JellyAmplitude): gsap
     line.to(element, {
       scaleX: 1 + amplitude.x * PHASE_SCALE[index],
       scaleY: 1 + amplitude.y * PHASE_SCALE[index],
-      duration: ((phase - previous) * JELLY_MS) / 1000,
+      duration: ((phase - previous) * JELLY_MS) / (1000 * Number(motionSpeed())),
       ease: index === 0 ? 'power2.out' : 'sine.inOut',
     })
     previous = phase

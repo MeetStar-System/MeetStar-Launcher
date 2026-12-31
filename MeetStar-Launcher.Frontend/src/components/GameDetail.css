@@ -10,7 +10,7 @@
   corner-shape: round;
   border: 1.5px solid color-mix(in srgb, var(--accent-ink) 30%, transparent);
   border-top-color: var(--accent-ink);
-  animation: btn-spin 700ms linear infinite;
+  animation: btn-spin var(--dur-button-spin) linear infinite;
 }
 
 @keyframes btn-spin {

@@ -1497,7 +1497,7 @@ function LauncherApp() {
       setDeveloperModeState(enabled)
     } catch (error) {
       notify(t('error.actionFailed'), { dismissible: true })
-      console.warn('保存开发者模式失败', error)
+      console.warn('保存调试模式失败', error)
     }
   }
 

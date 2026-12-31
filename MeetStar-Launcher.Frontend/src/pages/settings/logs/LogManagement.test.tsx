@@ -6,7 +6,7 @@ import * as logs from '../../../api/logs'
 import { LocaleProvider } from '../../../i18n/react'
 import LogManagement from './LogManagement'
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-it('普通模式仅管理历史归档，实时订阅随开发者模式关闭', async () => {
+it('普通模式仅管理历史归档，实时订阅随调试模式关闭', async () => {
   const data: logs.LogInventory = {
     today: '2026-12-29',
     failed: false,

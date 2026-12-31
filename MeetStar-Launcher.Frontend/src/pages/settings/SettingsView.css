@@ -113,12 +113,6 @@
   transform-origin: left;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .settings-nav-icon.is-rocking {
-    animation: sb-gamepad-rock var(--dur-settings-icon) var(--ease);
-  }
-}
-
 .settings-content {
   min-width: 0;
   overflow-y: auto;
@@ -676,6 +670,23 @@ body:has(.dialog .accent-palette) .accent-custom {
   gap: 10px;
   font-size: var(--fs-meta);
   color: var(--ink-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .speed-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .speed-reduced {
+    display: none;
+  }
+}
+
+.set-range.speed-range {
+  width: min(220px, 100%);
+  grid-template-columns: minmax(0, 1fr) 46px;
 }
 
 .set-range:focus-within output {

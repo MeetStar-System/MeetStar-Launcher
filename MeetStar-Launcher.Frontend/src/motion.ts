@@ -24,6 +24,64 @@ function durationMs(raw: string, fallback: number): number {
   return Number.isFinite(value) ? value : fallback
 }
 
+/** 启动器界面动画倍速，0 跳过动画。 */
+export const motionSpeeds = ['0', '0.5', '1', '1.5', '2'] as const
+type MotionSpeed = (typeof motionSpeeds)[number]
+const speedKey = 'msl.motion-speed'
+let speed: MotionSpeed = '1'
+
+/** 读取当前倍速，供设置页和固定时长的补间使用。 */
+export function motionSpeed(): MotionSpeed {
+  return speed
+}
+
+function applySpeed(next: MotionSpeed): void {
+  const root = document.documentElement
+  const tokens = [
+    '--stagger',
+    ...[
+      'press',
+      'fast',
+      'base',
+      'enter',
+      'layout',
+      'drawer',
+      'settings-icon',
+      'skeleton',
+      'spin',
+      'button-spin',
+    ].map((key) => '--dur-' + key),
+  ]
+  // 先还原样式表原值，连续切换倍速时始终以原始时长为基准。
+  for (const token of tokens) root.style.removeProperty(token)
+  if (next !== '1' && next !== '0') {
+    const style = getComputedStyle(root)
+    for (const token of tokens) {
+      const ms = durationMs(style.getPropertyValue(token), 0)
+      if (ms) root.style.setProperty(token, ms / Number(next) + 'ms')
+    }
+  }
+  root.toggleAttribute('data-motion-off', next === '0')
+  speed = next
+  cachedDuration = null
+}
+
+/** 首帧前恢复倍速，存储不可用或值无效时沿用默认速度。 */
+export function restoreMotionSpeed(): void {
+  try {
+    const stored = localStorage.getItem(speedKey)
+    applySpeed(motionSpeeds.find((value) => value === stored) ?? '1')
+  } catch {
+    applySpeed('1')
+  }
+}
+
+/** 保存成功后立即应用，存储异常由设置页提示。 */
+export function setMotionSpeed(next: MotionSpeed): void {
+  localStorage.setItem(speedKey, next)
+  applySpeed(next)
+}
+
 /** tokens.css 的 --dur-*，按毫秒读取；CSS 未就绪时回退到与令牌表一致的字面值 */
 export function durations(): Record<string, number> {
   if (cachedDuration) return cachedDuration
@@ -60,7 +118,7 @@ export function durations(): Record<string, number> {
 /** 系统要求减少动效时所有 GSAP 补间时长归零（对齐 main.css 的全局降级语义） */
 export function prefersReducedMotion(): boolean {
   reducedMotionQuery ??= window.matchMedia?.('(prefers-reduced-motion: reduce)')
-  return reducedMotionQuery?.matches ?? false
+  return speed === '0' || !!reducedMotionQuery?.matches
 }
 
 function seconds(ms: number): number {
@@ -129,7 +187,7 @@ export function playTipChange(card: HTMLElement): gsap.core.Tween | null {
 
 /** 设置分区悬停或点击时播放图标动作。系统减少动效或图标尚未挂载时跳过。 */
 export function playSettingsIcon(button: HTMLButtonElement, keepPlaying = false): void {
-  const icon = button.querySelector<SVGSVGElement>('.settings-nav-icon')
+  const icon = button.querySelector<SVGSVGElement>('.settings-nav-icon, .gamepad-icon')
   if (!icon || prefersReducedMotion() || !icon.animate) return
   const animations = icon.getAnimations({ subtree: true })
   if (keepPlaying && animations.some((animation) => animation.playState === 'running')) return
@@ -188,10 +246,12 @@ export function playSettingsIcon(button: HTMLButtonElement, keepPlaying = false)
       play('exhaust', [{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }], 0.12, 0.38)
       break
     case 'games':
-      // 先提交无动画样式，当前分区再次点击也能重播游戏库的摇摆。
-      icon.classList.remove('is-rocking')
-      void getComputedStyle(icon).animationName
-      icon.classList.add('is-rocking')
+      play('icon', [
+        { transform: 'none' },
+        { transform: 'translateY(-2px) rotate(-14deg)', offset: 0.3 },
+        { transform: 'translateY(-1px) rotate(7deg)', offset: 0.65 },
+        { transform: 'none' },
+      ])
       play(
         'key',
         [

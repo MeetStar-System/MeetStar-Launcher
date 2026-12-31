@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { useLocale } from '../i18n/react'
-import { playHomeDoor, previewSidebarToggle } from '../motion'
+import GamepadIcon from './GamepadIcon'
+import { playSettingsIcon, playHomeDoor, previewSidebarToggle } from '../motion'
 import GameIcon from './GameIcon'
 import type { LauncherApp } from '../types'
 import Icon from './ui/Icon'
@@ -353,10 +354,17 @@ export default function Sidebar({
             role="option"
             aria-selected={collectionActive}
             title={size.collapsed ? t('sidebar.collection') : undefined}
-            onClick={onCollection}
+            data-section="games"
+            onPointerEnter={(event) => {
+              if (event.pointerType === 'mouse') playSettingsIcon(event.currentTarget)
+            }}
+            onClick={(event) => {
+              playSettingsIcon(event.currentTarget, event.detail > 0)
+              onCollection()
+            }}
           >
             <span className="row-emblem">
-              <Icon name="device-gamepad-2" size={20} />
+              <GamepadIcon size={20} />
             </span>
             <span className="row-body">
               <span className="row-name">{t('sidebar.collection')}</span>

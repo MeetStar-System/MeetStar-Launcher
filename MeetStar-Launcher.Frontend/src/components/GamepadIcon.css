@@ -1,0 +1,10 @@
+.gamepad-icon {
+  flex: none;
+  overflow: visible;
+  transform-origin: center;
+}
+
+.gamepad-icon [data-part] {
+  transform-box: fill-box;
+  transform-origin: center;
+}

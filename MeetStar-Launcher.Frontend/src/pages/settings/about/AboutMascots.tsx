@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../../i18n/react'
-import { playExit, playFadeIn } from '../../../motion'
+import { playExit, playFadeIn, prefersReducedMotion, motionSpeed } from '../../../motion'
 import sprite from '../../../assets/mascots.png'
 import './AboutMascots.css'
 
@@ -19,7 +19,7 @@ function SpeechBubble({ speech, side }: { speech: Speech; side: 'left' | 'right'
     const box = bubble.current
     const content = typed.current
     if (!box || !content) return
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced = prefersReducedMotion()
     if (!speech.visible) {
       if (reduced) {
         box.style.opacity = '0'
@@ -39,10 +39,13 @@ function SpeechBubble({ speech, side }: { speech: Speech; side: 'left' | 'right'
     const characters = Array.from(text)
     let count = 1
     content.textContent = characters[0]
-    const timer = window.setInterval(() => {
-      content.textContent = characters.slice(0, ++count).join('')
-      if (count >= characters.length) window.clearInterval(timer)
-    }, 58)
+    const timer = window.setInterval(
+      () => {
+        content.textContent = characters.slice(0, ++count).join('')
+        if (count >= characters.length) window.clearInterval(timer)
+      },
+      58 / Number(motionSpeed()),
+    )
     return () => {
       window.clearInterval(timer)
       enter.kill()

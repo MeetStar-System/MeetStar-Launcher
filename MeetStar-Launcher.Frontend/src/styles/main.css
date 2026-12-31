@@ -118,6 +118,14 @@ svg {
    这里不再保留声明式入场规则。系统要求减少动效时 GSAP 侧同步归零。
    ───────────────────────────────────────────────────────────── */
 
+html[data-motion-off] *,
+html[data-motion-off] *::before,
+html[data-motion-off] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
 /* 系统要求减少动效时，一律退化为即时切换 */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -556,7 +564,7 @@ svg {
 }
 
 .icon-spin {
-  animation: spin 900ms linear infinite;
+  animation: spin var(--dur-spin) linear infinite;
 }
 
 /* ─────────────────────────────────────────────────────────────

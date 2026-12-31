@@ -29,6 +29,7 @@ vi.mock('gsap', () => {
 
 vi.mock('../motion', () => ({
   prefersReducedMotion: () => reducedMotion,
+  motionSpeed: () => '1',
 }))
 
 let reducedMotion = false

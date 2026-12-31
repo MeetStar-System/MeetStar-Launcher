@@ -26,7 +26,7 @@
 | [mods-layout-plan.md](mods-layout-plan.md) | 模组分组、详情抽屉、整合包编辑和当前加载顺序的实施方案 |
 | [steam-workshop-plan.md](steam-workshop-plan.md) | 启动器内的 Steam 工坊搜索、订阅与安装状态方案 |
 | [transparent-game-background-plan.md](transparent-game-background-plan.md) | 透明档游戏背景开关与图层浓度实施方案 |
-| [startup-release-channels-plan.md](startup-release-channels-plan.md) | 发布渠道、开发者模式与首页入场实施方案 |
+| [startup-release-channels-plan.md](startup-release-channels-plan.md) | 发布渠道、调试模式与首页入场实施方案 |
 | [MeetStar-Launcher.Downloader/README.md](../MeetStar-Launcher.Downloader/README.md) | 下载器子模块说明：职责边界、目录、落盘布局与构建验证 |
 | [plugin-system-plan.md](plugin-system-plan.md) | WASM 插件系统与总线化改造实施计划（方案 C，两期，含补齐验收口径） |
 | [scripts/example-plugin/README.md](../scripts/example-plugin/README.md) | `wasm32-wasip1` 示例插件源码与构建方式 |

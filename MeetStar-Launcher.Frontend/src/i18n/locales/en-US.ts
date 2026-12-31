@@ -361,9 +361,9 @@ export default {
     startupNotice: 'Current build: {channel} ({version})',
     startupCaution: 'This build is intended for testing and may contain unresolved issues.',
     developer: {
-      title: 'Developer mode',
+      title: 'Debug mode',
       description:
-        'Show build information and home animation tools. Supported games follow this setting for debug mode by default.',
+        'Show debug tools and live logs. Supported games follow this setting by default.',
       copy: 'Copy build info',
       copySuccess: 'Build information copied',
       copyFailed: 'Could not copy build information',
@@ -643,13 +643,19 @@ export default {
     empty: 'No games yet. Scan for installed Paradox games, or add one from Settings.',
   },
   settings: {
+    motion: {
+      title: 'Animation speed',
+      description: 'Slide fully left to disable animations.',
+      off: 'Off',
+      reduced: 'Reduced motion is enabled on this device.',
+    },
     shareConfig: {
       title: 'Share game configuration with the official launcher',
       description:
-        'Includes game settings, enabled mods, load order and DLC selections. MSL copies existing settings the first time you turn sharing off.',
+        'Share game settings, active mods, load order and DLC. Turning this off first copies the configuration.',
       warning:
-        'All independent copies are currently read-only. Turn sharing back on to launch games or edit settings.',
-      busy: 'Wait for pending changes and exit running games before switching.',
+        'Independent copies are read-only. Keep sharing on to launch games or edit settings.',
+      busy: 'Exit games and wait for pending changes first.',
       games: 'Independent launch unavailable for: {names}',
     },
     title: 'Settings',

@@ -1,8 +1,12 @@
+import GamepadIcon from '../../components/GamepadIcon'
 import RefreshIcon from '../../components/ui/RefreshIcon'
 import Slider from '../../components/ui/Slider'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import {
+  motionSpeed,
+  motionSpeeds,
+  setMotionSpeed,
   playFadeIn,
   playSettingsIcon,
   playEnter,
@@ -208,6 +212,7 @@ const sections: { id: SettingsSection; label: string }[] = [
 ]
 
 function SettingsIcon({ section }: { section: SettingsSection }) {
+  if (section === 'games') return <GamepadIcon size={17} />
   return (
     <svg
       className="settings-nav-icon"
@@ -242,15 +247,6 @@ function SettingsIcon({ section }: { section: SettingsSection }) {
           <Icon name="rocket" size={24} />
           <path data-part="exhaust" d="M2 16l-3 3m6 3-3 3" strokeWidth="1.5" opacity="0" />
         </g>
-      )}
-      {section === 'games' && (
-        <>
-          <Icon name="device-gamepad-2" size={24} />
-          <g fill="currentColor" stroke="none">
-            <circle data-part="key" cx="8" cy="10" r="2.5" opacity="0" />
-            <circle data-part="key" cx="15" cy="10" r="2.5" opacity="0" />
-          </g>
-        </>
       )}
       {section === 'plugins' && (
         <>
@@ -299,6 +295,8 @@ export function readSettingsSection(): SettingsSection {
 
 export default function SettingsView(props: SettingsViewProps) {
   const { t, locale } = useLocale()
+  const [speed, updateSpeed] = useState(motionSpeed)
+  const speedLabel = speed === '0' ? t('settings.motion.off') : speed + '×'
   const { section, onSelectSection, scrollRef } = props
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -772,6 +770,31 @@ export default function SettingsView(props: SettingsViewProps) {
                     <h3>{t('settings.language.title')}</h3>
                   </div>
                   <LanguageSelector />
+                </div>
+                <div className="set-row">
+                  <div className="set-copy">
+                    <h3>{t('settings.motion.title')}</h3>
+                    <p className="speed-hint">{t('settings.motion.description')}</p>
+                    <p className="speed-reduced">{t('settings.motion.reduced')}</p>
+                  </div>
+                  <div className="set-control set-range speed-range">
+                    <Slider
+                      label={t('settings.motion.title')}
+                      value={motionSpeeds.indexOf(speed)}
+                      max={motionSpeeds.length - 1}
+                      text={speedLabel}
+                      onPreview={(index) => updateSpeed(motionSpeeds[index])}
+                      onCommit={(index) => {
+                        try {
+                          setMotionSpeed(motionSpeeds[index])
+                        } catch {
+                          updateSpeed(motionSpeed())
+                          notify(t('error.actionFailed'), { dismissible: true })
+                        }
+                      }}
+                    />
+                    <output>{speedLabel}</output>
+                  </div>
                 </div>
                 <div className="set-row">
                   <div className="set-copy">

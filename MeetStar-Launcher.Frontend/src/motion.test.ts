@@ -49,6 +49,11 @@ import {
   cubicBezierToPath,
   easeOf,
   playCountUp,
+  motionSpeed,
+  durations,
+  setMotionSpeed,
+  restoreMotionSpeed,
+  prefersReducedMotion,
   playSettingsIcon,
   playSkeletonPulse,
   playWorkshopRows,
@@ -58,6 +63,30 @@ import {
 import { JELLY_MS, PHASES, PHASE_SCALE } from './app/resize-jelly'
 
 describe('动效时长单位', () => {
+  it('倍速按原始令牌计算，关闭与恢复不累积时长', () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = ':root {--dur-enter: .21s; --dur-settings-icon: .9s}'
+    document.head.appendChild(sheet)
+    try {
+      setMotionSpeed('2')
+      expect(durations().enter).toBe(105)
+      expect(document.documentElement.style.getPropertyValue('--dur-settings-icon')).toBe('450ms')
+      setMotionSpeed('0.5')
+      expect(durations().enter).toBe(420)
+      setMotionSpeed('0')
+      expect(prefersReducedMotion()).toBe(true)
+      expect(document.documentElement.hasAttribute('data-motion-off')).toBe(true)
+      localStorage.setItem('msl.motion-speed', 'invalid')
+      restoreMotionSpeed()
+      expect(motionSpeed()).toBe('1')
+      expect(durations().enter).toBe(210)
+    } finally {
+      sheet.remove()
+      localStorage.removeItem('msl.motion-speed')
+      restoreMotionSpeed()
+    }
+  })
+
   it.each(['900ms', '.9s'])('火箭按 %s 播放 900 毫秒', (duration) => {
     const button = document.createElement('button')
     button.dataset.section = 'launcher'
