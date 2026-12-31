@@ -31,6 +31,7 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('recent')
   const [showBackups, setShowBackups] = useState(false)
+  const [selectedName, setSelectedName] = useState('')
   const [refresh, setRefresh] = useState(0)
 
   useEffect(() => {
@@ -96,6 +97,8 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
   )
   if (sort === 'name') visible.sort((a, b) => a.name.localeCompare(b.name, locale))
   if (sort === 'size') visible.sort((a, b) => b.bytes - a.bytes)
+  const selected = visible.find((file) => file.name === selectedName) ?? visible[0]
+  const target = selected && { file: selected.name, revision: selected.revision }
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const size = new Intl.NumberFormat(locale, {
     style: 'unit',
@@ -124,7 +127,10 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
                   size="sm"
                   variant={showBackups ? 'ghost' : 'primary'}
                   aria-pressed={!showBackups}
-                  onClick={() => setShowBackups(false)}
+                  onClick={() => {
+                    setShowBackups(false)
+                    setSelectedName('')
+                  }}
                 >
                   {t('saves.local')} ({data.files.length})
                 </Btn>
@@ -132,7 +138,10 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
                   size="sm"
                   variant={showBackups ? 'primary' : 'ghost'}
                   aria-pressed={showBackups}
-                  onClick={() => setShowBackups(true)}
+                  onClick={() => {
+                    setShowBackups(true)
+                    setSelectedName('')
+                  }}
                 >
                   {t('saves.backups')} ({data.backups.length})
                 </Btn>
@@ -201,63 +210,80 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
             </div>
             {showBackups && <p>{t('saves.restoreHint')}</p>}
             {running && <p>{t('saves.running')}</p>}
-            {visible.length ? (
-              <ul className="saves-list">
-                {visible.map((file) => {
-                  const target = { file: file.name, revision: file.revision }
-                  return (
-                    <li className="preference-row" key={file.name}>
-                      <div className="saves-name">
-                        <strong>{file.name}</strong>
-                        <p>
-                          {[
-                            file.country,
-                            file.date,
-                            file.version,
-                            file.modifiedAt ? date.format(file.modifiedAt) : null,
-                            size.format(file.bytes / 1_000_000),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                      </div>
-                      <div className="saves-filter">
-                        <Btn
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={() =>
-                            void perform({ ...target, kind: 'export', backup: showBackups })
-                          }
-                        >
-                          {t('saves.export')}
-                        </Btn>
-                        {showBackups ? (
-                          <Btn
-                            size="sm"
-                            disabled={busy || running}
-                            onClick={() =>
-                              void perform({ ...target, kind: 'restore' }, 'saves.restored')
-                            }
-                          >
-                            {t('saves.restore')}
-                          </Btn>
-                        ) : (
-                          <Btn
-                            size="sm"
-                            disabled={busy}
-                            onClick={() =>
-                              void perform({ ...target, kind: 'backup' }, 'saves.backedUp')
-                            }
-                          >
-                            {t('saves.backup')}
-                          </Btn>
-                        )}
-                      </div>
+            {selected && target ? (
+              <div className="saves-browser">
+                <ul className="saves-list">
+                  {visible.map((file) => (
+                    <li key={file.name}>
+                      <Btn
+                        className="saves-entry"
+                        variant="ghost"
+                        aria-pressed={file === selected}
+                        onClick={() => setSelectedName(file.name)}
+                      >
+                        <span>{file.name}</span>
+                        {file.date && <small>{file.date}</small>}
+                      </Btn>
                     </li>
-                  )
-                })}
-              </ul>
+                  ))}
+                </ul>
+                <article className="saves-detail" aria-live="polite">
+                  <strong>{selected.name}</strong>
+                  <dl>
+                    {[
+                      [t('saves.country'), selected.country],
+                      [t('saves.gameDate'), selected.date],
+                      [t('saves.version'), selected.version],
+                      [
+                        t('saves.modified'),
+                        selected.modifiedAt ? date.format(selected.modifiedAt) : null,
+                      ],
+                      [t('saves.bySize'), size.format(selected.bytes / 1_000_000)],
+                    ].map(
+                      ([label, value]) =>
+                        value && (
+                          <div className="preference-row" key={label}>
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ),
+                    )}
+                  </dl>
+                  <div className="saves-filter">
+                    <Btn
+                      size="sm"
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() =>
+                        void perform({ ...target, kind: 'export', backup: showBackups })
+                      }
+                    >
+                      {t('saves.export')}
+                    </Btn>
+                    {showBackups ? (
+                      <Btn
+                        size="sm"
+                        disabled={busy || running}
+                        onClick={() =>
+                          void perform({ ...target, kind: 'restore' }, 'saves.restored')
+                        }
+                      >
+                        {t('saves.restore')}
+                      </Btn>
+                    ) : (
+                      <Btn
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void perform({ ...target, kind: 'backup' }, 'saves.backedUp')
+                        }
+                      >
+                        {t('saves.backup')}
+                      </Btn>
+                    )}
+                  </div>
+                </article>
+              </div>
             ) : (
               <p>{t(term ? 'saves.noResults' : showBackups ? 'saves.noBackups' : 'saves.empty')}</p>
             )}

@@ -1,0 +1,60 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import { gameSaves } from '../../api/gameSaves'
+import { LocaleProvider } from '../../i18n/react'
+import GameSavesView from './GameSavesView'
+
+vi.mock('../../api/gameSaves', () => ({ gameSaves: vi.fn() }))
+vi.mock('../../components/ui/toast', () => ({ notify: vi.fn() }))
+
+it('uses the visible file revision for backup and restore and respects a running game', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const first = { name: 'one.hoi4', revision: '1', bytes: 100, modifiedAt: 0 }
+  const second = { ...first, name: 'two.hoi4', revision: '2', country: 'GER' }
+  vi.mocked(gameSaves).mockResolvedValue({
+    directory: 'games',
+    isCustom: false,
+    files: [first, second],
+    backups: [{ ...second, revision: '3' }],
+  })
+  const render = async (running: boolean) =>
+    act(async () => {
+      root.render(
+        <LocaleProvider>
+          <GameSavesView name="HOI4" running={running} onBack={() => {}} />
+        </LocaleProvider>,
+      )
+    })
+  const button = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!
+  const click = async (selector: string) => act(async () => button(selector).click())
+  try {
+    await render(false)
+    expect(host.querySelector('article strong')?.textContent).toBe(first.name)
+    await click('li:nth-child(2) button')
+    expect(host.querySelector('article')?.textContent).toContain('GER')
+    await click('article button:last-child')
+    expect(gameSaves).toHaveBeenCalledWith('HOI4', {
+      kind: 'backup',
+      file: second.name,
+      revision: '2',
+    })
+    await click('.saves-toolbar button:nth-child(2)')
+    await render(true)
+    expect(button('article button:last-child').disabled).toBe(true)
+    await render(false)
+    await click('article button:last-child')
+    expect(gameSaves).toHaveBeenCalledWith('HOI4', {
+      kind: 'restore',
+      file: second.name,
+      revision: '3',
+    })
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

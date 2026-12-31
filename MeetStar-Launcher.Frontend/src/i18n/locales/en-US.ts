@@ -14,6 +14,10 @@ export default {
     loading: 'Loading…',
   },
   saves: {
+    country: 'Country',
+    gameDate: 'Game date',
+    version: 'Game version',
+    modified: 'Modified',
     title: 'Save Manager',
     resume: 'Continue',
     resumeNamed: 'Continue · {name}',

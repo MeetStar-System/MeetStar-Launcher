@@ -15,6 +15,10 @@ export default {
     loading: '读取中…',
   },
   saves: {
+    country: '国家',
+    gameDate: '游戏日期',
+    version: '游戏版本',
+    modified: '修改时间',
     title: '存档管理',
     resume: '继续游戏',
     resumeNamed: '继续游戏 · {name}',
