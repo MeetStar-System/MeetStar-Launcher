@@ -1944,8 +1944,6 @@ function LauncherApp({
                             <small>{resumeSave.title.trim() || resumeSave.name}</small>
                           </span>
                         </Btn>
-                        <span className="home-launch-divider" aria-hidden="true" />
-                        {saveButton}
                       </div>
                     )}
                     <div ref={gameActionsRef} className="home-action-bar home-mods-actions">
@@ -1977,7 +1975,7 @@ function LauncherApp({
                       {(hasSaves || hasMods || hasPreferences) && (
                         <span className="home-launch-divider" aria-hidden="true" />
                       )}
-                      {hasSaves && !resumeSave && saveButton}
+                      {hasSaves && saveButton}
                       {hasDlc && (
                         <Tooltip side="top" content={t('gameOptions.dlc')}>
                           <Btn

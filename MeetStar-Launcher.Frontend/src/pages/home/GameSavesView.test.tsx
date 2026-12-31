@@ -54,7 +54,7 @@ it('uses the visible file revision for backup and restore and respects a running
       file: second.name,
       revision: '2',
     })
-    await click('.saves-toolbar button:nth-child(2)')
+    await click('.saves-toolbar [value="backups"]')
     await render(true)
     expect(button('article button:last-child').disabled).toBe(true)
     await render(false)

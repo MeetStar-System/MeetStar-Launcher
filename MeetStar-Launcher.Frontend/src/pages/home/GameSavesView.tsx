@@ -4,6 +4,8 @@ import { gameSaves, type ResumeSave, type SaveFile, type SaveLibrary } from '../
 import { IpcError } from '../../api/ipc'
 import IconButton from '../../components/ui/IconButton'
 import Btn from '../../components/ui/Btn'
+import Segmented from '../../components/ui/Segmented'
+import { playEnter, useChangeTween, useEnter, useLayoutMotion } from '../../motion'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -102,6 +104,10 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
   function title(file: SaveFile): string {
     return (isResume(file) && resume?.title.trim()) || file.name
   }
+  function saveIcon(file: SaveFile): string {
+    if (isResume(file)) return 'history'
+    return showBackups ? 'copy' : 'device-floppy'
+  }
   const files = (showBackups ? data?.backups : data?.files) ?? []
   const term = query.trim().toLocaleLowerCase()
   const visible = files.filter((file) =>
@@ -112,6 +118,14 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
   if (sort === 'name') visible.sort((a, b) => a.name.localeCompare(b.name, locale))
   if (sort === 'size') visible.sort((a, b) => b.bytes - a.bytes)
   const selected = visible.find((file) => file.name === selectedName) ?? visible[0]
+  const panel = useEnter<HTMLElement>('page')
+  const content = useChangeTween<HTMLDivElement>(showBackups ? 'backups' : 'local', (el) =>
+    playEnter(el, 'page'),
+  )
+  const detail = useChangeTween<HTMLElement>(selectedName, (el) =>
+    selectedName ? playEnter(el, 'rise') : null,
+  )
+  const list = useLayoutMotion(!!selected, '.save-marker')
   const target = selected && { file: selected.name, revision: selected.revision }
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   function size(bytes: number): string {
@@ -124,7 +138,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
   }
 
   return (
-    <section className="game-preferences game-saves">
+    <section ref={panel} className="game-preferences game-saves">
       <div className="preferences-heading">
         <IconButton
           label={t('gamePreferences.back')}
@@ -135,34 +149,27 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
         <h1 className="page-title">{t('saves.title')}</h1>
         <span className="preferences-game">{name}</span>
       </div>
-      <div className="preferences-panel">
+      <div className="saves-workspace">
         {data && (
           <>
             <div className="saves-toolbar">
-              <div className="saves-filter">
-                <Btn
-                  size="sm"
-                  variant={showBackups ? 'ghost' : 'primary'}
-                  aria-pressed={!showBackups}
-                  onClick={() => {
-                    setShowBackups(false)
-                    setSelectedName('')
-                  }}
-                >
-                  {t('saves.local')} ({data.files.length})
-                </Btn>
-                <Btn
-                  size="sm"
-                  variant={showBackups ? 'primary' : 'ghost'}
-                  aria-pressed={showBackups}
-                  onClick={() => {
-                    setShowBackups(true)
-                    setSelectedName('')
-                  }}
-                >
-                  {t('saves.backups')} ({data.backups.length})
-                </Btn>
-              </div>
+              <Segmented
+                label={t('saves.title')}
+                value={showBackups ? 'backups' : 'local'}
+                options={[
+                  { value: 'local', label: t('saves.local') + ' (' + data.files.length + ')' },
+                  {
+                    value: 'backups',
+                    label: t('saves.backups') + ' (' + data.backups.length + ')',
+                  },
+                ]}
+                onChange={(value) => {
+                  if (showBackups === (value === 'backups')) return
+                  setShowBackups(value === 'backups')
+                  setSelectedName('')
+                  setQuery('')
+                }}
+              />
               <div className="saves-filter saves-query">
                 <Input
                   type="search"
@@ -184,148 +191,164 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
               </div>
               <div className="saves-filter">
                 <IconButton
-                  icon="folder"
-                  label={t('saves.open')}
-                  disabled={busy}
-                  onClick={() => void perform({ kind: 'open' })}
-                />
-                <IconButton
                   icon="refresh"
                   label={t('saves.refresh')}
                   disabled={busy}
                   onClick={() => setRefresh((value) => value + 1)}
                 />
                 <Btn
-                  size="sm"
                   disabled={busy || running}
                   onClick={() => void perform({ kind: 'import' }, 'saves.imported')}
                 >
+                  <Icon name="download" size={17} />
                   {t('saves.import')}
                 </Btn>
               </div>
             </div>
-            {showBackups && <p>{t('saves.restoreHint')}</p>}
-            {running && <p>{t('saves.running')}</p>}
-            {selected && target ? (
-              <div className="saves-browser">
-                <ul className="saves-list">
-                  {visible.map((file) => (
-                    <li key={file.name}>
+            <div ref={content} className="saves-content">
+              {showBackups && <p>{t('saves.restoreHint')}</p>}
+              {running && <p>{t('saves.running')}</p>}
+              {selected && target ? (
+                <div className="saves-browser">
+                  <div className="saves-list" ref={list}>
+                    <ul key={String(showBackups)}>
+                      {visible.map((file) => (
+                        <li key={file.name}>
+                          <Btn
+                            className="saves-entry"
+                            variant="ghost"
+                            aria-pressed={file === selected}
+                            onClick={() => setSelectedName(file.name)}
+                          >
+                            {file === selected && (
+                              <span
+                                className="save-marker"
+                                data-layout-key="selection"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="save-symbol">
+                              <Icon name={saveIcon(file)} size={20} />
+                            </span>
+                            <span className="save-summary">
+                              <strong title={title(file)}>{title(file)}</strong>
+                              <small>
+                                {isResume(file)
+                                  ? t('saves.campaign')
+                                  : [file.country, file.date].filter(Boolean).join(' · ')}
+                              </small>
+                              <small>
+                                {[
+                                  file.modifiedAt ? date.format(file.modifiedAt) : null,
+                                  size(file.bytes),
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </small>
+                            </span>
+                            <Icon name="chevron-right" size={16} />
+                          </Btn>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <article
+                    key={String(showBackups)}
+                    ref={detail}
+                    className="saves-detail"
+                    aria-live="polite"
+                  >
+                    <header className="save-heading">
+                      <span className="save-symbol">
+                        <Icon name={saveIcon(selected)} size={25} />
+                      </span>
+                      <strong>{title(selected)}</strong>
+                    </header>
+                    <dl>
+                      {[
+                        [
+                          t('saves.byName'),
+                          title(selected) !== selected.name ? selected.name : null,
+                        ],
+                        [t('saves.country'), selected.country],
+                        [t('saves.gameDate'), selected.date],
+                        [t('saves.version'), selected.version],
+                        [
+                          t(showBackups ? 'saves.backupTime' : 'saves.modified'),
+                          selected.modifiedAt ? date.format(selected.modifiedAt) : null,
+                        ],
+                        [t('saves.bySize'), size(selected.bytes)],
+                      ].map(
+                        ([label, value]) =>
+                          value && (
+                            <div key={label}>
+                              <dt>{label}</dt>
+                              <dd className="selectable">{value}</dd>
+                            </div>
+                          ),
+                      )}
+                    </dl>
+                    {isResume(selected) && resume && onResume && (
                       <Btn
-                        className="saves-entry"
-                        variant="ghost"
-                        aria-pressed={file === selected}
-                        onClick={() => setSelectedName(file.name)}
+                        disabled={running || busy}
+                        variant="primary"
+                        onClick={() => onResume(resume)}
                       >
-                        <Icon
-                          name={isResume(file) ? 'history' : showBackups ? 'copy' : 'device-floppy'}
-                          size={20}
-                        />
-                        <span className="save-summary">
-                          <strong>{title(file)}</strong>
-                          <small>
-                            {[isResume(file) ? t('saves.campaign') : null, file.country, file.date]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </small>
-                          <small>
-                            {[
-                              file.modifiedAt ? date.format(file.modifiedAt) : null,
-                              size(file.bytes),
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </small>
-                        </span>
-                        <Icon name="chevron-right" size={16} />
+                        <Icon name="player-play-filled" />
+                        {t('saves.resume')}
                       </Btn>
-                    </li>
-                  ))}
-                </ul>
-                <article className="saves-detail" aria-live="polite">
-                  <header className="save-heading">
-                    <Icon
-                      name={isResume(selected) ? 'history' : showBackups ? 'copy' : 'device-floppy'}
-                      size={25}
-                    />
-                    <strong>{title(selected)}</strong>
-                  </header>
-                  <dl>
-                    {[
-                      [t('saves.byName'), title(selected) !== selected.name ? selected.name : null],
-                      [t('saves.country'), selected.country],
-                      [t('saves.gameDate'), selected.date],
-                      [t('saves.version'), selected.version],
-                      [
-                        t(showBackups ? 'saves.backupTime' : 'saves.modified'),
-                        selected.modifiedAt ? date.format(selected.modifiedAt) : null,
-                      ],
-                      [t('saves.bySize'), size(selected.bytes)],
-                    ].map(
-                      ([label, value]) =>
-                        value && (
-                          <div className="preference-row" key={label}>
-                            <dt>{label}</dt>
-                            <dd>{value}</dd>
-                          </div>
-                        ),
                     )}
-                  </dl>
-                  {isResume(selected) && resume && onResume && (
-                    <Btn
-                      disabled={running || busy}
-                      variant="primary"
-                      onClick={() => onResume(resume)}
-                    >
-                      <Icon name="player-play-filled" />
-                      {t('saves.resume')}
-                    </Btn>
-                  )}
-                  <div className="saves-filter">
-                    <Btn
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() =>
-                        void perform({ ...target, kind: 'export', backup: showBackups })
-                      }
-                    >
-                      {t('saves.export')}
-                    </Btn>
-                    {showBackups ? (
+                    <div className="saves-filter">
                       <Btn
-                        size="sm"
-                        disabled={busy || running}
-                        onClick={() =>
-                          void perform({ ...target, kind: 'restore' }, 'saves.restored')
-                        }
-                      >
-                        {t('saves.restore')}
-                      </Btn>
-                    ) : (
-                      <Btn
-                        size="sm"
+                        variant="default"
                         disabled={busy}
                         onClick={() =>
-                          void perform({ ...target, kind: 'backup' }, 'saves.backedUp')
+                          void perform({ ...target, kind: 'export', backup: showBackups })
                         }
                       >
-                        {t('saves.backup')}
+                        {t('saves.export')}
                       </Btn>
-                    )}
-                  </div>
-                </article>
-              </div>
-            ) : (
-              <div className="saves-empty" role="status">
-                <Icon name={term ? 'search' : showBackups ? 'copy' : 'device-floppy'} size={32} />
-                <p>
-                  {t(term ? 'saves.noResults' : showBackups ? 'saves.noBackups' : 'saves.empty')}
-                </p>
-              </div>
-            )}
+                      {showBackups ? (
+                        <Btn
+                          variant="primary"
+                          disabled={busy || running}
+                          onClick={() =>
+                            void perform({ ...target, kind: 'restore' }, 'saves.restored')
+                          }
+                        >
+                          {t('saves.restore')}
+                        </Btn>
+                      ) : (
+                        <Btn
+                          variant={isResume(selected) && onResume ? 'default' : 'primary'}
+                          disabled={busy}
+                          onClick={() =>
+                            void perform({ ...target, kind: 'backup' }, 'saves.backedUp')
+                          }
+                        >
+                          {t('saves.backup')}
+                        </Btn>
+                      )}
+                    </div>
+                  </article>
+                </div>
+              ) : (
+                <div className="saves-empty" role="status">
+                  <Icon name={term ? 'search' : showBackups ? 'copy' : 'device-floppy'} size={32} />
+                  <p>
+                    {t(term ? 'saves.noResults' : showBackups ? 'saves.noBackups' : 'saves.empty')}
+                  </p>
+                </div>
+              )}
+            </div>
             <div className="saves-directory">
-              <p className="saves-path">{data.directory}</p>
+              <IconButton
+                icon="folder"
+                label={t('saves.open')}
+                disabled={busy}
+                onClick={() => void perform({ kind: 'open' })}
+              />
+              <p className="saves-path selectable">{data.directory}</p>
               <div className="saves-filter">
                 <Btn
                   size="sm"
