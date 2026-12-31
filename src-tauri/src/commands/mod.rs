@@ -16,6 +16,7 @@ pub mod mods;
 pub mod modules;
 pub mod normalize;
 pub mod plugins;
+pub(crate) mod saves;
 
 use tauri::State;
 

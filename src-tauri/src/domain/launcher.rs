@@ -61,6 +61,69 @@ pub fn running_apps(items: &[crate::domain::library::GameItem]) -> Vec<String> {
         .collect()
 }
 
+/// 检查当前系统中同名的游戏进程。进程表不可用时返回错误，由写入操作拒绝继续。
+#[cfg(target_os = "windows")]
+pub(crate) fn process_exists(name: &str) -> Result<bool, String> {
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+
+    const INVALID_HANDLE: HANDLE = -1isize as HANDLE;
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE {
+        return Err(format!("{}", std::io::Error::last_os_error()));
+    }
+    let mut entry = PROCESSENTRY32W {
+        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+        ..unsafe { std::mem::zeroed() }
+    };
+    let mut result = Err("无法枚举游戏进程".into());
+    unsafe {
+        if Process32FirstW(snapshot, &mut entry) != 0 {
+            loop {
+                let length = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                if String::from_utf16_lossy(&entry.szExeFile[..length])
+                    .eq_ignore_ascii_case(&format!("{name}.exe"))
+                {
+                    result = Ok(true);
+                    break;
+                }
+                if Process32NextW(snapshot, &mut entry) == 0 {
+                    let error = std::io::Error::last_os_error();
+                    if error.raw_os_error()
+                        == Some(windows_sys::Win32::Foundation::ERROR_NO_MORE_FILES as i32)
+                    {
+                        result = Ok(false);
+                    }
+                    break;
+                }
+            }
+        }
+        windows_sys::Win32::Foundation::CloseHandle(snapshot);
+    }
+    result
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn process_exists(name: &str) -> Result<bool, String> {
+    std::process::Command::new("pgrep")
+        .arg("-x")
+        .arg(name)
+        .output()
+        .map_err(|e| format!("{e}"))
+        .and_then(|out| match out.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err("无法枚举游戏进程".into()),
+        })
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchOutcome {
@@ -158,13 +221,20 @@ struct LaunchPlan {
 }
 
 /// 启动一个条目；可执行文件缺失时返回错误。
-pub fn launch(app: &LauncherApp, developer_mode: bool) -> Result<LaunchOutcome, String> {
+pub fn launch(
+    app: &LauncherApp,
+    developer_mode: bool,
+    should_resume: bool,
+) -> Result<LaunchOutcome, String> {
     let path = Path::new(&app.executable_path);
     if !path.is_file() {
         return Err(format!("找不到可执行文件: {}", app.executable_path));
     }
 
-    let plan = build_plan(app, developer_mode)?;
+    let mut plan = build_plan(app, developer_mode)?;
+    if should_resume {
+        plan.arguments.push("--continuelastsave".into());
+    }
     start(plan)
 }
 

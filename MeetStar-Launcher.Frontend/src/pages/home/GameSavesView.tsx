@@ -1,0 +1,281 @@
+import { useEffect, useImperativeHandle, useState } from 'react'
+import { gameSaves, type SaveLibrary } from '../../api/gameSaves'
+import { IpcError } from '../../api/ipc'
+import IconButton from '../../components/ui/IconButton'
+import Btn from '../../components/ui/Btn'
+import Input from '../../components/ui/Input'
+import Select from '../../components/ui/Select'
+import { SkeletonGroup } from '../../components/ui/Skeleton'
+import { notify } from '../../components/ui/toast'
+import { useLocale } from '../../i18n/react'
+import { errorCodeToKey } from '../../i18n/errorKeys'
+import type { PreferencesHandle } from './GamePreferencesView'
+import './GamePreferencesView.css'
+import './GameSavesView.css'
+
+interface Props {
+  ref?: React.Ref<PreferencesHandle>
+  name: string
+  running: boolean
+  onBack: () => void
+}
+
+/** 游戏存档与独立备份的列表。读取文件名后再加载存档头部。 */
+export default function GameSavesView({ ref, name, running, onBack }: Props) {
+  const { locale, t } = useLocale()
+  const [data, setData] = useState<SaveLibrary | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useImperativeHandle(ref, () => ({ confirmLeave: () => !busy }), [busy])
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState('recent')
+  const [showBackups, setShowBackups] = useState(false)
+  const [refresh, setRefresh] = useState(0)
+
+  useEffect(() => {
+    let current = true
+    void gameSaves(name, { kind: 'list' }).then(
+      (files) => {
+        if (!current) return
+        setData(files)
+        setLoaded(true)
+        setError('')
+        if (files?.files.length) {
+          void gameSaves(name, { kind: 'details' }).then(
+            (details) => {
+              if (current && details) setData(details)
+            },
+            () => {
+              if (current) setError('saves.detailsFailed')
+            },
+          )
+        }
+      },
+      (reason: unknown) => {
+        if (!current) return
+        setLoaded(true)
+        setError(errorKey(reason))
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [name, refresh])
+
+  function errorKey(reason: unknown): string {
+    return (reason instanceof IpcError && errorCodeToKey(reason.code)) || 'error.actionFailed'
+  }
+
+  async function perform(action: Parameters<typeof gameSaves>[1], success?: string): Promise<void> {
+    if (busy) return
+    setBusy(true)
+    try {
+      const updated = await gameSaves(name, action)
+      if (updated) {
+        setData(updated)
+        if (success) notify(t(success))
+      }
+      setError('')
+      setRefresh((value) => value + 1)
+    } catch (reason) {
+      const key = errorKey(reason)
+      setError(key)
+      notify(t(key), { tone: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const files = (showBackups ? data?.backups : data?.files) ?? []
+  const term = query.trim().toLocaleLowerCase()
+  const visible = files.filter((file) =>
+    [file.name, file.country, file.date, file.version].some((value) =>
+      value?.toLocaleLowerCase().includes(term),
+    ),
+  )
+  if (sort === 'name') visible.sort((a, b) => a.name.localeCompare(b.name, locale))
+  if (sort === 'size') visible.sort((a, b) => b.bytes - a.bytes)
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  const size = new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit: 'megabyte',
+    maximumFractionDigits: 2,
+  })
+
+  return (
+    <section className="game-preferences game-saves">
+      <div className="preferences-heading">
+        <IconButton
+          label={t('gamePreferences.back')}
+          icon="chevron-left"
+          disabled={busy}
+          onClick={onBack}
+        />
+        <h1 className="page-title">{t('saves.title')}</h1>
+        <span className="preferences-game">{name}</span>
+      </div>
+      <div className="preferences-panel">
+        {data && (
+          <>
+            <div className="saves-toolbar">
+              <div className="saves-filter">
+                <Btn
+                  size="sm"
+                  variant={showBackups ? 'ghost' : 'primary'}
+                  aria-pressed={!showBackups}
+                  onClick={() => setShowBackups(false)}
+                >
+                  {t('saves.local')} ({data.files.length})
+                </Btn>
+                <Btn
+                  size="sm"
+                  variant={showBackups ? 'primary' : 'ghost'}
+                  aria-pressed={showBackups}
+                  onClick={() => setShowBackups(true)}
+                >
+                  {t('saves.backups')} ({data.backups.length})
+                </Btn>
+              </div>
+              <div className="saves-filter">
+                <Input
+                  type="search"
+                  aria-label={t('saves.search')}
+                  placeholder={t('saves.search')}
+                  value={query}
+                  onChange={(event) => setQuery(event.currentTarget.value)}
+                />
+                <Select
+                  label={t('saves.sort')}
+                  value={sort}
+                  onChange={setSort}
+                  options={[
+                    { value: 'recent', label: t('saves.recent') },
+                    { value: 'name', label: t('saves.byName') },
+                    { value: 'size', label: t('saves.bySize') },
+                  ]}
+                />
+              </div>
+            </div>
+            <div className="saves-toolbar">
+              <p className="saves-path">{data.directory}</p>
+              <div className="saves-filter">
+                <IconButton
+                  icon="folder"
+                  label={t('saves.open')}
+                  disabled={busy}
+                  onClick={() => void perform({ kind: 'open' })}
+                />
+                <IconButton
+                  icon="refresh"
+                  label={t('saves.refresh')}
+                  disabled={busy}
+                  onClick={() => setRefresh((value) => value + 1)}
+                />
+                <Btn
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void perform({ kind: 'chooseDirectory' })}
+                >
+                  {t('saves.choose')}
+                </Btn>
+                {data.isCustom && (
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void perform({ kind: 'resetDirectory' })}
+                  >
+                    {t('saves.reset')}
+                  </Btn>
+                )}
+                <Btn
+                  size="sm"
+                  disabled={busy || running}
+                  onClick={() => void perform({ kind: 'import' }, 'saves.imported')}
+                >
+                  {t('saves.import')}
+                </Btn>
+              </div>
+            </div>
+            {showBackups && <p>{t('saves.restoreHint')}</p>}
+            {running && <p>{t('saves.running')}</p>}
+            {visible.length ? (
+              <ul className="saves-list">
+                {visible.map((file) => {
+                  const target = { file: file.name, revision: file.revision }
+                  return (
+                    <li className="preference-row" key={file.name}>
+                      <div className="saves-name">
+                        <strong>{file.name}</strong>
+                        <p>
+                          {[
+                            file.country,
+                            file.date,
+                            file.version,
+                            file.modifiedAt ? date.format(file.modifiedAt) : null,
+                            size.format(file.bytes / 1_000_000),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </div>
+                      <div className="saves-filter">
+                        <Btn
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() =>
+                            void perform({ ...target, kind: 'export', backup: showBackups })
+                          }
+                        >
+                          {t('saves.export')}
+                        </Btn>
+                        {showBackups ? (
+                          <Btn
+                            size="sm"
+                            disabled={busy || running}
+                            onClick={() =>
+                              void perform({ ...target, kind: 'restore' }, 'saves.restored')
+                            }
+                          >
+                            {t('saves.restore')}
+                          </Btn>
+                        ) : (
+                          <Btn
+                            size="sm"
+                            disabled={busy}
+                            onClick={() =>
+                              void perform({ ...target, kind: 'backup' }, 'saves.backedUp')
+                            }
+                          >
+                            {t('saves.backup')}
+                          </Btn>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <p>{t(term ? 'saves.noResults' : showBackups ? 'saves.noBackups' : 'saves.empty')}</p>
+            )}
+          </>
+        )}
+        {!loaded && <SkeletonGroup shapes={['line', 'line', 'line']} aria-busy="true" />}
+        {loaded && !data && !error && <p>{t('saves.unavailable')}</p>}
+        {error && (
+          <div className="saves-toolbar">
+            <p role="alert">{t(error)}</p>
+            {!data && (
+              <Btn size="sm" onClick={() => setRefresh((value) => value + 1)}>
+                {t('saves.refresh')}
+              </Btn>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}

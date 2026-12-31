@@ -16,6 +16,7 @@ mod dotnet;
 mod paradox;
 pub(crate) mod paths;
 pub(crate) use adapters::{game_kind, Kind, CITIES, PROFILES};
+pub(crate) use files::open_directory;
 mod import;
 pub(crate) mod manifest;
 pub mod online;
@@ -761,7 +762,7 @@ pub fn launch(
             cs::apply_ids(&pack.mod_ids, Path::new(&item.executable_path))?
         }
     };
-    match library::launch(lib, game, developer_mode) {
+    match library::launch(lib, game, developer_mode, false) {
         Ok(outcome) => Ok(outcome),
         Err(error) => {
             applied.restore()?;

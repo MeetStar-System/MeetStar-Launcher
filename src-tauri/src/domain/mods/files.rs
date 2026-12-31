@@ -23,7 +23,8 @@ pub(crate) fn open_folder(
     open_directory(dir)
 }
 
-pub(super) fn open_directory(dir: &Path) -> Result<(), String> {
+/// 打开绝对目录。目录缺失或系统文件管理器启动失败时返回错误。
+pub(crate) fn open_directory(dir: &Path) -> Result<(), String> {
     if !dir.is_absolute() || !dir.is_dir() {
         return Err("MOD_IO: 模组目录无效".into());
     }

@@ -4,7 +4,7 @@
 //! 外观写入经 `commands/appearance.rs`，库状态变更经 `bus/` 发布。
 
 use crate::commands::{with_library, LibState};
-use crate::domain::{config, launcher, library};
+use crate::domain::{config, launcher, library, saves};
 use crate::models::LauncherApp;
 use tauri::{AppHandle, Manager};
 
@@ -52,14 +52,21 @@ pub fn scan_games(state: LibState<'_>) -> Result<Vec<library::GameItem>, String>
 
 /// 启动游戏。错误串带稳定码前缀：`APP_NOT_FOUND:` / `APP_ALREADY_RUNNING:` / `EXECUTABLE_NOT_FOUND:`。
 #[tauri::command]
-pub async fn launch_app(
+pub(crate) async fn launch_app(
     app: AppHandle,
     name: String,
     modpack: Option<String>,
     developer_mode: Option<bool>,
+    resume: Option<saves::ResumeRequest>,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        launch_app_inner(&app, name, modpack, developer_mode.unwrap_or_default())
+        launch_app_inner(
+            &app,
+            name,
+            modpack,
+            developer_mode.unwrap_or_default(),
+            resume,
+        )
     })
     .await
     .map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))?
@@ -70,11 +77,11 @@ fn launch_app_inner(
     name: String,
     modpack: Option<String>,
     developer_mode: bool,
+    resume: Option<saves::ResumeRequest>,
 ) -> Result<serde_json::Value, String> {
     let state: LibState<'_> = app.state();
-    let documents_dir = modpack
-        .as_ref()
-        .map(|_| {
+    let documents_dir = (modpack.is_some() || resume.is_some())
+        .then(|| {
             app.path()
                 .document_dir()
                 .map_err(|e| format!("MOD_IO: {e}"))
@@ -88,10 +95,28 @@ fn launch_app_inner(
             .ok_or_else(|| format!("APP_NOT_FOUND: 找不到应用「{name}」。"))?;
         crate::domain::mods::game_config::ensure_writable(lib)?;
         launcher::ensure_stopped(std::path::Path::new(&item.executable_path))?;
+        if let Some(expected) = &resume {
+            let documents_dir = documents_dir
+                .as_deref()
+                .ok_or("SAVE_CHANGED: 存档目录不可用")?;
+            let current = saves::resume_target(
+                &item.executable_path,
+                item.arguments.as_deref(),
+                documents_dir,
+            );
+            if modpack.is_some()
+                || !current.is_some_and(|target| {
+                    target.name == expected.name && target.revision == expected.revision
+                })
+            {
+                return Err("SAVE_CHANGED: 继续目标已变化".into());
+            }
+            super::saves::ensure_stopped(&item.executable_path)?;
+        }
         if let Some((pack, documents_dir)) = modpack.zip(documents_dir) {
             crate::domain::mods::launch(lib, &name, &pack, &documents_dir, developer_mode)
         } else {
-            library::launch(lib, &name, developer_mode)
+            library::launch(lib, &name, developer_mode, resume.is_some())
                 .map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))
         }
     })?;

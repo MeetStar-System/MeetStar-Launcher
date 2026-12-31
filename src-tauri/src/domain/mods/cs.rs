@@ -433,7 +433,9 @@ pub(super) fn write_ids(
 }
 
 pub(super) fn ensure_stopped() -> Result<(), String> {
-    if process_exists(EXECUTABLE_STEM)? {
+    if crate::domain::launcher::process_exists(EXECUTABLE_STEM)
+        .map_err(|e| format!("MOD_IO: {e}"))?
+    {
         return Err("MOD_GAME_RUNNING: 请先退出都市天际线再切换整合包".into());
     }
     Ok(())
@@ -477,71 +479,6 @@ fn apply_checked(
     }
     cgsf::save(&path, &document)?;
     Ok(AppliedConfig { path, previous })
-}
-
-// ---------- 进程守卫 ----------
-
-/// 游戏运行中拒绝写设置：游戏退出时会整体覆写 userGameState.cgs。
-#[cfg(target_os = "windows")]
-fn process_exists(name: &str) -> Result<bool, String> {
-    use windows_sys::Win32::Foundation::HANDLE;
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-        TH32CS_SNAPPROCESS,
-    };
-
-    const INVALID_HANDLE: HANDLE = -1isize as HANDLE;
-    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-    if snapshot == INVALID_HANDLE {
-        return Err(format!("MOD_IO: {}", std::io::Error::last_os_error()));
-    }
-    let mut entry = PROCESSENTRY32W {
-        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-        ..unsafe { std::mem::zeroed() }
-    };
-    let mut result = Err("MOD_IO: 无法枚举游戏进程".into());
-    unsafe {
-        if Process32FirstW(snapshot, &mut entry) != 0 {
-            loop {
-                let length = entry
-                    .szExeFile
-                    .iter()
-                    .position(|&c| c == 0)
-                    .unwrap_or(entry.szExeFile.len());
-                if String::from_utf16_lossy(&entry.szExeFile[..length])
-                    .eq_ignore_ascii_case(&format!("{name}.exe"))
-                {
-                    result = Ok(true);
-                    break;
-                }
-                if Process32NextW(snapshot, &mut entry) == 0 {
-                    let error = std::io::Error::last_os_error();
-                    if error.raw_os_error()
-                        == Some(windows_sys::Win32::Foundation::ERROR_NO_MORE_FILES as i32)
-                    {
-                        result = Ok(false);
-                    }
-                    break;
-                }
-            }
-        }
-        windows_sys::Win32::Foundation::CloseHandle(snapshot);
-    }
-    result
-}
-
-#[cfg(target_os = "macos")]
-fn process_exists(name: &str) -> Result<bool, String> {
-    std::process::Command::new("pgrep")
-        .arg("-x")
-        .arg(name)
-        .output()
-        .map_err(|e| format!("MOD_IO: {e}"))
-        .and_then(|out| match out.status.code() {
-            Some(0) => Ok(true),
-            Some(1) => Ok(false),
-            _ => Err("MOD_IO: 无法枚举游戏进程".into()),
-        })
 }
 
 // ---------- 导入 ----------

@@ -112,3 +112,19 @@ pub async fn save_log(app: &AppHandle, name: &str) -> Option<String> {
         .blocking_save_file()
         .map(|p| p.to_string())
 }
+
+/// 选择要导入的存档；取消时保留现有文件。
+pub(crate) async fn pick_save(app: &AppHandle, extension: &str) -> Option<String> {
+    pick_file(app, "导入存档", &[extension]).await
+}
+
+/// 选择导出文件路径；文件已存在时由存档服务拒绝覆盖。
+pub(crate) async fn export_save(app: &AppHandle, name: &str, extension: &str) -> Option<String> {
+    app.dialog()
+        .file()
+        .set_title("导出存档")
+        .set_file_name(name)
+        .add_filter("游戏存档", &[extension])
+        .blocking_save_file()
+        .map(|path| path.to_string())
+}

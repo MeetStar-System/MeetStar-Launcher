@@ -1,3 +1,4 @@
+import type { ResumeSave } from './gameSaves'
 import { invokeCommand, hasCommandTransport, hasHost } from './ipc'
 import type { AppearanceSettings, LauncherApp } from '../types'
 
@@ -40,6 +41,7 @@ export async function launchApp(
   name: string,
   modpack?: string,
   developerMode = false,
+  resume?: Pick<ResumeSave, 'name' | 'revision'>,
 ): Promise<void> {
   if (!hasCommandTransport()) {
     console.warn(`[browser] launchApp('${name}') 仅在宿主内可用`)
@@ -48,6 +50,7 @@ export async function launchApp(
   await invokeCommand('launch_app', {
     name,
     developerMode,
+    ...(resume ? { resume } : {}),
     ...(modpack === undefined ? {} : { modpack }),
   })
 }

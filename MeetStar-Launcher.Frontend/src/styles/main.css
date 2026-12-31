@@ -1048,7 +1048,8 @@ html[data-motion-off] *::after {
   color: var(--ink-2);
 }
 
-html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip, .home-mods-actions) {
+html[data-theme='dark']
+  :is(.home-recent, .recent-popup, .steam-news, .home-tip, .home-mods-actions) {
   --pane-solid: #303944;
   --pane-fill: color-mix(in srgb, var(--pane-solid) var(--pane-opacity), transparent);
 }
@@ -1225,7 +1226,9 @@ html[data-theme='dark'] :is(.home-recent, .recent-popup, .steam-news, .home-tip,
   width: min(326px, calc(100% - var(--sb-rail) - 350px));
 }
 /* 纯色画布缺少透出的纹理，降低亚克力填充浓度。 */
-html[data-material='acrylic'] .window[data-background-kind='grid'] .home:not(.on-backdrop)
+html[data-material='acrylic']
+  .window[data-background-kind='grid']
+  .home:not(.on-backdrop)
   :is(.steam-news, .home-recent, .home-tip, .home-mods-actions) {
   background: color-mix(in srgb, var(--pane-solid) 45%, transparent);
 }
@@ -1744,6 +1747,28 @@ html[data-material='acrylic'] .window[data-background-kind='grid'] .home:not(.on
   inset-block-end: clamp(12px, 3vh, 24px);
   max-width: calc(100% - var(--launch-inset));
   z-index: 3;
+}
+
+.home-resume-btn.btn {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 var(--sp-2) auto;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--pane-fill-strong);
+  text-align: start;
+}
+
+.home-resume-btn > span {
+  display: grid;
+  min-width: 0;
+}
+
+.home-resume-btn small {
+  max-width: 225px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
 }
 
 .home-mods-actions {

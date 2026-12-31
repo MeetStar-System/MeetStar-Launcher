@@ -40,6 +40,8 @@ Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切�
 
 平台边界：仅 Windows 与 macOS。`domain/config.rs`、`domain/steam.rs`、`commands/appearance.rs` 的其他目标直接 `compile_error!`。用户输入视为不可信，路径与参数在进入领域服务前校验绝对路径、存在性与上限。
 
+存档边界：存档服务按游戏适配器定位游戏文档目录。游戏级存档库可指定独立扫描目录，备份存放于 MSL 数据目录。导入和恢复创建新文件，目录内操作只接受文件名和扫描修订。首批支持 HOI4、EU4、Stellaris；Windows Steam 版 HOI4 1.20.2.1 支持续玩游戏记录的本地档。目标来自游戏生成的 continue_game.json，宿主启动前复核目标并附加 --continuelastsave。自定义扫描目录或自定义启动参数启用时隐藏续玩入口。Steam 云端内容由 Steam 提供。
+
 外观边界：`Library.appearance` 是外观唯一权威，`commands/normalize.rs` 是写入唯一归一化入口，持久化到 `appearance.json`。前端经 `get_appearance` / `save_appearance` 与 `appearance.changed` 订阅取得外观，不另建设置语义缓存。
 
 背景档位使用 `none`、`grid` 和 `image`，分别对应「透明」、「无」和「图片」。为兼容已保存的配置，「无」继续使用 `grid`，显示主题底色。前端壁纸文件存入本机 IndexedDB，`wallpaperPath` 为空也可使用图片档。材质仅作用于应用内背景和界面面板，壁纸模糊滑块在材质自带的模糊量上累加。图片档的自定义壁纸在应用页面间持续显示。
@@ -110,6 +112,7 @@ MeetStar-Launcher/
       ├─ models.rs                  数据形状
       ├─ commands/                  命令层（目录=技术层，文件=业务域）
       │  ├─ mod.rs
+      │  ├─ saves.rs                 game_saves / game_resume_target
       │  ├─ app.rs                   list_apps / save_app / remove_app / scan_games / launch_app / running_apps / app_version / game_preferences
       │  ├─ appearance.rs            get_appearance / save_appearance / toggle_theme / set_locale / set_selected_game / record_launch / config_path / open_config_folder
       │  ├─ media.rs                 artwork_get / cover_get / avatar_resolve / image_read / steam_news / steam_news_open / project_open
@@ -151,6 +154,7 @@ MeetStar-Launcher/
       │  ├─ covers.rs                封面
       │  ├─ mods/paths.rs 和 mods/paths/migration.rs   额外扫描来源、安装位置和本地模组迁移
       │  ├─ mods/game_config.rs      游戏配置来源切换、快照和独立模式守卫
+      │  ├─ saves.rs                 存档目录、备份与继续目标
       │  ├─ preferences.rs           官启游戏设置读取、校验和写入
       │  ├─ news.rs                  Steam 公告、配图缓存与原文跳转
       │  ├─ artwork.rs               hero 图
@@ -191,6 +195,8 @@ MeetStar-Launcher/
 重复启动时，已有实例弹出激活确认框。确认后恢复最小化的主窗口并请求焦点，取消时保持原窗口状态。连续请求共用同一个确认框，插件包路径独立入队。
 
 ## 配置存储
+
+存档按游戏标识保存于 `saves/<gameId>/`。其中 `library.json` 的 `directory` 为可选扫描目录，`backups/` 保存副本。
 
 `mod-paths/<游戏用户目录摘要>.json` 由宿主管理。roots 为通过文件夹选择器登记的额外目录，install 为选中目录或 null（默认 mod）。首次缺文件使用默认位置。自定义安装在所选目录下按游戏建立 MSL 专用子目录。移除额外来源保留文件和已注册引用，当前安装目录需先切回默认或其他位置。
 
@@ -257,6 +263,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
 - 首次使用时 `startup_preview` 只显示窗口。正常启动使用 `startup_begin` 显示主窗口并启动一次初始化，`startup_stage` 返回当前阶段，`startup_ready` 在首屏提交后完成交接。重复调用不会重新初始化。
 - 外观与配置：`set_game_config_shared(shared)`、`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
+- 存档：`game_saves(name, action)` 按游戏条目列出存档和备份，支持打开目录、选择目录、导入、导出、备份和恢复。写入以独立文件原子发布，重名保留副本。游戏页通过 `game_resume_target(name)` 读取当前续玩目标。通过 `launch_app` 的可选 `resume` 参数传入该目标的 name 与 revision。读取与文件操作失败返回 `SAVE_IO:`，目标变化返回 `SAVE_CHANGED:`。游戏运行中拒绝导入和恢复。
 - 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。debugSupported 表示当前程序具有匹配的官启调试项。通过 expectedOverrides 和 overrideChanges.debugMode 保存调试选择，null 恢复跟随。缺少适配返回 null，缺少显示设置文件时仍可返回调试项。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
   返回的 `overrides` 是当前条目的独立值快照，字段的 `independentOptions` 是经宿主验证的候选，空表表示该游戏与平台未验证。编辑可附带 `expectedOverrides` 和 `overrideChanges`（值为 null 切回共用，同一键禁止同时提交共用值和独立值）。独立值不写入官启文件。混合提交若共用字段已保存但条目持久化失败，返回 `GAME_SETTINGS_PARTIAL:`，界面重读并提示重试独立项。未验证覆盖或启动参数冲突返回 `GAME_SETTINGS_ARGUMENT:`，界面提示检查独立项和手动参数。
 - 项目链接：`project_open(issues, bilibili?, member?, organization?)` 只允许打开本仓库主页、问题列表、组织主页、团队固定的哔哩哔哩链接或成员主页。提供 `member` 时只接受 kojo-joly 和 Wuchang325，其他值返回错误。未提供成员且 organization 为真时打开 GitHub 组织主页 https://github.com/MeetStar-Team 。其余情况下，`bilibili` 为真时优先打开团队链接，省略时沿用原有逻辑，失败返回 `PROJECT_OPEN_FAILED:`，页面显示错误提示。

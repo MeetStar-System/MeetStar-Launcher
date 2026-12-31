@@ -275,6 +275,7 @@ pub fn launch(
     lib: &mut Library,
     name: &str,
     developer_mode: bool,
+    should_resume: bool,
 ) -> Result<launcher::LaunchOutcome, String> {
     let app = {
         let Some(index) = find_index(&lib.items, name) else {
@@ -290,7 +291,7 @@ pub fn launch(
         }
     };
 
-    let outcome = launcher::launch(&app, developer_mode)?;
+    let outcome = launcher::launch(&app, developer_mode, should_resume)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)

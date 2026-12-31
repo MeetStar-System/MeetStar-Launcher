@@ -40,6 +40,7 @@ import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
 import { Tooltip } from './components/ui/Tooltip'
+import { gameResumeTarget, supportsSaves, type ResumeSave } from './api/gameSaves'
 import type { PreferencesHandle } from './pages/home/GamePreferencesView'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
@@ -134,6 +135,7 @@ const MAX_CACHED_GAMES = 40
 
 const ActiveModsView = lazy(() => import('./pages/mods/ActiveModsView'))
 const DownloadsView = lazy(() => import('./pages/downloads/DownloadsView'))
+const GameSavesView = lazy(() => import('./pages/home/GameSavesView'))
 const GamePreferencesView = lazy(() => import('./pages/home/GamePreferencesView'))
 
 /** 启动期骨架按目标视图取形状：与各视图真实内容同构，数据到位后不跳版 */
@@ -380,6 +382,7 @@ function LauncherApp({
       disposed = true
     }
   }, [])
+  const [showSaves, setShowSaves] = useState(false)
   const [preferencesName, setPreferencesName] = useState<string | null>(null)
   const [modsGameName, setModsGameName] = useState<string | null>(null)
   const requestView = useCallback(
@@ -1368,7 +1371,45 @@ function LauncherApp({
     }
   }
 
-  async function onLaunch(app: LauncherApp, modpack?: string) {
+  const [resume, setResume] = useState<{ game: LauncherApp; save: ResumeSave } | null>(null)
+  const canQueryResume =
+    startupReady &&
+    !startupBlocking &&
+    isHome &&
+    sharedConfig &&
+    !selectedRunning &&
+    launching === null
+  useEffect(() => {
+    if (
+      !desktop ||
+      !canQueryResume ||
+      !selected ||
+      !/(?:^|[/\\])hoi4\.exe$/i.test(selected.executablePath)
+    )
+      return
+    let current = true
+    let queryId = 0
+    const game = selected
+    function refreshResume() {
+      const id = ++queryId
+      void gameResumeTarget(game.name).then(
+        (save) => {
+          if (current && id === queryId) setResume(save ? { game, save } : null)
+        },
+        () => {
+          if (current && id === queryId) setResume(null)
+        },
+      )
+    }
+    refreshResume()
+    window.addEventListener('focus', refreshResume)
+    return () => {
+      current = false
+      window.removeEventListener('focus', refreshResume)
+    }
+  }, [canQueryResume, desktop, selected])
+
+  async function onLaunch(app: LauncherApp, modpack?: string, resume?: ResumeSave) {
     if (launchPending.current || running.includes(app.name)) return
     if (!sharedConfig || switchingConfig) {
       notify(t('error.gameConfigUnverified'), { dismissible: true })
@@ -1379,7 +1420,12 @@ function LauncherApp({
     setLaunching(app.name)
     const startedAt = Date.now()
     try {
-      await launchApp(app.name, modpack, developerMode)
+      await launchApp(
+        app.name,
+        modpack,
+        developerMode,
+        resume && { name: resume.name, revision: resume.revision },
+      )
       if (desktop) {
         // 命令成功后先锁住当前条目，即使首次状态查询失败也继续轮询。
         statusRequest.current++
@@ -1742,15 +1788,25 @@ function LauncherApp({
               <Suspense
                 fallback={<SkeletonGroup shapes={STARTUP_SHAPES.settings} aria-busy="true" />}
               >
-                <GamePreferencesView
-                  key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
-                  ref={preferencesRef}
-                  name={preferencesName}
-                  developerMode={developerMode}
-                  shared={sharedConfig}
-                  running={running.includes(preferencesName)}
-                  onBack={() => transitionMods(() => setPreferencesName(null))}
-                />
+                {showSaves ? (
+                  <GameSavesView
+                    key={JSON.stringify([preferencesName, selected.executablePath])}
+                    ref={preferencesRef}
+                    name={preferencesName}
+                    running={running.includes(preferencesName)}
+                    onBack={() => transitionMods(() => setPreferencesName(null))}
+                  />
+                ) : (
+                  <GamePreferencesView
+                    key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
+                    ref={preferencesRef}
+                    name={preferencesName}
+                    developerMode={developerMode}
+                    shared={sharedConfig}
+                    running={running.includes(preferencesName)}
+                    onBack={() => transitionMods(() => setPreferencesName(null))}
+                  />
+                )}
               </Suspense>
             )}
 
@@ -1822,6 +1878,22 @@ function LauncherApp({
                 )}
                 {selected && (
                   <div className="home-launch" data-layout-motion>
+                    {sharedConfig && resume?.game === selected && (
+                      <Btn
+                        className="home-resume-btn"
+                        variant="ghost"
+                        disabled={launching !== null || selectedRunning || switchingConfig}
+                        title={resume.save.name}
+                        aria-label={t('saves.resumeNamed').replace('{name}', resume.save.name)}
+                        onClick={() => void onLaunch(selected, undefined, resume.save)}
+                      >
+                        <Icon name="history" size={20} />
+                        <span>
+                          <strong>{t('saves.resume')}</strong>
+                          <small>{resume.save.title || resume.save.name}</small>
+                        </span>
+                      </Btn>
+                    )}
                     <div ref={gameActionsRef} className="home-mods-actions">
                       <Btn
                         variant="ghost"
@@ -1848,7 +1920,7 @@ function LauncherApp({
                           {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
                         </span>
                       </Btn>
-                      {(hasMods || hasPreferences) && (
+                      {(hasMods || hasPreferences || supportsSaves(selected.executablePath)) && (
                         <span className="home-launch-divider" aria-hidden="true" />
                       )}
                       {hasMods && (
@@ -1873,9 +1945,31 @@ function LauncherApp({
                             className="home-mods-btn game-settings-btn"
                             disabled={launching !== null || selectedRunning}
                             aria-label={t('home.preferences')}
-                            onClick={() => transitionMods(() => setPreferencesName(selected.name))}
+                            onClick={() =>
+                              transitionMods(() => {
+                                setShowSaves(false)
+                                setPreferencesName(selected.name)
+                              })
+                            }
                           >
                             <Icon name="adjustments-horizontal" size={21} />
+                          </Btn>
+                        </Tooltip>
+                      )}
+                      {supportsSaves(selected.executablePath) && (
+                        <Tooltip side="top" content={t('saves.title')}>
+                          <Btn
+                            variant="ghost"
+                            className="home-mods-btn"
+                            aria-label={t('saves.title')}
+                            onClick={() =>
+                              transitionMods(() => {
+                                setShowSaves(true)
+                                setPreferencesName(selected.name)
+                              })
+                            }
+                          >
+                            <Icon name="file-text" size={21} />
                           </Btn>
                         </Tooltip>
                       )}
