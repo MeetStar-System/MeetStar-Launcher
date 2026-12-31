@@ -47,6 +47,8 @@ import { avatarEmail } from '../../account/avatar'
 import Avatar from '../../components/ui/Avatar'
 import Icon from '../../components/ui/Icon'
 import IconButton from '../../components/ui/IconButton'
+import ModalDialog from '../../components/ui/ModalDialog'
+import Btn from '../../components/ui/Btn'
 import { notify } from '../../components/ui/toast'
 import './AccountView.css'
 
@@ -90,6 +92,11 @@ export default function AccountView({
   const [refreshUnavailable, setRefreshUnavailable] = useState<AccountUnavailableCode | null>(null)
   const unavailable = errorCodeToKey(unavailableCode ?? refreshUnavailable ?? undefined)
   const [busy, setBusy] = useState(false)
+  const [confirmation, setConfirmation] = useState<{
+    action: 'signOut' | AccountPlatform
+    visible: boolean
+  }>({ action: 'signOut', visible: false })
+  const confirmTrigger = useRef<HTMLButtonElement>(null)
   const [signedIn, setSignedIn] = useState(false)
   const [profile, setProfile] = useState<AccountProfile | null>(null)
   const [bindings, setBindings] = useState<PlatformBinding[]>([])
@@ -181,6 +188,7 @@ export default function AccountView({
   }, [open, content, tab])
 
   useEffect(() => {
+    setConfirmation((current) => (current.visible ? { ...current, visible: false } : current))
     setEulaLoading(false)
     setEulaVisible(false)
     if (!open || content !== 'profile') return
@@ -211,7 +219,7 @@ export default function AccountView({
 
   /** Esc 分层：内层弹窗（EULA / Epic 设备码）开着时先关内层 */
   useEffect(() => {
-    if (!open) return
+    if (!open || confirmation.visible) return
     function onKeydown(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.stopPropagation()
@@ -226,7 +234,7 @@ export default function AccountView({
     window.addEventListener('keydown', onKeydown)
     return () => window.removeEventListener('keydown', onKeydown)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, eulaVisible, epicDialogVisible, onClose])
+  }, [open, eulaVisible, epicDialogVisible, confirmation.visible, onClose])
 
   // 开页流程：有缓存先渲染缓存（零网络请求），过期或没有缓存才回源
   useEffect(() => {
@@ -499,6 +507,23 @@ export default function AccountView({
     }
   }
 
+  function requestConfirmation(action: 'signOut' | AccountPlatform, button: HTMLButtonElement) {
+    confirmTrigger.current = button
+    setConfirmation({ action, visible: true })
+  }
+
+  function dismissConfirmation() {
+    setConfirmation({ ...confirmation, visible: false })
+  }
+
+  function confirmAction() {
+    if (!confirmation.visible || busy || !open || content !== 'profile') return
+    dismissConfirmation()
+    if (confirmation.action === 'signOut') void doSignOut()
+    else if (bindings.some((item) => item.platform === confirmation.action && item.linked))
+      void doUnbind(confirmation.action)
+  }
+
   async function doSignOut() {
     if (busy) return
     setBusy(true)
@@ -641,9 +666,36 @@ export default function AccountView({
     }
   }
 
+  const confirmLabel =
+    confirmation.action === 'signOut'
+      ? t('account.actions.signOut')
+      : t('account.bindings.unbind', { platform: PLATFORM_LABELS[confirmation.action] })
   return (
     <div className={`drawer-root${open ? ' open' : ''}`} inert={!open}>
       <div className="drawer-scrim" onClick={onClose} />
+      <ModalDialog
+        open={open && content === 'profile' && confirmation.visible}
+        title={confirmLabel}
+        width={380}
+        originRef={confirmTrigger}
+        onClose={dismissConfirmation}
+        footer={
+          <>
+            <Btn onClick={dismissConfirmation}>{t('common.cancel')}</Btn>
+            <Btn variant="danger" disabled={busy || !confirmation.visible} onClick={confirmAction}>
+              {confirmLabel}
+            </Btn>
+          </>
+        }
+      >
+        <p>
+          {confirmation.action === 'signOut'
+            ? t('account.actions.confirmSignOut')
+            : t('account.bindings.confirmUnbind', {
+                platform: PLATFORM_LABELS[confirmation.action],
+              })}
+        </p>
+      </ModalDialog>
 
       <aside
         ref={panelRef}
@@ -705,7 +757,7 @@ export default function AccountView({
                 label={t('account.actions.signOut')}
                 danger
                 disabled={busy}
-                onClick={() => void doSignOut()}
+                onClick={(event) => requestConfirmation('signOut', event.currentTarget)}
               />
             </div>
 
@@ -748,9 +800,10 @@ export default function AccountView({
                         )}
                         danger={item.linked}
                         disabled={busy || (!item.linked && bindBlocked(item.platform))}
-                        onClick={() =>
-                          void (item.linked ? doUnbind(item.platform) : doBind(item.platform))
-                        }
+                        onClick={(event) => {
+                          if (item.linked) requestConfirmation(item.platform, event.currentTarget)
+                          else void doBind(item.platform)
+                        }}
                       />
                     </div>
 

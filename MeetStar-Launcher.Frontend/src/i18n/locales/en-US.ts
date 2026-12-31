@@ -830,6 +830,7 @@ export default {
     actions: {
       signIn: 'Sign in',
       createAccount: 'Create account',
+      confirmSignOut: 'Sign out of the current account?',
       signOut: 'Sign out',
     },
     signInNote: 'You can launch games without signing in.',
@@ -839,6 +840,7 @@ export default {
       linked: 'Linked',
       unlinked: 'Not linked',
       bind: 'Link {platform}',
+      confirmUnbind: 'Unlink {platform} from the current account?',
       unbind: 'Unlink {platform}',
       steamGame: 'Use:',
     },

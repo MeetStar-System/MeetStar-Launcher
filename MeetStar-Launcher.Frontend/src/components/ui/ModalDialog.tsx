@@ -64,6 +64,13 @@ export default function ModalDialog({
           hidden={contentHidden}
           aria-label={title}
           style={width ? { width: `${width}px` } : undefined}
+          onCloseAutoFocus={(event) => {
+            // 受控弹窗没有 Radix Trigger，返回发起操作的按钮。
+            if (originRef?.current?.isConnected) {
+              event.preventDefault()
+              originRef.current.focus({ preventScroll: true })
+            }
+          }}
           onInteractOutside={(event) => event.preventDefault()}
         >
           <div className="dialog-head">

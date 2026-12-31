@@ -803,6 +803,7 @@ export default {
     actions: {
       signIn: '登录',
       createAccount: '创建账户',
+      confirmSignOut: '确定要退出当前账户吗？',
       signOut: '退出登录',
     },
     signInNote: '无需登录也可以启动游戏',
@@ -812,6 +813,7 @@ export default {
       linked: '已绑定',
       unlinked: '未绑定',
       bind: '绑定 {platform}',
+      confirmUnbind: '确定要解除当前账户与 {platform} 的绑定吗？',
       unbind: '解绑 {platform}',
       steamGame: '使用：',
     },

@@ -1,3 +1,4 @@
+import type { MouseEventHandler } from 'react'
 import Icon from './Icon'
 import { Tooltip } from './Tooltip'
 import './IconButton.css'
@@ -13,7 +14,7 @@ export default function IconButton({
   label: string
   icon: string
   disabled?: boolean
-  onClick: () => void
+  onClick: MouseEventHandler<HTMLButtonElement>
   danger?: boolean
 }) {
   return (
