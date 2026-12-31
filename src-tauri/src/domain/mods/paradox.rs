@@ -796,7 +796,7 @@ mod tests {
         let (entries, _) = collect_entries(&game, &[]).unwrap();
         let addon = "local:addon.mod".to_string();
         let base = "local:base.mod".to_string();
-        let report = super::super::analysis::dependencies(&entries, &[addon.clone()]);
+        let report = super::super::analysis::dependencies(&entries, std::slice::from_ref(&addon));
         assert!(report.issues.iter().any(|issue| issue.kind == "notEnabled"));
         assert_eq!(
             report.suggested_order.unwrap(),

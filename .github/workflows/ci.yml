@@ -45,7 +45,7 @@ jobs:
         run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
 
       - name: Clippy
-        run: cargo clippy --locked --no-default-features --all-targets --manifest-path src-tauri/Cargo.toml -- -W clippy::dbg_macro
+        run: cargo clippy --locked --no-default-features --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings -W clippy::dbg_macro
 
       - name: Build (--no-default-features)
         run: cargo build --no-default-features --manifest-path src-tauri/Cargo.toml

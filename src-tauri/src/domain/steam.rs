@@ -210,7 +210,7 @@ fn regex_first(text: &str, key: &str) -> Option<(usize, String)> {
     Some((idx, value_part[..end].to_string()))
 }
 
-fn regex_find_all<'a>(text: &'a str, _pattern: &str) -> Vec<(usize, String)> {
+fn regex_find_all(text: &str, _pattern: &str) -> Vec<(usize, String)> {
     // 同 regex_first 的约束：只支持 `"path"\s+"..."` 形态
     let needle = "\"path\"";
     let mut results = Vec::new();
@@ -219,8 +219,7 @@ fn regex_find_all<'a>(text: &'a str, _pattern: &str) -> Vec<(usize, String)> {
         let idx = offset + found;
         let after = &text[idx + needle.len()..];
         let after_trimmed = after.trim_start();
-        if after_trimmed.starts_with('"') {
-            let value_part = &after_trimmed[1..];
+        if let Some(value_part) = after_trimmed.strip_prefix('"') {
             if let Some(end) = value_part.find('"') {
                 results.push((idx, value_part[..end].to_string()));
             }

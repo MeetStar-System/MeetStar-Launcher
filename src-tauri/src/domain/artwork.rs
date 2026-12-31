@@ -429,14 +429,14 @@ mod tests {
             .lock()
             .unwrap()
             .insert(format!("miss-at|{key}"), Some(stale.to_be_bytes().to_vec()));
-        assert!(!miss_cache_fresh(&key));
+        assert!(!miss_cache_fresh(key));
 
         let recent = now_secs();
         cache().lock().unwrap().insert(
             format!("miss-at|{key}"),
             Some(recent.to_be_bytes().to_vec()),
         );
-        assert!(miss_cache_fresh(&key));
+        assert!(miss_cache_fresh(key));
     }
 
     #[test]

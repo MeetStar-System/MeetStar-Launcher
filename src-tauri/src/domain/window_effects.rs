@@ -166,6 +166,53 @@ pub fn apply(app: &AppHandle, settings: &AppearanceSettings) {
     }
 }
 
+/// 最小化时降低 WebView2 内存目标，恢复窗口时解除限制。旧运行时缺少接口时保留默认行为。
+#[cfg(windows)]
+pub fn update_memory_target(window: &tauri::Window, event: &tauri::WindowEvent) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL,
+    };
+    use windows_core::Interface;
+    static LOW: AtomicBool = AtomicBool::new(false);
+    if window.label() != MAIN_LABEL
+        || !matches!(
+            event,
+            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_)
+        )
+    {
+        return;
+    }
+    let Ok(low) = window.is_minimized() else {
+        return;
+    };
+    let Some(view) = window.get_webview_window(MAIN_LABEL) else {
+        return;
+    };
+    if LOW.swap(low, Ordering::Relaxed) == low {
+        return;
+    }
+    if let Err(e) = view.with_webview(move |webview| {
+        // COM 控制器只能在 WebView 的 UI 线程上访问。
+        let result = unsafe {
+            webview
+                .controller()
+                .CoreWebView2()
+                .and_then(|v| v.cast::<ICoreWebView2_19>())
+                .and_then(|v| {
+                    v.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL(i32::from(
+                        low,
+                    )))
+                })
+        };
+        if let Err(e) = result {
+            crate::logging::warn("webview", &e.to_string())
+        }
+    }) {
+        crate::logging::warn("webview", &e.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{corner_inset, effects_for, AppearanceSettings};
@@ -218,52 +265,5 @@ mod tests {
             };
             assert!(effects_for(&settings).is_none(), "{kind} 档应清除已有材质");
         }
-    }
-}
-
-/// 最小化时降低 WebView2 内存目标，恢复窗口时解除限制。旧运行时缺少接口时保留默认行为。
-#[cfg(windows)]
-pub fn update_memory_target(window: &tauri::Window, event: &tauri::WindowEvent) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL,
-    };
-    use windows_core::Interface;
-    static LOW: AtomicBool = AtomicBool::new(false);
-    if window.label() != MAIN_LABEL
-        || !matches!(
-            event,
-            tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(_)
-        )
-    {
-        return;
-    }
-    let Ok(low) = window.is_minimized() else {
-        return;
-    };
-    let Some(view) = window.get_webview_window(MAIN_LABEL) else {
-        return;
-    };
-    if LOW.swap(low, Ordering::Relaxed) == low {
-        return;
-    }
-    if let Err(e) = view.with_webview(move |webview| {
-        // COM 控制器只能在 WebView 的 UI 线程上访问。
-        let result = unsafe {
-            webview
-                .controller()
-                .CoreWebView2()
-                .and_then(|v| v.cast::<ICoreWebView2_19>())
-                .and_then(|v| {
-                    v.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL(i32::from(
-                        low,
-                    )))
-                })
-        };
-        if let Err(e) = result {
-            crate::logging::warn("webview", &e.to_string())
-        }
-    }) {
-        crate::logging::warn("webview", &e.to_string())
     }
 }

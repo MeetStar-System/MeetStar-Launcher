@@ -1,7 +1,7 @@
 //! `.mslplugin` 容器解包与路径穿越防护。
 //!
 //! 容器是 zip，根目录固定 `manifest.json` + 入口 WASM（名字取 `entry.wasm`）
-//! + 可选 `assets/`。`extract` 是纯文件操作：条目路径经
+//! 与可选的 `assets/`。`extract` 是纯文件操作：条目路径经
 //! `permission::normalize_within` 规范化后落在目标目录内，拒绝 `..` 与绝对路径。
 //! 解包后的相对文件清单由 `service.rs` 在确认安装时原样复制到插件私有目录。
 

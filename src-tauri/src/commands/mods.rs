@@ -177,6 +177,8 @@ pub fn mods_task_forget(state: LibState<'_>, id: String) -> Result<(), String> {
 }
 
 /// 检查整合包草稿；文件读取在后台执行，失败返回 MOD_IO 或 MOD_INVALID。
+// 参数列表即 IPC 载荷形状（每个参数对应前端 invoke 的一个键），收进结构体属于契约变更。
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn mods_analyze(
     app: AppHandle,

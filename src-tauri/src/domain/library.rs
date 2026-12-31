@@ -253,7 +253,7 @@ pub fn scan(lib: &mut Library) -> Result<Vec<GameItem>, String> {
     }
 
     let before = lib.items.len();
-    lib.items.retain(|item| executable_exists(item));
+    lib.items.retain(executable_exists);
     let removed = before - lib.items.len();
     if removed > 0 {
         crate::logging::info(

@@ -142,7 +142,7 @@ pub fn run() {
         .on_page_load(|window, _payload| {
             // 首次加载时服务尚未就绪，首屏由前端主动读取；刷新时继续推送快照。
             if startup::is_ready(window.app_handle()) {
-                bus::bridge::push_initial_state(&window);
+                bus::bridge::push_initial_state(window);
             }
         })
         .build(tauri::generate_context!())

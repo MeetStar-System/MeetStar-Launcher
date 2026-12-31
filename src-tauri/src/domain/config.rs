@@ -7,7 +7,7 @@
 //! - 保存失败向上抛错，界面要能告出「设置没存住」而不是静默丢失。
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -124,7 +124,7 @@ pub fn save_appearance(settings: &AppearanceSettings) -> Result<(), String> {
     save_settings(&appearance_file_path(), settings)
 }
 
-fn save_settings(path: &PathBuf, settings: &AppearanceSettings) -> Result<(), String> {
+fn save_settings(path: &Path, settings: &AppearanceSettings) -> Result<(), String> {
     let mut fields = read_fields(path)?;
     serde_json::from_value::<AppearanceSettings>(serde_json::Value::Object(fields.clone()))
         .map_err(|e| e.to_string())?;

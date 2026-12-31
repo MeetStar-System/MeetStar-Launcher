@@ -47,7 +47,7 @@ pub fn remove_app(state: LibState<'_>, name: String) -> Result<bool, String> {
 /// 扫描本机已装的 Paradox 游戏；返回新入库的条目。
 #[tauri::command]
 pub fn scan_games(state: LibState<'_>) -> Result<Vec<library::GameItem>, String> {
-    with_library(&state, |lib| library::scan(lib))
+    with_library(&state, library::scan)
 }
 
 /// 启动游戏。错误串带稳定码前缀：`APP_NOT_FOUND:` / `APP_ALREADY_RUNNING:` / `EXECUTABLE_NOT_FOUND:`。
