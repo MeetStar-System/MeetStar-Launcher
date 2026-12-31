@@ -277,6 +277,10 @@ fn cached(
 
 /// 仅打开对应语言缓存中的公告。缓存失效或系统浏览器启动失败时返回错误。
 pub fn open(gid: &str, locale: Option<&str>) -> Result<(), String> {
+    open_browser(&article_url(gid, locale)?)
+}
+
+fn article_url(gid: &str, locale: Option<&str>) -> Result<String, String> {
     let id = gid.parse::<u64>().map_err(|e| e.to_string())?;
     let chinese = is_chinese(locale);
     let store_app_id = CACHE
@@ -292,22 +296,42 @@ pub fn open(gid: &str, locale: Option<&str>) -> Result<(), String> {
         Some(app_id) => format!("https://store.steampowered.com/news/app/{app_id}/view/{id}?l={language}"),
         None => format!("https://store.steampowered.com/news/externalpost/steam_community_announcements/{id}?l={language}"),
     };
-    open_browser(&url)
+    Ok(url)
 }
 
 /// 仅接受宿主构造的固定站点链接，系统浏览器启动失败时返回错误。
 pub(crate) fn open_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    let mut command = std::process::Command::new("explorer.exe");
-    #[cfg(target_os = "macos")]
-    let mut command = std::process::Command::new("open");
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let mut command = std::process::Command::new("xdg-open");
-    command
-        .arg(url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    {
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        let wide: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+        let result = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                wide.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1,
+            )
+        };
+        if result as isize <= 32 {
+            return Err(format!("系统打开链接失败 ({})", result as isize));
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        #[cfg(target_os = "macos")]
+        let mut command = std::process::Command::new("open");
+        #[cfg(not(target_os = "macos"))]
+        let mut command = std::process::Command::new("xdg-open");
+        command
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]
@@ -334,6 +358,29 @@ mod tests {
         assert!(open("https://example.com", None).is_err());
         assert!(open("1", None).is_err());
     }
+    #[test]
+    fn article_links_use_cached_source_and_language() {
+        let key = (281990, true);
+        let item = |gid: &str, store_app_id| Item {
+            gid: gid.into(),
+            title: String::new(),
+            date: 0,
+            image: None,
+            store_app_id,
+        };
+        cached(key, || Ok(vec![item("81", Some(key.0)), item("82", None)])).unwrap();
+        assert_eq!(
+            article_url("81", Some("zh-CN")).unwrap(),
+            "https://store.steampowered.com/news/app/281990/view/81?l=schinese"
+        );
+        assert_eq!(
+            article_url("82", Some("zh-CN")).unwrap(),
+            "https://store.steampowered.com/news/externalpost/steam_community_announcements/82?l=schinese"
+        );
+        assert!(article_url("81", Some("en-US")).is_err());
+        CACHE.lock().unwrap().remove(&key);
+    }
+
     #[test]
     fn cached_news_isolated_and_available_offline() {
         let id = u32::MAX;

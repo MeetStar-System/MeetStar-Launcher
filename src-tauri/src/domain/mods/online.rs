@@ -252,33 +252,7 @@ pub fn open_page(game: &str, source: &str, id: Option<&str>) -> Result<(), Strin
         .ok_or("MOD_UNSUPPORTED: 当前游戏尚未适配")?
         .app_id();
     let url = page_url(source, id, app_id)?;
-    #[cfg(target_os = "windows")]
-    {
-        use windows_sys::Win32::UI::Shell::ShellExecuteW;
-        let wide: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
-        let result = unsafe {
-            ShellExecuteW(
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                wide.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                1,
-            )
-        };
-        if result as isize <= 32 {
-            return Err("MOD_IO: 打开平台页面失败".into());
-        }
-        Ok(())
-    }
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| format!("MOD_IO: {e}"))
-    }
+    crate::domain::news::open_browser(&url).map_err(|e| format!("MOD_IO: {e}"))
 }
 
 #[cfg(test)]
