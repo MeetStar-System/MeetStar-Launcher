@@ -80,7 +80,10 @@ it('游戏设置独占主区，返回、切换游戏和移除条目均退出设�
     expect(container.querySelector('.sidebar')).not.toBeNull()
     expect(document.querySelector('.dialog .game-preferences')).toBeNull()
     await click('.preferences-heading button')
-    expect(container.querySelector('.game-settings-btn')).not.toBeNull()
+    const actions = container.querySelectorAll('.home-mods-actions button')
+    expect(actions[0].matches('.home-launch-btn')).toBe(true)
+    expect(actions[1].matches('.home-mods-btn:not(.game-settings-btn)')).toBe(true)
+    expect(actions[2].matches('.game-settings-btn')).toBe(true)
     await click('.game-settings-btn')
     await click('.sb-recent-game')
     expect(container.querySelector('.game-preferences')).toBeNull()
@@ -196,7 +199,7 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     expect(tagline).toBe(introFor('Hearts of Iron IV', toContentLocale(currentLocale())))
     expect(container.querySelector('.backdrop-image')).not.toBeNull()
     expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('false')
-    await click('.home-mods-actions button:first-child')
+    await click('.home-mods-actions .home-mods-btn:not(.game-settings-btn)')
     expect(container.querySelector('.mods-current')).not.toBeNull()
     expect(container.querySelector('.mods-editor')).toBeNull()
     await click('.mods-manage')
@@ -236,7 +239,7 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     // 回到先前的库视图条目，滚动位置随条目恢复（弹窗时代弹窗不再随之重开）
     expect(main.scrollTop).toBe(240)
 
-    await click('.home-mods-actions button:first-child')
+    await click('.home-mods-actions .home-mods-btn:not(.game-settings-btn)')
     expect(container.querySelector('.mods-current')).not.toBeNull()
     // 弹窗时代打开弹窗不切换视图，主区滚动原位保留
     expect(main.scrollTop).toBe(240)

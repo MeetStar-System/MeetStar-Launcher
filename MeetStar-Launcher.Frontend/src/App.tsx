@@ -1757,6 +1757,34 @@ function LauncherApp() {
                 {selected && (
                   <div className="home-launch" data-layout-motion>
                     <div ref={gameActionsRef} className="home-mods-actions">
+                      <Btn
+                        variant="ghost"
+                        className="home-launch-btn"
+                        disabled={launching !== null || selectedRunning}
+                        aria-busy={selectedBusy}
+                        title={launchText}
+                        aria-label={launchText}
+                        onClick={launchSelected}
+                      >
+                        <span className="home-launch-symbol" aria-hidden="true">
+                          {selectedBusy ? (
+                            <Icon name="refresh" size={18} className="icon-spin" />
+                          ) : selectedRunning ? (
+                            <Icon name="check" size={20} />
+                          ) : (
+                            <span className="home-play-track">
+                              <Icon name="player-play-filled" size={18} />
+                              <Icon name="player-play-filled" size={18} />
+                            </span>
+                          )}
+                        </span>
+                        <span className="home-launch-text" aria-live="polite">
+                          {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
+                        </span>
+                      </Btn>
+                      {(hasMods || hasPreferences) && (
+                        <span className="home-launch-divider" aria-hidden="true" />
+                      )}
                       {hasMods && (
                         <Tooltip side="top" content={t('mods.title')}>
                           <Btn
@@ -1785,34 +1813,6 @@ function LauncherApp() {
                           </Btn>
                         </Tooltip>
                       )}
-                      {(hasMods || hasPreferences) && (
-                        <span className="home-launch-divider" aria-hidden="true" />
-                      )}
-                      <Btn
-                        variant="ghost"
-                        className="home-launch-btn"
-                        disabled={launching !== null || selectedRunning}
-                        aria-busy={selectedBusy}
-                        title={launchText}
-                        aria-label={launchText}
-                        onClick={launchSelected}
-                      >
-                        <span className="home-launch-symbol" aria-hidden="true">
-                          {selectedBusy ? (
-                            <Icon name="refresh" size={18} className="icon-spin" />
-                          ) : selectedRunning ? (
-                            <Icon name="check" size={20} />
-                          ) : (
-                            <span className="home-play-track">
-                              <Icon name="player-play-filled" size={18} />
-                              <Icon name="player-play-filled" size={18} />
-                            </span>
-                          )}
-                        </span>
-                        <span className="home-launch-text" aria-live="polite">
-                          {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
-                        </span>
-                      </Btn>
                     </div>
                   </div>
                 )}
