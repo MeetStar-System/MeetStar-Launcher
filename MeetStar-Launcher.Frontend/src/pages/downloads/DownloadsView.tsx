@@ -1,5 +1,4 @@
 import { notify } from '../../components/ui/toast'
-import RefreshIcon from '../../components/ui/RefreshIcon'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   forgetModTask,
@@ -249,8 +248,11 @@ export default function DownloadsView({ errorMessage }: Props) {
     <div className="task-center" ref={layout}>
       <header className="task-center-heading">
         <h1 className="page-title">{t('downloads.title')}</h1>
-        <Btn
-          variant="ghost"
+        <IconButton
+          icon="refresh"
+          tooltipSide="top"
+          label={t('downloads.refresh')}
+          busy={manualRefresh}
           disabled={busy || manualRefresh}
           onClick={async () => {
             setManualRefresh(true)
@@ -260,10 +262,7 @@ export default function DownloadsView({ errorMessage }: Props) {
               setManualRefresh(false)
             }
           }}
-        >
-          <RefreshIcon busy={manualRefresh} size={15} />
-          {t('downloads.refresh')}
-        </Btn>
+        />
       </header>
 
       {error !== null && (

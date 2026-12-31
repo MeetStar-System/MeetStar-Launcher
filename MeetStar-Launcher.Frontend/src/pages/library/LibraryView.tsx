@@ -1,8 +1,7 @@
-import RefreshIcon from '../../components/ui/RefreshIcon'
+import IconButton from '../../components/ui/IconButton'
 import { useMemo } from 'react'
 import { useLocale } from '../../i18n/react'
 import { useCountUp } from '../../motion'
-import Btn from '../../components/ui/Btn'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { coverFor } from '../../games/game-covers'
 import type { LauncherApp } from '../../types'
@@ -61,15 +60,15 @@ export default function LibraryView({
             {formatCount(apps.length)}
           </span>
         )}
-        <Btn
+        <IconButton
+          icon="refresh"
+          tooltipSide="top"
+          label={scanning ? t('collection.scanning') : t('collection.scan')}
+          busy={scanning}
           className="col-scan"
           disabled={loading || scanning || !canScan}
           onClick={onScan}
-          aria-busy={scanning}
-        >
-          <RefreshIcon busy={scanning} size={13} />
-          {scanning ? t('collection.scanning') : t('collection.scan')}
-        </Btn>
+        />
       </header>
 
       {loading ? (

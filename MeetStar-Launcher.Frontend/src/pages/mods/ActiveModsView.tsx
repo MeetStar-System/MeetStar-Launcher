@@ -1,6 +1,6 @@
+import IconButton from '../../components/ui/IconButton'
 import LoadingBar from '../../components/ui/LoadingBar'
 import { notify } from '../../components/ui/toast'
-import RefreshIcon from '../../components/ui/RefreshIcon'
 import Select from '../../components/ui/Select'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
@@ -467,17 +467,13 @@ function CurrentMods({
                   </Btn>
                 )}
                 {id && mod?.isAvailable && (
-                  <Btn
-                    size="sm"
-                    variant="ghost"
+                  <IconButton
+                    icon="folder"
+                    tooltipSide="top"
+                    label={t('mods.openFolder')}
                     disabled={locked}
-                    title={t('mods.openFolder')}
-                    aria-label={t('mods.openFolder')}
                     onClick={() => void openModFolder(game, id).catch(setApplyError)}
-                  >
-                    <Icon name="folder" size={16} />
-                    {t('mods.openFolder')}
-                  </Btn>
+                  />
                 )}
                 {id &&
                   ((provider === 'steam' &&
@@ -791,19 +787,18 @@ function CurrentMods({
                     <Icon name="brand-steam" size={15} />
                     {t('mods.syncSteam')}
                   </Btn>
-                  <Btn
-                    size="sm"
-                    variant="ghost"
-                    aria-label={t('mods.refresh')}
+                  <IconButton
+                    icon="refresh"
+                    tooltipSide="top"
+                    label={t('mods.refresh')}
+                    busy={manualRefresh}
                     disabled={locked || manualRefresh}
                     onClick={() => {
                       setApplyError(null)
                       setManualRefresh(true)
                       setGeneration((n) => n + 1)
                     }}
-                  >
-                    <RefreshIcon size={15} busy={manualRefresh} />
-                  </Btn>
+                  />
                 </div>
               )}
             </div>

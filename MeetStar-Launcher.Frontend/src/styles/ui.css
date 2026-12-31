@@ -78,6 +78,10 @@
   border-color: transparent;
 }
 
+.btn-danger:disabled {
+  color: var(--ink-2);
+}
+
 .btn-sm {
   --btn-h: 26px;
   padding: 0 9px;

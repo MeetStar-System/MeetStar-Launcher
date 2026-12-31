@@ -1,5 +1,5 @@
+import IconButton from '../../components/ui/IconButton'
 import GamepadIcon from '../../components/GamepadIcon'
-import RefreshIcon from '../../components/ui/RefreshIcon'
 import Slider from '../../components/ui/Slider'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
@@ -841,10 +841,13 @@ export default function SettingsView(props: SettingsViewProps) {
                     {props.configPath && <p className="mono selectable">{props.configPath}</p>}
                   </div>
                   <div className="set-control">
-                    <Btn disabled={!props.desktop} onClick={props.onOpenFolder}>
-                      <Icon name="folder" size={15} />
-                      {t('settings.config.open')}
-                    </Btn>
+                    <IconButton
+                      icon="folder"
+                      tooltipSide="top"
+                      label={t('settings.config.open')}
+                      disabled={!props.desktop}
+                      onClick={props.onOpenFolder}
+                    />
                   </div>
                 </div>
                 <div className="set-row">
@@ -881,10 +884,16 @@ export default function SettingsView(props: SettingsViewProps) {
                     </span>
                   </div>
                   <div className="set-control set-actions">
-                    <Btn disabled={props.scanning || !props.desktop} onClick={props.onScan}>
-                      <RefreshIcon busy={props.scanning} size={13} />
-                      {props.scanning ? t('settings.library.scanning') : t('settings.library.scan')}
-                    </Btn>
+                    <IconButton
+                      icon="refresh"
+                      tooltipSide="top"
+                      label={
+                        props.scanning ? t('settings.library.scanning') : t('settings.library.scan')
+                      }
+                      busy={props.scanning}
+                      disabled={props.scanning || !props.desktop}
+                      onClick={props.onScan}
+                    />
                   </div>
                 </div>
 

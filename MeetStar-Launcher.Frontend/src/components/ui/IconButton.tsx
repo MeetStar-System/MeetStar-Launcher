@@ -1,4 +1,5 @@
 import type { MouseEventHandler } from 'react'
+import RefreshIcon from './RefreshIcon'
 import Icon from './Icon'
 import { Tooltip } from './Tooltip'
 import './IconButton.css'
@@ -9,6 +10,8 @@ export default function IconButton({
   icon,
   tooltip = label,
   disabled,
+  busy,
+  className,
   onClick,
   danger = false,
   tooltipSide = 'left',
@@ -17,6 +20,8 @@ export default function IconButton({
   icon: string
   tooltip?: string
   disabled?: boolean
+  busy?: boolean
+  className?: string
   onClick: MouseEventHandler<HTMLButtonElement>
   danger?: boolean
   tooltipSide?: 'left' | 'top'
@@ -26,11 +31,18 @@ export default function IconButton({
       <button
         type="button"
         aria-label={label}
-        className={danger ? 'icon-btn icon-action danger' : 'icon-btn icon-action'}
+        aria-busy={busy}
+        className={['icon-btn icon-action', danger && 'danger', className]
+          .filter(Boolean)
+          .join(' ')}
         disabled={disabled}
         onClick={onClick}
       >
-        <Icon name={icon} size={18} />
+        {icon === 'refresh' ? (
+          <RefreshIcon busy={busy} size={18} />
+        ) : (
+          <Icon name={icon} size={18} />
+        )}
       </button>
     </Tooltip>
   )

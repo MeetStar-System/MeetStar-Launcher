@@ -1,3 +1,4 @@
+import IconButton from '../../components/ui/IconButton'
 import { notify } from '../../components/ui/toast'
 import RefreshIcon from '../../components/ui/RefreshIcon'
 import Select from '../../components/ui/Select'
@@ -382,14 +383,14 @@ export default function SteamWorkshop({
         </Btn>
       )}
       {!idle && (
-        <Btn
+        <IconButton
+          icon="refresh"
+          tooltipSide="top"
+          label={t('mods.refresh')}
+          busy={manual === 'refresh'}
           disabled={!result && !failure}
-          variant="ghost"
-          aria-label={t('mods.refresh')}
           onClick={refresh}
-        >
-          <RefreshIcon busy={manual === 'refresh'} />
-        </Btn>
+        />
       )}
     </form>
   )

@@ -1,5 +1,5 @@
+import IconButton from '../../../components/ui/IconButton'
 import { notify } from '../../../components/ui/toast'
-import RefreshIcon from '../../../components/ui/RefreshIcon'
 /**
  * 运行日志查看面板。
  *
@@ -13,7 +13,6 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import { useLocale } from '../../../i18n/react'
 import { listLogFiles, logLevelOf, readLog, type ParsedLogLevel } from '../../../api/logs'
 import { onLogWritten } from '../../../api/bus'
-import Btn from '../../../components/ui/Btn'
 import Select from '../../../components/ui/Select'
 import Input from '../../../components/ui/Input'
 import { SkeletonGroup } from '../../../components/ui/Skeleton'
@@ -192,10 +191,14 @@ export default function LogView() {
             disabled={!isCurrentLog}
           />
         </div>
-        <Btn disabled={loading} onClick={refresh}>
-          <RefreshIcon busy={loading} size={14} />
-          {t('logView.refresh')}
-        </Btn>
+        <IconButton
+          icon="refresh"
+          tooltipSide="top"
+          label={t('logView.refresh')}
+          busy={loading}
+          disabled={loading}
+          onClick={refresh}
+        />
       </div>
 
       {!loading && truncated && <div className="log-truncated">{t('logView.truncated')}</div>}

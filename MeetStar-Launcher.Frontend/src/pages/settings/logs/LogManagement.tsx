@@ -1,5 +1,4 @@
 import { notify } from '../../../components/ui/toast'
-import RefreshIcon from '../../../components/ui/RefreshIcon'
 import { useState, useEffect, useCallback } from 'react'
 import { logInventory, deleteLogs, exportLog, openLogs, type LogInventory } from '../../../api/logs'
 import { useLocale } from '../../../i18n/react'
@@ -119,12 +118,22 @@ function Files({ desktop, days, onDays }: Props) {
           />
         </label>
 
-        <Btn disabled={busy} onClick={() => void run(openLogs)}>
-          <Icon name="folder" /> {t('logView.folder')}
-        </Btn>
-        <Btn disabled={busy} onClick={() => void run(() => refresh(true))}>
-          <RefreshIcon /> {t('logView.refresh')}
-        </Btn>
+        <div className="log-actions">
+          <IconButton
+            icon="folder"
+            tooltipSide="top"
+            label={t('logView.folder')}
+            disabled={busy}
+            onClick={() => void run(openLogs)}
+          />
+          <IconButton
+            icon="refresh"
+            tooltipSide="top"
+            label={t('logView.refresh')}
+            disabled={busy}
+            onClick={() => void run(() => refresh(true))}
+          />
+        </div>
       </div>
       <div className="log-toolbar">
         <span className="log-total">

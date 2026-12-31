@@ -1,3 +1,4 @@
+import IconButton from '../../components/ui/IconButton'
 import { notify } from '../../components/ui/toast'
 import RefreshIcon from '../../components/ui/RefreshIcon'
 import Select from '../../components/ui/Select'
@@ -1351,15 +1352,14 @@ export default function ModsView({
                 )}
               </div>
               <div className="mods-utilities">
-                <Btn
+                <IconButton
+                  icon="refresh"
+                  tooltipSide="top"
+                  label={t('mods.refresh')}
+                  busy={refreshing}
                   onClick={() => void refresh()}
                   disabled={locked}
-                  variant="ghost"
-                  title={t('mods.refresh')}
-                  aria-label={t('mods.refresh')}
-                >
-                  <RefreshIcon busy={refreshing} size={15} />
-                </Btn>
+                />
                 {data && (
                   <Btn
                     className="mods-add"
