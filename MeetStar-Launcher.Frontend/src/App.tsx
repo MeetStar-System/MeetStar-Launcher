@@ -1999,6 +1999,12 @@ export default function App() {
             <SkeletonGroup className="consent-rail" shapes={['circle', 'card', 'card', 'card']} />
             <main className="main">
               <div className="view-stage">
+                <div className="home-welcome">
+                  <SkeletonGroup shapes={['title', 'text']} />
+                </div>
+                <div className="home-quote">
+                  <SkeletonGroup shapes={['text']} />
+                </div>
                 <div className="startup-skeleton is-home">
                   <SkeletonGroup shapes={STARTUP_SHAPES.library} />
                 </div>

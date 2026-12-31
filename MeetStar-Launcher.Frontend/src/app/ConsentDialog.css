@@ -10,6 +10,8 @@
 }
 
 .consent-rail {
+  position: absolute;
+  inset: 0 auto 0 0;
   width: var(--sb-rail);
   padding: var(--sp-3);
 }
