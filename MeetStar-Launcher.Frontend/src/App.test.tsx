@@ -75,6 +75,7 @@ it('游戏设置独占主区，返回、切换游戏和移除条目均退出设�
   try {
     await act(async () => root.render(<App />))
     await click('.game-settings-btn')
+    await act(() => vi.dynamicImportSettled())
     expect(container.querySelector('.preferences-game')?.textContent).toBe('Hearts of Iron IV')
     expect(container.querySelector('.home')).toBeNull()
     expect(container.querySelector('.sidebar')).not.toBeNull()
@@ -200,6 +201,7 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     expect(container.querySelector('.backdrop-image')).not.toBeNull()
     expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('false')
     await click('.home-mods-actions .home-mods-btn:not(.game-settings-btn)')
+    await act(() => vi.dynamicImportSettled())
     expect(container.querySelector('.mods-current')).not.toBeNull()
     expect(container.querySelector('.mods-editor')).toBeNull()
     await click('.mods-manage')
@@ -223,6 +225,7 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
 
     confirmLeave.mockReturnValue(true)
     await click('.sb-settings-slot button:nth-child(2)')
+    await act(() => vi.dynamicImportSettled())
     expect(container.querySelector('.mods-editor')).toBeNull()
     expect(main.scrollTop).toBe(0)
     expect(
@@ -423,6 +426,7 @@ it('透明模式下设置、游戏库和任务中心底色跟随浓度滑杆，�
       expect(container.querySelector('.collection')).not.toBeNull()
       expect(veil.style.opacity).toBe(String(value / 100))
       await click('.sb-settings-slot button:nth-child(2)')
+      await act(() => vi.dynamicImportSettled())
       expect(container.querySelector('.task-center')).not.toBeNull()
       expect(veil.style.opacity).toBe(String(value / 100))
       await click('.sb-settings')

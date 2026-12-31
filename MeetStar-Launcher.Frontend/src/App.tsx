@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { avatarEmail } from './account/avatar'
 import { LocaleProvider, useLocale } from './i18n/react'
 import {
@@ -19,9 +28,7 @@ import { requiresStartupNotice } from './releaseChannel'
 import Sidebar from './components/Sidebar'
 import type { SidebarHandle } from './components/Sidebar'
 import LibraryView from './pages/library/LibraryView'
-import ActiveModsView from './pages/mods/ActiveModsView'
 import type { ModsViewHandle } from './pages/mods/ModsView'
-import DownloadsView from './pages/downloads/DownloadsView'
 import { loadModAdapters, modAdapter, type ModAdapter } from './api/mods'
 import SettingsView, {
   readSettingsSection,
@@ -31,7 +38,7 @@ import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
 import { Tooltip } from './components/ui/Tooltip'
-import GamePreferencesView, { type PreferencesHandle } from './pages/home/GamePreferencesView'
+import type { PreferencesHandle } from './pages/home/GamePreferencesView'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import RefreshIcon from './components/ui/RefreshIcon'
@@ -87,7 +94,6 @@ import {
 } from './i18n/home-copy'
 import { readSelectedGame, writeSelectedGame } from './games/selected-game'
 import { introFor } from './pages/home/game-intros'
-import { tipFor } from './pages/home/game-tips'
 import { toContentLocale } from './i18n/content-locale'
 import { errorCodeToKey, FALLBACK_ERROR_KEY } from './i18n/errorKeys'
 import { attachResizeJelly } from './app/resize-jelly'
@@ -123,6 +129,10 @@ const LAUNCH_KEY = 'meetstar.launches'
 const LEGACY_KEY = 'meetstar.last'
 const MAX_RECENT_GAMES = 5
 const MAX_CACHED_GAMES = 40
+
+const ActiveModsView = lazy(() => import('./pages/mods/ActiveModsView'))
+const DownloadsView = lazy(() => import('./pages/downloads/DownloadsView'))
+const GamePreferencesView = lazy(() => import('./pages/home/GamePreferencesView'))
 
 /** 启动期骨架按目标视图取形状：与各视图真实内容同构，数据到位后不跳版 */
 const STARTUP_SHAPES: Record<View, SkeletonShape[]> = {
@@ -720,9 +730,16 @@ function LauncherApp({
       setTipNth((n) => n + 1)
     }
   }, [selectedTipsName])
-  const homeTip = selectedTipsName
-    ? tipFor(selectedTipsName, tipNth, toContentLocale(locale))
-    : null
+  // 欢迎页不需要解析整份双语攻略。加载完成后按当前游戏和语言取词。
+  const [tips, setTips] = useState<typeof import('./pages/home/game-tips')>()
+  useEffect(() => {
+    if (!selectedTipsName || tips) return
+    void import('./pages/home/game-tips')
+      .then(setTips)
+      .catch((error) => console.warn('加载游戏小贴士失败', error))
+  }, [selectedTipsName, tips])
+  const homeTip =
+    selectedTipsName && tips ? tips.tipFor(selectedTipsName, tipNth, toContentLocale(locale)) : null
   const showHomeTip = isHome && homeTip !== null && !accountOpen
   const homeLayoutRef = useLayoutMotion(animatesGameLayout)
   useHomeEntrance(homeLayoutRef, startupReady && !startupBlocking && isHome, selectedTipsName)
@@ -1676,19 +1693,27 @@ function LauncherApp({
             )}
 
             {startupReady && displayedView === 'downloads' && (
-              <DownloadsView errorMessage={errorMessage} />
+              <Suspense
+                fallback={<SkeletonGroup shapes={STARTUP_SHAPES.downloads} aria-busy="true" />}
+              >
+                <DownloadsView errorMessage={errorMessage} />
+              </Suspense>
             )}
 
             {startupReady && displayedView === 'library' && preferencesName && selected && (
-              <GamePreferencesView
-                key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
-                ref={preferencesRef}
-                name={preferencesName}
-                developerMode={developerMode}
-                shared={sharedConfig}
-                running={running.includes(preferencesName)}
-                onBack={() => transitionMods(() => setPreferencesName(null))}
-              />
+              <Suspense
+                fallback={<SkeletonGroup shapes={STARTUP_SHAPES.settings} aria-busy="true" />}
+              >
+                <GamePreferencesView
+                  key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
+                  ref={preferencesRef}
+                  name={preferencesName}
+                  developerMode={developerMode}
+                  shared={sharedConfig}
+                  running={running.includes(preferencesName)}
+                  onBack={() => transitionMods(() => setPreferencesName(null))}
+                />
+              </Suspense>
             )}
 
             {startupReady && displayedView === 'library' && !preferencesName && (
@@ -1825,25 +1850,29 @@ function LauncherApp({
 
           {modsGameName !== null && modsGame && (
             <div className="mods-overlay">
-              <ActiveModsView
-                deepAnalysis={activeAdapter?.deepAnalysis === true}
-                missions={activeAdapter?.gameId === 'eu4'}
-                stellaris={activeAdapter?.gameId === 'stellaris'}
-                cities={activeAdapter?.gameId === 'cities_skylines'}
-                ref={modsRef}
-                onLaunchCurrent={() => void onLaunch(modsGame)}
-                onTasks={() => {
-                  setModsGameName(null)
-                  requestView('downloads')
-                }}
-                key={modsGame.name}
-                game={modsGame.name}
-                running={running.includes(modsGame.name)}
-                launching={launching !== null}
-                onBack={() => transitionMods(() => setModsGameName(null))}
-                onLaunch={(pack) => void onLaunch(modsGame, pack)}
-                errorMessage={(error) => errorMessage(error, { name: modsGame.name })}
-              />
+              <Suspense
+                fallback={<SkeletonGroup shapes={STARTUP_SHAPES.downloads} aria-busy="true" />}
+              >
+                <ActiveModsView
+                  deepAnalysis={activeAdapter?.deepAnalysis === true}
+                  missions={activeAdapter?.gameId === 'eu4'}
+                  stellaris={activeAdapter?.gameId === 'stellaris'}
+                  cities={activeAdapter?.gameId === 'cities_skylines'}
+                  ref={modsRef}
+                  onLaunchCurrent={() => void onLaunch(modsGame)}
+                  onTasks={() => {
+                    setModsGameName(null)
+                    requestView('downloads')
+                  }}
+                  key={modsGame.name}
+                  game={modsGame.name}
+                  running={running.includes(modsGame.name)}
+                  launching={launching !== null}
+                  onBack={() => transitionMods(() => setModsGameName(null))}
+                  onLaunch={(pack) => void onLaunch(modsGame, pack)}
+                  errorMessage={(error) => errorMessage(error, { name: modsGame.name })}
+                />
+              </Suspense>
             </div>
           )}
         </main>
