@@ -391,6 +391,10 @@ export default {
     remove: '从列表移除',
   },
   toast: {
+    region: '通知',
+    undo: '撤销',
+    undone: '已撤销',
+    changed: '条目已更改，无法撤销',
     tasksRefreshed: '任务刷新完成',
     modsRefreshed: '模组刷新完成',
     logsRefreshed: '日志刷新完成',

@@ -496,66 +496,6 @@
   background: var(--line);
 }
 
-/* 提示条 */
-.snackbar-host {
-  position: fixed;
-  z-index: 80;
-  left: 50%;
-  bottom: 44px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-2);
-  pointer-events: none;
-}
-
-.snackbar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  max-width: 460px;
-  padding: 9px 10px 9px 14px;
-  border-radius: var(--r-panel);
-  border: 1px solid var(--line-strong);
-  background-color: var(--pop-fill);
-  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
-  box-shadow: var(--shadow-pop);
-  color: var(--ink);
-  font-size: var(--fs-sm);
-  pointer-events: auto;
-  cursor: default;
-}
-
-/* 可关闭条目：整条可点，悬停给反馈；入场与出场由 GSAP 编排（ToastHost.tsx） */
-.snackbar.dismissible {
-  cursor: pointer;
-}
-
-.snackbar.dismissible:hover {
-  border-color: var(--ink-3);
-}
-
-.snackbar-message {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.snackbar-action {
-  flex: none;
-  color: var(--accent-text);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: var(--r-control);
-}
-
-.snackbar-action:hover {
-  background: var(--accent-soft);
-}
-
 /* 开关 */
 /* 所有使用者（radix Root 与 AccountView 手写）渲染为 <button class="switch">。
    此前 .switch::after 还画过一个圆点，radix Root 会同时命中两组规则：

@@ -40,6 +40,11 @@ function applySpeed(next: MotionSpeed): void {
   const tokens = [
     '--stagger',
     ...[
+      'toast',
+      'toast-exit',
+      'toast-mark',
+      'toast-draw',
+      'toast-delay',
       'press',
       'fast',
       'base',
@@ -86,6 +91,11 @@ export function setMotionSpeed(next: MotionSpeed): void {
 export function durations(): Record<string, number> {
   if (cachedDuration) return cachedDuration
   const fallback: Record<string, number> = {
+    toast: 620,
+    'toast-exit': 260,
+    'toast-mark': 500,
+    'toast-draw': 400,
+    'toast-delay': 220,
     press: 80,
     fast: 110,
     base: 170,
@@ -100,6 +110,11 @@ export function durations(): Record<string, number> {
     const read = (name: string): number =>
       durationMs(style.getPropertyValue(`--dur-${name}`), fallback[name] ?? 170)
     cachedDuration = {
+      toast: read('toast'),
+      'toast-exit': read('toast-exit'),
+      'toast-mark': read('toast-mark'),
+      'toast-draw': read('toast-draw'),
+      'toast-delay': read('toast-delay'),
       press: read('press'),
       fast: read('fast'),
       base: read('base'),
@@ -456,11 +471,10 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
       from: { opacity: 0, scaleX: 0.76, scaleY: 0.4 },
       ease: easeOf('--ease-swift'),
     },
-    // 原 snackbar-in：从下方 8px 浮起，170ms
     toast: {
-      from: { opacity: 0, y: 8 },
-      duration: duration.base,
-      ease: easeOf('--ease-out'),
+      from: { opacity: 0, y: 84, scale: 0.9 },
+      duration: duration.toast,
+      ease: easeOf('--ease-toast'),
     },
     // 原 scrim-in / fade-in：只淡入，110ms
     scrim: {
@@ -620,8 +634,45 @@ export function playEnter(
   })
 }
 
-/** 遮罩只淡出，其他浮层淡出时下移。 */
-type ExitVariant = 'drawer' | 'fade' | 'rise' | 'pop' | 'dialog' | 'menu'
+/** 状态标记独立描边，卸载时还原行内样式。 */
+export function playToastMark(mark: HTMLElement): () => void {
+  const path = mark.querySelector('path')
+  if (!path || prefersReducedMotion()) return () => {}
+  const d = durations()
+  const pop = gsap.from(mark, {
+    scale: 0.3,
+    duration: seconds(d['toast-mark']),
+    delay: seconds(d.press),
+    ease: easeOf('--ease-toast-mark'),
+    clearProps: 'transform',
+  })
+  const draw = gsap.from(path, {
+    strokeDashoffset: 1,
+    duration: seconds(d['toast-draw']),
+    delay: seconds(d['toast-delay']),
+    ease: easeOf('--ease'),
+    clearProps: 'strokeDashoffset',
+  })
+  return () => {
+    pop.revert()
+    draw.revert()
+  }
+}
+
+/** 阅读时间独立于界面倍速。 */
+export function toastCountdown(
+  bar: HTMLElement,
+  remaining: number,
+  total: number,
+): Animation | undefined {
+  if (prefersReducedMotion() || !bar.animate || !total) return
+  return bar.animate([{ transform: `scaleX(${remaining / total})` }, { transform: 'scaleX(0)' }], {
+    duration: remaining,
+    fill: 'forwards',
+  })
+}
+
+type ExitVariant = 'toast' | 'drawer' | 'fade' | 'rise' | 'pop' | 'dialog' | 'menu'
 
 /**
  * 出场补间：把元素补到目标态，onComplete 交给调用方卸载。
@@ -630,9 +681,24 @@ type ExitVariant = 'drawer' | 'fade' | 'rise' | 'pop' | 'dialog' | 'menu'
 export function playExit(
   el: HTMLElement,
   variant: ExitVariant | DialogMorph | HorizontalMotion | 'disclosure' = 'pop',
-  options: { onDone?: () => void; offsetY?: number; direction?: number } = {},
+  options: { onDone?: () => void; offsetY?: number; direction?: number; velocity?: number } = {},
 ): gsap.core.Tween {
   const duration = durations()
+  if (variant === 'toast') {
+    const direction = options.direction ?? 0
+    const speed = Math.max(1.2, Math.abs(options.velocity ?? 0))
+    const ms = direction
+      ? Math.min(320, Math.max(160, 380 / speed)) / (Number(motionSpeed()) || 1)
+      : duration['toast-exit']
+    return gsap.to(el, {
+      ...(direction ? { x: direction * 380, rotation: direction * 6 } : { y: 14, scale: 0.94 }),
+      opacity: 0,
+      duration: seconds(ms),
+      ease: easeOf(direction ? '--ease-toast-swipe' : '--ease-toast-out'),
+      overwrite: 'auto',
+      onComplete: options.onDone,
+    })
+  }
   if (typeof variant === 'object') return morphDialog(el, variant.origin, false, options.onDone)
   if (variant === 'newsCover')
     return dealNewsCover(el, false, options.direction ?? 1, options.onDone)

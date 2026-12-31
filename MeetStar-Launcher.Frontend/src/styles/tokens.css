@@ -61,6 +61,15 @@
 
   /* 动效：press 是按下反馈，fast 是状态切换，base 是层级切换，
      drawer 是浮层滑入（更长、先慢后极慢落地，带轻微弹簧） */
+  --dur-toast: 620ms;
+  --dur-toast-exit: 260ms;
+  --dur-toast-mark: 500ms;
+  --dur-toast-draw: 400ms;
+  --dur-toast-delay: 220ms;
+  --ease-toast: cubic-bezier(0.3, 1.42, 0.52, 1);
+  --ease-toast-mark: cubic-bezier(0.34, 1.7, 0.5, 1);
+  --ease-toast-out: cubic-bezier(0.4, 0, 0.6, 1);
+  --ease-toast-swipe: cubic-bezier(0.2, 0.7, 0.3, 1);
   --dur-press: 80ms;
   --dur-fast: 110ms;
   --dur-base: 170ms;

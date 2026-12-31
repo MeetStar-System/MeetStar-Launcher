@@ -316,7 +316,7 @@ function LauncherApp({
     )
       return
     startupNoticeShown.current = true
-    notify(startupNotice, { dismissible: true })
+    notify(startupNotice, { dismissible: true, tone: 'info' })
   }, [startupBlocking, startupNotice])
   const [pluginOpenRequests, setPluginOpenRequests] = useState(0)
   const handledPluginOpen = useRef(0)
@@ -966,7 +966,7 @@ function LauncherApp({
               : t('toast.importedMany').replace('{count}', String(fresh.length)),
           )
         } else if (notifyWhenNone) {
-          notify(t('toast.noNewGames'))
+          notify(t('toast.noNewGames'), { tone: 'info' })
         }
       } catch (error) {
         notify(errorMessage(error), { dismissible: true })
@@ -1306,7 +1306,39 @@ function LauncherApp({
       })
       onSelect(app.name)
       setDialogVisible(false)
-      notify(t('toast.saved'))
+      // 更换执行文件会重置独立游戏配置，不能通过条目表单完整恢复。
+      const previous = editing
+      const matchesOptions = (entry: LauncherApp) =>
+        (entry.arguments ?? null) === (app.arguments ?? null) &&
+        (entry.workingDirectory ?? null) === (app.workingDirectory ?? null) &&
+        (entry.iconPath ?? null) === (app.iconPath ?? null)
+      const reversible =
+        previous &&
+        previous.name === app.name &&
+        previous.executablePath === app.executablePath &&
+        !matchesOptions(previous)
+      notify(t('toast.saved'), {
+        undo: reversible
+          ? async () => {
+              const latest = (await loadApps()).find((entry) => entry.name === app.name)
+              if (
+                !latest ||
+                latest.executablePath !== app.executablePath ||
+                !matchesOptions(latest)
+              ) {
+                throw new Error(t('toast.changed'))
+              }
+              try {
+                await saveApp(previous, app.name)
+              } catch (error) {
+                throw new Error(errorMessage(error, { name: app.name }), { cause: error })
+              }
+              setApps((current) =>
+                current.map((entry) => (entry.name === app.name ? previous : entry)),
+              )
+            }
+          : undefined,
+      })
     } catch (error) {
       notify(errorMessage(error, { name: app.name }), { dismissible: true })
     } finally {
@@ -1483,11 +1515,11 @@ function LauncherApp({
 
   async function onBackgroundFile(file: File) {
     if (file.type && !file.type.startsWith('image/')) {
-      notify(t('settings.background.invalid'))
+      notify(t('settings.background.invalid'), { tone: 'error' })
       return
     }
     if (file.size > MAX_WALLPAPER_BYTES) {
-      notify(t('settings.background.tooLarge'))
+      notify(t('settings.background.tooLarge'), { tone: 'error' })
       return
     }
     try {
@@ -1496,7 +1528,7 @@ function LauncherApp({
       setBackground({ ...background, kind: 'image' })
     } catch (error) {
       console.warn('保存自定义背景失败', error)
-      notify(t('settings.background.saveFailed'))
+      notify(t('settings.background.saveFailed'), { tone: 'error' })
     }
   }
 
@@ -1964,7 +1996,7 @@ function LauncherApp({
         />
       )}
 
-      <ToastHost />
+      {!startupBlocking && <ToastHost />}
     </div>
   )
 }

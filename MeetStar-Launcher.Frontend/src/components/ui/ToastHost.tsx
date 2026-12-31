@@ -1,71 +1,283 @@
-import { useEffect, useRef } from 'react'
+// Lucian UX/UI Prompt #435 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#435
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { createPortal } from 'react-dom'
+import { useLocale } from '../../i18n/react'
+import {
+  playEnter,
+  playExit,
+  playToastMark,
+  toastCountdown,
+  prefersReducedMotion,
+} from '../../motion'
 import { useToasts, dismiss, purge, type ToastItem } from './toast'
-import { playEnter, playExit } from '../../motion'
+import Btn from './Btn'
+import IconButton from './IconButton'
+import './ToastHost.css'
 
-/**
- * 提示条容器：渲染当前队列；条目点击可关闭（dismissible 时）。
- * 样式沿用 ui.css 的 .snackbar-host / .snackbar 系列。
- *
- * 入出场都由 motion.ts 统一编排：
- * - 条目首次挂载播入场（原 snackbar-in 关键帧），每条只播一次；
- * - leaving 标记触发出场补间，补间结束才 purge 移除，避免条目硬切。
- */
+/** 全局通知栈。鼠标和键盘焦点均离开后才恢复计时。 */
 export default function ToastHost() {
-  const toasts = useToasts()
-  const itemRefs = useRef(new Map<number, HTMLDivElement>())
-  // 已播过入场的 id：同一条目因列表增删重渲染时不再重播
-  const enteredRef = useRef(new Set<number>())
-  // 已开始出场的 id：队列在出场期间继续变化会重跑 effect，不拦会重复播补间
-  const exitingRef = useRef(new Set<number>())
+  const items = useToasts()
+  // 主窗口有独立层叠上下文，通知与弹窗挂在同一层以显示提交错误。
+  return items.length ? createPortal(<ToastStack items={items} />, document.body) : null
+}
 
-  // 入场：本轮新增且尚未播过的条目
-  useEffect(() => {
-    for (const item of toasts) {
-      if (item.leaving || enteredRef.current.has(item.id)) continue
-      const el = itemRefs.current.get(item.id)
-      if (!el) continue
-      enteredRef.current.add(item.id)
-      playEnter(el, 'toast')
-    }
-  })
+function ToastStack({ items }: { items: ToastItem[] }) {
+  const { t } = useLocale()
+  const host = useRef<HTMLElement>(null)
+  const [hover, setHover] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const expanded = hover || focused
+  const leave = useRef<number>(0)
+  useEffect(() => () => clearTimeout(leave.current), [])
 
-  // 出场：leaving 条目播完补间再 purge；ref 缺失（已卸载）时直接移除
-  useEffect(() => {
-    for (const item of toasts) {
-      if (!item.leaving) continue
-      if (exitingRef.current.has(item.id)) continue
-      const el = itemRefs.current.get(item.id)
-      if (!el) {
-        purge(item.id)
-        continue
-      }
-      exitingRef.current.add(item.id)
-      playExit(el, 'rise', {
-        onDone: () => {
-          enteredRef.current.delete(item.id)
-          exitingRef.current.delete(item.id)
-          purge(item.id)
-        },
+  useLayoutEffect(() => {
+    const el = host.current!
+    const cards = Array.from(el.children) as HTMLElement[]
+    // 被队列挤出的焦点元素卸载时，浏览器可能不派发 blur。
+    if (focused && document.activeElement === document.body) {
+      el.querySelector<HTMLButtonElement>('.toast-layer:not([inert]) .toast-close')?.focus({
+        preventScroll: true,
       })
     }
-  }, [toasts])
+    // 实际文字可能换行，按每张卡高度展开，间隙也属于悬停区域。
+    function layout() {
+      const front = cards.find((card) => !card.hasAttribute('inert'))
+      let height = 0
+      let depth = 0
+      for (const card of cards) {
+        if (card.hasAttribute('inert')) continue
+        const lift = expanded
+          ? height
+          : depth * 11 + (front?.offsetHeight ?? 0) - card.offsetHeight * (1 - depth * 0.055)
+        card.style.setProperty('--lift', -lift + 'px')
+        card.style.setProperty('--scale', String(expanded ? 1 : 1 - depth * 0.055))
+        card.classList.toggle('is-back', !expanded && depth > 0)
+        card.style.zIndex = String(3 - depth)
+        height += card.offsetHeight + 8
+        depth++
+      }
+      const size = expanded ? height - 8 : (front?.offsetHeight ?? 0) + (depth - 1) * 11
+      el.style.height = Math.max(0, size) + 'px'
+    }
+    layout()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(layout)
+    cards.forEach((card) => observer.observe(card))
+    return () => observer.disconnect()
+  }, [items, expanded, focused])
 
   return (
-    <div className="snackbar-host">
-      {toasts.map((item: ToastItem) => (
-        <div
-          key={item.id}
-          ref={(el) => {
-            if (el) itemRefs.current.set(item.id, el)
-            else itemRefs.current.delete(item.id)
+    <section
+      ref={host}
+      className="toast-stack"
+      aria-label={t('toast.region')}
+      onMouseDown={(event) => {
+        if (document.activeElement?.closest('[role="dialog"]')) event.preventDefault()
+      }}
+      onPointerEnter={() => {
+        clearTimeout(leave.current)
+        setHover(true)
+      }}
+      onPointerLeave={() => {
+        leave.current = window.setTimeout(() => setHover(false), 120)
+      }}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
+      }}
+    >
+      {items
+        .slice()
+        .reverse()
+        .map((item) => (
+          <ToastCard key={item.id} item={item} paused={expanded} />
+        ))}
+    </section>
+  )
+}
+
+const marks = {
+  success: 'm6 12.5 4 4 8-9',
+  error: 'M12 5v9m0 4v.2',
+  info: 'M12 6v.2m0 5V18',
+  undone: 'M9 14 4.5 9.5 9 5 M4.5 9.5h9a5.5 5.5 0 0 1 0 11H11',
+}
+
+function ToastCard({ item, paused }: { item: ToastItem; paused: boolean }) {
+  const { t } = useLocale()
+  const card = useRef<HTMLDivElement>(null)
+  const mark = useRef<HTMLSpanElement>(null)
+  const bar = useRef<HTMLSpanElement>(null)
+  const swipe = useRef({ direction: 0, velocity: 0 })
+  const drag = useRef<{ id: number; start: number; x: number; time: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ message: string; tone: 'undone' | 'error' }>()
+  const tone = result?.tone ?? item.tone
+  const duration = result ? (tone === 'undone' ? 2000 : 6000) : item.duration
+  const remaining = useRef(duration)
+  const message = result?.message ?? item.message
+
+  useLayoutEffect(() => {
+    const el = card.current!
+    if (item.leaving) {
+      if (prefersReducedMotion()) {
+        purge(item.id)
+        return
+      }
+      const exit = playExit(el, 'toast', { ...swipe.current, onDone: () => purge(item.id) })
+      return () => {
+        exit.kill()
+      }
+    }
+    const enter = playEnter(el, 'toast')
+    return () => {
+      enter.kill()
+    }
+  }, [item.id, item.leaving])
+
+  useLayoutEffect(() => playToastMark(mark.current!), [tone])
+
+  useEffect(() => {
+    remaining.current = duration
+  }, [duration, result])
+  useEffect(() => {
+    if (item.leaving || busy) return
+    const left = remaining.current
+    const animation = toastCountdown(bar.current!, left, duration)
+    if (paused) {
+      animation?.pause()
+      return () => animation?.cancel()
+    }
+    const started = performance.now()
+    const timer = window.setTimeout(() => dismiss(item.id), left)
+    return () => {
+      clearTimeout(timer)
+      animation?.cancel()
+      remaining.current = Math.max(0, left - (performance.now() - started))
+    }
+  }, [paused, item.id, item.leaving, busy, duration, result])
+
+  async function undo(keyboard: boolean) {
+    if (!item.undo || busy || result) return
+    // 禁用撤销按钮前安置键盘焦点，异步完成后保留用户当前的输入位置。
+    if (keyboard && card.current?.contains(document.activeElement)) {
+      card.current.querySelector<HTMLButtonElement>('.toast-close')?.focus({ preventScroll: true })
+    }
+    setBusy(true)
+    try {
+      await item.undo()
+      setResult({ message: t('toast.undone'), tone: 'undone' })
+    } catch (error) {
+      setResult({
+        message: error instanceof Error ? error.message : t('error.actionFailed'),
+        tone: 'error',
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function start(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button'))
+      return
+    drag.current = {
+      id: event.pointerId,
+      start: event.clientX,
+      x: event.clientX,
+      time: event.timeStamp,
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const point = drag.current
+    if (!point || event.pointerId !== point.id) return
+    const dx = event.clientX - point.start
+    if (event.timeStamp - point.time > 70) {
+      point.x = event.clientX
+      point.time = event.timeStamp
+    }
+    const el = event.currentTarget
+    el.classList.add('dragging')
+    el.style.translate = dx + 'px'
+    el.style.opacity = String(Math.max(0.35, 1 - Math.abs(dx) / 320))
+  }
+
+  function end(event: PointerEvent<HTMLDivElement>) {
+    const point = drag.current
+    if (!point || event.pointerId !== point.id) return
+    drag.current = null
+    const dx = event.clientX - point.start
+    const velocity = (event.clientX - point.x) / Math.max(1, event.timeStamp - point.time)
+    const el = event.currentTarget
+    if (
+      event.type === 'pointerup' &&
+      (Math.abs(dx) > 80 || (Math.abs(dx) > 8 && Math.abs(velocity) > 0.6))
+    ) {
+      swipe.current = { direction: Math.sign(Math.abs(velocity) > 0.6 ? velocity : dx), velocity }
+      dismiss(item.id)
+      return
+    }
+    el.classList.remove('dragging')
+    el.style.translate = ''
+    el.style.opacity = ''
+    if (event.type === 'pointerup' && item.dismissible && Math.abs(dx) < 4) dismiss(item.id)
+  }
+
+  return (
+    <div className="toast-layer" inert={item.leaving}>
+      <div
+        ref={card}
+        className="toast-card"
+        data-tone={tone}
+        onPointerDown={start}
+        onPointerMove={move}
+        onPointerUp={end}
+        onPointerCancel={end}
+        onLostPointerCapture={end}
+      >
+        <span ref={mark} className="toast-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path key={tone} pathLength="1" strokeDasharray="1" d={marks[tone]} />
+          </svg>
+        </span>
+        <span className="toast-copy" role="status" aria-atomic="true" title={message}>
+          {message}
+        </span>
+        {item.undo && !result && (
+          <Btn
+            size="sm"
+            disabled={busy}
+            aria-busy={busy}
+            onClick={(event) => {
+              if (event.detail) event.currentTarget.blur()
+              void undo(event.detail === 0)
+            }}
+          >
+            {t('toast.undo')}
+          </Btn>
+        )}
+        <IconButton
+          className="toast-close"
+          icon="x"
+          label={t('common.close')}
+          onClick={(event) => {
+            if (event.detail === 0) {
+              const stack = event.currentTarget.closest('.toast-stack')
+              const next = Array.from(
+                stack?.querySelectorAll<HTMLButtonElement>(
+                  '.toast-layer:not([inert]) .toast-close',
+                ) ?? [],
+              ).find((button) => button !== event.currentTarget)
+              next?.focus({ preventScroll: true })
+            } else event.currentTarget.blur()
+            dismiss(item.id)
           }}
-          className={`snackbar${item.dismissible ? ' dismissible' : ''}`}
-          onClick={item.dismissible && !item.leaving ? () => dismiss(item.id) : undefined}
-          role={item.dismissible ? 'button' : undefined}
-        >
-          {item.message}
-        </div>
-      ))}
+        />
+        <span className="toast-time" aria-hidden="true">
+          <span ref={bar} />
+        </span>
+      </div>
     </div>
   )
 }

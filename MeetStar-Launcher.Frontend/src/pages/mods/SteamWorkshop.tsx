@@ -140,6 +140,7 @@ export default function SteamWorkshop({
             ? 'toast.workshopConnected'
             : 'toast.workshopRefreshed',
       ),
+      { tone: success ? 'success' : 'error' },
     )
   })
   const [failure, setFailure] = useState('')

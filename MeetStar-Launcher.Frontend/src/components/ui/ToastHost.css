@@ -1,0 +1,133 @@
+.toast-stack {
+  position: fixed;
+  z-index: 80;
+  inset-inline: 0;
+  margin-inline: auto;
+  bottom: min(44px, 6vh);
+  width: min(340px, calc(100vw - 32px));
+  pointer-events: auto;
+}
+
+.toast-layer {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  transform-origin: center bottom;
+  transform: translateY(var(--lift)) scale(var(--scale));
+  transition: transform var(--dur-toast) var(--ease-toast);
+}
+
+.toast-layer.is-back {
+  /* 长消息折叠时只露出顶部，避免背面的卡片越过前景卡片底边。 */
+  clip-path: inset(-18px -18px calc(100% - 38px) -18px);
+}
+
+.toast-layer[inert] {
+  pointer-events: none;
+}
+
+.toast-card {
+  --status: var(--success);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 8px 10px 14px;
+  min-height: 56px;
+  border-radius: 16px;
+  corner-shape: round;
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    var(--shadow-pop),
+    var(--shadow-card);
+  color: var(--ink);
+  transform-origin: center bottom;
+  transition: translate var(--dur-toast) var(--ease-toast);
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+
+.toast-card.dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.toast-card[data-tone='error'] {
+  --status: var(--danger);
+}
+.toast-card[data-tone='info'] {
+  --status: var(--accent-text);
+}
+.toast-card[data-tone='undone'] {
+  --status: var(--ink-2);
+}
+
+.toast-card > * {
+  transition: opacity var(--dur-enter) var(--ease-out);
+}
+
+.toast-layer.is-back .toast-card > * {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toast-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--status);
+  color: var(--raised);
+}
+
+.toast-mark svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toast-copy {
+  flex: 1;
+  min-width: 0;
+  max-height: max(2.8em, calc(28vh - 24px));
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+.toast-time {
+  position: absolute;
+  inset: auto 16px 0;
+  height: 2px;
+  border-radius: var(--r-track);
+  overflow: hidden;
+}
+
+.toast-time span {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--status);
+  opacity: 0.75;
+}
+
+html[data-motion-off] .toast-time {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-time {
+    display: none;
+  }
+}

@@ -452,7 +452,7 @@ export default function AccountView({
         setSignedIn(false)
         dropAccountData()
         clearAccountCache()
-        notify(t('account.errors.sessionExpired'))
+        notify(t('account.errors.sessionExpired'), { tone: 'error' })
         return
       }
       throw error

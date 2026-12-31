@@ -11,6 +11,9 @@ export interface ToastItem {
   id: number
   message: string
   dismissible: boolean
+  duration: number
+  tone: 'success' | 'error' | 'info'
+  undo?: () => Promise<void>
   /** 出场补间进行中：Host 据此播放离场并禁点 */
   leaving?: boolean
 }
@@ -31,6 +34,7 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
+/** 订阅当前通知队列，按加入顺序返回。 */
 export function useToasts(): ToastItem[] {
   return useSyncExternalStore(
     subscribe,
@@ -39,21 +43,24 @@ export function useToasts(): ToastItem[] {
   )
 }
 
+/** 挂载后开始计时。撤销失败时回调抛出错误，界面保留失败提示。 */
 export function notify(
   message: string,
-  options: { duration?: number; dismissible?: boolean } = {},
+  options: Partial<Pick<ToastItem, 'duration' | 'dismissible' | 'tone' | 'undo'>> = {},
 ): number {
   const id = (seq += 1)
   const item: ToastItem = {
     id,
     message,
     dismissible: options.dismissible ?? false,
+    duration: options.duration ?? (options.dismissible ? 6000 : 4500),
+    tone: options.tone ?? (options.dismissible ? 'error' : 'success'),
+    undo: options.undo,
   }
 
   toasts = [...toasts, item].slice(-3)
   emit()
 
-  window.setTimeout(() => dismiss(id), options.duration ?? (item.dismissible ? 6000 : 2600))
   return id
 }
 

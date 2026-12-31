@@ -408,6 +408,10 @@ export default {
     remove: 'Remove from list',
   },
   toast: {
+    region: 'Notifications',
+    undo: 'Undo',
+    undone: 'Undone',
+    changed: 'The entry changed. Undo is unavailable.',
     tasksRefreshed: 'Tasks refreshed',
     modsRefreshed: 'Mods refreshed',
     logsRefreshed: 'Logs refreshed',
