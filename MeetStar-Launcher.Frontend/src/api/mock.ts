@@ -691,9 +691,30 @@ export const mockHandlers: Record<string, (params: Record<string, unknown> | nul
     isCustom: false,
     files:
       params?.name === 'Hearts of Iron IV'
-        ? [{ name: 'campaign.hoi4', revision: 'demo-1', modifiedAt: Date.now(), bytes: 34720000 }]
+        ? [
+            {
+              name: 'campaign.hoi4',
+              saveType: 'manual',
+              revision: 'demo-1',
+              modifiedAt: Date.now(),
+              bytes: 34720000,
+            },
+          ]
         : [],
     backups: [],
+    cloudStatus: 'ready',
+    cloud:
+      params?.name === 'Hearts of Iron IV'
+        ? [
+            {
+              name: 'autosave.hoi4',
+              revision: 'cloud-1',
+              modifiedAt: Date.now(),
+              bytes: 16500000,
+              saveType: 'auto',
+            },
+          ]
+        : [],
   }),
   game_resume_target: (params) =>
     params?.name === 'Hearts of Iron IV'

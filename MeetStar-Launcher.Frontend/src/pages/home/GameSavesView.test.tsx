@@ -48,7 +48,7 @@ it('uses the visible file revision for backup and restore and respects a running
     await click('li:nth-child(2) button')
     expect(host.querySelector('article')?.textContent).toContain('GER')
     expect(button('article > button')).toBeNull()
-    await click('article button:last-child')
+    await click('article > .saves-filter:last-child button:last-child')
     expect(gameSaves).toHaveBeenCalledWith('HOI4', {
       kind: 'backup',
       file: second.name,
@@ -56,9 +56,9 @@ it('uses the visible file revision for backup and restore and respects a running
     })
     await click('.saves-toolbar [value="backups"]')
     await render(true)
-    expect(button('article button:last-child').disabled).toBe(true)
+    expect(button('article > .saves-filter:last-child button:last-child').disabled).toBe(true)
     await render(false)
-    await click('article button:last-child')
+    await click('article > .saves-filter:last-child button:last-child')
     expect(gameSaves).toHaveBeenCalledWith('HOI4', {
       kind: 'restore',
       file: second.name,

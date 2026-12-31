@@ -28,7 +28,27 @@ pub(crate) enum Action {
         file: String,
         revision: String,
     },
+    Rename {
+        file: String,
+        revision: String,
+        stem: String,
+    },
+    Duplicate {
+        file: String,
+        revision: String,
+        stem: String,
+    },
+    Delete {
+        file: String,
+        revision: String,
+    },
+    CopyCloud {
+        file: String,
+        revision: String,
+    },
     Export {
+        #[serde(default)]
+        cloud: bool,
         file: String,
         revision: String,
         backup: bool,
@@ -98,7 +118,36 @@ pub(crate) async fn game_saves(
             else {
                 return Ok(None);
             };
+            let rename = matches!(action, Action::Rename { .. });
             match action {
+                Action::Rename {
+                    file,
+                    revision,
+                    stem,
+                }
+                | Action::Duplicate {
+                    file,
+                    revision,
+                    stem,
+                } => {
+                    ensure_stopped(&executable_path)?;
+                    folders.edit_local(&file, &revision, &stem, rename)?;
+                }
+                Action::Delete { file, revision } => {
+                    ensure_stopped(&executable_path)?;
+                    folders.delete_local(&file, &revision)?;
+                }
+                Action::CopyCloud { file, revision } => {
+                    ensure_stopped(&executable_path)?;
+                    let path = folders.cloud_source(&file, &revision)?;
+                    let root = if file.contains('/') {
+                        path.parent().and_then(Path::parent)
+                    } else {
+                        path.parent()
+                    }
+                    .ok_or_else(|| save_io("云缓存路径无效"))?;
+                    folders.copy(&path, Destination::Cloud(root))?;
+                }
                 Action::List | Action::Details => {}
                 Action::Open => {
                     return crate::domain::mods::open_directory(&folders.directory)
@@ -126,8 +175,13 @@ pub(crate) async fn game_saves(
                     file,
                     revision,
                     backup,
+                    cloud,
                 } => {
-                    let path = folders.checked(backup, &file, &revision)?;
+                    let path = if cloud {
+                        folders.cloud_source(&file, &revision)?
+                    } else {
+                        folders.checked(backup, &file, &revision)?
+                    };
                     if let Some(destination) = chosen {
                         folders.copy(&path, Destination::Export(Path::new(&destination)))?;
                     }

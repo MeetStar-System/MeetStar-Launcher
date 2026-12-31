@@ -5,6 +5,7 @@ export interface SaveFile {
   revision: string
   modifiedAt: number
   bytes: number
+  saveType?: 'auto' | 'manual' | 'unknown'
   country?: string
   date?: string
   version?: string
@@ -15,6 +16,8 @@ export interface SaveLibrary {
   isCustom: boolean
   files: SaveFile[]
   backups: SaveFile[]
+  cloud?: SaveFile[]
+  cloudStatus?: 'ready' | 'unknown' | 'error'
 }
 
 export interface ResumeSave {
@@ -31,8 +34,9 @@ export function gameResumeTarget(name: string): Promise<ResumeSave | null> {
 
 type Action =
   | { kind: 'list' | 'details' | 'open' | 'chooseDirectory' | 'resetDirectory' | 'import' }
-  | { kind: 'backup' | 'restore'; file: string; revision: string }
-  | { kind: 'export'; file: string; revision: string; backup: boolean }
+  | { kind: 'backup' | 'restore' | 'delete' | 'copyCloud'; file: string; revision: string }
+  | { kind: 'rename' | 'duplicate'; file: string; revision: string; stem: string }
+  | { kind: 'export'; cloud?: boolean; file: string; revision: string; backup: boolean }
 
 /** 读取或操作游戏的存档库。原生对话框取消时返回空值。 */
 export function gameSaves(name: string, action: Action): Promise<SaveLibrary | null> {

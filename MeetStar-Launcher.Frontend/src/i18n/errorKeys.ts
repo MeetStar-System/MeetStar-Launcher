@@ -28,6 +28,7 @@ const CODE_TO_KEY: Record<string, string> = {
   [IpcErrorCode.GAME_SETTINGS_ARGUMENT]: 'error.gameSettingsArgument',
   [IpcErrorCode.GAME_SETTINGS_IO]: 'error.gameSettingsIo',
   [IpcErrorCode.GAME_SETTINGS_INVALID]: 'error.gameSettingsInvalid',
+  [IpcErrorCode.SAVE_EXISTS]: 'saves.exists',
   [IpcErrorCode.SAVE_IO]: 'error.saveIo',
   [IpcErrorCode.SAVE_CHANGED]: 'error.saveChanged',
   [IpcErrorCode.GAME_SETTINGS_CHANGED]: 'error.gameSettingsChanged',

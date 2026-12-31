@@ -292,22 +292,10 @@ pub(super) fn cached_subscriptions(app_id: u32) -> Result<Option<Vec<String>>, S
     let _ = app_id;
     #[cfg(target_os = "windows")]
     {
-        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
-        let Some(root) = crate::domain::steam::read_steam_path() else {
+        let Some(user_dir) = active_user_dir().map_err(|e| format!("MOD_IO: {e}"))? else {
             return Ok(None);
         };
-        let user = RegKey::predef(HKEY_CURRENT_USER)
-            .open_subkey(r"Software\Valve\Steam\ActiveProcess")
-            .and_then(|key| key.get_value::<u32, _>("ActiveUser"));
-        let user = match user {
-            Ok(0) => return Ok(None),
-            Ok(id) => id,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(format!("MOD_IO: {e}")),
-        };
-        let path = root
-            .join("userdata")
-            .join(user.to_string())
+        let path = user_dir
             .join("ugc")
             .join(format!("{app_id}_subscriptions.vdf"));
         let file = match std::fs::File::open(path) {
@@ -434,4 +422,27 @@ fn workshop_history_survives_removal_and_keeps_known_names() {
     std::fs::write(&path, b"broken").unwrap();
     assert!(save_name(&path, "99", None).is_err());
     assert_eq!(std::fs::read(&path).unwrap(), b"broken");
+}
+
+/// 当前登录账户的缓存根目录。无活动账户时返回 None，注册表读取失败由调用方提示。
+pub(crate) fn active_user_dir() -> std::io::Result<Option<std::path::PathBuf>> {
+    #[cfg(target_os = "windows")]
+    {
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let Some(root) = crate::domain::steam::read_steam_path() else {
+            return Ok(None);
+        };
+        let user = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Valve\Steam\ActiveProcess")
+            .and_then(|key| key.get_value::<u32, _>("ActiveUser"));
+        let user = match user {
+            Ok(0) => return Ok(None),
+            Ok(id) => id,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        Ok(Some(root.join("userdata").join(user.to_string())))
+    }
+    #[cfg(not(target_os = "windows"))]
+    Ok(None)
 }

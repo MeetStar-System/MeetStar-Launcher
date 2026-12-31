@@ -4,6 +4,7 @@ import { gameSaves, type ResumeSave, type SaveFile, type SaveLibrary } from '../
 import { IpcError } from '../../api/ipc'
 import IconButton from '../../components/ui/IconButton'
 import Btn from '../../components/ui/Btn'
+import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
 import { playEnter, useChangeTween, useEnter, useLayoutMotion } from '../../motion'
 import Input from '../../components/ui/Input'
@@ -35,7 +36,17 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
   useImperativeHandle(ref, () => ({ confirmLeave: () => !busy }), [busy])
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('recent')
-  const [showBackups, setShowBackups] = useState(false)
+  const [source, setSource] = useState<'local' | 'cloud' | 'backups'>('local')
+  const showBackups = source === 'backups'
+  const cloud = source === 'cloud'
+  const [filter, setFilter] = useState('all')
+  const [edit, setEdit] = useState<{
+    kind: 'rename' | 'duplicate' | 'delete'
+    file: string
+    revision: string
+    stem: string
+  }>()
+  const [stem, setStem] = useState('')
   const [selectedName, setSelectedName] = useState('')
   const [refresh, setRefresh] = useState(0)
 
@@ -47,7 +58,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
         setData(files)
         setLoaded(true)
         setError('')
-        if (files?.files.length) {
+        if (files && (files.files.length || files.cloud?.length)) {
           void gameSaves(name, { kind: 'details' }).then(
             (details) => {
               if (current && details) setData(details)
@@ -80,8 +91,16 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
       const updated = await gameSaves(name, action)
       if (updated) {
         setData(updated)
+        if (action.kind === 'rename' || action.kind === 'duplicate') {
+          const folder = action.file.slice(0, action.file.lastIndexOf('/') + 1)
+          const extension = action.file.slice(action.file.lastIndexOf('.')).toLowerCase()
+          setSelectedName(folder + action.stem + extension)
+          setQuery('')
+          setFilter('all')
+        }
         if (success) notify(t(success))
       }
+      setEdit(undefined)
       setError('')
       setRefresh((value) => value + 1)
     } catch (reason) {
@@ -95,7 +114,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
 
   function isResume(file: SaveFile): boolean {
     return (
-      !showBackups &&
+      source === 'local' &&
       !data?.isCustom &&
       file.name === resume?.name &&
       file.revision === resume?.revision
@@ -108,20 +127,28 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
     if (isResume(file)) return 'history'
     return showBackups ? 'copy' : 'device-floppy'
   }
-  const files = (showBackups ? data?.backups : data?.files) ?? []
+  const files = (cloud ? data?.cloud : showBackups ? data?.backups : data?.files) ?? []
   const term = query.trim().toLocaleLowerCase()
-  const visible = files.filter((file) =>
-    [title(file), file.name, file.country, file.date, file.version].some((value) =>
-      value?.toLocaleLowerCase().includes(term),
-    ),
+  const visible = files.filter(
+    (file) =>
+      (filter === 'all' || (file.saveType ?? 'unknown') === filter) &&
+      [title(file), file.name, file.country, file.date, file.version].some((value) =>
+        value?.toLocaleLowerCase().includes(term),
+      ),
   )
   if (sort === 'name') visible.sort((a, b) => a.name.localeCompare(b.name, locale))
   if (sort === 'size') visible.sort((a, b) => b.bytes - a.bytes)
+  function emptyMessage(): string {
+    if (cloud && data?.cloudStatus !== 'ready') {
+      return data?.cloudStatus === 'error' ? 'saves.cloudError' : 'saves.cloudUnknown'
+    }
+    if (term || filter !== 'all') return 'saves.noResults'
+    if (cloud) return 'saves.cloudEmpty'
+    return showBackups ? 'saves.noBackups' : 'saves.empty'
+  }
   const selected = visible.find((file) => file.name === selectedName) ?? visible[0]
   const panel = useEnter<HTMLElement>('page')
-  const content = useChangeTween<HTMLDivElement>(showBackups ? 'backups' : 'local', (el) =>
-    playEnter(el, 'page'),
-  )
+  const content = useChangeTween<HTMLDivElement>(source, (el) => playEnter(el, 'page'))
   const detail = useChangeTween<HTMLElement>(selectedName, (el) =>
     selectedName ? playEnter(el, 'rise') : null,
   )
@@ -153,19 +180,26 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
         {data && (
           <>
             <div className="saves-toolbar">
-              <Segmented
+              <Segmented<typeof source>
                 label={t('saves.title')}
-                value={showBackups ? 'backups' : 'local'}
+                value={source}
                 options={[
                   { value: 'local', label: t('saves.local') + ' (' + data.files.length + ')' },
+                  {
+                    value: 'cloud',
+                    label:
+                      t('saves.cloud') +
+                      (data.cloudStatus === 'ready' ? ' (' + (data.cloud?.length ?? 0) + ')' : ''),
+                  },
                   {
                     value: 'backups',
                     label: t('saves.backups') + ' (' + data.backups.length + ')',
                   },
                 ]}
                 onChange={(value) => {
-                  if (showBackups === (value === 'backups')) return
-                  setShowBackups(value === 'backups')
+                  if (source === value) return
+                  setSource(value)
+                  setFilter('all')
                   setSelectedName('')
                   setQuery('')
                 }}
@@ -177,6 +211,15 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                   placeholder={t('saves.search')}
                   value={query}
                   onChange={(event) => setQuery(event.currentTarget.value)}
+                />
+                <Select
+                  label={t('saves.type')}
+                  value={filter}
+                  onChange={setFilter}
+                  options={['all', 'manual', 'auto', 'unknown'].map((value) => ({
+                    value,
+                    label: t('saves.' + value),
+                  }))}
                 />
                 <Select
                   label={t('saves.sort')}
@@ -206,12 +249,14 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
               </div>
             </div>
             <div ref={content} className="saves-content">
+              {error && <p role="alert">{t(error)}</p>}
+              {cloud && data.cloudStatus === 'ready' && <p>{t('saves.cloudHint')}</p>}
               {showBackups && <p>{t('saves.restoreHint')}</p>}
               {running && <p>{t('saves.running')}</p>}
               {selected && target ? (
                 <div className="saves-browser">
                   <div className="saves-list" ref={list}>
-                    <ul key={String(showBackups)}>
+                    <ul key={source}>
                       {visible.map((file) => (
                         <li key={file.name}>
                           <Btn
@@ -239,6 +284,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                               </small>
                               <small>
                                 {[
+                                  t('saves.' + (file.saveType ?? 'unknown')),
                                   file.modifiedAt ? date.format(file.modifiedAt) : null,
                                   size(file.bytes),
                                 ]
@@ -252,12 +298,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                       ))}
                     </ul>
                   </div>
-                  <article
-                    key={String(showBackups)}
-                    ref={detail}
-                    className="saves-detail"
-                    aria-live="polite"
-                  >
+                  <article key={source} ref={detail} className="saves-detail" aria-live="polite">
                     <header className="save-heading">
                       <span className="save-symbol">
                         <Icon name={saveIcon(selected)} size={25} />
@@ -270,6 +311,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                           t('saves.byName'),
                           title(selected) !== selected.name ? selected.name : null,
                         ],
+                        [t('saves.type'), t('saves.' + (selected.saveType ?? 'unknown'))],
                         [t('saves.country'), selected.country],
                         [t('saves.gameDate'), selected.date],
                         [t('saves.version'), selected.version],
@@ -299,16 +341,46 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                       </Btn>
                     )}
                     <div className="saves-filter">
+                      {source === 'local' &&
+                        (['rename', 'duplicate', 'delete'] as const).map((kind) => (
+                          <Btn
+                            key={kind}
+                            size="sm"
+                            disabled={busy || running}
+                            variant="ghost"
+                            onClick={() => {
+                              const base = selected.name
+                                .split('/')
+                                .pop()!
+                                .replace(/\.[^.]+$/, '')
+                              setStem(kind === 'duplicate' ? base + ' (1)' : base)
+                              setError('')
+                              setEdit({ ...target, kind, stem: base })
+                            }}
+                          >
+                            {t('saves.' + kind)}
+                          </Btn>
+                        ))}
                       <Btn
                         variant="default"
                         disabled={busy}
                         onClick={() =>
-                          void perform({ ...target, kind: 'export', backup: showBackups })
+                          void perform({ ...target, kind: 'export', backup: showBackups, cloud })
                         }
                       >
                         {t('saves.export')}
                       </Btn>
-                      {showBackups ? (
+                      {cloud ? (
+                        <Btn
+                          variant="primary"
+                          disabled={busy || running}
+                          onClick={() =>
+                            void perform({ ...target, kind: 'copyCloud' }, 'saves.copied')
+                          }
+                        >
+                          {t('saves.copyCloud')}
+                        </Btn>
+                      ) : showBackups ? (
                         <Btn
                           variant="primary"
                           disabled={busy || running}
@@ -335,9 +407,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
               ) : (
                 <div className="saves-empty" role="status">
                   <Icon name={term ? 'search' : showBackups ? 'copy' : 'device-floppy'} size={32} />
-                  <p>
-                    {t(term ? 'saves.noResults' : showBackups ? 'saves.noBackups' : 'saves.empty')}
-                  </p>
+                  <p>{t(emptyMessage())}</p>
                 </div>
               )}
             </div>
@@ -374,17 +444,73 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
         )}
         {!loaded && <SkeletonGroup shapes={['line', 'line', 'line']} aria-busy="true" />}
         {loaded && !data && !error && <p>{t('saves.unavailable')}</p>}
-        {error && (
+        {!data && error && (
           <div className="saves-toolbar">
             <p role="alert">{t(error)}</p>
-            {!data && (
-              <Btn size="sm" onClick={() => setRefresh((value) => value + 1)}>
-                {t('saves.refresh')}
-              </Btn>
-            )}
+            <Btn size="sm" onClick={() => setRefresh((value) => value + 1)}>
+              {t('saves.refresh')}
+            </Btn>
           </div>
         )}
       </div>
+      <ModalDialog
+        open={!!edit}
+        title={edit ? t('saves.' + edit.kind) : ''}
+        tone={edit?.kind === 'delete' ? 'danger' : 'default'}
+        onClose={() => {
+          if (!busy) {
+            setEdit(undefined)
+            setError('')
+          }
+        }}
+        footer={
+          <>
+            <Btn
+              disabled={busy}
+              onClick={() => {
+                setEdit(undefined)
+                setError('')
+              }}
+            >
+              {t('common.cancel')}
+            </Btn>
+            <Btn
+              variant={edit?.kind === 'delete' ? 'danger' : 'primary'}
+              disabled={
+                busy ||
+                running ||
+                !edit ||
+                (edit.kind !== 'delete' && (!stem.trim() || stem.trim() === edit.stem))
+              }
+              onClick={() => {
+                if (!edit) return
+                const { kind, file, revision } = edit
+                if (kind === 'delete') void perform({ kind, file, revision }, 'saves.deleted')
+                else
+                  void perform(
+                    { kind, file, revision, stem: stem.trim() },
+                    kind === 'rename' ? 'saves.renamed' : 'saves.copied',
+                  )
+              }}
+            >
+              {edit ? t('saves.' + edit.kind) : t('common.confirm')}
+            </Btn>
+          </>
+        }
+      >
+        <p className="saves-path" title={edit?.file}>
+          {edit?.file}
+        </p>
+        {edit?.kind === 'delete' ? (
+          <p>{t('saves.deleteHint')}</p>
+        ) : (
+          <label>
+            {t('saves.stem')}
+            <Input value={stem} disabled={busy} onChange={(e) => setStem(e.currentTarget.value)} />
+          </label>
+        )}
+        {error && <p role="alert">{t(error)}</p>}
+      </ModalDialog>
     </section>
   )
 }

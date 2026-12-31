@@ -15,11 +15,14 @@ pub(crate) struct SaveLibrary {
     is_custom: bool,
     files: Vec<SaveFile>,
     backups: Vec<SaveFile>,
+    cloud: Vec<SaveFile>,
+    cloud_status: &'static str,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SaveFile {
+    save_type: &'static str,
     name: String,
     revision: String,
     modified_at: u64,
@@ -34,6 +37,7 @@ struct Settings {
     directory: Option<PathBuf>,
 }
 
+#[derive(Clone)]
 pub(crate) struct SaveFolders {
     settings_path: PathBuf,
     pub(crate) directory: PathBuf,
@@ -46,6 +50,7 @@ pub(crate) fn save_io(error: impl std::fmt::Display) -> String {
     format!("SAVE_IO: {error}")
 }
 
+const EXISTS: &str = "SAVE_EXISTS: 同名存档已存在";
 const CHANGED: &str = "SAVE_CHANGED: 存档已修改或移走，请刷新后重试";
 
 impl SaveFolders {
@@ -115,8 +120,91 @@ impl SaveFolders {
         Ok(())
     }
 
+    fn cloud_folders(&self) -> Result<Option<Self>, String> {
+        let Some(user_dir) = mods::online::active_user_dir().map_err(save_io)? else {
+            return Ok(None);
+        };
+        let id = match self.extension {
+            "hoi4" => "394360",
+            "eu4" => "236850",
+            "sav" => "281990",
+            _ => return Ok(None),
+        };
+        let directory = user_dir.join(id).join("remote").join("save games");
+        if directory.try_exists().map_err(save_io)?
+            && !directory
+                .canonicalize()
+                .map_err(save_io)?
+                .starts_with(user_dir.canonicalize().map_err(save_io)?)
+        {
+            return Err(save_io("云缓存目录越界"));
+        }
+        Ok(Some(Self {
+            directory,
+            ..self.clone()
+        }))
+    }
+
+    pub(crate) fn cloud_source(&self, file: &str, expected: &str) -> Result<PathBuf, String> {
+        self.cloud_folders()?
+            .ok_or(CHANGED)?
+            .checked(false, file, expected)
+    }
+
+    pub(crate) fn edit_local(
+        &self,
+        file: &str,
+        expected: &str,
+        stem: &str,
+        rename: bool,
+    ) -> Result<(), String> {
+        let source = self.checked(false, file, expected)?;
+        if stem.trim().is_empty()
+            || stem.ends_with([' ', '.'])
+            || stem
+                .chars()
+                .any(|c| c.is_control() || r#"<>:"/\|?*"#.contains(c))
+        {
+            return Err(save_io("文件名无效"));
+        }
+        let parent = source.parent().ok_or(CHANGED)?;
+        let target = self
+            .child(parent, &format!("{stem}.{}", self.extension))
+            .ok_or(CHANGED)?;
+        if target.try_exists().map_err(save_io)? {
+            return Err(EXISTS.into());
+        }
+        if !rename {
+            return self.copy(&source, Destination::Export(&target));
+        }
+        rename_new(&source, &target).map_err(|e| {
+            if e.kind() == io::ErrorKind::AlreadyExists {
+                EXISTS.to_owned()
+            } else {
+                save_io(e)
+            }
+        })
+    }
+
+    pub(crate) fn delete_local(&self, file: &str, expected: &str) -> Result<(), String> {
+        let source = self.checked(false, file, expected)?;
+        self.copy(&source, Destination::Backup)?;
+        fs::remove_file(self.checked(false, file, expected)?).map_err(save_io)
+    }
+
     pub(crate) fn list(&self, include_metadata: bool) -> Result<SaveLibrary, String> {
+        let (cloud, cloud_status) = match self.cloud_folders().and_then(|folders| {
+            folders
+                .map(|f| f.scan(&f.directory, include_metadata))
+                .transpose()
+        }) {
+            Ok(Some(files)) => (files, "ready"),
+            Ok(None) => (Vec::new(), "unknown"),
+            Err(_) => (Vec::new(), "error"),
+        };
         Ok(SaveLibrary {
+            cloud,
+            cloud_status,
             is_custom: self.directory != self.default_dir,
             directory: self.directory.clone(),
             files: self.scan(&self.directory, include_metadata)?,
@@ -174,8 +262,9 @@ impl SaveFolders {
             };
             let modified = modified(&info);
             files.push(SaveFile {
+                save_type: save_type(&name),
                 name: campaign.map_or_else(|| name.clone(), |parent| format!("{parent}/{name}")),
-                revision: revision(&info),
+                revision: file_revision(&path, &info),
                 modified_at: modified.as_millis() as u64,
                 bytes: info.len(),
                 date: None,
@@ -218,7 +307,7 @@ impl SaveFolders {
         }
         .ok_or(CHANGED)?;
         let info = fs::symlink_metadata(&path).map_err(|_| CHANGED)?;
-        if !info.is_file() || revision(&info) != expected {
+        if !info.is_file() || file_revision(&path, &info) != expected {
             return Err(CHANGED.into());
         }
         Ok(path)
@@ -237,7 +326,7 @@ impl SaveFolders {
             .and_then(|part| part.to_str())
             .ok_or_else(|| save_io("存档文件名无效"))?;
         let (dir, name, allow_suffix) = match destination {
-            Destination::Library => (&self.directory as &Path, name, true),
+            Destination::Library | Destination::Cloud(_) => (&self.directory as &Path, name, true),
             Destination::Backup => (&self.backups_dir as &Path, name, true),
             Destination::Export(path) if path.is_absolute() => (
                 path.parent().ok_or_else(|| save_io("导出目录无效"))?,
@@ -250,14 +339,16 @@ impl SaveFolders {
         };
         // 群星不同战役常有同名自动存档。仅由已校验的库内来源继承战役目录。
         let campaign = if self.extension == "sav" && allow_suffix {
-            let from = if dir == self.backups_dir {
+            let from = if let Destination::Cloud(root) = destination {
+                root
+            } else if dir == self.backups_dir {
                 &self.directory
             } else {
                 &self.backups_dir
             };
             source_path
                 .parent()
-                .filter(|parent| parent.parent() == Some(from.as_path()))
+                .filter(|parent| parent.parent() == Some(from))
                 .and_then(|p| p.file_name()?.to_str())
         } else {
             None
@@ -317,6 +408,7 @@ impl SaveFolders {
 
 pub(crate) enum Destination<'a> {
     Library,
+    Cloud(&'a Path),
     Backup,
     Export(&'a Path),
 }
@@ -326,6 +418,78 @@ fn modified(info: &fs::Metadata) -> std::time::Duration {
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .unwrap_or_default()
+}
+
+// 同目录改名必须由系统在一次操作中拒绝覆盖，避免检查后目标文件被占用。
+#[cfg(windows)]
+fn rename_new(source: &Path, target: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    let source = wide(source);
+    let target = wide(target);
+    // 两个缓冲区均以 NUL 终止，调用期间保持有效。
+    if unsafe {
+        windows_sys::Win32::Storage::FileSystem::MoveFileW(source.as_ptr(), target.as_ptr())
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn rename_new(source: &Path, target: &Path) -> io::Result<()> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let source = CString::new(source.as_os_str().as_bytes())?;
+    let target = CString::new(target.as_os_str().as_bytes())?;
+    // CString 在系统调用返回前持有两个路径。
+    if unsafe { libc::renamex_np(source.as_ptr(), target.as_ptr(), libc::RENAME_EXCL) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn rename_new(source: &Path, target: &Path) -> io::Result<()> {
+    fs::hard_link(source, target)?;
+    fs::remove_file(source)
+}
+
+fn file_revision(path: &Path, info: &fs::Metadata) -> String {
+    use sha2::{Digest, Sha256};
+    format!(
+        "{:x}:{}",
+        Sha256::digest(path.as_os_str().as_encoded_bytes()),
+        revision(info)
+    )
+}
+
+fn save_type(name: &str) -> &'static str {
+    let Some(stem) = Path::new(name).file_stem().and_then(|s| s.to_str()) else {
+        return "unknown";
+    };
+    // 备份与恢复遇到重名会追加数字后缀，分类沿用原始文件名。
+    let stem = stem
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once(" ("))
+        .filter(|(_, n)| n.parse::<u16>().is_ok())
+        .map_or(stem, |(base, _)| base);
+    let stem = stem.to_ascii_lowercase();
+    if matches!(
+        stem.as_str(),
+        "autosave" | "old_autosave" | "older_autosave" | "oldautosave" | "olderautosave"
+    ) || stem.strip_prefix("autosave").is_some_and(|tail| {
+        tail.chars().any(|c| c.is_ascii_digit())
+            && tail
+                .chars()
+                .all(|c| c.is_ascii_digit() || "_.- ".contains(c))
+    }) {
+        "auto"
+    } else if stem.contains("autosave") || stem.contains("ironman") || stem.contains("quicksave") {
+        "unknown"
+    } else {
+        "manual"
+    }
 }
 
 fn revision(info: &fs::Metadata) -> String {
@@ -391,6 +555,8 @@ fn read_header(path: &Path, extension: &str, entry: &mut SaveFile) {
             continue;
         }
         match key.trim() {
+            "autosave" | "is_autosave" if value == "yes" => entry.save_type = "auto",
+            "autosave" | "is_autosave" if value == "no" => entry.save_type = "manual",
             "date" => entry.date = Some(value.into()),
             "name" if extension == "sav" => entry.country = Some(value.into()),
             "player" if extension != "sav" => entry.country = Some(value.into()),
@@ -504,7 +670,7 @@ pub(crate) fn resume_target(
     }
     Some(ResumeSave {
         name: record.filename,
-        revision: revision(&meta),
+        revision: file_revision(&path, &meta),
         title: record.title.chars().take(160).collect(),
         modified_at: modified(&meta).as_millis() as u64,
     })
@@ -595,4 +761,62 @@ fn campaign_archives_are_scoped_and_preserve_their_folder() {
     let eu4 = folders.list(true).unwrap().files.remove(0);
     assert_eq!(eu4.country.as_deref(), Some("FRA"));
     assert_eq!(eu4.date.as_deref(), Some("1500.1.1"));
+}
+
+#[test]
+fn edits_preserve_backups_and_reject_conflicts() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("local");
+    fs::create_dir(&directory).unwrap();
+    let folders = SaveFolders {
+        settings_path: root.path().join("library.json"),
+        default_dir: directory.clone(),
+        directory: directory.clone(),
+        backups_dir: root.path().join("backups"),
+        extension: "hoi4",
+    };
+    let file = "autosave.hoi4";
+    fs::write(directory.join(file), b"HOI4txt").unwrap();
+    let files = folders.scan(&directory, true).unwrap();
+    assert_eq!(files[0].save_type, "auto");
+    assert_eq!(save_type("autosave_2210.01.01.sav"), "auto");
+    assert_eq!(save_type("campaign.eu4"), "manual");
+    assert_eq!(save_type("autosave (1).hoi4"), "auto");
+    let cloud = SaveFolders {
+        directory: root.path().join("cloud"),
+        ..folders.clone()
+    };
+    fs::create_dir(&cloud.directory).unwrap();
+    fs::write(cloud.directory.join(file), b"HOI4txt\nautosave=no").unwrap();
+    let cached = cloud.scan(&cloud.directory, true).unwrap();
+    assert_eq!(cached[0].save_type, "manual");
+    assert!(cloud.checked(false, file, &files[0].revision).is_err());
+    let source = cloud.checked(false, file, &cached[0].revision).unwrap();
+    folders
+        .copy(&source, Destination::Cloud(&cloud.directory))
+        .unwrap();
+    assert_eq!(fs::read(directory.join(file)).unwrap(), b"HOI4txt");
+    assert!(directory.join("autosave (1).hoi4").exists());
+    let rev = &files[0].revision;
+    assert!(folders.edit_local(file, rev, "../escape", true).is_err());
+    folders.edit_local(file, rev, "copy", false).unwrap();
+    assert_eq!(
+        folders.edit_local(file, rev, "copy", true).unwrap_err(),
+        EXISTS
+    );
+    folders.edit_local(file, rev, "renamed", true).unwrap();
+    assert!(!directory.join(file).exists());
+    assert!(folders.delete_local("renamed.hoi4", rev).is_err());
+    let files = folders.scan(&directory, false).unwrap();
+    let entry = files.iter().find(|f| f.name == "renamed.hoi4").unwrap();
+    fs::write(&folders.backups_dir, b"blocked").unwrap();
+    assert!(folders.delete_local(&entry.name, &entry.revision).is_err());
+    assert!(directory.join(&entry.name).exists());
+    fs::remove_file(&folders.backups_dir).unwrap();
+    folders.delete_local(&entry.name, &entry.revision).unwrap();
+    assert!(!directory.join(&entry.name).exists());
+    assert_eq!(
+        fs::read(folders.backups_dir.join(&entry.name)).unwrap(),
+        b"HOI4txt"
+    );
 }
