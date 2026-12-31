@@ -1490,27 +1490,26 @@ export function useGameActions(
   return ref
 }
 
-/** 模组层覆盖游戏页时同步淡出旧画面，缺少快照能力时保留内容自身入场。 */
-export function transitionMods(update: () => void): void {
+/** 从当前侧栏边缘揭开游戏子页。 */
+export function enterGamePage(update: () => void): void {
+  transitionGamePage(update, false)
+}
+
+/** 返回游戏首页时，从右侧收回到当前侧栏。 */
+export function exitGamePage(update: () => void): void {
+  transitionGamePage(update, true)
+}
+
+function transitionGamePage(update: () => void, closing: boolean): void {
   if (!document.startViewTransition || prefersReducedMotion()) {
     update()
     return
   }
-  document.startViewTransition(() => flushSync(update))
-}
-
-/** 从当前侧栏边缘揭开游戏子页。缺少分类型快照时沿用默认切换。 */
-export function enterGamePage(update: () => void): void {
-  const home = document.querySelector('.window.is-home')
-  const edge = home?.querySelector('.sidebar')?.getBoundingClientRect().right
-  const transparent = home?.classList.contains('is-home-transparent')
-  if (
-    !edge ||
-    !document.startViewTransition ||
-    prefersReducedMotion() ||
-    !CSS.supports('selector(:active-view-transition-type(game-page))')
-  ) {
-    transitionMods(update)
+  const frame = document.querySelector('.window')
+  const edge = frame?.querySelector('.sidebar')?.getBoundingClientRect().right
+  const transparent = frame?.getAttribute('data-background-kind') === 'none'
+  if (!edge || !CSS.supports('selector(:active-view-transition-type(game-page))')) {
+    document.startViewTransition(() => flushSync(update))
     return
   }
 
@@ -1525,28 +1524,55 @@ export function enterGamePage(update: () => void): void {
       const easing =
         getComputedStyle(root).getPropertyValue('--ease-swift').trim() ||
         EASE_FALLBACK['--ease-swift']
-      // 首段仅让侧栏换色，第二段移动裁剪边界，保持文字和图标的尺寸。
       const rail = `inset(0 ${Math.max(0, innerWidth - edge)}px 0 0)`
+      const content = `inset(0 0 0 ${edge}px)`
+      const full = 'inset(0 0 0 0)'
+      const hidden = 'inset(0 0 0 100%)'
       const duration = fast + layout
-      const offset = fast / duration
+      const offset = (closing ? layout : fast) / duration
+      const target = transparent ? 'game-window' : 'root'
+      const oldPage = {
+        duration,
+        fill: 'forwards' as const,
+        pseudoElement: `::view-transition-old(${target})`,
+      }
+      const newPage = { duration, pseudoElement: `::view-transition-new(${target})` }
+      if (closing) {
+        // 首页快照在上层，先从右边露出正文，再收回侧栏的剩余部分。
+        root.animate(
+          [{ clipPath: hidden, easing }, { clipPath: content, offset, easing }, { clipPath: full }],
+          newPage,
+        )
+        if (transparent) {
+          root.animate(
+            [
+              { clipPath: full, easing },
+              { clipPath: rail, offset, easing },
+              { clipPath: 'inset(0 100% 0 0)' },
+            ],
+            oldPage,
+          )
+        }
+        return
+      }
       // 透明页后方应透出桌面，随揭示边界同步裁掉旧首页。
       if (transparent) {
         root.animate(
           [
-            { clipPath: 'inset(0 0 0 0)', easing: 'steps(1, end)' },
-            { clipPath: `inset(0 0 0 ${edge}px)`, offset, easing },
-            { clipPath: 'inset(0 0 0 100%)' },
+            { clipPath: full, easing: 'steps(1, end)' },
+            { clipPath: content, offset, easing },
+            { clipPath: hidden },
           ],
-          { duration, fill: 'forwards', pseudoElement: '::view-transition-old(root)' },
+          oldPage,
         )
       }
       root.animate(
         [
           { clipPath: rail, opacity: 0 },
           { clipPath: rail, opacity: 1, offset, easing },
-          { clipPath: 'inset(0 0px 0 0)', opacity: 1 },
+          { clipPath: full, opacity: 1 },
         ],
-        { duration, pseudoElement: '::view-transition-new(root)' },
+        newPage,
       )
     },
     () => {

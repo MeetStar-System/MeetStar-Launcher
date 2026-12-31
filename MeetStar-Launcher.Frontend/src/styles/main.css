@@ -159,6 +159,18 @@ html[data-motion-off] *::after {
   pointer-events: none;
 }
 
+/* 独立采集透明窗口，避免根快照把旧页面与浏览器底色合成。 */
+:root:active-view-transition-type(game-page) .window[data-background-kind='none'] {
+  view-transition-name: game-window;
+}
+:root:active-view-transition-type(game-page):has(
+    .window[data-background-kind='none']
+  )::view-transition-group(root) {
+  display: none;
+}
+:root:active-view-transition-type(game-page)::view-transition-group(game-window),
+:root:active-view-transition-type(game-page)::view-transition-old(game-window),
+:root:active-view-transition-type(game-page)::view-transition-new(game-window),
 :root:active-view-transition-type(game-page)::view-transition-group(root),
 :root:active-view-transition-type(game-page)::view-transition-old(root),
 :root:active-view-transition-type(game-page)::view-transition-new(root),

@@ -24,7 +24,7 @@ import {
   useHomeEntrance,
   useGameActions,
   enterGamePage,
-  transitionMods,
+  exitGamePage,
   useLayoutMotion,
   useViewPresence,
 } from './motion'
@@ -1180,7 +1180,7 @@ function LauncherApp({
       ) {
         event.preventDefault()
         if (event.target instanceof HTMLInputElement) event.target.blur()
-        if (preferencesRef.current?.confirmLeave()) transitionMods(() => setPreferencesName(null))
+        if (preferencesRef.current?.confirmLeave()) exitGamePage(() => setPreferencesName(null))
       }
       return
     }
@@ -1878,7 +1878,7 @@ function LauncherApp({
                         ? (save) => void onLaunch(selected, undefined, save)
                         : undefined
                     }
-                    onBack={() => transitionMods(() => setPreferencesName(null))}
+                    onBack={() => exitGamePage(() => setPreferencesName(null))}
                   />
                 ) : gamePage === 'dlc' || cities ? (
                   <GameOptionsView
@@ -1888,7 +1888,7 @@ function LauncherApp({
                     cities={cities}
                     shared={sharedConfig}
                     running={running.includes(preferencesName)}
-                    onBack={() => transitionMods(() => setPreferencesName(null))}
+                    onBack={() => exitGamePage(() => setPreferencesName(null))}
                   />
                 ) : (
                   <GamePreferencesView
@@ -1898,7 +1898,7 @@ function LauncherApp({
                     developerMode={developerMode}
                     shared={sharedConfig}
                     running={running.includes(preferencesName)}
-                    onBack={() => transitionMods(() => setPreferencesName(null))}
+                    onBack={() => exitGamePage(() => setPreferencesName(null))}
                   />
                 )}
               </Suspense>
@@ -2064,7 +2064,7 @@ function LauncherApp({
                   game={modsGame.name}
                   running={running.includes(modsGame.name)}
                   launching={launching !== null}
-                  onBack={() => transitionMods(() => setModsGameName(null))}
+                  onBack={() => exitGamePage(() => setModsGameName(null))}
                   onLaunch={(pack) => void onLaunch(modsGame, pack)}
                   errorMessage={(error) => errorMessage(error, { name: modsGame.name })}
                 />
