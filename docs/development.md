@@ -5,6 +5,8 @@
 
 ## 架构与边界
 
+Windows 启用 accounts 时，主进程串行派发工坊查询、订阅变更和绑定取票。每次请求启动当前 EXE 的独立工作进程，进入 Tauri 单实例逻辑前通过匿名管道接收一项操作，释放 Steamworks 后退出。绑定票据仅通过管道返回。超时只结束本次工作进程。游戏启动、进程跟踪和本地清单读取仍由主进程处理。
+
 首次使用时前端先调用 `startup_preview`，宿主只显示主窗口。加载动画结束后显示首页骨架和 MSL 使用说明，关闭或拒绝会退出桌面应用。用户同意后才调用 `startup_begin` 初始化游戏库、下载器和插件，随后读取首页数据、恢复登录并显示渠道提示。阅读不占用初始化超时。登录与注册表单内单独勾选账号协议，提交时记录同意。协议未确认时跳过账号缓存和自动登录。第三方平台协议保持独立。前端在本机 localStorage 分别保存 `msl.consent.launcher` 和 `msl.consent.account` 的已接受版本。更新正文时同步更新 `src/app/consent.ts` 对应版本。两种语言共享版本，写入失败时仅当前会话生效。
 
 游戏主页的「游戏设置」打开 `pages/home/GamePreferencesView.tsx`，与主页和模组管理互斥。返回键或 Esc 回到该游戏主页，菜单展开时 Esc 先关闭菜单。全局「设置 → 游戏」仅管理扫描。选择后自动保存，文本在失焦或回车时提交。宿主按游戏读取安装目录的 settings-layout.json 和当前来源的 pdx_settings.txt，仅修改双方已有字段。共用模式在游戏停止时核对快照、备份并原子替换。
@@ -121,7 +123,7 @@ MeetStar-Launcher/
       │  └─ normalize.rs             外观归一化守卫与单测
       ├─ domain/                     领域服务（目录=技术层，文件=业务域）
       │  ├─ mod.rs
-      │  ├─ account/                 账户服务、协议与会话存储，workshop.rs 封装 Windows SteamUGC 查询
+      │  ├─ account/                 账户服务、协议与会话存储，workshop.rs 封装 Windows SteamUGC 查询，steam_worker.rs 隔离 Steamworks 进程
       │  ├─ library.rs               库状态权威
       │  ├─ config.rs                配置持久化
       │  ├─ launcher.rs              进程启动

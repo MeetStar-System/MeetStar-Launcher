@@ -376,6 +376,9 @@ impl AccountService {
                     }
                     // 票据省略：本机取票（AppId 解析在 steam.rs 内部完成）
                     _ => {
+                        #[cfg(target_os = "windows")]
+                        let local = super::steam_worker::ticket(app_id)?;
+                        #[cfg(not(target_os = "windows"))]
                         let local = steam::acquire_ticket(app_id)?;
                         self.api
                             .bind_steam(&token, local.app_id, &local.ticket_hex)

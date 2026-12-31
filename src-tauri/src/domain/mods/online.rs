@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::manifest::numeric_id;
 
 /// 只接受已登记的浏览排序，相关度在空搜索时回落热门。
-#[derive(Deserialize, Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum WorkshopSort {
     Popular,
@@ -17,14 +17,14 @@ pub(crate) enum WorkshopSort {
 }
 
 /// Steam 的匹配总数包含被条目类型守卫过滤的结果，分页以原始总数为准。
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct WorkshopPage {
     pub(crate) total: u32,
     pub(crate) items: Vec<WorkshopItem>,
 }
 
 /// 工坊结果只携带展示数据，订阅时仍由宿主复核条目归属。
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct WorkshopItem {
     pub(crate) id: String,
     pub(crate) title: String,
@@ -38,7 +38,7 @@ pub(crate) struct WorkshopItem {
 }
 
 /// 按编号查询的公开信息，统计读取失败时保留空值以区别真实的零。
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WorkshopMetadata {
     pub(crate) owner_id: Option<String>,

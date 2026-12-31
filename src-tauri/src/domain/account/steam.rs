@@ -300,7 +300,7 @@ fn ensure_library_file(dir: &Path) -> Option<PathBuf> {
 }
 
 /// Steam 票据：appId 与十六进制 AuthSessionTicket。
-#[derive(Debug, Clone)]
+#[derive(Serialize, serde::Deserialize)]
 pub struct SteamTicket {
     pub app_id: u32,
     pub ticket_hex: String,
@@ -762,14 +762,12 @@ pub fn acquire_ticket(app_id_override: u32) -> Result<SteamTicket, AccountError>
         ));
     }
 
+    let app_id = effective_app_id(&api, app_id);
     let result = take_ticket(&api);
-    // 单次取票用完即释放，避免在宿主进程里长期持有 Steamworks 状态
+    // 关闭后 SteamUtils 不再可用，实际 AppId 必须在关闭前读取
     unsafe { (api.shutdown)() };
 
-    result.map(|ticket_hex| SteamTicket {
-        app_id: effective_app_id(&api, app_id),
-        ticket_hex,
-    })
+    result.map(|ticket_hex| SteamTicket { app_id, ticket_hex })
 }
 
 /// Init 后从 SteamUtils 读实际生效的 AppId（环境变量覆盖失败时与传入值不同）。

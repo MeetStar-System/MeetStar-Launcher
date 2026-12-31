@@ -8,6 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [Steamworks 进程隔离](steam-process.md) | Windows 工坊与账号绑定的进程边界 |
 | [使用与登录确认](consent.md) | 首次使用、账号协议与版本更新 |
 | [MSL 启动器设置方案](launcher-settings.md) | 即时保存、官方配置共用开关、独立配置初始化与启动验证 |
 | [逐游戏设置方案](game-preferences.md) | 设置页入口、逐项共用与独立参数验证 |

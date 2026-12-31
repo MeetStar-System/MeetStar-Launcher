@@ -19,6 +19,8 @@ mod session_store;
 mod steam;
 
 #[cfg(all(feature = "accounts", target_os = "windows"))]
+pub(crate) mod steam_worker;
+#[cfg(all(feature = "accounts", target_os = "windows"))]
 mod workshop;
 
 /// 构建脚本按平台与 DLL 在场情况生成的字节常量：Windows + accounts 且
@@ -124,7 +126,7 @@ mod tests {
 }
 
 /// 请求只修改当前游戏的单个工坊条目。
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(
     not(all(feature = "accounts", target_os = "windows")),
     allow(dead_code)
@@ -141,7 +143,7 @@ pub(crate) fn workshop_subscriptions(
 ) -> Result<Vec<String>, String> {
     #[cfg(all(feature = "accounts", target_os = "windows"))]
     {
-        steam::workshop_subscriptions(app_id, change)
+        steam_worker::subscriptions(app_id, change)
     }
     #[cfg(not(all(feature = "accounts", target_os = "windows")))]
     {
@@ -160,7 +162,7 @@ pub(crate) fn workshop_search(
 ) -> Result<crate::domain::mods::online::WorkshopPage, String> {
     #[cfg(all(feature = "accounts", target_os = "windows"))]
     {
-        workshop::search(app_id, query, sort, page, tag)
+        steam_worker::search(app_id, query, sort, page, tag)
     }
     #[cfg(not(all(feature = "accounts", target_os = "windows")))]
     {
