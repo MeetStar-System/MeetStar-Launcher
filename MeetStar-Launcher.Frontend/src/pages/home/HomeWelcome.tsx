@@ -7,7 +7,6 @@ import { notify } from '../../components/ui/toast'
 import { IpcError } from '../../api/bridge'
 import { greetingPeriod } from './homeGreeting'
 import HomeTypedText from './HomeTypedText'
-import { VIEW_KEY } from '../../app/viewStorage'
 
 const homeQuotes = homeQuotesText.trim().split(/\r?\n/).filter(Boolean)
 
@@ -23,11 +22,7 @@ export default function HomeWelcome({ name, hasHistory }: { name: string; hasHis
   const { t, locale } = useLocale()
   const [first] = useState(() => {
     try {
-      return (
-        !hasHistory &&
-        localStorage.getItem('meetstar.homeVisited') === null &&
-        localStorage.getItem(VIEW_KEY) === null
-      )
+      return !hasHistory && localStorage.getItem('meetstar.homeVisited') === null
     } catch {
       return !hasHistory
     }

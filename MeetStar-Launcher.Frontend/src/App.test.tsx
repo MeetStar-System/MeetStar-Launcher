@@ -563,41 +563,34 @@ it('模组管理中点击首页，确认放弃修改后关闭面板并显示欢�
   }
 })
 
-it('重启后回到上次停留的页面，回首页后清空记录', async () => {
-  installMockHost()
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const root = createRoot(container)
-
-  try {
-    // 第一段：进游戏库页，持久化落盘
-    await act(async () => root.render(<App />))
-    await act(async () => container.querySelector<HTMLButtonElement>('.sb-collection')!.click())
-    expect(container.querySelector('.collection')).not.toBeNull()
-    expect(localStorage.getItem('meetstar.view')).toBe('collection')
-    await act(async () => root.unmount())
-    container.remove()
-
-    // 第二段：新实例直接落在游戏库页，回首页后清空记录
-    const root2 = createRoot(container)
+it.each(['settings', 'collection', 'downloads'])(
+  '重启忽略旧分区 %s，保留选中的游戏和会话内返回',
+  async (view) => {
+    installMockHost()
+    localStorage.setItem('meetstar.view', view)
+    writeSelectedGame('Hearts of Iron IV')
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
     try {
-      await act(async () => root2.render(<App />))
+      await act(async () => root.render(<App />))
+      expect(container.querySelector('.home-mark h1')?.textContent).toBe('Hearts of Iron IV')
+      localStorage.removeItem('meetstar.view')
+      await act(async () => container.querySelector<HTMLButtonElement>('.sb-collection')!.click())
       expect(container.querySelector('.collection')).not.toBeNull()
-      expect(container.querySelector('.home-mark')).toBeNull()
-
+      expect(localStorage.getItem('meetstar.view')).toBeNull()
       await act(async () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       })
-      expect(container.querySelector('.home-mark')).not.toBeNull()
-      expect(localStorage.getItem('meetstar.view')).toBe('')
+      expect(container.querySelector('.home-game')).not.toBeNull()
+      expect(localStorage.getItem('meetstar.view')).toBeNull()
     } finally {
-      await act(async () => root2.unmount())
+      await act(async () => root.unmount())
+      container.remove()
+      localStorage.clear()
     }
-  } finally {
-    container.remove()
-    localStorage.clear()
-  }
-})
+  },
+)
 
 it('启动期显示骨架占位，就绪后切换为真实视图，侧栏最近游戏先铺骨架行', async () => {
   installMockHost()

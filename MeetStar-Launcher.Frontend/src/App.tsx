@@ -96,7 +96,6 @@ import { coverFor } from './games/game-covers'
 import { requestArtwork } from './games/artwork'
 import { requestGameVersion } from './games/game-version'
 import type { AppearanceSettings, GameItem, LauncherApp } from './types'
-import { readPersistedView, writePersistedView, type View } from './app/viewStorage'
 import RecentCard from './pages/home/RecentCard'
 import SteamNews from './pages/home/SteamNews'
 import HomeWelcome from './pages/home/HomeWelcome'
@@ -253,6 +252,8 @@ function syncAppearance(
   setters.setSelectedName(appearance.selectedGame || null)
 }
 
+type View = 'library' | 'collection' | 'settings' | 'downloads'
+
 function LauncherApp() {
   const { t, locale } = useLocale()
 
@@ -314,10 +315,7 @@ function LauncherApp() {
     return () => window.removeEventListener('contextmenu', preventNativeMenu, true)
   }, [developerMode])
   const canScanGames = hasCommandTransport()
-  const [viewHistory, setViewHistory] = useState<NavigationEntry[]>(() => {
-    const restored = readPersistedView()
-    return restored ? [{ view: 'library' }, { view: restored }] : [{ view: 'library' }]
-  })
+  const [viewHistory, setViewHistory] = useState<NavigationEntry[]>([{ view: 'library' }])
   const navigationEntry = viewHistory[viewHistory.length - 1]
   const view = navigationEntry.view
   const mainRef = useRef<HTMLElement>(null)
@@ -337,9 +335,7 @@ function LauncherApp() {
       setViewHistory((history) => {
         if (next === history[history.length - 1].view) return history
         const entry = { view: next }
-        const nextHistory = next === 'library' ? [entry] : [...history, entry]
-        writePersistedView(nextHistory[nextHistory.length - 1].view)
-        return nextHistory
+        return next === 'library' ? [entry] : [...history, entry]
       })
     },
     [rememberScroll],
@@ -349,9 +345,7 @@ function LauncherApp() {
     rememberScroll()
     setViewHistory((history) => {
       if (history.length <= 1) return history
-      const nextHistory = history.slice(0, -1)
-      writePersistedView(nextHistory[nextHistory.length - 1].view)
-      return nextHistory
+      return history.slice(0, -1)
     })
   }, [rememberScroll])
   const [modAdapters, setModAdapters] = useState<ModAdapter[]>([])
