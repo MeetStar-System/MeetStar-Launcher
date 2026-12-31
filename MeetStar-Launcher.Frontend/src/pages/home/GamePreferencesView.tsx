@@ -36,16 +36,21 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
   const [data, setData] = useState<GamePreferences | null>()
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [reading, setReading] = useState(true)
   const pending = useRef(false)
   const [reload, setReload] = useState(0)
   useEffect(() => {
     let stale = false
     void gamePreferences(name)
       .then((result) => {
-        if (!stale) setData(result)
+        if (stale) return
+        setData(result)
+        setReading(false)
       })
       .catch((reason) => {
-        if (!stale) setError(errorKey(reason))
+        if (stale) return
+        setError(errorKey(reason))
+        setReading(false)
       })
     return () => {
       stale = true
@@ -54,13 +59,13 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
 
   useImperativeHandle(ref, () => ({ confirmLeave: () => !pending.current }))
   function refresh() {
-    if (pending.current) return
-    setData(undefined)
+    if (pending.current || reading) return
+    setReading(true)
     setError(null)
     setReload((n) => n + 1)
   }
   async function save(key: string, value: string) {
-    if (!data || pending.current || running || !shared) return
+    if (!data || reading || pending.current || running || !shared) return
     if (data.fields.find((field) => field.key === key)?.value === value) return
     pending.current = true
     setSaving(true)
@@ -75,6 +80,7 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
     } catch (reason) {
       setError(errorKey(reason))
       setData(undefined)
+      setReading(true)
       setReload((n) => n + 1)
     } finally {
       pending.current = false
@@ -101,11 +107,11 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
         </h1>
         <span className="preferences-game">{name}</span>
       </header>
-      <div className="preferences-panel">
+      <div className="preferences-panel" aria-busy={reading}>
         <div className="preference-actions">
           <p>{t(shared ? 'gamePreferences.shared' : 'gamePreferences.independent')}</p>
           {saving && <span role="status">{t('gamePreferences.saving')}</span>}
-          <Btn variant="ghost" disabled={saving} onClick={refresh}>
+          <Btn variant="ghost" disabled={saving} aria-disabled={reading} onClick={refresh}>
             {t('gamePreferences.reload')}
           </Btn>
         </div>
@@ -126,7 +132,7 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
               const label = t('home.' + key)
               const disabled = saving || running || !shared || data.overrides[key] !== undefined
               return (
-                <div className="preference-row" key={key}>
+                <div className="preference-row" key={key} inert={reading}>
                   <span>{label}</span>
                   <div className="preference-controls">
                     <div className="preference-value">

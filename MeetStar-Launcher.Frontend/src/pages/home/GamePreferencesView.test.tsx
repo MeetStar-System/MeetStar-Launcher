@@ -128,3 +128,54 @@ it('外部修改后自动重读，切换游戏时忽略旧响应', async () => {
     vi.restoreAllMocks()
   }
 })
+
+it('重新读取时保留表单和布局，阻止重复请求，失败后允许重试', async () => {
+  let finish!: (result: api.GamePreferences) => void
+  const request = vi
+    .spyOn(api, 'gamePreferences')
+    .mockResolvedValueOnce(snapshot)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockRejectedValueOnce(new IpcError('GAME_SETTINGS_IO', 'read'))
+    .mockResolvedValueOnce({
+      ...snapshot,
+      revision: 'next',
+      fields: [{ ...snapshot.fields[1], value: '90' }],
+    })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const refresh = () =>
+    act(async () => host.querySelector<HTMLButtonElement>('.preference-actions button')!.click())
+  try {
+    await act(async () =>
+      root.render(
+        <LocaleProvider>
+          <GamePreferencesView name="test" onBack={vi.fn()} />
+        </LocaleProvider>,
+      ),
+    )
+    const input = host.querySelector('input')!
+    await refresh()
+    await refresh()
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('input')).toBe(input)
+    expect(input.closest('[inert]')).not.toBeNull()
+    expect(host.querySelectorAll('.preference-row')).toHaveLength(3)
+    await act(async () => finish(snapshot))
+    expect(host.querySelector('input')).toBe(input)
+    expect(input.closest('[inert]')).toBeNull()
+    await refresh()
+    expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    expect(host.querySelector('input')).toBe(input)
+    await refresh()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.querySelector('input')!.value).toBe('90')
+  } finally {
+    await act(async () => root.unmount())
+    vi.restoreAllMocks()
+  }
+})
