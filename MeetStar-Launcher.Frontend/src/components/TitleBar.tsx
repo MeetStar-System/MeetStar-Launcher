@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { playTitleIcon } from '../motion'
 import { useLocale } from '../i18n/react'
 import Avatar from './ui/Avatar'
 import Icon from './ui/Icon'
@@ -113,11 +114,27 @@ export default function TitleBar({
         void onToggleMaximize()
       }}
     >
-      <div className="titlebar-right">
+      <div
+        className="titlebar-right"
+        onPointerOver={(event) => {
+          if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return
+          const button = event.target.closest('button')
+          if (
+            button &&
+            !(event.relatedTarget instanceof Node && button.contains(event.relatedTarget))
+          )
+            playTitleIcon(button)
+        }}
+        onFocus={(event) => {
+          if (event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible'))
+            playTitleIcon(event.target)
+        }}
+      >
         <Tooltip content={accountTip} disabled={accountActive} side="bottom">
           <button
             type="button"
             className={`title-account${accountSignedIn ? ' signed-in' : ''}`}
+            data-action="account"
             aria-label={accountTip}
             aria-expanded={accountActive}
             aria-controls="account-drawer"
@@ -142,6 +159,7 @@ export default function TitleBar({
         >
           <button
             type="button"
+            data-action={theme === 'light' ? 'moon' : 'sun'}
             className="title-theme"
             aria-label={
               theme === 'light' ? t('titlebar.switchToDark') : t('titlebar.switchToLight')
@@ -158,6 +176,7 @@ export default function TitleBar({
             <button
               type="button"
               className="win-btn"
+              data-action="minimize"
               aria-label={t('titlebar.minimize')}
               onClick={() => void minimizeWindow()}
             >
@@ -168,6 +187,7 @@ export default function TitleBar({
             <button
               type="button"
               className="win-btn"
+              data-action={maximized ? 'restore' : 'maximize'}
               aria-label={maximized ? t('titlebar.restore') : t('titlebar.maximize')}
               onClick={() => void onToggleMaximize()}
             >
@@ -207,6 +227,7 @@ export default function TitleBar({
             </button>
             <button
               type="button"
+              data-action="close"
               className="win-btn close"
               aria-label={t('titlebar.close')}
               onClick={() => void closeWindow()}

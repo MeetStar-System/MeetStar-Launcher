@@ -572,3 +572,41 @@
 .modal-actions .spacer {
   flex: 1;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) {
+    & .auth-input > svg,
+    & .auth-input .icon-btn > svg,
+    & .account-profile .brand-glyph,
+    & .account-profile .row-button > svg:not(.icon-spin),
+    & .account-profile .profile .avatar {
+      transition:
+        transform var(--dur-enter) var(--ease-spring),
+        color var(--dur-enter) var(--ease-swift);
+    }
+
+    & .auth-input:focus-within > svg {
+      transform: translateY(-1px) rotate(-8deg) scale(1.08);
+    }
+
+    & .auth-input .icon-btn:is(:hover, :focus-visible) > svg,
+    & .account-profile .profile .avatar:hover {
+      transform: scale(1.1);
+    }
+
+    & .auth-input .icon-btn:active > svg {
+      transform: scaleY(0.3);
+    }
+
+    &
+      .account-profile
+      .row:is(:hover, :focus-within):not(:disabled, [aria-busy='true'])
+      .brand-glyph {
+      transform: translateY(-2px) scale(1.1);
+    }
+
+    & .account-profile .row-button:is(:hover, :focus-visible) > svg:not(.icon-spin) {
+      transform: translateX(3px);
+    }
+  }
+}

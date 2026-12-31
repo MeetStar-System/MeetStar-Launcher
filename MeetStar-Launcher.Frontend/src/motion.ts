@@ -172,6 +172,46 @@ export function playHomeDoor(button: HTMLButtonElement, keepPlaying = false): vo
   )
 }
 
+const titleIconFrames = {
+  account: ['translateY(-2px) scale(1.08)', 'translateY(0.5px) scale(0.98)'],
+  moon: ['rotate(-24deg) scale(1.13)', 'rotate(6deg)'],
+  sun: ['rotate(32deg) scale(1.16)', 'rotate(-6deg)'],
+  minimize: ['translateY(3px) scaleX(0.78)', 'translateY(-1px)'],
+  maximize: ['scale(1.24)', 'scale(0.94)'],
+  restore: ['scale(0.78)', 'scale(1.06)'],
+  close: ['rotate(58deg)', 'rotate(96deg)'],
+}
+
+/** 标题栏只移动图标，不改变按钮热区或等待窗口操作。 */
+export function playTitleIcon(button: HTMLButtonElement): void {
+  if (prefersReducedMotion()) return
+  const action = button.dataset.action
+  if (!action || !Object.hasOwn(titleIconFrames, action)) return
+  const icon = button.querySelector<HTMLElement | SVGElement>(
+    action === 'account'
+      ? '.avatar'
+      : action === 'moon' || action === 'sun'
+        ? '.title-theme-icon-' + action
+        : 'svg',
+  )
+  if (!icon?.animate) return
+  for (const animation of icon.getAnimations()) {
+    if (animation.id === 'title-icon') animation.cancel()
+  }
+  const [peak, rebound] = titleIconFrames[action as keyof typeof titleIconFrames]
+  const easing =
+    getComputedStyle(icon).getPropertyValue('--ease-swift').trim() || EASE_FALLBACK['--ease-swift']
+  icon.animate(
+    [
+      { transform: 'none', easing },
+      { transform: peak, offset: 0.4, easing },
+      { transform: rebound, offset: 0.76, easing },
+      { transform: action === 'close' ? 'rotate(90deg)' : 'none' },
+    ],
+    { id: 'title-icon', duration: durations().drawer },
+  )
+}
+
 /** 换提示时只移动正文，保留卡片和进度条的位置。 */
 export function playTipChange(card: HTMLElement): gsap.core.Tween | null {
   const text = card.querySelector<HTMLElement>('.home-tip-text')
