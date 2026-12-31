@@ -1764,10 +1764,8 @@ html[data-material='acrylic']
   text-align: start;
   font-weight: 600;
 }
-.home-save-summary small {
-  margin-inline-start: auto;
-  color: var(--ink-2);
-  font-weight: 400;
+.home-save-summary strong {
+  margin-inline-end: auto;
 }
 .home-mods-actions .home-dlc-btn {
   width: 42px;

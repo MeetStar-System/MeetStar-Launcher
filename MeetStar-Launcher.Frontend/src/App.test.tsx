@@ -1078,7 +1078,7 @@ it('续玩使用当前记录的修订，失效后保留普通启动', async () =
   }
 })
 
-it('空存档库把导入入口放回启动栏，DLC 可直接打开并返回首页', async () => {
+it('空存档库保留独立存档管理入口，DLC 可直接打开并返回首页', async () => {
   installMockHost()
   writeSelectedGame('Stellaris')
   const container = document.createElement('div')
@@ -1086,8 +1086,8 @@ it('空存档库把导入入口放回启动栏，DLC 可直接打开并返回首
   const root = createRoot(container)
   try {
     await act(async () => root.render(<App />))
-    expect(container.querySelector('.home-save-row')).toBeNull()
-    expect(container.querySelector('.home-mods-actions .home-saves-btn')).not.toBeNull()
+    expect(container.querySelector('.home-save-row .home-save-summary')).not.toBeNull()
+    expect(container.querySelector('.home-mods-actions .home-saves-btn')).toBeNull()
     await act(async () => container.querySelector<HTMLButtonElement>('.home-dlc-btn')!.click())
     await act(() => vi.dynamicImportSettled())
     expect(container.querySelector('.options-panel')).not.toBeNull()

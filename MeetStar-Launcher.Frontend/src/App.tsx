@@ -44,9 +44,9 @@ import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
 import { Tooltip } from './components/ui/Tooltip'
-import { gameSaves, gameResumeTarget, supportsSaves, type ResumeSave } from './api/gameSaves'
+import { gameResumeTarget, supportsSaves, type ResumeSave } from './api/gameSaves'
 import type { PreferencesHandle } from './pages/home/GamePreferencesView'
-import { Skeleton, SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
+import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import RefreshIcon from './components/ui/RefreshIcon'
 import Menu from './components/ui/Menu'
@@ -1430,39 +1430,6 @@ function LauncherApp({
       })
   }
   const resumeSave = canQueryResume && resume?.game === selected ? resume.save : null
-  const [summary, setSummary] = useState<{ game: LauncherApp; count: number | null }>()
-  const querySaves = isHome && hasSaves && startupReady && !startupBlocking && !resumeSave
-  useEffect(() => {
-    if (!selected || !querySaves || !hasCommandTransport()) return
-    let request = 0
-    const game = selected
-    function refresh() {
-      const id = ++request
-      void gameSaves(game.name, { kind: 'list' }).then(
-        (library) => {
-          if (id === request) setSummary({ game, count: library?.files.length ?? 0 })
-        },
-        (reason) => {
-          if (id === request) {
-            console.warn('存档数量读取失败', reason)
-            setSummary({ game, count: null })
-          }
-        },
-      )
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => {
-      request++
-      window.removeEventListener('focus', refresh)
-    }
-  }, [selected, querySaves, selectedRunning])
-  const count = !hasCommandTransport()
-    ? null
-    : summary?.game === selected
-      ? summary.count
-      : undefined
-  const showSaveRow = hasSaves && (resumeSave !== null || count === undefined || (count ?? 0) > 0)
   const saveButton = (
     <Tooltip side="top" content={t('saves.title')}>
       <Btn
@@ -1961,7 +1928,7 @@ function LauncherApp({
                 )}
                 {selected && (
                   <div className="home-launch" data-layout-motion>
-                    {showSaveRow && (
+                    {hasSaves && (
                       <div className="home-action-bar home-save-row">
                         {resumeSave ? (
                           <>
@@ -1990,16 +1957,6 @@ function LauncherApp({
                           >
                             <Icon name="device-floppy" size={21} />
                             <strong>{t('saves.title')}</strong>
-                            {count === undefined ? (
-                              <Skeleton shape="text" width="5rem" />
-                            ) : (
-                              <small>
-                                {t(count === 1 ? 'saves.single' : 'saves.count').replace(
-                                  '{count}',
-                                  String(count),
-                                )}
-                              </small>
-                            )}
                             <Icon name="chevron-right" size={16} />
                           </Btn>
                         )}
@@ -2034,7 +1991,6 @@ function LauncherApp({
                       {(hasSaves || hasMods || hasPreferences) && (
                         <span className="home-launch-divider" aria-hidden="true" />
                       )}
-                      {hasSaves && !showSaveRow && saveButton}
                       {hasDlc && (
                         <Tooltip side="top" content={t('gameOptions.dlc')}>
                           <Btn
