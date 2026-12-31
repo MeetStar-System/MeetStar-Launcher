@@ -19,7 +19,8 @@ export default function StartupScreen({
 }) {
   const { t } = useLocale()
   const title = t('home.title')
-  const ref = useTypeChars(title, false, onTyped)
+  const chars = Array.from(title)
+  const ref = useTypeChars(title, true, onTyped)
   const value = ready ? 4 : progress[stage]
   return (
     <section className="startup-screen" aria-label={title}>
@@ -35,7 +36,7 @@ export default function StartupScreen({
       )}
       <div className="home-star" aria-hidden="true" />
       <p ref={ref} aria-hidden="true">
-        {Array.from(title).map((char, index) => (
+        {chars.map((char, index) => (
           <span key={index} data-char>
             {char}
           </span>
@@ -49,7 +50,12 @@ export default function StartupScreen({
         aria-valuemax={4}
         aria-valuenow={value}
       >
-        <span style={{ transform: `scaleX(${value / 4})` }} />
+        <span
+          style={{
+            transform: `scaleX(${value / 4})`,
+            transitionDuration: `var(--dur-enter), calc(var(--dur-press) * ${chars.length})`,
+          }}
+        />
       </div>
     </section>
   )

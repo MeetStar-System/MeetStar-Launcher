@@ -46,5 +46,12 @@
   background: var(--accent-solid);
   border-radius: inherit;
   transform-origin: left;
-  transition: transform var(--dur-enter) var(--ease-out);
+  /* 加载阶段控制 transform，独立的 scale 让快速启动时的填充跟随标题。 */
+  scale: 1 1;
+  transition-property: transform, scale;
+  transition-timing-function: var(--ease-out), linear;
+
+  @starting-style {
+    scale: 0 1;
+  }
 }
