@@ -8,6 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [MSL 启动器设置方案](launcher-settings.md) | 即时保存、官方配置共用开关、独立配置初始化与启动验证 |
 | [逐游戏设置方案](game-preferences.md) | 设置页入口、逐项共用与独立参数验证 |
 | [界面动效设置方案](motion-preference.md) | 三档动效偏好、旧配置回退与验证 |
 | [前端目录整理方案](frontend-structure.md) | 文件归属、迁移顺序与回归检查 |
