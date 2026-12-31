@@ -198,7 +198,7 @@ MeetStar-Launcher/
 
 | 文件 | 内容 |
 |---|---|
-| `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`、`gameOverrides?`（字段到独立值的映射，缺省为空，改绑程序清空，普通条目编辑不得注入）；首次运行自动创建空数组 |
+| `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`、`gameOverrides?`（字段到独立值的映射，debugMode 为 on 或 off，省略时跟随 MSL 开发者模式，缺省为空，改绑程序清空，普通条目编辑不得注入）；首次运行自动创建空数组 |
 | `appearance.json` | `AppearanceSettings`：日志保留天数（`logRetentionDays`，7、14、30、90 或 0 永久，默认 30）、窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground，Windows 纯自绘且圆角大于 0 时仅使用网页叠色），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
 | `modpacks/<gameId>.workshop.json` | 本机按游戏保留主动订阅和退订的工坊编号、标题，供文件移除后再次订阅。当前账号订阅状态以 Steam 为准。 |
 | `modpacks/cities_skylines.json` | 都市天际线整合包，引用 builtin、local 和 steam，快照保留历史，游戏读取本机插件 |
@@ -236,7 +236,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - `mods_remove(game, id, known, keepLocal)` 校验当前启用引用，返回剩余 Steam 订阅 ID 或本地删除的 null。仅本地及 Paradox 导入项可移入回收站，限制为用户模组根的直接子项。禁止删除链接、共享内容、内置插件和快照。Steam 退订仅支持 Windows accounts，keepLocal 为 true 时先从对应工坊目录复制独立副本，随后替换已启用引用并等待 Steam 回执。失败时保留已复制的副本，启用配置未被外部修改时恢复。整合包始终保留原引用。
 - `mods_open_folder(game, id)` 按游戏与已安装条目重新扫描，在文件管理器打开内容目录或压缩包所在目录。前端不传文件系统路径。
 - 模组头像：扫描结果中的 iconPath 为可选本机图片路径。优先读取模组目录内 picture 指向的图片，其次查找 thumbnail 和 icon，支持 PNG、JPEG 和 WebP，单图上限 4 MiB。列表通过 image_read 按需读取，缺图回退首字。
-- Mod：`mods_state(game)` 返回 `{ mods, packs, dataDirectory, warnings, lockedPacks }`；`modpack_save(game, pack, originalName?)` 与 `modpack_delete(game, name)` 返回整合包列表。`launch_app(name, modpack?)` 指定整合包时检查已声明依赖，重新扫描或校验锁定快照，按顺序写入 HOI4 的 `dlc_load.json`，备份至同目录 `dlc_load.json.msl.bak`，保留 DLC 与其他字段。未指定整合包时使用游戏现有配置。
+- Mod：`mods_state(game)` 返回 `{ mods, packs, dataDirectory, warnings, lockedPacks }`；`modpack_save(game, pack, originalName?)` 与 `modpack_delete(game, name)` 返回整合包列表。`launch_app(name, modpack?, developerMode?)` 缺省开发者模式为关闭。普通启动与整合包启动共用调试规则。仅当安装目录的 alternativeExecutables 为当前程序提供保留默认参数且只追加 -debug_mode 或 -debug 的启动项时，按条目设置选用该项，保留手填参数且避免重复。 指定整合包时检查已声明依赖，重新扫描或校验锁定快照，按顺序写入 HOI4 的 `dlc_load.json`，备份至同目录 `dlc_load.json.msl.bak`，保留 DLC 与其他字段。未指定整合包时使用游戏现有配置。
 - 整合包更新：编辑器「与清单比较」通过 `modpack_preview(game, pack)` 打开原生选择器，取消返回 null。宿主在库锁外预检，返回 token、当前修订、候选清单、锁及逐项状态。宿主只保留最近一次预览的路径、文件摘要和目标修订标识。前端按共同项的最长递增子序列标出移动项。`modpack_update(game, token, unlock)` 在库锁内复核游戏、记录、修订与文件摘要，过期或解除锁定未确认时报 MOD_INVALID，写入失败报 MOD_IO。保留本地包名，内容有变化时追加修订，游戏当前配置由显式切包或启动时应用。
 - 整合包补装跟踪由宿主预检与任务存储负责。modpack_check 条目增加 revision（记录与修订标识）、subscribed（当前 Steam 缓存状态，未知为 null）及 subscriptionError。modpack_track_missing(game, pack, revision, ids) 在库锁外重查缺失项，提交前核对记录与修订，在任务锁内一次写入，返回 { added, reused, skipped }。仅登记 Steam 和 Paradox 跟踪，不改变订阅。过期或超限返回 MOD_INVALID，读写失败返回 MOD_IO。
 - 整合包预检：`modpack_check(game, pack)` 仅接受匹配已保存内容的整合包，返回按顺序排列的 `{ id, status, expected, actual, taskId, detail }` 数组。状态为 installed（引用可用）、verified（快照有效）、recoverable（可重新锁定）、mismatch（本机内容不同）、damaged（快照校验失败）、unknown（读取异常）、missing（缺失）。修订变化返回 MOD_INVALID。平台任务可带 scanError，表示扫描异常或未适配，未找到项需重新核实。
@@ -253,7 +253,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - Mod 下载任务：`mods_task_add(game, source, itemId, localName?, url?)` 注册直链（`direct`，需本地标识和 URL）或 Steam/Paradox 外部任务；`mods_tasks()` 返回业务关联，包含 `hasArchive`、`installedId` 和 `error`；下载器完成事件触发 `mods_task_install(id)` 同款 ZIP 验证与安装流程，该命令也可手动重试安装。`mods_task_retry(id)` 恢复引擎任务或在重启后重新入队；`mods_task_forget(id)` 移除跟踪记录。传输控制继续通过下载器接口，平台任务以本地扫描检查安装结果，外部平台进度未知时显示等待状态。下载器禁用时直链入队返回 `DOWNLOADER_UNAVAILABLE`。
 - 启动：`startup_ready` 由主 WebView 在首屏渲染后调用，可重复调用。
 - 外观与配置：`set_game_config_shared(shared)`、`get_appearance`、`save_appearance`、`window_radius_preview`、`toggle_theme`、`set_locale`、`set_selected_game`、`record_launch`、`config_path`、`open_config_folder`。`window_radius_preview(radius)` 仅供主窗口在纯自绘下预览 0–32 逻辑像素的圆角，不写入配置。`save_appearance` 在背景档位变化时同步主窗口的系统模糊材质（透明档按窗体类型和圆角决定是否启用，其他档位清除）
-- 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。缺少适配或文件返回 null。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
+- 游戏设置：`game_preferences(name, edit?)` 缺省 edit 时读取，保存时提交原始 revision 和 values。返回 revision、可用字段及其候选值。debugSupported 表示当前程序具有匹配的官启调试项。通过 expectedOverrides 和 overrideChanges.debugMode 保存调试选择，null 恢复跟随。缺少适配返回 null，缺少显示设置文件时仍可返回调试项。配置读取或写入失败返回 `GAME_SETTINGS_IO:`，结构或选项错误返回 `GAME_SETTINGS_INVALID:`，外部修改返回 `GAME_SETTINGS_CHANGED:`，前端提示重新读取。游戏运行中返回 `APP_ALREADY_RUNNING:`。设置文件上限 256 KiB，备份为 pdx_settings.txt.msl.bak。
   返回的 `overrides` 是当前条目的独立值快照，字段的 `independentOptions` 是经宿主验证的候选，空表表示该游戏与平台未验证。编辑可附带 `expectedOverrides` 和 `overrideChanges`（值为 null 切回共用，同一键禁止同时提交共用值和独立值）。独立值不写入官启文件。混合提交若共用字段已保存但条目持久化失败，返回 `GAME_SETTINGS_PARTIAL:`，界面重读并提示重试独立项。未验证覆盖或启动参数冲突返回 `GAME_SETTINGS_ARGUMENT:`，界面提示检查独立项和手动参数。
 - 项目链接：`project_open(issues, bilibili?, member?, organization?)` 只允许打开本仓库主页、问题列表、组织主页、团队固定的哔哩哔哩链接或成员主页。提供 `member` 时只接受 kojo-joly 和 Wuchang325，其他值返回错误。未提供成员且 organization 为真时打开 GitHub 组织主页 https://github.com/MeetStar-System 。其余情况下，`bilibili` 为真时优先打开团队链接，省略时沿用原有逻辑，失败返回 `PROJECT_OPEN_FAILED:`，页面显示错误提示。
 - 游戏资讯：`steam_news(name, locale?)` 按界面语言返回最多两条官方公告（`gid` 字符串、`title`、`date` Unix 秒、可选 `image` 数据地址）。未匹配 Steam 清单或公告为空时返回空列表。图片不可用时保留标题。中文请求优先使用 Steam 商店提供的简体中文，单条缺译时由 Steam 回退英文。缓存按游戏和语言隔离。商店请求失败时使用同语言旧缓存，无缓存时回退 Steamworks 资讯接口。`steam_news_open(gid, locale?)` 仅打开对应语言缓存中的公告。首页与游戏页记住资讯展开状态。收起时显示游戏名称与首条公告标题，展开时标题栏只显示游戏名称。条目消失返回 `APP_NOT_FOUND:`，请求失败且没有缓存返回 `STEAM_NEWS_UNAVAILABLE:`，前端隐藏资讯。打开失败返回 `STEAM_NEWS_OPEN_FAILED:`，前端显示提示。
@@ -409,7 +409,7 @@ MSL_ACCOUNT_CLIENT_PARAMS_JSON='{"EPIC_CLIENT_ID":"example-id","EPIC_CLIENT_SECR
 
 前端打包时可以通过环境变量 `MSL_RELEASE_CHANNEL` 指定构建渠道。有效值为 `development`（开发版）、`beta`（测试版）、`preview`（预发布版）和 `stable`（正式版）。例如在 PowerShell 执行 `$env:MSL_RELEASE_CHANNEL = 'stable'` 后运行 `cargo tauri build`。未配置渠道的构建和 Vite 开发服务使用开发版标签。显式无效值会使前端构建报错。非正式渠道在冷启动入场后展示当前版本提示。开发版弹窗在同一窗口会话内只显示一次，刷新页面时跳过，重新启动后再次显示。关闭开发者模式时，主窗口全局禁用浏览器默认右键菜单，保留启动器自定义菜单。
 
-「设置 → 启动器」中的开发者模式默认关闭，通过本地前端偏好 `meetstar.developer-mode` 记录。运行日志默认提供管理页。启用开发者模式后可调整写入级别、查看实时日志、复制构建信息和预览首页入场。
+「设置 → 启动器」中的开发者模式默认关闭，通过本地前端偏好 `meetstar.developer-mode` 记录。运行日志默认提供管理页。游戏启动时默认跟随当前开发者模式。启用开发者模式后可调整写入级别、查看实时日志、复制构建信息和预览首页入场。
 
 ### Steamworks DLL 供给
 

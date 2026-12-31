@@ -493,6 +493,7 @@ function mockGamePreferences(params: Record<string, unknown> | null): GamePrefer
   if (name !== 'Europa Universalis IV') monitors.push(['1', '2 · 2560 × 1440'])
   const data: GamePreferences = preferencesByName.get(name) ?? {
     revision: '0',
+    debugSupported: name === 'Hearts of Iron IV',
     overrides: {},
     fields: [
       { key: 'display_index', value: '0', options: monitors, independentOptions: [] },
@@ -520,9 +521,18 @@ function mockGamePreferences(params: Record<string, unknown> | null): GamePrefer
       ],
       independentOptions: [],
     })
-  const edit = params?.edit as { revision: string; values: Record<string, string> } | undefined
+  const edit = params?.edit as
+    | {
+        revision: string
+        values: Record<string, string>
+        overrideChanges?: { debugMode?: string | null }
+      }
+    | undefined
   if (edit) {
     if (edit.revision !== data.revision) throw new Error('GAME_SETTINGS_CHANGED:')
+    const mode = edit.overrideChanges?.debugMode
+    if (mode === null) delete data.overrides.debugMode
+    else if (mode) data.overrides.debugMode = mode
     data.fields = data.fields.map((field) => ({
       ...field,
       value: edit.values[field.key] ?? field.value,

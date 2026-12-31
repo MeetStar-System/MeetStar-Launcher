@@ -2,6 +2,7 @@ import { hasHost, invokeCommand } from './ipc'
 
 /** 对应官启布局中已存在的字段，候选项以配置值、显示文字成对传输。 */
 export interface GamePreferences {
+  debugSupported: boolean
   revision: string
   overrides: Record<string, string>
   fields: {

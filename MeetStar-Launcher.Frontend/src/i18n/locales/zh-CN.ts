@@ -348,7 +348,7 @@ export default {
     startupCaution: '此版本用于测试，可能遇到尚未修复的问题。',
     developer: {
       title: '开发者模式',
-      description: '显示构建信息和首页动画调试工具。',
+      description: '显示构建信息和首页动画调试工具。支持调试模式的游戏默认跟随此开关。',
       copy: '复制构建信息',
       copySuccess: '已复制构建信息',
       copyFailed: '复制构建信息失败',
@@ -548,6 +548,12 @@ export default {
     recovery: '部分文件未能还原。请停止操作，查看 host.log 中的备份目录。',
   },
   gamePreferences: {
+    debugMode: '调试模式',
+    followOn: '跟随启动器（开启）',
+    followOff: '跟随启动器（关闭）',
+    alwaysOn: '始终开启',
+    alwaysOff: '始终关闭',
+    debugUnavailable: '当前游戏未提供匹配的调试启动项。',
     back: '返回游戏主页',
     shared: '与官方启动器共用。修改后自动保存，下次启动游戏时生效。',
     independent: 'MSL 独立副本（只读）。请在「设置 → 启动器」开启共用后再修改。',

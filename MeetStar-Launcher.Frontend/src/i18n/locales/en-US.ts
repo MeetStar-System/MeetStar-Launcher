@@ -362,7 +362,8 @@ export default {
     startupCaution: 'This build is intended for testing and may contain unresolved issues.',
     developer: {
       title: 'Developer mode',
-      description: 'Show build information and home animation tools.',
+      description:
+        'Show build information and home animation tools. Supported games follow this setting for debug mode by default.',
       copy: 'Copy build info',
       copySuccess: 'Build information copied',
       copyFailed: 'Could not copy build information',
@@ -570,6 +571,12 @@ export default {
     recovery: 'Some files could not be restored. Stop and check host.log for the backup location.',
   },
   gamePreferences: {
+    debugMode: 'Debug mode',
+    followOn: 'Follow launcher (on)',
+    followOff: 'Follow launcher (off)',
+    alwaysOn: 'Always on',
+    alwaysOff: 'Always off',
+    debugUnavailable: 'This game has no matching debug launch option.',
     back: 'Back to game',
     shared:
       'Shared with the official launcher. Changes save automatically and apply on the next launch.',

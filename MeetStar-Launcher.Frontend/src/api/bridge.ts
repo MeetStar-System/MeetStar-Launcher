@@ -36,12 +36,20 @@ export async function runningApps(): Promise<string[]> {
   return invokeCommand<string[]>('running_apps')
 }
 
-export async function launchApp(name: string, modpack?: string): Promise<void> {
+export async function launchApp(
+  name: string,
+  modpack?: string,
+  developerMode = false,
+): Promise<void> {
   if (!hasCommandTransport()) {
     console.warn(`[browser] launchApp('${name}') 仅在宿主内可用`)
     return
   }
-  await invokeCommand('launch_app', { name, ...(modpack === undefined ? {} : { modpack }) })
+  await invokeCommand('launch_app', {
+    name,
+    developerMode,
+    ...(modpack === undefined ? {} : { modpack }),
+  })
 }
 
 /** 读取游戏安装目录声明的版本串；没有 launcher-settings.json 时返回 null */

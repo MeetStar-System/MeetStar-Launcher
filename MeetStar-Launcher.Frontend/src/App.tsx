@@ -1321,7 +1321,7 @@ function LauncherApp() {
     setLaunching(app.name)
     const startedAt = Date.now()
     try {
-      await launchApp(app.name, modpack)
+      await launchApp(app.name, modpack, developerMode)
       if (desktop) {
         // 命令成功后先锁住当前条目，即使首次状态查询失败也继续轮询。
         statusRequest.current++
@@ -1680,6 +1680,7 @@ function LauncherApp() {
                 key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
                 ref={preferencesRef}
                 name={preferencesName}
+                developerMode={developerMode}
                 shared={sharedConfig}
                 running={running.includes(preferencesName)}
                 onBack={() => transitionMods(() => setPreferencesName(null))}

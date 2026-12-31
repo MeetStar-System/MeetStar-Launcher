@@ -56,16 +56,20 @@ pub async fn launch_app(
     app: AppHandle,
     name: String,
     modpack: Option<String>,
+    developer_mode: Option<bool>,
 ) -> Result<serde_json::Value, String> {
-    tauri::async_runtime::spawn_blocking(move || launch_app_inner(&app, name, modpack))
-        .await
-        .map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        launch_app_inner(&app, name, modpack, developer_mode.unwrap_or_default())
+    })
+    .await
+    .map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))?
 }
 
 fn launch_app_inner(
     app: &AppHandle,
     name: String,
     modpack: Option<String>,
+    developer_mode: bool,
 ) -> Result<serde_json::Value, String> {
     let state: LibState<'_> = app.state();
     let documents_dir = modpack
@@ -85,9 +89,10 @@ fn launch_app_inner(
         crate::domain::mods::game_config::ensure_writable(lib)?;
         launcher::ensure_stopped(std::path::Path::new(&item.executable_path))?;
         if let Some((pack, documents_dir)) = modpack.zip(documents_dir) {
-            crate::domain::mods::launch(lib, &name, &pack, &documents_dir)
+            crate::domain::mods::launch(lib, &name, &pack, &documents_dir, developer_mode)
         } else {
-            library::launch(lib, &name).map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))
+            library::launch(lib, &name, developer_mode)
+                .map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))
         }
     })?;
 

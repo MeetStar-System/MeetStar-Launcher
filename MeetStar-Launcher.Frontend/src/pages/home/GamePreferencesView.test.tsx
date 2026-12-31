@@ -3,12 +3,14 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import * as api from '../../api/gamePreferences'
 import { IpcError } from '../../api/ipc'
+import { currentLocale, translate } from '../../i18n'
 import { LocaleProvider } from '../../i18n/react'
 import GamePreferencesView, { type PreferencesHandle } from './GamePreferencesView'
 
 vi.mock('./ModDirectories', () => ({ default: () => null }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 const snapshot: api.GamePreferences = {
+  debugSupported: true,
   revision: 'original',
   overrides: {},
   fields: [
@@ -165,7 +167,7 @@ it('重新读取时保留表单和布局，阻止重复请求，失败后允许�
     expect(request).toHaveBeenCalledTimes(2)
     expect(host.querySelector('input')).toBe(input)
     expect(input.closest('[inert]')).not.toBeNull()
-    expect(host.querySelectorAll('.preference-row')).toHaveLength(3)
+    expect(host.querySelectorAll('.preference-row')).toHaveLength(4)
     await act(async () => finish(snapshot))
     expect(host.querySelector('input')).toBe(input)
     expect(input.closest('[inert]')).toBeNull()
@@ -178,5 +180,42 @@ it('重新读取时保留表单和布局，阻止重复请求，失败后允许�
   } finally {
     await act(async () => root.unmount())
     vi.restoreAllMocks()
+  }
+})
+
+it('调试模式显示当前跟随状态，单独覆盖不触发显示参数冲突', async () => {
+  const request = vi
+    .spyOn(api, 'gamePreferences')
+    .mockResolvedValueOnce(snapshot)
+    .mockResolvedValueOnce({ ...snapshot, overrides: { debugMode: 'off' } })
+    .mockResolvedValueOnce({ ...snapshot, debugSupported: false })
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const render = (name: string) =>
+    act(async () =>
+      root.render(
+        <LocaleProvider>
+          <GamePreferencesView key={name} name={name} developerMode onBack={vi.fn()} />
+        </LocaleProvider>,
+      ),
+    )
+  try {
+    await render('follow')
+    expect(host.querySelector('.preference-row button')?.textContent).toContain(
+      translate(currentLocale(), 'gamePreferences.followOn'),
+    )
+    await render('override')
+    expect(host.querySelector('.preference-row button')?.textContent).toContain(
+      translate(currentLocale(), 'gamePreferences.alwaysOff'),
+    )
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    await render('unsupported')
+    expect(host.querySelector('.preference-row')?.querySelector('button')).toBeNull()
+    expect(host.querySelector('.preference-row')?.textContent).toContain(
+      translate(currentLocale(), 'gamePreferences.debugUnavailable'),
+    )
+  } finally {
+    await act(async () => root.unmount())
+    request.mockRestore()
   }
 })

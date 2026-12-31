@@ -35,6 +35,10 @@ pub(crate) fn append_arguments(
     rules: &[VerifiedOption],
 ) -> Result<(), String> {
     for (key, value) in overrides {
+        // 调试模式选择官启已有的启动项，不属于显示设置参数。
+        if key == "debugMode" && matches!(value.as_str(), "on" | "off") {
+            continue;
+        }
         let rule = rules
             .iter()
             .find(|r| r.key == key && r.value == value)
@@ -74,6 +78,8 @@ pub struct Edit {
 /// 官启设置原文与可编辑字段，原文只用于回传校验。
 #[derive(Serialize)]
 pub struct Preferences {
+    #[serde(rename = "debugSupported")]
+    debug_supported: bool,
     revision: String,
     fields: Vec<Field>,
     pub(crate) overrides: BTreeMap<String, String>,
@@ -281,15 +287,22 @@ pub(crate) fn access(
     rules: &[VerifiedOption],
 ) -> Result<Option<Preferences>, String> {
     let path = dir.join("pdx_settings.txt");
-    let Some(mut text) = read(&path)? else {
-        return Ok(None);
+    let debug_supported = super::launcher::supports_debug(exe);
+    let (mut text, layout, mut parsed) = match (
+        read(&path)?,
+        read(&exe.parent().ok_or(INVALID)?.join("settings-layout.json"))?,
+    ) {
+        (Some(text), Some(layout)) => {
+            let layout =
+                serde_json::from_str(layout.trim_start_matches('\u{feff}')).map_err(|_| INVALID)?;
+            let parsed = fields(&text, &layout, monitors)?;
+            (text, layout, parsed)
+        }
+        _ if debug_supported || overrides.contains_key("debugMode") => {
+            (String::new(), serde_json::Value::Null, vec![])
+        }
+        _ => return Ok(None),
     };
-    let Some(layout) = read(&exe.parent().ok_or(INVALID)?.join("settings-layout.json"))? else {
-        return Ok(None);
-    };
-    let layout =
-        serde_json::from_str(layout.trim_start_matches('\u{feff}')).map_err(|_| INVALID)?;
-    let mut parsed = fields(&text, &layout, monitors)?;
     let mut next_overrides = overrides.clone();
     let mut shared_written = false;
     if let Some(edit) = edit {
@@ -304,6 +317,18 @@ pub(crate) fn access(
         for (key, change) in &edit.override_changes {
             if edit.values.contains_key(key) {
                 return Err(INVALID.into());
+            }
+            if key == "debugMode" {
+                match change.as_deref() {
+                    Some(value @ ("on" | "off")) if debug_supported => {
+                        next_overrides.insert(key.clone(), value.into());
+                    }
+                    None => {
+                        next_overrides.remove(key);
+                    }
+                    _ => return Err(ARGUMENT.into()),
+                }
+                continue;
             }
             if let Some(value) = change {
                 if !rules.iter().any(|r| r.key == key && r.value == value)
@@ -349,6 +374,7 @@ pub(crate) fn access(
         _ => 2,
     });
     Ok(Some(Preferences {
+        debug_supported,
         overrides: next_overrides,
         shared_written,
         revision: text,
@@ -358,6 +384,36 @@ pub(crate) fn access(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn debug_selection_without_display_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("hoi4.exe");
+        fs::write(&exe, "").unwrap();
+        let file = dir.path().join("launcher-settings.json");
+        let text = r#"{"exePath":"./hoi4.exe","alternativeExecutables":[{"exePath":"hoi4.exe","exeArgs":["-debug_mode"]}]}"#;
+        fs::write(&file, text).unwrap();
+        let save = |old: &BTreeMap<String, String>, next: Option<&str>| {
+            let edit = Edit {
+                expected_overrides: Some(old.clone()),
+                override_changes: BTreeMap::from([("debugMode".into(), next.map(str::to_owned))]),
+                ..Default::default()
+            };
+            access(&exe, dir.path(), &[], Some(edit), old, &[])
+        };
+        let old = BTreeMap::new();
+        assert!(save(&old, Some("-invalid")).is_err());
+        let prefs = save(&old, Some("off")).unwrap().unwrap();
+        assert!(prefs.debug_supported);
+        assert_eq!(prefs.overrides["debugMode"], "off");
+        assert!(save(&prefs.overrides, None)
+            .unwrap()
+            .unwrap()
+            .overrides
+            .is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), text);
+        assert!(!dir.path().join("pdx_settings.txt").exists());
+    }
+
     use super::*;
     #[test]
     fn saves_only_declared_fields_with_backup() {

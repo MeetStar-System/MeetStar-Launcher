@@ -271,7 +271,11 @@ pub fn scan(lib: &mut Library) -> Result<Vec<GameItem>, String> {
 }
 
 /// 启动游戏并记录时间。失败向上抛，由调用方翻译成提示文案。
-pub fn launch(lib: &mut Library, name: &str) -> Result<launcher::LaunchOutcome, String> {
+pub fn launch(
+    lib: &mut Library,
+    name: &str,
+    developer_mode: bool,
+) -> Result<launcher::LaunchOutcome, String> {
     let app = {
         let Some(index) = find_index(&lib.items, name) else {
             return Err(format!("库里没有这个条目: {name}"));
@@ -286,7 +290,7 @@ pub fn launch(lib: &mut Library, name: &str) -> Result<launcher::LaunchOutcome, 
         }
     };
 
-    let outcome = launcher::launch(&app)?;
+    let outcome = launcher::launch(&app, developer_mode)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)

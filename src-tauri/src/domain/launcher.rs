@@ -69,16 +69,25 @@ pub struct LaunchOutcome {
     pub steam_app_id: u32,
 }
 
-/// launcher-settings.json 里启动流程用到的两个字段。
+/// 从官启默认启动项和同一程序的调试启动项读取参数。
 #[derive(Debug, Default)]
 struct ParadoxSettings {
     exe_args: Vec<String>,
+    debug_argument: Option<String>,
     dist_platform: Option<String>,
+}
+
+/// 仅展示该游戏安装中与本程序匹配的官启调试入口。
+pub(crate) fn supports_debug(exe: &Path) -> bool {
+    ParadoxSettings::read(exe).debug_argument.is_some()
 }
 
 impl ParadoxSettings {
     /// 文件缺失或字段损坏时返回空设置，由调用方走非 Paradox 的回落分支。
-    fn read(exe_dir: &Path) -> Self {
+    fn read(exe: &Path) -> Self {
+        let Some(exe_dir) = exe.parent() else {
+            return Self::default();
+        };
         let path = exe_dir.join(SETTINGS_FILE_NAME);
         let Ok(text) = fs::read_to_string(&path) else {
             return Self::default();
@@ -86,17 +95,13 @@ impl ParadoxSettings {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
             return Self::default();
         };
-        let Value::Object(ref map) = value else {
-            return Self::default();
-        };
-        let _ = map;
 
         let obj = match value {
             serde_json::Value::Object(o) => o,
             _ => return Self::default(),
         };
 
-        let exe_args = obj
+        let exe_args: Vec<String> = obj
             .get("exeArgs")
             .and_then(|v| v.as_array())
             .map(|arr| {
@@ -113,7 +118,32 @@ impl ParadoxSettings {
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
 
+        // 只接受当前程序的同参数变体，不执行配置中指定的其他程序。
+        let matches_exe = |path: &Value| path.as_str().is_some_and(|s| exe_dir.join(s) == exe);
+        let debug_argument = obj
+            .get("alternativeExecutables")
+            .filter(|_| obj.get("exePath").is_some_and(matches_exe))
+            .and_then(Value::as_array)
+            .and_then(|items| {
+                items.iter().find_map(|item| {
+                    if !matches_exe(&item["exePath"]) {
+                        return None;
+                    }
+                    let (last, defaults) = item["exeArgs"].as_array()?.split_last()?;
+                    if !defaults
+                        .iter()
+                        .map(Value::as_str)
+                        .eq(exe_args.iter().map(|s| Some(s.as_str())))
+                    {
+                        return None;
+                    }
+                    last.as_str()
+                        .filter(|s| matches!(*s, "-debug_mode" | "-debug"))
+                        .map(str::to_owned)
+                })
+            });
         Self {
+            debug_argument,
             exe_args,
             dist_platform,
         }
@@ -128,25 +158,25 @@ struct LaunchPlan {
 }
 
 /// 启动一个条目；可执行文件缺失时返回错误。
-pub fn launch(app: &LauncherApp) -> Result<LaunchOutcome, String> {
+pub fn launch(app: &LauncherApp, developer_mode: bool) -> Result<LaunchOutcome, String> {
     let path = Path::new(&app.executable_path);
     if !path.is_file() {
         return Err(format!("找不到可执行文件: {}", app.executable_path));
     }
 
-    let plan = build_plan(app)?;
+    let plan = build_plan(app, developer_mode)?;
     start(plan)
 }
 
 /// 参数构造：默认参数取 launcher-settings.json 的 exeArgs，用户配置的 arguments
 /// 追加在后，与官方启动器 extraArgs 的次序一致。
-fn build_plan(app: &LauncherApp) -> Result<LaunchPlan, String> {
+fn build_plan(app: &LauncherApp, developer_mode: bool) -> Result<LaunchPlan, String> {
     let exe_path = absolute_path(Path::new(&app.executable_path))?;
     let exe_dir = exe_path
         .parent()
         .map(|p| p.to_path_buf())
         .ok_or_else(|| format!("可执行文件没有父目录: {}", exe_path.display()))?;
-    let settings = ParadoxSettings::read(&exe_dir);
+    let settings = ParadoxSettings::read(&exe_path);
 
     let mut arguments = settings.exe_args;
     if let Some(user_args) = app
@@ -159,6 +189,23 @@ fn build_plan(app: &LauncherApp) -> Result<LaunchPlan, String> {
         arguments.push(user_args.to_string());
     }
 
+    let debug = match app.game_overrides.get("debugMode").map(String::as_str) {
+        Some("on") => true,
+        Some("off") => false,
+        _ => developer_mode,
+    };
+    if let Some(flag) = settings.debug_argument.filter(|_| debug) {
+        if !arguments
+            .iter()
+            .flat_map(|arg| arg.split_whitespace())
+            .any(|part| {
+                let name = part.trim_matches('"').split('=').next().unwrap_or_default();
+                name.eq_ignore_ascii_case("-debug_mode") || name.eq_ignore_ascii_case("-debug")
+            })
+        {
+            arguments.push(flag);
+        }
+    }
     super::preferences::append_arguments(
         &mut arguments,
         &app.game_overrides,
@@ -341,6 +388,43 @@ use serde_json::Value;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn debug_launch_respects_overrides_and_official_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(SETTINGS_FILE_NAME);
+        let mut app = LauncherApp {
+            name: "game".into(),
+            executable_path: dir.path().join("hoi4.exe").to_string_lossy().into_owned(),
+            arguments: None,
+            working_directory: None,
+            icon_path: None,
+            game_overrides: Default::default(),
+        };
+        let mut settings = serde_json::json!({"exePath":"./hoi4.exe","exeArgs":["-base"],"alternativeExecutables":[{"exePath":"./hoi4.exe","exeArgs":["-base","-debug_mode"]}]});
+        fs::write(&path, settings.to_string()).unwrap();
+        let args = |app: &LauncherApp, mode| build_plan(app, mode).unwrap().arguments;
+        assert_eq!(args(&app, false), ["-base"]);
+        assert_eq!(args(&app, true), ["-base", "-debug_mode"]);
+        app.game_overrides.insert("debugMode".into(), "off".into());
+        assert_eq!(args(&app, true), ["-base"]);
+        app.game_overrides.insert("debugMode".into(), "on".into());
+        assert_eq!(args(&app, false), ["-base", "-debug_mode"]);
+        app.arguments = Some("-debug_mode".into());
+        assert_eq!(args(&app, true), ["-base", "-debug_mode"]);
+        app.arguments = None;
+        for invalid in [
+            serde_json::json!({"exePath":"other.exe","exeArgs":["-base","-debug"]}),
+            serde_json::json!({"exePath":"hoi4.exe","exeArgs":["-other","-debug"]}),
+            serde_json::json!({"exePath":"hoi4.exe","exeArgs":["-base","-unknown"]}),
+        ] {
+            settings["alternativeExecutables"][0] = invalid;
+            fs::write(&path, settings.to_string()).unwrap();
+            assert_eq!(args(&app, true), ["-base"]);
+        }
+        fs::remove_file(path).unwrap();
+        assert!(args(&app, true).is_empty());
+    }
+
     use super::*;
     use std::time::{Duration, Instant};
 

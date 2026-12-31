@@ -291,7 +291,7 @@ mod tests {
             expected
         );
         assert_eq!(
-            super::super::launch(&mut lib, "test", "", docs)
+            super::super::launch(&mut lib, "test", "", docs, false)
                 .err()
                 .unwrap(),
             expected

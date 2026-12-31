@@ -740,6 +740,7 @@ pub fn launch(
     game: &str,
     name: &str,
     documents_dir: &Path,
+    developer_mode: bool,
 ) -> Result<crate::domain::launcher::LaunchOutcome, String> {
     game_config::ensure_writable(lib)?;
     let (item, kind) = require_game(lib, game)?;
@@ -760,7 +761,7 @@ pub fn launch(
             cs::apply_ids(&pack.mod_ids, Path::new(&item.executable_path))?
         }
     };
-    match library::launch(lib, game) {
+    match library::launch(lib, game, developer_mode) {
         Ok(outcome) => Ok(outcome),
         Err(error) => {
             applied.restore()?;

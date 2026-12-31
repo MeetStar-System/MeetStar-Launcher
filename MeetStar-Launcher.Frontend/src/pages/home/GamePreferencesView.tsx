@@ -27,12 +27,20 @@ interface Props {
   name: string
   ref?: React.Ref<PreferencesHandle>
   onBack: () => void
+  developerMode?: boolean
   shared?: boolean
   running?: boolean
 }
 
 /** 当前游戏的设置页。游戏或配置来源改变时通过 key 隔离异步响应。 */
-export default function GamePreferencesView({ name, ref, onBack, running, shared = true }: Props) {
+export default function GamePreferencesView({
+  name,
+  ref,
+  onBack,
+  running,
+  developerMode,
+  shared = true,
+}: Props) {
   const { t } = useLocale()
   const [data, setData] = useState<GamePreferences | null>()
   const [error, setError] = useState<string | null>(null)
@@ -68,14 +76,19 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
   }
   async function save(key: string, value: string) {
     if (!data || reading || pending.current || running || !shared) return
-    if (data.fields.find((field) => field.key === key)?.value === value) return
+    const debug = key === 'debugMode'
+    const current = debug
+      ? (data.overrides.debugMode ?? 'follow')
+      : data.fields.find((field) => field.key === key)?.value
+    if (current === value) return
     pending.current = true
     setSaving(true)
     setError(null)
     try {
       const result = await gamePreferences(name, {
         revision: data.revision,
-        values: { [key]: value },
+        values: debug ? {} : { [key]: value },
+        ...(debug ? { overrideChanges: { debugMode: value === 'follow' ? null : value } } : {}),
         expectedOverrides: data.overrides,
       })
       setData(result)
@@ -121,6 +134,35 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
         {data === null && <p>{t('home.missing')}</p>}
         {data && (
           <>
+            <div className="preference-row" inert={reading}>
+              <span>{t('gamePreferences.debugMode')}</span>
+              {data.debugSupported ? (
+                <div className="preference-controls">
+                  <div className="preference-value">
+                    <Select
+                      label={t('gamePreferences.debugMode')}
+                      value={data.overrides.debugMode ?? 'follow'}
+                      disabled={saving || running || !shared}
+                      options={[
+                        {
+                          value: 'follow',
+                          label: t(
+                            developerMode
+                              ? 'gamePreferences.followOn'
+                              : 'gamePreferences.followOff',
+                          ),
+                        },
+                        { value: 'on', label: t('gamePreferences.alwaysOn') },
+                        { value: 'off', label: t('gamePreferences.alwaysOff') },
+                      ]}
+                      onChange={(value) => void save('debugMode', value)}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p>{t('gamePreferences.debugUnavailable')}</p>
+              )}
+            </div>
             {['renderer', 'display_index']
               .filter((key) => !data.fields.some((f) => f.key === key))
               .map((key) => (
@@ -169,7 +211,7 @@ export default function GamePreferencesView({ name, ref, onBack, running, shared
                 </div>
               )
             })}
-            {Object.keys(data.overrides).length > 0 && (
+            {Object.keys(data.overrides).some((key) => key !== 'debugMode') && (
               <p role="alert">{t('error.gameSettingsArgument')}</p>
             )}
           </>
