@@ -166,14 +166,14 @@
 
 ### 11.4 自查
 
-提交前跑这两条，都无输出才提交（本文件与词表文件自身是词条来源，需排除）：
+提交前跑这两条，都无输出才提交（排除本文件、词表及账户协议原文）：
 
 ```bash
 # 固定词组：直接读词表，不用维护正则
-git grep -nFf scripts/forbidden-words.txt -- . ':!AGENTS.md' ':!scripts/forbidden-words.txt'
+git grep -nFf scripts/forbidden-words.txt -- . ':!AGENTS.md' ':!scripts/forbidden-words.txt' ':!MeetStar-Launcher.Frontend/src/i18n/locales/accountAgreement.zh-CN.txt'
 
 # 对举句式：排除「而不是」这种明确取舍
-git grep -nE '(^|[^不])而是' -- . ':!AGENTS.md' ':!scripts/forbidden-words.txt'
+git grep -nE '(^|[^不])而是' -- . ':!AGENTS.md' ':!scripts/forbidden-words.txt' ':!MeetStar-Launcher.Frontend/src/i18n/locales/accountAgreement.zh-CN.txt'
 ```
 
 `git grep` 只扫已跟踪文件，新增文件先 `git add -N <path>` 再跑。评审时把命中视为阻断项。
