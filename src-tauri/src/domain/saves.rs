@@ -125,17 +125,44 @@ impl SaveFolders {
     }
 
     fn scan(&self, dir: &Path, include_metadata: bool) -> Result<Vec<SaveFile>, String> {
+        let mut files = Vec::new();
+        self.scan_dir(dir, None, &mut files)?;
+        files.sort_unstable_by(|a, b| b.modified_at.cmp(&a.modified_at).then(a.name.cmp(&b.name)));
+        if include_metadata {
+            for file in &mut files {
+                if let Ok(path) = self.checked(false, &file.name, &file.revision) {
+                    read_header(&path, self.extension, file);
+                }
+            }
+        }
+        Ok(files)
+    }
+
+    fn scan_dir(
+        &self,
+        dir: &Path,
+        campaign: Option<&str>,
+        files: &mut Vec<SaveFile>,
+    ) -> Result<(), String> {
         let children = match fs::read_dir(dir) {
             Ok(children) => children,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(save_io(error)),
         };
-        let mut files = Vec::new();
         for entry in children {
             let entry = entry.map_err(save_io)?;
             let Some(name) = entry.file_name().into_string().ok() else {
                 continue;
             };
+            if self.extension == "sav"
+                && campaign.is_none()
+                && entry.file_type().map_err(save_io)?.is_dir()
+            {
+                if let Some(folder) = campaign_dir(dir, &name, false) {
+                    self.scan_dir(&folder, Some(&name), files)?;
+                }
+                continue;
+            }
             let Some(path) = self.child(dir, &name) else {
                 continue;
             };
@@ -147,7 +174,7 @@ impl SaveFolders {
             };
             let modified = modified(&info);
             files.push(SaveFile {
-                name,
+                name: campaign.map_or_else(|| name.clone(), |parent| format!("{parent}/{name}")),
                 revision: revision(&info),
                 modified_at: modified.as_millis() as u64,
                 bytes: info.len(),
@@ -156,15 +183,7 @@ impl SaveFolders {
                 version: None,
             });
         }
-        files.sort_unstable_by(|a, b| b.modified_at.cmp(&a.modified_at).then(a.name.cmp(&b.name)));
-        if include_metadata && self.extension == "hoi4" {
-            for file in &mut files {
-                if let Ok(path) = self.checked(false, &file.name, &file.revision) {
-                    read_hoi4_header(&path, file);
-                }
-            }
-        }
-        Ok(files)
+        Ok(())
     }
 
     fn child(&self, dir: &Path, name: &str) -> Option<PathBuf> {
@@ -189,7 +208,15 @@ impl SaveFolders {
         } else {
             &self.directory
         };
-        let path = self.child(dir, name).ok_or(CHANGED)?;
+        let path = if let Some((campaign, file)) =
+            name.split_once('/').filter(|_| self.extension == "sav")
+        {
+            let folder = campaign_dir(dir, campaign, false).ok_or(CHANGED)?;
+            self.child(&folder, file)
+        } else {
+            self.child(dir, name)
+        }
+        .ok_or(CHANGED)?;
         let info = fs::symlink_metadata(&path).map_err(|_| CHANGED)?;
         if !info.is_file() || revision(&info) != expected {
             return Err(CHANGED.into());
@@ -221,6 +248,27 @@ impl SaveFolders {
             ),
             Destination::Export(_) => return Err(save_io("导出目录无效")),
         };
+        // 群星不同战役常有同名自动存档。仅由已校验的库内来源继承战役目录。
+        let campaign = if self.extension == "sav" && allow_suffix {
+            let from = if dir == self.backups_dir {
+                &self.directory
+            } else {
+                &self.backups_dir
+            };
+            source_path
+                .parent()
+                .filter(|parent| parent.parent() == Some(from.as_path()))
+                .and_then(|p| p.file_name()?.to_str())
+        } else {
+            None
+        };
+        let target_dir = if let Some(folder) = campaign {
+            fs::create_dir_all(dir).map_err(save_io)?;
+            campaign_dir(dir, folder, true).ok_or(CHANGED)?
+        } else {
+            dir.to_path_buf()
+        };
+        let dir = &target_dir;
         let target_path = self
             .child(dir, name)
             .ok_or_else(|| save_io("存档扩展名不匹配"))?;
@@ -284,10 +332,51 @@ fn revision(info: &fs::Metadata) -> String {
     format!("{}:{}", info.len(), modified(info).as_nanos())
 }
 
-fn read_hoi4_header(path: &Path, entry: &mut SaveFile) {
-    let Ok(file) = File::open(path) else { return };
+// 只允许一层战役目录，拒绝链接、Windows 联接点和相对路径。
+fn campaign_dir(root: &Path, name: &str, create: bool) -> Option<PathBuf> {
+    if name.contains(['/', char::from(92), ':'])
+        || !matches!(Path::new(name).components().next(),Some(Component::Normal(part)) if part==name)
+    {
+        return None;
+    }
+    let path = root.join(name);
+    if create && !path.try_exists().ok()? {
+        fs::create_dir(&path).ok()?;
+    }
+    let meta = fs::symlink_metadata(&path).ok()?;
+    #[cfg(windows)]
+    if std::os::windows::fs::MetadataExt::file_attributes(&meta) & 0x400 != 0 {
+        return None;
+    }
+    meta.is_dir().then_some(path)
+}
+
+fn read_header(path: &Path, extension: &str, entry: &mut SaveFile) {
+    let Ok(mut file) = File::open(path) else {
+        return;
+    };
     let mut bytes = Vec::new();
-    if file.take(32 * 1024).read_to_end(&mut bytes).is_err() || !bytes.starts_with(b"HOI4txt") {
+    if (&mut file).take(32 * 1024).read_to_end(&mut bytes).is_err() {
+        return;
+    }
+    if matches!(extension, "eu4" | "sav") && bytes.starts_with(b"PK") {
+        let Ok(mut archive) = zip::ZipArchive::new(file) else {
+            return;
+        };
+        let Ok(meta) = archive.by_name("meta") else {
+            return;
+        };
+        bytes.clear();
+        if meta.take(32 * 1024).read_to_end(&mut bytes).is_err() {
+            return;
+        }
+    }
+    if !match extension {
+        "hoi4" => bytes.starts_with(b"HOI4txt"),
+        "eu4" => bytes.starts_with(b"EU4txt"),
+        "sav" => std::str::from_utf8(&bytes).is_ok() && !bytes.contains(&0),
+        _ => false,
+    } {
         return;
     }
     for line in String::from_utf8_lossy(&bytes).lines() {
@@ -303,7 +392,8 @@ fn read_hoi4_header(path: &Path, entry: &mut SaveFile) {
         }
         match key.trim() {
             "date" => entry.date = Some(value.into()),
-            "player" => entry.country = Some(value.into()),
+            "name" if extension == "sav" => entry.country = Some(value.into()),
+            "player" if extension != "sav" => entry.country = Some(value.into()),
             "version" => entry.version = Some(value.into()),
             _ => {}
         }
@@ -455,4 +545,54 @@ fn copies_preserve_source_and_existing_files() {
     assert!(fs::read_to_string(directory.join("campaign (1).hoi4"))
         .unwrap()
         .starts_with("HOI4txt"));
+}
+
+#[test]
+fn campaign_archives_are_scoped_and_preserve_their_folder() {
+    use std::io::Write;
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("saves");
+    let folder = directory.join("empire");
+    fs::create_dir_all(&folder).unwrap();
+    let mut folders = SaveFolders {
+        settings_path: root.path().join("library.json"),
+        default_dir: directory.clone(),
+        directory: directory.clone(),
+        backups_dir: root.path().join("backup"),
+        extension: "sav",
+    };
+    let write_meta = |path: &Path, content: &str| {
+        let mut zip = zip::ZipWriter::new(File::create(path).unwrap());
+        zip.start_file("meta", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+        zip.finish().unwrap();
+    };
+    let original = folder.join("auto.sav");
+    write_meta(&original, "name=\"Earth\"\ndate=\"2202.1.1\"");
+    let file = folders.list(true).unwrap().files.remove(0);
+    assert_eq!(file.name, "empire/auto.sav");
+    assert_eq!(file.country.as_deref(), Some("Earth"));
+    assert!(folders
+        .checked(false, "../auto.sav", &file.revision)
+        .is_err());
+    assert!(folders
+        .checked(false, "empire/../auto.sav", &file.revision)
+        .is_err());
+    let checked = folders.checked(false, &file.name, &file.revision).unwrap();
+    folders.copy(&checked, Destination::Backup).unwrap();
+    let backup = folders.list(false).unwrap().backups.remove(0);
+    let copy = folders
+        .checked(true, &backup.name, &backup.revision)
+        .unwrap();
+    folders.copy(&copy, Destination::Library).unwrap();
+    assert!(folder.join("auto (1).sav").is_file());
+    folders.extension = "eu4";
+    write_meta(
+        &directory.join("test.eu4"),
+        "EU4txt\nplayer=\"FRA\"\ndate=1500.1.1",
+    );
+    let eu4 = folders.list(true).unwrap().files.remove(0);
+    assert_eq!(eu4.country.as_deref(), Some("FRA"));
+    assert_eq!(eu4.date.as_deref(), Some("1500.1.1"));
 }

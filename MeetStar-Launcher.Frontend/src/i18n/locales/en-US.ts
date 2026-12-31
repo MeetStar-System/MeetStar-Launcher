@@ -32,6 +32,8 @@ export default {
     running: 'Read only while the game is running.',
   },
   saves: {
+    campaign: 'Last campaign',
+    backupTime: 'Backed up',
     country: 'Country',
     gameDate: 'Game date',
     version: 'Game version',

@@ -33,6 +33,8 @@ export default {
     running: '游戏运行时仅可查看。',
   },
   saves: {
+    campaign: '上次战役',
+    backupTime: '备份时间',
     country: '国家',
     gameDate: '游戏日期',
     version: '游戏版本',

@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useState } from 'react'
-import { gameSaves, type SaveLibrary } from '../../api/gameSaves'
+import Icon from '../../components/ui/Icon'
+import { gameSaves, type ResumeSave, type SaveFile, type SaveLibrary } from '../../api/gameSaves'
 import { IpcError } from '../../api/ipc'
 import IconButton from '../../components/ui/IconButton'
 import Btn from '../../components/ui/Btn'
@@ -17,11 +18,13 @@ interface Props {
   ref?: React.Ref<PreferencesHandle>
   name: string
   running: boolean
+  resume?: ResumeSave
+  onResume?: (save: ResumeSave) => void
   onBack: () => void
 }
 
 /** 游戏存档与独立备份的列表。读取文件名后再加载存档头部。 */
-export default function GameSavesView({ ref, name, running, onBack }: Props) {
+export default function GameSavesView({ ref, name, running, resume, onResume, onBack }: Props) {
   const { locale, t } = useLocale()
   const [data, setData] = useState<SaveLibrary | null>(null)
   const [loaded, setLoaded] = useState(false)
@@ -88,10 +91,21 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
     }
   }
 
+  function isResume(file: SaveFile): boolean {
+    return (
+      !showBackups &&
+      !data?.isCustom &&
+      file.name === resume?.name &&
+      file.revision === resume?.revision
+    )
+  }
+  function title(file: SaveFile): string {
+    return (isResume(file) && resume?.title.trim()) || file.name
+  }
   const files = (showBackups ? data?.backups : data?.files) ?? []
   const term = query.trim().toLocaleLowerCase()
   const visible = files.filter((file) =>
-    [file.name, file.country, file.date, file.version].some((value) =>
+    [title(file), file.name, file.country, file.date, file.version].some((value) =>
       value?.toLocaleLowerCase().includes(term),
     ),
   )
@@ -146,7 +160,7 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
                   {t('saves.backups')} ({data.backups.length})
                 </Btn>
               </div>
-              <div className="saves-filter">
+              <div className="saves-filter saves-query">
                 <Input
                   type="search"
                   aria-label={t('saves.search')}
@@ -165,9 +179,6 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
                   ]}
                 />
               </div>
-            </div>
-            <div className="saves-toolbar">
-              <p className="saves-path">{data.directory}</p>
               <div className="saves-filter">
                 <IconButton
                   icon="folder"
@@ -181,24 +192,6 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
                   disabled={busy}
                   onClick={() => setRefresh((value) => value + 1)}
                 />
-                <Btn
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => void perform({ kind: 'chooseDirectory' })}
-                >
-                  {t('saves.choose')}
-                </Btn>
-                {data.isCustom && (
-                  <Btn
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => void perform({ kind: 'resetDirectory' })}
-                  >
-                    {t('saves.reset')}
-                  </Btn>
-                )}
                 <Btn
                   size="sm"
                   disabled={busy || running}
@@ -221,21 +214,39 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
                         aria-pressed={file === selected}
                         onClick={() => setSelectedName(file.name)}
                       >
-                        <span>{file.name}</span>
-                        {file.date && <small>{file.date}</small>}
+                        <Icon
+                          name={isResume(file) ? 'history' : showBackups ? 'copy' : 'device-floppy'}
+                          size={20}
+                        />
+                        <span className="save-summary">
+                          <strong>{title(file)}</strong>
+                          <small>
+                            {[
+                              isResume(file) ? t('saves.campaign') : file.date,
+                              file.modifiedAt ? date.format(file.modifiedAt) : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </small>
+                        </span>
+                        <Icon name="chevron-right" size={16} />
                       </Btn>
                     </li>
                   ))}
                 </ul>
                 <article className="saves-detail" aria-live="polite">
-                  <strong>{selected.name}</strong>
+                  <header className="save-heading">
+                    <Icon name={showBackups ? 'history' : 'device-floppy'} size={25} />
+                    <strong>{title(selected)}</strong>
+                  </header>
                   <dl>
                     {[
+                      [t('saves.byName'), title(selected) !== selected.name ? selected.name : null],
                       [t('saves.country'), selected.country],
                       [t('saves.gameDate'), selected.date],
                       [t('saves.version'), selected.version],
                       [
-                        t('saves.modified'),
+                        t(showBackups ? 'saves.backupTime' : 'saves.modified'),
                         selected.modifiedAt ? date.format(selected.modifiedAt) : null,
                       ],
                       [t('saves.bySize'), size.format(selected.bytes / 1_000_000)],
@@ -249,6 +260,16 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
                         ),
                     )}
                   </dl>
+                  {isResume(selected) && resume && onResume && (
+                    <Btn
+                      disabled={running || busy}
+                      variant="primary"
+                      onClick={() => onResume(resume)}
+                    >
+                      <Icon name="player-play-filled" />
+                      {t('saves.resume')}
+                    </Btn>
+                  )}
                   <div className="saves-filter">
                     <Btn
                       size="sm"
@@ -287,6 +308,29 @@ export default function GameSavesView({ ref, name, running, onBack }: Props) {
             ) : (
               <p>{t(term ? 'saves.noResults' : showBackups ? 'saves.noBackups' : 'saves.empty')}</p>
             )}
+            <div className="saves-directory">
+              <p className="saves-path">{data.directory}</p>
+              <div className="saves-filter">
+                <Btn
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => void perform({ kind: 'chooseDirectory' })}
+                >
+                  {t('saves.choose')}
+                </Btn>
+                {data.isCustom && (
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void perform({ kind: 'resetDirectory' })}
+                  >
+                    {t('saves.reset')}
+                  </Btn>
+                )}
+              </div>
+            </div>
           </>
         )}
         {!loaded && <SkeletonGroup shapes={['line', 'line', 'line']} aria-busy="true" />}

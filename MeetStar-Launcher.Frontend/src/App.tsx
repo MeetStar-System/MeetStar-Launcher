@@ -1386,7 +1386,7 @@ function LauncherApp({
   const canQueryResume =
     startupReady &&
     !startupBlocking &&
-    isHome &&
+    (isHome || (showSaves && preferencesName === selected?.name)) &&
     sharedConfig &&
     !selectedRunning &&
     launching === null
@@ -1419,7 +1419,7 @@ function LauncherApp({
       window.removeEventListener('focus', refreshResume)
       setResume(null)
     }
-  }, [canQueryResume, selected])
+  }, [canQueryResume, selected, preferencesName])
 
   async function onLaunch(app: LauncherApp, modpack?: string, resume?: ResumeSave) {
     if (launchPending.current || running.includes(app.name)) return
@@ -1806,6 +1806,12 @@ function LauncherApp({
                     ref={preferencesRef}
                     name={preferencesName}
                     running={running.includes(preferencesName)}
+                    resume={canQueryResume && resume?.game === selected ? resume.save : undefined}
+                    onResume={
+                      sharedConfig && !switchingConfig && !launching
+                        ? (save) => void onLaunch(selected, undefined, save)
+                        : undefined
+                    }
                     onBack={() => transitionMods(() => setPreferencesName(null))}
                   />
                 ) : (

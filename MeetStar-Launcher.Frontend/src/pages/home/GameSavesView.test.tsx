@@ -21,11 +21,18 @@ it('uses the visible file revision for backup and restore and respects a running
     files: [first, second],
     backups: [{ ...second, revision: '3' }],
   })
+  const onResume = vi.fn()
   const render = async (running: boolean) =>
     act(async () => {
       root.render(
         <LocaleProvider>
-          <GameSavesView name="HOI4" running={running} onBack={() => {}} />
+          <GameSavesView
+            name="HOI4"
+            running={running}
+            resume={{ ...first, title: 'Campaign' }}
+            onResume={onResume}
+            onBack={() => {}}
+          />
         </LocaleProvider>,
       )
     })
@@ -33,9 +40,14 @@ it('uses the visible file revision for backup and restore and respects a running
   const click = async (selector: string) => act(async () => button(selector).click())
   try {
     await render(false)
-    expect(host.querySelector('article strong')?.textContent).toBe(first.name)
+    expect(host.querySelector('article strong')?.textContent).toBe('Campaign')
+    await click('article > button')
+    expect(onResume).toHaveBeenCalledWith(
+      expect.objectContaining({ name: first.name, revision: first.revision }),
+    )
     await click('li:nth-child(2) button')
     expect(host.querySelector('article')?.textContent).toContain('GER')
+    expect(button('article > button')).toBeNull()
     await click('article button:last-child')
     expect(gameSaves).toHaveBeenCalledWith('HOI4', {
       kind: 'backup',
