@@ -126,10 +126,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.save-continue {
-  color: var(--accent-text);
-  background: var(--accent-soft);
-}
 .save-summary small:empty {
   display: none;
 }

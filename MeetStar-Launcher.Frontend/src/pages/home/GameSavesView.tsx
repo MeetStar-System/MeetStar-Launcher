@@ -454,19 +454,18 @@ export default function GameSavesView({
                                 </small>
                               </span>
                             </Btn>
-                            {!batch && isResume(file) && resume && (
-                              <Btn
-                                className="save-continue"
-                                size="sm"
-                                disabled={busy || running || !onResume}
-                                onClick={() => onResume?.(resume)}
-                              >
-                                <Icon name="player-play-filled" />
-                                {t('saves.resume')}
-                              </Btn>
-                            )}
                             {!batch && (
                               <div className="save-row-actions">
+                                {isResume(file) && resume && (
+                                  <IconButton
+                                    className="save-continue"
+                                    icon="player-play-filled"
+                                    label={t('saves.resume')}
+                                    tooltipSide="top"
+                                    disabled={busy || running || !onResume}
+                                    onClick={() => onResume?.(resume)}
+                                  />
+                                )}
                                 {source === 'local' && (
                                   <IconButton
                                     icon="pencil"
