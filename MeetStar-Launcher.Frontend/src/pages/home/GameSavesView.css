@@ -150,22 +150,40 @@
   padding: var(--sp-4) var(--sp-5);
   overflow-wrap: anywhere;
 }
-.saves-detail dl {
+.save-stats,
+.save-facts {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.save-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-  gap: var(--sp-4);
-  padding: var(--sp-4);
-  background: var(--pane-fill-strong);
-  border: 1px solid var(--line);
+  padding-block: var(--sp-4);
+  background: var(--accent-soft);
   border-radius: var(--r-card);
 }
-.saves-detail dl > div:first-child:nth-last-child(odd) {
-  grid-column: 1 / -1;
+.save-stats > div {
+  padding-inline: var(--sp-4);
 }
-.saves-detail dd {
+.save-stats > div + div {
+  border-inline-start: 1px solid var(--line-strong);
+}
+.save-stats dd {
   margin: var(--sp-1) 0 0;
-  font-size: var(--fs-body);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+}
+.save-facts > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 30%) 1fr;
+  gap: var(--sp-3);
+  align-items: baseline;
+  padding-block: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+.save-facts dd {
+  margin: 0;
+  text-align: end;
   font-weight: 500;
 }
 .saves-drawer .save-heading .save-symbol {
@@ -204,8 +222,7 @@
 }
 .saves-drawer .saves-directory-detail {
   margin-inline-start: 0;
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--line);
+  padding-bottom: var(--sp-2);
 }
 .saves-directory-detail .saves-path {
   flex: 1 1 9rem;
@@ -235,10 +252,37 @@ li:has([aria-pressed='true']) .save-row-actions {
   gap: var(--sp-1);
   margin-inline-start: auto;
 }
-.saves-path {
-  flex: 1 1 14rem;
-  margin: 0;
+.saves-path p {
+  color: var(--ink);
+  margin: var(--sp-1) 0 0;
+}
+.save-name-editor,
+.save-name-editor label,
+.save-original {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
   overflow-wrap: anywhere;
+}
+.save-name-editor {
+  gap: var(--sp-4);
+}
+.save-original {
+  background: var(--face-hover);
+  border-radius: var(--r-control);
+  padding: var(--sp-3);
+  gap: var(--sp-1);
+}
+.save-original span,
+.save-name-field > span {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.save-name-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
 }
 .saves-empty {
   display: grid;
@@ -302,7 +346,4 @@ li:has([aria-pressed='true']) .save-row-actions {
 }
 .saves-entry[aria-pressed='true'] .save-summary small:first-of-type {
   color: var(--accent-text);
-}
-.saves-detail dl > div:has(.selectable) {
-  min-width: 0;
 }

@@ -117,6 +117,8 @@ export default {
     duplicate: 'Copy',
     delete: 'Delete',
     deleteHint: 'A backup will be created before deletion. Restore a copy from Backups.',
+    originalName: 'Original file name',
+    directory: 'Local save folder',
     stem: 'File name without extension',
     exists: 'A save with this name exists. Choose another name.',
     auto: 'Autosave',

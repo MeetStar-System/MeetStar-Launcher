@@ -118,6 +118,8 @@ export default {
     duplicate: '复制',
     delete: '删除',
     deleteHint: '删除前会自动备份，可在「备份」中恢复副本。',
+    originalName: '原文件名',
+    directory: '本地存档目录',
     stem: '文件名（不含扩展名）',
     exists: '同名存档已存在，请换一个名称。',
     auto: '自动存档',

@@ -26,6 +26,10 @@ import './GamePreferencesView.css'
 import '../../pages/account/AccountView.css'
 import './GameSavesView.css'
 
+function saveStem(name: string): string {
+  return name.slice(name.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
+}
+
 interface Props {
   ref?: React.Ref<PreferencesHandle>
   name: string
@@ -473,10 +477,7 @@ export default function GameSavesView({
                                     tooltipSide="top"
                                     disabled={busy || running}
                                     onClick={() => {
-                                      const base = file.name
-                                        .split('/')
-                                        .pop()!
-                                        .replace(/\.[^.]+$/, '')
+                                      const base = saveStem(file.name)
                                       setStem(base)
                                       setError('')
                                       setEdit({ ...fileTarget, kind: 'rename', stem: base })
@@ -634,35 +635,35 @@ export default function GameSavesView({
                 <span className="save-symbol">
                   <Icon name={saveIcon(selected)} size={25} />
                 </span>
-                <strong>{title(selected)}</strong>
+                <strong className="selectable">
+                  {title(selected) === selected.name ? saveStem(selected.name) : title(selected)}
+                </strong>
                 <IconButton
                   icon="x"
                   label={t('common.close')}
                   onClick={() => setDetailOpen(false)}
                 />
               </header>
-              {isResume(selected) && resume && (
-                <Btn
-                  variant="primary"
-                  disabled={running || busy || !onResume}
-                  onClick={() => onResume?.(resume)}
-                >
-                  <Icon name="player-play-filled" />
-                  {t('saves.resume')}
-                </Btn>
-              )}
-              <dl>
+              <dl className="save-stats">
+                <div>
+                  <dt>{t('saves.type')}</dt>
+                  <dd>{t('saves.' + (selected.saveType ?? 'unknown'))}</dd>
+                </div>
+                <div>
+                  <dt>{t('saves.bySize')}</dt>
+                  <dd>{size(selected.bytes)}</dd>
+                </div>
+              </dl>
+              <dl className="save-facts">
                 {[
-                  [t('saves.byName'), title(selected) !== selected.name ? selected.name : null],
-                  [t('saves.type'), t('saves.' + (selected.saveType ?? 'unknown'))],
                   [t('saves.country'), selected.country],
                   [t('saves.gameDate'), selected.date],
                   [t('saves.version'), selected.version],
+                  [t('saves.byName'), selected.name],
                   [
                     t(showBackups ? 'saves.backupTime' : 'saves.modified'),
                     selected.modifiedAt ? date.format(selected.modifiedAt) : null,
                   ],
-                  [t('saves.bySize'), size(selected.bytes)],
                 ].map(
                   ([label, value]) =>
                     value && (
@@ -673,6 +674,40 @@ export default function GameSavesView({
                     ),
                 )}
               </dl>
+              <div className="saves-directory saves-directory-detail">
+                <div className="saves-path">
+                  <span>{t('saves.directory')}</span>
+                  <p className="selectable">{data?.directory}</p>
+                </div>
+                <Btn
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || batch}
+                  onClick={() => void perform({ kind: 'chooseDirectory' })}
+                >
+                  {t('saves.choose')}
+                </Btn>
+                {data?.isCustom && (
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || batch}
+                    onClick={() => void perform({ kind: 'resetDirectory' })}
+                  >
+                    {t('saves.reset')}
+                  </Btn>
+                )}
+              </div>
+              {isResume(selected) && resume && (
+                <Btn
+                  variant="primary"
+                  disabled={running || busy || !onResume}
+                  onClick={() => onResume?.(resume)}
+                >
+                  <Icon name="player-play-filled" />
+                  {t('saves.resume')}
+                </Btn>
+              )}
               <div className="saves-filter">
                 <Btn
                   variant="default"
@@ -726,10 +761,7 @@ export default function GameSavesView({
                         danger={kind === 'delete'}
                         disabled={busy || running}
                         onClick={() => {
-                          const base = selected.name
-                            .split('/')
-                            .pop()!
-                            .replace(/\.[^.]+$/, '')
+                          const base = saveStem(selected.name)
                           setStem(kind === 'duplicate' ? base + ' (1)' : base)
                           setError('')
                           setEdit({ ...target, kind, stem: base })
@@ -737,27 +769,6 @@ export default function GameSavesView({
                       />
                     ))}
                   </div>
-                )}
-              </div>
-              <div className="saves-directory saves-directory-detail">
-                <p className="saves-path selectable">{data?.directory}</p>
-                <Btn
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy || batch}
-                  onClick={() => void perform({ kind: 'chooseDirectory' })}
-                >
-                  {t('saves.choose')}
-                </Btn>
-                {data?.isCustom && (
-                  <Btn
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || batch}
-                    onClick={() => void perform({ kind: 'resetDirectory' })}
-                  >
-                    {t('saves.reset')}
-                  </Btn>
                 )}
               </div>
             </article>
@@ -812,7 +823,7 @@ export default function GameSavesView({
         footer={
           <>
             <Btn
-              data-dialog-cancel
+              data-dialog-cancel={edit?.kind === 'delete' || undefined}
               disabled={busy}
               onClick={() => {
                 setEdit(undefined)
@@ -845,16 +856,30 @@ export default function GameSavesView({
           </>
         }
       >
-        <p className="saves-path" title={edit?.file}>
-          {edit?.file}
-        </p>
         {edit?.kind === 'delete' ? (
-          <p>{t('saves.deleteHint')}</p>
+          <>
+            <p>{edit.file}</p>
+            <p>{t('saves.deleteHint')}</p>
+          </>
         ) : (
-          <label>
-            {t('saves.stem')}
-            <Input value={stem} disabled={busy} onChange={(e) => setStem(e.currentTarget.value)} />
-          </label>
+          <div className="save-name-editor">
+            <div className="save-original">
+              <span>{t('saves.originalName')}</span>
+              <strong className="selectable">{edit?.file}</strong>
+            </div>
+            <label>
+              {t('saves.stem')}
+              <span className="save-name-field">
+                <Input
+                  value={stem}
+                  disabled={busy}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onChange={(event) => setStem(event.currentTarget.value)}
+                />
+                <span>{edit?.file.match(/\.[^./]+$/)?.[0]}</span>
+              </span>
+            </label>
+          </div>
         )}
         {error && <p role="alert">{t(error)}</p>}
       </ModalDialog>

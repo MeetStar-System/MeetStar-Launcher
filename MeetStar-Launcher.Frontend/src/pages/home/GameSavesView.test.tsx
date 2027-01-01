@@ -73,6 +73,9 @@ it('uses the visible file revision for backup and restore and respects a running
     expect(host.querySelector('.saves-drawer.open')).toBeNull()
     await click('li:nth-child(2) .saves-entry')
     expect(rowButton(2).textContent).toContain('GER')
+    expect(host.querySelector('.save-facts')?.textContent).toContain('GER')
+    expect(host.querySelector('.save-facts')?.textContent).toContain(second.name)
+    expect(host.querySelector('.save-stats')?.textContent).toContain('100')
     // 非 campaign 存档的侧栏不出现继续游戏钮
     expect(host.querySelector('.saves-drawer .saves-filter button')?.textContent).not.toContain(
       'Resume',
