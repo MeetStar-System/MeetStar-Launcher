@@ -298,6 +298,69 @@ export function positionIndicator(indicator: HTMLElement, target: HTMLElement, r
   indicator.style.transform = 'translate3d(0,' + top + 'px,0)'
 }
 
+// 只为指针下的一张封面创建光斑，每帧合并高频移动事件，不触发 React 渲染。
+function attachCardLight(stage: HTMLElement) {
+  let current: HTMLElement | null = null
+  let frame: number | null = null
+  let x = 0,
+    y = 0
+  function clear() {
+    if (frame !== null) cancelAnimationFrame(frame)
+    frame = null
+    if (!current) return
+    delete current.dataset.lit
+    current.style.removeProperty('--light-x')
+    current.style.removeProperty('--light-y')
+    current = null
+  }
+  function move(event: PointerEvent) {
+    const target =
+      event.target instanceof Element && event.pointerType === 'mouse'
+        ? event.target.closest<HTMLElement>(
+            '.col-art,.workshop-show .workshop-preview,button.mods-cover',
+          )
+        : null
+    if (target !== current) clear()
+    if (!target) return
+    if (prefersReducedMotion() || target.closest('[disabled],[inert],[aria-busy="true"]')) {
+      clear()
+      return
+    }
+    current = target
+    x = event.clientX
+    y = event.clientY
+    if (frame !== null) return
+    frame = requestAnimationFrame(() => {
+      frame = null
+      if (!target.isConnected) {
+        clear()
+        return
+      }
+      const bounds = target.getBoundingClientRect()
+      if (!bounds.width || !bounds.height) return
+      const { offsetWidth, offsetHeight } = target
+      target.style.setProperty(
+        '--light-x',
+        String(((x - bounds.left) * offsetWidth) / bounds.width) + 'px',
+      )
+      target.style.setProperty(
+        '--light-y',
+        String(((y - bounds.top) * offsetHeight) / bounds.height) + 'px',
+      )
+      target.dataset.lit = ''
+    })
+  }
+  stage.addEventListener('pointermove', move, { passive: true })
+  stage.addEventListener('pointerleave', clear)
+  stage.addEventListener('scroll', clear, true)
+  return () => {
+    clear()
+    stage.removeEventListener('pointermove', move)
+    stage.removeEventListener('pointerleave', clear)
+    stage.removeEventListener('scroll', clear, true)
+  }
+}
+
 const pillStretch = new WeakMap<HTMLElement, Animation>()
 
 /** 位置由 CSS 从当前帧接续，形变独立回落，避免让文字跟着缩放。 */
@@ -869,6 +932,18 @@ export function playToastMark(mark: HTMLElement): () => void {
     pop.revert()
     draw.revert()
   }
+}
+
+/** 拖动未过关闭阈值时，从手势结束帧恢复通知透明度。 */
+export function restoreToastOpacity(card: HTMLElement) {
+  const opacity = Number(card.style.opacity)
+  card.style.removeProperty('opacity')
+  if (!card.animate || prefersReducedMotion() || opacity >= 1) return
+  return card.animate([{ opacity }, { opacity: 1 }], {
+    duration: durations().base,
+    easing:
+      getComputedStyle(card).getPropertyValue('--ease-out').trim() || EASE_FALLBACK['--ease-out'],
+  })
 }
 
 /** 阅读时间独立于界面倍速。 */
@@ -1488,8 +1563,23 @@ export function useLayoutMotion(
         return { element, previous, x, y }
       })
 
+      const reduced = prefersReducedMotion()
+      // 长列表只为跨过视口或靠近当前屏的行创建补间，屏外行仍提交最新位置。
+      const skipped = new Set<HTMLElement>()
+      if (animateItems && !reduced && changes.length > 32) {
+        for (const { element, previous, y } of changes) {
+          if (!previous || y === previous.y || previous.tween?.isActive()) continue
+          const rect = element.getBoundingClientRect()
+          const dy = previous.y - y
+          if (
+            Math.max(rect.bottom, rect.bottom + dy) < -innerHeight ||
+            Math.min(rect.top, rect.top + dy) > innerHeight * 2
+          )
+            skipped.add(element)
+        }
+      }
       for (const { element, previous, x, y } of changes) {
-        if (!previous || prefersReducedMotion()) {
+        if (!previous || reduced || skipped.has(element)) {
           if (previous?.tween) {
             previous.tween.kill()
             gsap.set(element, { clearProps: 'transform' })
@@ -2432,6 +2522,10 @@ export function useViewPresence<T extends string | object>(
 ): [displayed: T, leaving: boolean, stageRef: React.RefObject<HTMLDivElement | null>] {
   const [displayed, setDisplayed] = useState<T>(target)
   const stageRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const stage = stageRef.current
+    if (stage) return attachCardLight(stage)
+  }, [])
   const isTransitioning = useRef(false)
   const previousDisplayed = useRef(displayed)
   const direction = useRef<1 | -1 | undefined>(undefined)
@@ -2467,8 +2561,10 @@ export function useViewPresence<T extends string | object>(
             clearProps: 'opacity,transform',
           })
       // 先定位新视图的起始态，下一帧再计时，避免首轮布局占掉入场前段。
+      const stopLayers = hasSwapped ? revealLayers(el, '[data-stage-layer]', 3) : undefined
       const frame = hasSwapped ? requestAnimationFrame(() => tween.play()) : null
       return () => {
+        stopLayers?.()
         if (frame !== null) cancelAnimationFrame(frame)
         tween.kill()
       }

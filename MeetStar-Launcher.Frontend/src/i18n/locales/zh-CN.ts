@@ -797,6 +797,7 @@ export default {
     title: 'MeetStar Launcher',
     tagline: '简洁·多元·连结',
     launching: '启动中…',
+    launchRetry: '重试启动',
     running: '运行中',
     launchNamed: '启动 {name}',
     tipsLabel: 'Tips',

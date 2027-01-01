@@ -145,6 +145,21 @@ describe('attachResizeJelly', () => {
     expect(timelineKill).toHaveBeenCalledTimes(1)
   })
 
+  it('还原时先向内缓冲，途中关闭动画会清除残余形变', () => {
+    const element = fakeElement()
+    attachResizeJelly(element)
+    resize(1600, 1000)
+    resize(1000, 600)
+    vi.advanceTimersByTime(500)
+    const line = timelineSpy.mock.calls[0][0]
+    expect(line.to.mock.calls[0][1].scaleX).toBeLessThan(1)
+    reducedMotion = true
+    resize(1200, 720)
+    vi.advanceTimersByTime(500)
+    expect(timelineKill).toHaveBeenCalledOnce()
+    expect(setSpy).toHaveBeenCalledWith(element, { clearProps: 'transform' })
+  })
+
   it('disconnects the observer and drops pending work on teardown', () => {
     const detach = attachResizeJelly(fakeElement())
     resize(1000, 600)

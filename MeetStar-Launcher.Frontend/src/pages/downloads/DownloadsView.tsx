@@ -229,7 +229,7 @@ export default function DownloadsView({ errorMessage }: Props) {
           })
         : formatBytes(task.downloadedBytes)
     return (
-      <div className="task-progress">
+      <div className="task-progress" data-transfer={task.state}>
         <div className="task-progress-meta">
           <span>
             {size}
@@ -267,8 +267,11 @@ export default function DownloadsView({ errorMessage }: Props) {
   return (
     <div className="task-center" ref={layout}>
       <header className="task-center-heading">
-        <h1 className="page-title">{t('downloads.title')}</h1>
+        <h1 data-stage-layer="title" className="page-title">
+          {t('downloads.title')}
+        </h1>
         <IconButton
+          stageTool
           icon="refresh"
           tooltipSide="top"
           label={t('downloads.refresh')}
@@ -316,7 +319,7 @@ export default function DownloadsView({ errorMessage }: Props) {
             if (rows.length === 0) return null
             return (
               <section className="task-section" key={group}>
-                <h2 className="task-section-heading">
+                <h2 data-stage-layer="tools" className="task-section-heading">
                   {t(`downloads.group.${group}`)}
                   <Count value={rows.length} format={byteFormat.format} />
                 </h2>
@@ -324,10 +327,11 @@ export default function DownloadsView({ errorMessage }: Props) {
                   {rows.map(({ id, title, state, job, transfer }) => (
                     <article className="task-card" key={id} data-layout-key={id} data-group={group}>
                       <div className="task-symbol">
-                        <Icon
-                          name={group === 'completed' ? 'check' : job ? 'puzzle' : 'download'}
-                          size={21}
-                        />
+                        {group === 'completed' ? (
+                          <SuccessMark />
+                        ) : (
+                          <Icon name={job ? 'puzzle' : 'download'} size={21} />
+                        )}
                       </div>
                       <header className="task-card-heading">
                         <div className="task-card-title">
@@ -339,10 +343,7 @@ export default function DownloadsView({ errorMessage }: Props) {
                           )}
                         </div>
                         <span className="task-state" data-state={state}>
-                          <ActionLabel state={state}>
-                            {state === 'installed' && <SuccessMark />}
-                            {t(`downloads.state.${state}`)}
-                          </ActionLabel>
+                          <ActionLabel state={state}>{t(`downloads.state.${state}`)}</ActionLabel>
                         </span>
                       </header>
                       {transfer &&

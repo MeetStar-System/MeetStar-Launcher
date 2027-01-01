@@ -137,7 +137,14 @@ export function attachResizeJelly(element: HTMLElement): () => void {
     const to = latest
     if (!from || !to) return
     baseline = to
-    if (prefersReducedMotion()) return
+    if (prefersReducedMotion()) {
+      if (timeline) {
+        timeline.kill()
+        timeline = null
+        gsap.set(element, { clearProps: 'transform' })
+      }
+      return
+    }
 
     const amplitude = resizeJellyAmplitude(
       to.width - from.width,
@@ -149,7 +156,10 @@ export function attachResizeJelly(element: HTMLElement): () => void {
 
     // 上一段还没播完就打断：留着会与新尺寸的形变叠加，画面被拉两次
     timeline?.kill()
-    timeline = playJelly(element, amplitude)
+    // 大幅双轴收缩时先向内缓冲，和最大化的外扩方向对应。小幅拖边沿用原手感。
+    const restoring =
+      from.width - to.width > to.width * 0.15 && from.height - to.height > to.height * 0.15
+    timeline = playJelly(element, restoring ? { x: -amplitude.x, y: -amplitude.y } : amplitude)
   }
 
   const observer = new ResizeObserver((entries) => {

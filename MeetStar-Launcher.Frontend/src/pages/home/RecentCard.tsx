@@ -22,6 +22,7 @@ export default function RecentCard({
   onSelect,
   resumeButton,
   launching,
+  failedLaunch,
   running,
   launch,
 }: {
@@ -29,6 +30,7 @@ export default function RecentCard({
   entries: Entry[]
   current: Entry
   onSelect: (name: string) => void
+  failedLaunch?: string | null
   launching: string | null
   running: string[]
   launch: (app: LauncherApp) => Promise<void>
@@ -133,6 +135,7 @@ export default function RecentCard({
       <div className="recent-slide" key={app.name} inert={outgoing} aria-hidden={outgoing}>
         <LaunchButton
           busy={busy}
+          failed={failedLaunch === app.name}
           running={active}
           disabled={launching !== null || active}
           label={t('home.launchNamed').replace('{name}', app.name)}
@@ -148,7 +151,13 @@ export default function RecentCard({
         >
           <small>
             {t('home.recent')} ·{' '}
-            {busy ? t('home.launching') : active ? t('home.running') : relativeTime(at, now)}
+            {busy
+              ? t('home.launching')
+              : active
+                ? t('home.running')
+                : failedLaunch === app.name
+                  ? t('home.launchRetry')
+                  : relativeTime(at, now)}
           </small>
           <strong>{app.name}</strong>
         </LaunchButton>

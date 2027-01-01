@@ -7,6 +7,8 @@ import { createRoot, type Root } from 'react-dom/client'
 vi.stubGlobal('matchMedia', () => ({ matches: false }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 import gsap from 'gsap'
+import LaunchButton from './pages/home/LaunchButton'
+import { LocaleProvider } from './i18n/react'
 import { SkeletonGroup } from './components/ui/Skeleton'
 import {
   easeOf,
@@ -71,6 +73,38 @@ describe('动效运行时冒烟', () => {
     root = null
     host = null
     gsap.globalTimeline.clear()
+  })
+
+  it('启动失败后同一按钮可重试，忙碌和运行中优先于失败', () => {
+    const launch = vi.fn()
+    const button = (busy: boolean, running: boolean, failed: boolean) => (
+      <LocaleProvider>
+        <LaunchButton
+          label="Game"
+          busy={busy}
+          running={running}
+          failed={failed}
+          disabled={busy || running}
+          onLaunch={launch}
+        >
+          启动
+        </LaunchButton>
+      </LocaleProvider>
+    )
+    const host = mount(button(false, false, false))
+    const action = host.querySelector('button')!
+    for (const [busy, running, failed, state] of [
+      [true, false, true, 'busy'],
+      [false, false, true, 'failed'],
+      [true, true, false, 'busy'],
+      [false, true, true, 'running'],
+    ] as const) {
+      act(() => root!.render(button(busy, running, failed)))
+      expect(host.querySelector('button')).toBe(action)
+      expect(action.dataset.launchState).toBe(state)
+      action.click()
+    }
+    expect(launch).toHaveBeenCalledOnce()
   })
 
   it('弹窗在退场中重开时从当前透明度接续，旧的隐藏回调失效', () => {

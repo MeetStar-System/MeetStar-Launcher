@@ -617,6 +617,74 @@ html[data-motion-off] *::after {
   margin-inline-start: calc(-1 * var(--sidebar-overlap, 0px));
 }
 
+/* 封面裁切指针光斑。光斑只在当前封面出现，不改变按键命中范围。 */
+.mods-cover {
+  position: relative;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :root:not([data-motion-off]) :is(.col-art, .workshop-preview, .mods-cover)[data-lit]::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    pointer-events: none;
+    transform: translate3d(var(--light-x), var(--light-y), 0) translate(-50%, -50%);
+    background: rgba(255, 255, 255, 0.045);
+    box-shadow: 0 0 32px 22px rgba(255, 255, 255, 0.105);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) {
+    :is(.col-art, .workshop-preview, button.mods-cover) {
+      transition:
+        transform var(--dur-enter) var(--ease-spring),
+        box-shadow var(--dur-base) var(--ease),
+        filter var(--dur-fast) var(--ease);
+    }
+    .col-card:is(:hover, :focus-visible) .col-art,
+    .workshop-show:is(:hover, :focus-visible) .workshop-preview,
+    button.mods-cover:enabled:is(:hover, :focus-visible) {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-pop);
+    }
+    .col-card:enabled:active .col-art,
+    .workshop-show:enabled:active .workshop-preview,
+    button.mods-cover:enabled:active {
+      transform: translateY(1px) scale(0.98);
+      transition-duration: var(--dur-press);
+    }
+  }
+}
+
+/* 关闭动态效果后保留焦点轮廓和明暗变化。 */
+:root[data-motion-off]
+  :is(.col-card, .workshop-show)
+  :is(.col-art, .workshop-preview, .workshop-preview img),
+:root[data-motion-off] .mods-cover img {
+  transform: none;
+  scale: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root :is(.col-card, .workshop-show) :is(.col-art, .workshop-preview, .workshop-preview img),
+  :root .mods-cover img {
+    transition: none !important;
+    transform: none;
+    scale: none;
+  }
+}
+
+/* 退出时先收起操作区，标题保留至舞台淡出。 */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .view-stage [data-stage-layer='tools']:not(button) {
+    transition: translate var(--dur-fast) var(--ease-out);
+  }
+  :root:not([data-motion-off]) .view-stage.is-leaving [data-stage-layer='tools']:not(button) {
+    translate: 0 -4px;
+  }
+}
+
 .view-stage.is-leaving {
   pointer-events: none;
 }
@@ -1875,6 +1943,40 @@ html[data-material='acrylic']
   width: 24px;
   height: 24px;
   overflow: hidden;
+}
+
+.home-launch-symbol > [data-phase] {
+  grid-area: 1/1;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+.home-mods-actions .home-launch-btn[data-launch-state='failed'] {
+  font-size: 16px;
+}
+.home-launch-btn[data-launch-state='failed'] .home-launch-symbol {
+  color: var(--danger);
+}
+.home-launch-btn[data-launch-state='running'] .home-launch-symbol {
+  color: var(--success);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-motion-off])) .home-launch-symbol > [data-phase] {
+    scale: 0.62;
+    rotate: -24deg;
+    transition:
+      opacity var(--dur-fast) var(--ease),
+      scale var(--dur-enter) var(--ease-spring),
+      rotate var(--dur-enter) var(--ease-out);
+  }
+}
+.home-launch-btn[data-launch-state='idle'] [data-phase='idle'],
+.home-launch-btn[data-launch-state='busy'] [data-phase='busy'],
+.home-launch-btn[data-launch-state='running'] [data-phase='running'],
+.home-launch-btn[data-launch-state='failed'] [data-phase='failed'] {
+  opacity: 1;
+  scale: 1;
+  rotate: 0deg;
 }
 
 .home-play-track {

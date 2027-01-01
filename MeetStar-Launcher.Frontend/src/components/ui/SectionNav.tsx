@@ -36,7 +36,7 @@ export default function SectionNav({
   }, [section])
 
   return (
-    <nav className="settings-nav" aria-label={label} ref={navRef}>
+    <nav data-stage-layer="tools" className="settings-nav" aria-label={label} ref={navRef}>
       <span className="settings-nav-indicator" aria-hidden="true" ref={indicatorRef} />
       {children}
     </nav>

@@ -826,6 +826,7 @@ export default {
     title: 'MeetStar Launcher',
     tagline: 'Minimal · Versatile · Aligned',
     launching: 'Launching…',
+    launchRetry: 'Retry launch',
     running: 'Running',
     launchNamed: 'Launch {name}',
     tipsLabel: 'Tips',

@@ -6,6 +6,7 @@ import {
   playEnter,
   playExit,
   playToastMark,
+  restoreToastOpacity,
   toastCountdown,
   prefersReducedMotion,
 } from '../../motion'
@@ -41,22 +42,23 @@ function ToastStack({ items }: { items: ToastItem[] }) {
     }
     // 实际文字可能换行，按每张卡高度展开，间隙也属于悬停区域。
     function layout() {
-      const front = cards.find((card) => !card.hasAttribute('inert'))
+      // 在写入堆叠样式前一次读取高度，避免长消息补位时反复布局。
+      const visible = cards
+        .filter((card) => !card.hasAttribute('inert'))
+        .map((card) => ({ card, size: card.offsetHeight }))
+      const front = visible[0]?.size ?? 0
       let height = 0
       let depth = 0
-      for (const card of cards) {
-        if (card.hasAttribute('inert')) continue
-        const lift = expanded
-          ? height
-          : depth * 11 + (front?.offsetHeight ?? 0) - card.offsetHeight * (1 - depth * 0.055)
+      for (const { card, size } of visible) {
+        const lift = expanded ? height : depth * 11 + front - size * (1 - depth * 0.055)
         card.style.setProperty('--lift', -lift + 'px')
         card.style.setProperty('--scale', String(expanded ? 1 : 1 - depth * 0.055))
         card.classList.toggle('is-back', !expanded && depth > 0)
         card.style.zIndex = String(3 - depth)
-        height += card.offsetHeight + 8
+        height += size + 8
         depth++
       }
-      const size = expanded ? height - 8 : (front?.offsetHeight ?? 0) + (depth - 1) * 11
+      const size = expanded ? height - 8 : front + (depth - 1) * 11
       el.style.height = Math.max(0, size) + 'px'
     }
     layout()
@@ -109,8 +111,15 @@ function ToastCard({ item, paused }: { item: ToastItem; paused: boolean }) {
   const card = useRef<HTMLDivElement>(null)
   const mark = useRef<HTMLSpanElement>(null)
   const bar = useRef<HTMLSpanElement>(null)
+  const rebound = useRef<Animation | undefined>(undefined)
   const swipe = useRef({ direction: 0, velocity: 0 })
-  const drag = useRef<{ id: number; start: number; x: number; time: number } | null>(null)
+  const drag = useRef<{
+    id: number
+    start: number
+    x: number
+    time: number
+    offset: number
+  } | null>(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ message: string; tone: 'undone' | 'error' }>()
   const tone = result?.tone ?? item.tone
@@ -121,6 +130,7 @@ function ToastCard({ item, paused }: { item: ToastItem; paused: boolean }) {
   useLayoutEffect(() => {
     const el = card.current!
     if (item.leaving) {
+      rebound.current?.cancel()
       if (prefersReducedMotion()) {
         purge(item.id)
         return
@@ -181,7 +191,9 @@ function ToastCard({ item, paused }: { item: ToastItem; paused: boolean }) {
   function start(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('button'))
       return
+    const offset = parseFloat(getComputedStyle(event.currentTarget).translate) || 0
     drag.current = {
+      offset,
       id: event.pointerId,
       start: event.clientX,
       x: event.clientX,
@@ -193,12 +205,14 @@ function ToastCard({ item, paused }: { item: ToastItem; paused: boolean }) {
   function move(event: PointerEvent<HTMLDivElement>) {
     const point = drag.current
     if (!point || event.pointerId !== point.id) return
-    const dx = event.clientX - point.start
+    const dx = point.offset + event.clientX - point.start
     if (event.timeStamp - point.time > 70) {
       point.x = event.clientX
       point.time = event.timeStamp
     }
     const el = event.currentTarget
+    rebound.current?.cancel()
+    rebound.current = undefined
     el.classList.add('dragging')
     el.style.translate = dx + 'px'
     el.style.opacity = String(Math.max(0.35, 1 - Math.abs(dx) / 320))
@@ -208,10 +222,11 @@ function ToastCard({ item, paused }: { item: ToastItem; paused: boolean }) {
     const point = drag.current
     if (!point || event.pointerId !== point.id) return
     drag.current = null
-    const dx = event.clientX - point.start
+    const dx = point.offset + event.clientX - point.start
     const velocity = (event.clientX - point.x) / Math.max(1, event.timeStamp - point.time)
     const el = event.currentTarget
     if (
+      el.classList.contains('dragging') &&
       event.type === 'pointerup' &&
       (Math.abs(dx) > 80 || (Math.abs(dx) > 8 && Math.abs(velocity) > 0.6))
     ) {
@@ -219,9 +234,11 @@ function ToastCard({ item, paused }: { item: ToastItem; paused: boolean }) {
       dismiss(item.id)
       return
     }
-    el.classList.remove('dragging')
-    el.style.translate = ''
-    el.style.opacity = ''
+    if (el.classList.contains('dragging')) {
+      el.classList.remove('dragging')
+      el.style.translate = ''
+      rebound.current = restoreToastOpacity(el)
+    }
     if (event.type === 'pointerup' && item.dismissible && Math.abs(dx) < 4) dismiss(item.id)
   }
 

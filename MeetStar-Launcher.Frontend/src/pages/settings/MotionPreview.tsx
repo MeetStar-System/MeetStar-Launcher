@@ -12,7 +12,7 @@ import {
 import Btn from '../../components/ui/Btn'
 import ActionLabel from '../../components/ui/ActionLabel'
 import Icon from '../../components/ui/Icon'
-import Input from '../../components/ui/Input'
+import SearchInput from '../../components/ui/SearchInput'
 import IconButton from '../../components/ui/IconButton'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
@@ -186,13 +186,11 @@ function Samples() {
           </Btn>
         </div>
         {searching && (
-          <Input
-            type="search"
-            className="sample-search"
-            aria-label={t('gameOptions.search')}
-            placeholder={t('gameOptions.search')}
+          <SearchInput
+            label={t('gameOptions.search')}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            className="sample-search"
+            onChange={setQuery}
           />
         )}
         <div className="sample-list" ref={list}>

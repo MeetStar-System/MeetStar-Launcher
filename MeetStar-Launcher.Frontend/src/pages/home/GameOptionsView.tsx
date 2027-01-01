@@ -10,7 +10,7 @@ import Btn from '../../components/ui/Btn'
 import SuccessMark from '../../components/ui/SuccessMark'
 import ActionLabel from '../../components/ui/ActionLabel'
 import IconButton from '../../components/ui/IconButton'
-import Input from '../../components/ui/Input'
+import SearchInput from '../../components/ui/SearchInput'
 import Select from '../../components/ui/Select'
 import Switch from '../../components/ui/Switch'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -210,13 +210,7 @@ export default function GameOptionsView({
         {data && (
           <>
             <div className={cities ? 'preference-actions' : 'dlc-tools'}>
-              <Input
-                type="search"
-                aria-label={t('gameOptions.search')}
-                placeholder={t('gameOptions.search')}
-                value={query}
-                onChange={(e) => setQuery(e.currentTarget.value)}
-              />
+              <SearchInput label={t('gameOptions.search')} value={query} onChange={setQuery} />
 
               {!cities && (
                 <Select

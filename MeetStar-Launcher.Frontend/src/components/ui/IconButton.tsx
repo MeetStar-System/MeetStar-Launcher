@@ -18,6 +18,7 @@ export default function IconButton({
   className,
   onClick,
   danger = false,
+  stageTool = false,
   tooltipSide = 'left',
 }: {
   label: string
@@ -30,6 +31,7 @@ export default function IconButton({
   className?: string
   onClick?: MouseEventHandler<HTMLButtonElement>
   danger?: boolean
+  stageTool?: boolean
   tooltipSide?: 'left' | 'top'
 }) {
   const gamepad = icon === 'device-gamepad-2'
@@ -44,6 +46,7 @@ export default function IconButton({
   return (
     <Tooltip content={tooltip} side={tooltipSide}>
       <button
+        data-stage-layer={stageTool ? 'tools' : undefined}
         type={type}
         aria-haspopup={popup}
         aria-label={label}

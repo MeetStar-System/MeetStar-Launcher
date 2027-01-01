@@ -499,6 +499,7 @@ function LauncherApp({
 
   /** 正在启动的游戏名：侧栏行与首页启动按钮据此进入忙碌态，并忽略重复点击 */
   const [launching, setLaunching] = useState<string | null>(null)
+  const [failedLaunch, setFailedLaunch] = useState<string | null>(null)
   const launchPending = useRef(false)
   const [running, setRunning] = useState<string[]>([])
   const statusRequest = useRef(0)
@@ -1548,6 +1549,7 @@ function LauncherApp({
     }
     launchPending.current = true
 
+    setFailedLaunch(null)
     setLaunching(app.name)
     const startedAt = Date.now()
     try {
@@ -1568,6 +1570,7 @@ function LauncherApp({
         await new Promise((resolve) => setTimeout(resolve, MIN_LAUNCH_FEEDBACK - elapsed))
       }
     } catch (error) {
+      setFailedLaunch(app.name)
       notify(errorMessage(error, { name: app.name }), { dismissible: true })
     } finally {
       await refreshRunning()
@@ -2102,6 +2105,7 @@ function LauncherApp({
                         resumeButton={resumeButton}
                         launching={launching}
                         running={running}
+                        failedLaunch={failedLaunch}
                         launch={onLaunch}
                       />
                     )}
@@ -2144,6 +2148,7 @@ function LauncherApp({
                     <div ref={gameActionsRef} className="home-action-bar home-mods-actions">
                       <LaunchButton
                         busy={selectedBusy}
+                        failed={failedLaunch === selected.name}
                         running={selectedRunning}
                         disabled={launching !== null || selectedRunning}
                         label={launchText}

@@ -1,4 +1,4 @@
-import Input from '../../components/ui/Input'
+import SearchInput from '../../components/ui/SearchInput'
 import IconButton from '../../components/ui/IconButton'
 import LoadingBar from '../../components/ui/LoadingBar'
 import { notify } from '../../components/ui/toast'
@@ -762,13 +762,11 @@ function CurrentMods({
               {workshopOpen && <div className="workshop-slot" ref={setToolbar} />}
               {browsing && (
                 <div className="mods-utilities">
-                  <Input
-                    type="search"
-                    className="mods-search"
-                    aria-label={t('mods.search')}
-                    placeholder={t('mods.search')}
+                  <SearchInput
+                    label={t('mods.search')}
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    className="mods-search"
+                    onChange={setQuery}
                   />
                   <Select
                     filterIcon="adjustments-horizontal"

@@ -201,6 +201,47 @@ button[data-section] {
     box-shadow var(--dur-enter) var(--ease-swift);
 }
 
+.search-field {
+  position: relative;
+  min-width: 0;
+}
+.search-field > .input {
+  width: 100%;
+  padding-inline-end: 36px;
+}
+.search-field .icon-action {
+  position: absolute;
+  inset-inline-end: 3px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 28px;
+  height: 28px;
+}
+.search-field .icon-action[aria-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) {
+    .search-field .icon-action {
+      transition:
+        opacity var(--dur-fast) var(--ease),
+        scale var(--dur-enter) var(--ease-spring),
+        visibility var(--dur-fast),
+        background-color var(--dur-fast) var(--ease);
+    }
+    .search-field .icon-action[aria-hidden='true'] {
+      scale: 0.65;
+    }
+    .input:focus::placeholder {
+      opacity: 0.65;
+    }
+    .input::placeholder {
+      transition: opacity var(--dur-base) var(--ease);
+    }
+  }
+}
 .input::placeholder {
   color: color-mix(in srgb, var(--ink-2) 70%, var(--ink-3));
 }
@@ -902,6 +943,41 @@ button.switch {
       ) {
       &:not([aria-expanded='true']) > [data-icon='plus'] {
         rotate: 90deg;
+      }
+      [data-icon='x'] {
+        rotate: 90deg;
+      }
+      [data-icon='pencil'] {
+        rotate: -10deg;
+        translate: 1px -1px;
+      }
+      [data-icon='file-export'],
+      [data-icon='external-link'] {
+        translate: 2px -2px;
+      }
+      :is(
+        [data-icon='adjustments-horizontal'],
+        [data-icon='dots'],
+        [data-icon='player-pause'],
+        [data-icon='power']
+      ) {
+        scale: 1.1;
+      }
+      :is([data-icon='history'], [data-icon='palette'], [data-icon='puzzle']) {
+        rotate: -12deg;
+      }
+      [data-icon='file-import'] {
+        translate: -1px 2px;
+      }
+      [data-icon='file-text'],
+      [data-icon='terminal-2'] {
+        translate: 0 -2px;
+      }
+      > [data-icon='chevron-left'] {
+        translate: -2px 0;
+      }
+      > :is([data-icon='chevron-right'], [data-icon='logout'], [data-icon='player-play-filled']) {
+        translate: 2px 0;
       }
       [data-piece='flap'] {
         scale: 1 0.76;

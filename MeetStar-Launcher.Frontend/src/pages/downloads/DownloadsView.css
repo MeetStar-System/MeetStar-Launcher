@@ -73,6 +73,7 @@
   background: var(--accent-soft);
 }
 .task-card[data-group='completed'] .task-symbol {
+  color: var(--success);
   width: 34px;
   height: 34px;
   margin-inline: 5px;
@@ -185,7 +186,22 @@
   border-radius: inherit;
   background: var(--accent);
   transform-origin: left;
-  transition: transform var(--dur-layout) var(--ease-out);
+  transition:
+    transform var(--dur-layout) var(--ease-out),
+    background-color var(--dur-base) var(--ease);
+}
+.task-progress[data-transfer='failed'] .task-progress-track span {
+  background-color: var(--danger);
+}
+.task-progress[data-transfer='paused'] .task-progress-track span {
+  background-color: var(--ink-3);
+}
+.task-progress[data-transfer='completed'] .task-progress-track span {
+  background-color: var(--success);
+}
+.task-progress-track:not([aria-valuenow]) {
+  border: 1px dashed var(--line-strong);
+  background: transparent;
 }
 
 .task-actions {

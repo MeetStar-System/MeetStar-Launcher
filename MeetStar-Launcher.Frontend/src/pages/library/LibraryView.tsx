@@ -54,7 +54,9 @@ export default function LibraryView({
   return (
     <section className="collection" aria-busy={loading}>
       <header className="col-head">
-        <h1 className="page-title">{t('collection.title')}</h1>
+        <h1 data-stage-layer="title" className="page-title">
+          {t('collection.title')}
+        </h1>
         {loading ? (
           <SkeletonGroup shapes={['text']} />
         ) : (
@@ -63,6 +65,7 @@ export default function LibraryView({
           </span>
         )}
         <IconButton
+          stageTool
           icon="refresh"
           tooltipSide="top"
           label={scanning ? t('collection.scanning') : t('collection.scan')}

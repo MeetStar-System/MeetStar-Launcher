@@ -576,7 +576,7 @@ export default function SettingsView(props: SettingsViewProps) {
 
   return (
     <section className="settings" lang={locale}>
-      <header className="settings-head">
+      <header data-stage-layer="title" className="settings-head">
         <h1 className="page-title">{t('settings.title')}</h1>
       </header>
 

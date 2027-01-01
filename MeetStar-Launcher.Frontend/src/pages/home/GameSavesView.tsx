@@ -17,6 +17,7 @@ import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
 import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import { anchorDrawer, revealEmpty, playDeleteMark, useGameTabMotion } from '../../motion'
+import SearchInput from '../../components/ui/SearchInput'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -387,15 +388,13 @@ export default function GameSavesView({
                 }}
               />
               <div className="saves-filter saves-query">
-                <Input
-                  type="search"
-                  aria-label={t('saves.search')}
-                  placeholder={t('saves.search')}
+                <SearchInput
+                  label={t('saves.search')}
                   value={query}
                   disabled={busy}
-                  onChange={(event) => {
+                  onChange={(next) => {
                     clearSelection()
-                    setQuery(event.currentTarget.value)
+                    setQuery(next)
                   }}
                 />
                 <Select
