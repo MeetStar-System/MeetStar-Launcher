@@ -50,7 +50,7 @@ fn splash_duration(mut args: impl Iterator<Item = String>) -> Duration {
         crate::logging::warn("startup", "启动页展示时间无效，使用默认时间");
         break;
     }
-    Duration::ZERO
+    Duration::from_millis(500)
 }
 
 impl Phase {
@@ -274,6 +274,7 @@ mod tests {
             Duration::from_secs(3)
         );
         assert_eq!(parse("--splash-duration-ms=45000"), Duration::from_secs(45));
+        assert_eq!(parse("--splash-duration-ms=0"), Duration::ZERO);
         for args in [
             "",
             "--splash-duration-ms",
@@ -281,7 +282,7 @@ mod tests {
             "--splash-duration-ms=abc",
             "-- --splash-duration-ms 1",
         ] {
-            assert_eq!(parse(args), Duration::ZERO);
+            assert_eq!(parse(args), Duration::from_millis(500));
         }
     }
 
