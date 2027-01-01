@@ -42,10 +42,12 @@ it('uses the visible file revision for backup and restore and respects a running
   try {
     await render(false)
     expect(notify).not.toHaveBeenCalled()
-    await click('.saves-toolbar .icon-action')
+    expect(host.querySelectorAll('.save-file-actions button[aria-label]')).toHaveLength(3)
+    expect(host.querySelector('.saves-query [data-filter="all"]')).not.toBeNull()
+    await click('.saves-actions .icon-action')
     expect(notify).toHaveBeenCalledWith(expect.any(String), { tone: 'success' })
     vi.mocked(gameSaves).mockRejectedValueOnce(new Error('read failure'))
-    await click('.saves-toolbar .icon-action')
+    await click('.saves-actions .icon-action')
     expect(notify).toHaveBeenLastCalledWith(expect.any(String), { tone: 'error' })
     expect(host.querySelector('article strong')?.textContent).toBe('Campaign')
     await click('article > button')
@@ -72,7 +74,7 @@ it('uses the visible file revision for backup and restore and respects a running
       revision: '3',
     })
     await click('.saves-toolbar [value="local"]')
-    await click('.saves-toolbar button[aria-pressed]')
+    await click('.saves-actions button[aria-pressed]')
     await click('.save-heading button')
     vi.mocked(batchSaves).mockResolvedValue({
       succeeded: 1,

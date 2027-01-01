@@ -253,7 +253,35 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
           onClick={onBack}
         />
         <h1 className="page-title">{t('saves.title')}</h1>
-        <span className="preferences-game">{name}</span>
+        {data && (
+          <div className="saves-filter saves-actions">
+            <Btn
+              aria-pressed={batch}
+              disabled={busy}
+              onClick={() => {
+                clearSelection()
+                setBatch(!batch)
+              }}
+            >
+              {t(batch ? 'saves.finish' : 'saves.batch')}
+            </Btn>
+            <IconButton
+              icon="refresh"
+              busy={refreshing}
+              label={t('saves.refresh')}
+              disabled={busy}
+              onClick={refreshList}
+            />
+            <Btn
+              variant="primary"
+              disabled={busy || running || batch}
+              onClick={() => void perform({ kind: 'import' }, 'saves.imported')}
+            >
+              <Icon name="file-import" size={17} />
+              {t('saves.import')}
+            </Btn>
+          </div>
+        )}
       </div>
       <div className="saves-workspace">
         {data && (
@@ -298,14 +326,15 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                 />
                 <Select
                   label={t('saves.type')}
-                  value={filter}
+                  filterIcon="adjustments-horizontal"
+                  value={filter === 'all' ? '' : filter}
                   disabled={busy}
                   onChange={(value) => {
                     clearSelection()
-                    setFilter(value)
+                    setFilter(value || 'all')
                   }}
                   options={['all', 'manual', 'auto', 'unknown'].map((value) => ({
-                    value,
+                    value: value === 'all' ? '' : value,
                     label: t('saves.' + value),
                   }))}
                 />
@@ -319,32 +348,6 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                     { value: 'size', label: t('saves.bySize') },
                   ]}
                 />
-              </div>
-              <div className="saves-filter">
-                <Btn
-                  aria-pressed={batch}
-                  disabled={busy}
-                  onClick={() => {
-                    clearSelection()
-                    setBatch(!batch)
-                  }}
-                >
-                  {t(batch ? 'saves.finish' : 'saves.batch')}
-                </Btn>
-                <IconButton
-                  icon="refresh"
-                  busy={refreshing}
-                  label={t('saves.refresh')}
-                  disabled={busy}
-                  onClick={refreshList}
-                />
-                <Btn
-                  disabled={busy || running || batch}
-                  onClick={() => void perform({ kind: 'import' }, 'saves.imported')}
-                >
-                  <Icon name="download" size={17} />
-                  {t('saves.import')}
-                </Btn>
               </div>
             </div>
             <div ref={content} className="saves-content">
@@ -403,13 +406,11 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                                 {[
                                   t('saves.' + (file.saveType ?? 'unknown')),
                                   file.modifiedAt ? date.format(file.modifiedAt) : null,
-                                  size(file.bytes),
                                 ]
                                   .filter(Boolean)
                                   .join(' · ')}
                               </small>
                             </span>
-                            {!batch && <Icon name="chevron-right" size={16} />}
                           </Btn>
                         </li>
                       ))}
@@ -467,6 +468,32 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                           <Icon name={saveIcon(selected)} size={25} />
                         </span>
                         <strong>{title(selected)}</strong>
+                        {source === 'local' && (
+                          <div className="save-file-actions">
+                            {(['rename', 'duplicate', 'delete'] as const).map((kind) => (
+                              <IconButton
+                                key={kind}
+                                icon={
+                                  { rename: 'pencil', duplicate: 'copy', delete: 'trash' }[kind]
+                                }
+                                label={t('saves.' + kind)}
+                                tooltipSide="top"
+                                danger={kind === 'delete'}
+                                disabled={busy || running}
+
+                                onClick={() => {
+                                  const base = selected.name
+                                    .split('/')
+                                    .pop()!
+                                    .replace(/\.[^.]+$/, '')
+                                  setStem(kind === 'duplicate' ? base + ' (1)' : base)
+                                  setError('')
+                                  setEdit({ ...target, kind, stem: base })
+                                }}
+                              />
+                            ))}
+                          </div>
+                        )}
                       </header>
                       <dl>
                         {[
@@ -509,26 +536,6 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                             {t('saves.recycle')}
                           </Btn>
                         )}
-                        {source === 'local' &&
-                          (['rename', 'duplicate', 'delete'] as const).map((kind) => (
-                            <Btn
-                              key={kind}
-                              size="sm"
-                              disabled={busy || running}
-                              variant="ghost"
-                              onClick={() => {
-                                const base = selected.name
-                                  .split('/')
-                                  .pop()!
-                                  .replace(/\.[^.]+$/, '')
-                                setStem(kind === 'duplicate' ? base + ' (1)' : base)
-                                setError('')
-                                setEdit({ ...target, kind, stem: base })
-                              }}
-                            >
-                              {t('saves.' + kind)}
-                            </Btn>
-                          ))}
                         <Btn
                           variant="default"
                           disabled={busy}
@@ -536,6 +543,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                             void perform({ ...target, kind: 'export', backup: showBackups, cloud })
                           }
                         >
+                          <Icon name="file-export" />
                           {t('saves.export')}
                         </Btn>
                         {cloud ? (
@@ -566,6 +574,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                               void perform({ ...target, kind: 'backup' }, 'saves.backedUp')
                             }
                           >
+                            <Icon name="copy" />
                             {t('saves.backup')}
                           </Btn>
                         )}
