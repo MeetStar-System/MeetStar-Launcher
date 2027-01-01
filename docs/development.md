@@ -12,7 +12,7 @@ Windows 启用 accounts 时，主进程串行派发工坊查询、订阅变更�
 游戏主页的「设置」打开 `pages/home/GamePreferencesView.tsx`，与主页和模组管理互斥。返回键或 Esc 回到该游戏主页，菜单展开时 Esc 先关闭菜单。全局「设置 → 游戏」仅管理扫描。选择后自动保存，文本在失焦或回车时提交。宿主按游戏读取安装目录的 settings-layout.json 和当前来源的 pdx_settings.txt，仅修改双方已有字段。共用模式在游戏停止时核对快照、备份并原子替换。
 「设置 → 启动器」统一选择游戏设置、模组顺序与 DLC 来源。Library 串行处理切换、配置写入和启动。独立模式读取 MSL 副本，模组内容仍从安装位置读取。当前所有游戏均未验证独立启动，副本只读，普通启动、按包启动和应用配置均返回 `GAME_CONFIG_UNVERIFIED:`。切回共用恢复官方目录，保留副本。
 
-主窗口交接后，前端通过 `window_tray_setup` 传入本地化菜单文案并监听 Tauri 的 `tauri://close-requested`。宿主 `tray.rs` 管理托盘和恢复入口，`window_finish_close` 仅在托盘存在时允许隐藏，退出时结束进程。托盘不可用时前端提供取消和退出。
+主窗口交接后，前端通过 `window_tray_setup` 传入本地化菜单文案并监听 Tauri 的 `tauri://close-requested`。询问关闭方式时，前端调用 `window_show_for_close` 恢复并激活主窗口，重复请求时保留选择并再次晃动弹窗。宿主 `tray.rs` 管理托盘和恢复入口，`window_finish_close` 仅在托盘存在时允许隐藏，退出时结束进程。托盘不可用时前端提供取消和退出。
 
 Windows 主窗口隐藏或最小化时请求 WebView2 降低内存目标，恢复后切回正常目标，后台任务继续运行。
 

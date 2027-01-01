@@ -20,6 +20,7 @@ import { LocaleProvider, useLocale } from './i18n/react'
 import {
   playEnter,
   prefersReducedMotion,
+  shakeDialog,
   playTipChange,
   revealAppearance,
   useChangeTween,
@@ -38,6 +39,7 @@ import IconButton from './components/ui/IconButton'
 import {
   setupTray,
   onWindowClose,
+  showWindowForClose,
   finishClose,
   previewStartup,
   previewWindowRadius,
@@ -562,7 +564,15 @@ function LauncherApp({
   }, [desktop, startupBlocking, startupNoticeOpen, t])
   const [closeBehavior, setCloseBehavior] =
     useState<NonNullable<AppearanceSettings['closeBehavior']>>('ask')
-  const [closeOpen, setCloseOpen] = useState(false)
+  const [closeRequests, setCloseRequests] = useState(0)
+  const closeOpen = closeRequests > 0
+  const attachCloseReminder = useCallback(
+    (label: HTMLLabelElement | null) => {
+      const panel = label?.closest<HTMLElement>('[role="dialog"]')
+      if (closeRequests && panel) return shakeDialog(panel)
+    },
+    [closeRequests],
+  )
   const [rememberClose, setRememberClose] = useState(false)
   const [trayReady, setTrayReady] = useState(false)
   const [closing, setClosing] = useState(false)
@@ -598,21 +608,24 @@ function LauncherApp({
         setCloseBehavior(action)
       }
       await finishClose(action === 'tray')
-      setCloseOpen(false)
+      setCloseRequests(0)
       setRememberClose(false)
     } catch (error) {
       console.warn('关闭操作失败', error)
       notify(t('error.actionFailed'), { dismissible: true })
-      setCloseOpen(true)
+      setCloseRequests(1)
     } finally {
       closingRef.current = false
       setClosing(false)
     }
   }
-  const requestClose = useEffectEvent(() => {
-    if (closeOpen || closingRef.current) return
-    if (closeBehavior === 'ask' || (closeBehavior === 'tray' && !trayReady)) setCloseOpen(true)
-    else void completeClose(closeBehavior, false)
+  const requestClose = useEffectEvent(async () => {
+    if (closingRef.current) return
+    if (closeOpen || closeBehavior === 'ask' || (closeBehavior === 'tray' && !trayReady)) {
+      await showWindowForClose().catch((error) => console.warn('激活主窗口失败', error))
+      // 等待激活期间用户可能已取消或选定关闭方式。
+      if (!closingRef.current) setCloseRequests((count) => (closeOpen && !count ? 0 : count + 1))
+    } else void completeClose(closeBehavior, false)
   })
   useEffect(() => {
     if (!desktop || startupBlocking) return
@@ -2169,7 +2182,7 @@ function LauncherApp({
         title={t('settings.closeBehavior.title')}
         onClose={() => {
           if (!closing) {
-            setCloseOpen(false)
+            setCloseRequests(0)
             setRememberClose(false)
           }
         }}
@@ -2180,7 +2193,7 @@ function LauncherApp({
                 data-dialog-cancel
                 disabled={closing}
                 onClick={() => {
-                  setCloseOpen(false)
+                  setCloseRequests(0)
                   setRememberClose(false)
                 }}
               >
@@ -2208,7 +2221,7 @@ function LauncherApp({
         }
       >
         <p>{t(trayReady ? 'settings.closeBehavior.hint' : 'settings.closeBehavior.unavailable')}</p>
-        <label className="remember-close">
+        <label ref={attachCloseReminder} className="remember-close">
           <Checkbox
             checked={rememberClose}
             disabled={closing}

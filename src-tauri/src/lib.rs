@@ -38,6 +38,7 @@ pub fn run() {
         .manage(second_instance::PendingPluginPath::default())
         .invoke_handler(tauri::generate_handler![
             tray::window_tray_setup,
+            tray::window_show_for_close,
             tray::window_finish_close,
             startup::startup_preview,
             startup::startup_begin,

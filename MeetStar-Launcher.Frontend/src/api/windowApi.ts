@@ -62,6 +62,11 @@ export function onWindowClose(handler: () => void): Promise<() => void> {
   })
 }
 
+/** 复用托盘恢复入口，激活失败时仍允许用户处理关闭请求。 */
+export async function showWindowForClose(): Promise<void> {
+  if (hasHost()) await invokeCommand('window_show_for_close')
+}
+
 /** 隐藏失败时调用方保留主窗口并显示错误。 */
 export function finishClose(hide: boolean): Promise<void> {
   return invokeCommand('window_finish_close', { hide })

@@ -139,6 +139,16 @@ export function prefersReducedMotion(): boolean {
   return speed === '0' || !!reducedMotionQuery?.matches
 }
 
+/** 独立平移避免覆盖弹窗入场的缩放，关闭或再次提醒时取消。 */
+export function shakeDialog(panel: HTMLElement): (() => void) | undefined {
+  if (prefersReducedMotion() || !panel.animate) return
+  const animation = panel.animate(
+    [0, -6, 5, -3, 2, 0].map((x) => ({ translate: `${x}px 0`, easing: 'ease-in-out' })),
+    { duration: durations().drawer },
+  )
+  return () => animation.cancel()
+}
+
 function seconds(ms: number): number {
   return (prefersReducedMotion() ? 0 : ms) / 1000
 }

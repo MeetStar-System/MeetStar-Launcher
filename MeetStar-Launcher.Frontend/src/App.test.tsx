@@ -912,16 +912,21 @@ it.each([true, false])('关闭请求共用弹窗，托盘可用状态 %s', async
     request = handler
     return () => {}
   })
+  const show = vi.spyOn(api, 'showWindowForClose').mockResolvedValue()
   const finish = vi.spyOn(api, 'finishClose').mockResolvedValue()
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
   try {
     await act(async () => root.render(<App />))
-    await act(async () => {
-      request()
-      request()
-    })
+    await act(async () => request())
+    const remember = document.querySelector<HTMLInputElement>('.remember-close input')!
+    await act(async () => remember.click())
+    await act(async () => request())
+    expect(show).toHaveBeenCalledTimes(2)
+    expect(document.querySelector('.remember-close input')).toBe(remember)
+    expect(remember.checked).toBe(true)
+    await act(async () => remember.click())
     const dialogs = Array.from(document.querySelectorAll('[role="dialog"]')).filter((dialog) =>
       dialog.textContent?.includes(translate(currentLocale(), 'settings.closeBehavior.title')),
     )
@@ -939,7 +944,7 @@ it.each([true, false])('关闭请求共用弹窗，托盘可用状态 %s', async
     expect(finish).toHaveBeenCalledExactlyOnceWith(available)
   } finally {
     await act(async () => root.unmount())
-    for (const spy of [desktop, setup, listen, finish]) spy.mockRestore()
+    for (const spy of [desktop, setup, listen, show, finish]) spy.mockRestore()
     container.remove()
   }
 })

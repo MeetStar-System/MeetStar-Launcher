@@ -53,6 +53,14 @@ fn setup(app: &AppHandle, show_label: &str, exit_label: &str) -> tauri::Result<(
     Ok(())
 }
 
+/// 询问关闭方式前恢复主窗口和网页。激活失败由恢复入口记录，前端仍显示弹窗。
+#[tauri::command]
+pub fn window_show_for_close(window: tauri::WebviewWindow) {
+    if window.label() == "main" {
+        crate::second_instance::focus_main_window(window.app_handle());
+    }
+}
+
 /// 仅主窗口可以请求隐藏或退出。隐藏失败时保留窗口供用户重试。
 #[tauri::command]
 pub fn window_finish_close(window: tauri::WebviewWindow, hide: bool) -> Result<(), String> {
