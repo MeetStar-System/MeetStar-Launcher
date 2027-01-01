@@ -14,6 +14,8 @@ export default {
     loading: 'Loading…',
   },
   sessions: {
+    last: 'Last played',
+    count: 'Sessions',
     saves: 'Saves',
     dlc: 'DLC',
     mods: 'Mods',

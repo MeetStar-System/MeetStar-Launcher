@@ -2021,6 +2021,21 @@ html[data-material='acrylic']
   display: grid;
   gap: var(--sp-3);
 }
+.play-history .history-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  margin: 0;
+  padding-block: var(--sp-4);
+  gap: var(--sp-4);
+}
+.history-summary dt {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.history-summary dd {
+  margin: var(--sp-1) 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .history-total {
   display: flex;
   justify-content: space-between;

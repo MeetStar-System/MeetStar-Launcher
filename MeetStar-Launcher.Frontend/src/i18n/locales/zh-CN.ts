@@ -15,6 +15,8 @@ export default {
     loading: '读取中…',
   },
   sessions: {
+    last: '上次游玩',
+    count: '游玩次数',
     saves: '存档管理',
     dlc: 'DLC 管理',
     mods: '模组管理',

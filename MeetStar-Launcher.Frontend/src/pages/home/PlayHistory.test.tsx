@@ -41,7 +41,14 @@ it('读取失败可重试，区分中断、成就和累计时长', async () => {
     )
     expect(container.textContent).toContain('Test award')
     expect(container.textContent).toContain(t('sessions.interrupted'))
-    expect(container.textContent).toContain(playTime(122000, t))
+    const summary = container.querySelectorAll('.history-summary dd')
+    expect(summary[0].textContent).toBe(playTime(122000, t))
+    expect(summary[1].textContent).toBe(
+      new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(
+        base.endedAt,
+      ),
+    )
+    expect(summary[2].textContent).toBe('2')
   } finally {
     await act(async () => root.unmount())
     read.mockRestore()

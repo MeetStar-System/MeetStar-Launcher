@@ -58,6 +58,7 @@ export default function PlayHistory({ name, onBack }: { name: string; onBack: ()
       void listener.then((stop) => stop()).catch(console.warn)
     }
   }, [name, revision])
+  const lastPlayed = rows?.find((row) => row.endedAt !== null)?.endedAt
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   return (
     <section className="game-preferences play-history">
@@ -88,15 +89,25 @@ export default function PlayHistory({ name, onBack }: { name: string; onBack: ()
         </div>
       ) : (
         <>
-          <div className="history-total">
-            {t('sessions.total')}{' '}
-            <strong>
-              {playTime(
-                rows.reduce((sum, row) => sum + row.durationMs, 0),
-                t,
-              )}
-            </strong>
-          </div>
+          <dl className="preferences-panel history-summary">
+            <div>
+              <dt>{t('sessions.total')}</dt>
+              <dd>
+                {playTime(
+                  rows.reduce((sum, row) => sum + row.durationMs, 0),
+                  t,
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('sessions.last')}</dt>
+              <dd>{lastPlayed != null ? date.format(lastPlayed) : '—'}</dd>
+            </div>
+            <div>
+              <dt>{t('sessions.count')}</dt>
+              <dd>{rows.length}</dd>
+            </div>
+          </dl>
           {rows.map((row) => (
             <article key={row.startedAt} className="preferences-panel">
               <div className="history-total">
