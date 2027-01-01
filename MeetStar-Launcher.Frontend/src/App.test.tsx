@@ -91,6 +91,15 @@ it('游戏设置独占主区，返回、切换游戏和移除条目均退出设�
     expect(actions[0].matches('.home-launch-btn')).toBe(true)
     expect(actions[1].matches('.game-management-btn')).toBe(true)
     expect(actions[2].matches('.game-settings-btn')).toBe(true)
+    for (const [index, key] of [
+      [1, 'game'],
+      [2, 'settings'],
+    ] as const) {
+      expect(actions[index].textContent).toBe('')
+      expect(actions[index].getAttribute('aria-label')).toBe(
+        translate(currentLocale(), 'sessions.' + key),
+      )
+    }
     await click('.game-settings-btn')
     await click('.sb-recent-game')
     expect(container.querySelector('.game-preferences')).toBeNull()

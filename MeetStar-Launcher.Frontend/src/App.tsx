@@ -33,6 +33,7 @@ import {
   useViewPresence,
 } from './motion'
 import Checkbox from './components/ui/Checkbox'
+import IconButton from './components/ui/IconButton'
 import {
   setupTray,
   onWindowClose,
@@ -2252,25 +2253,23 @@ function LauncherApp({
                         {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
                       </LaunchButton>
                       <span className="home-launch-divider" aria-hidden="true" />
-                      <Btn
-                        variant="ghost"
+                      <IconButton
                         className="game-management-btn"
+                        icon="device-gamepad-2"
+                        label={t('sessions.game')}
+                        tooltipSide="top"
                         disabled={launching !== null}
                         onClick={() => openGamePage(gameSections[0].id)}
-                      >
-                        <Icon name="device-gamepad-2" size={19} />
-                        {t('sessions.game')}
-                      </Btn>
+                      />
                       {hasPreferences && (
-                        <Btn
-                          variant="ghost"
+                        <IconButton
                           className="game-settings-btn"
+                          icon="adjustments-horizontal"
+                          label={t('sessions.settings')}
+                          tooltipSide="top"
                           disabled={launching !== null || selectedRunning}
                           onClick={() => openGamePage('settings')}
-                        >
-                          <Icon name="adjustments-horizontal" size={19} />
-                          {t('sessions.settings')}
-                        </Btn>
+                        />
                       )}
                     </div>
                   </div>
