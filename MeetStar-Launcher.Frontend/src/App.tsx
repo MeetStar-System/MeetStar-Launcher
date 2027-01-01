@@ -18,10 +18,8 @@ import {
 import { avatarEmail } from './account/avatar'
 import { LocaleProvider, useLocale } from './i18n/react'
 import {
-  playDeleteMark,
   playEnter,
   prefersReducedMotion,
-  playDialogAction,
   playTipChange,
   revealAppearance,
   useChangeTween,
@@ -56,24 +54,18 @@ import SettingsView, {
   readSettingsSection,
   type SettingsSection,
 } from './pages/settings/SettingsView'
-import DeleteMark from './components/ui/DeleteMark'
 import AccountView from './pages/account/AccountView'
-import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
 import { gameResumeTarget, supportsSaves, type ResumeSave } from './api/gameSaves'
 import type { PreferencesHandle } from './pages/home/GamePreferencesView'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import RefreshIcon from './components/ui/RefreshIcon'
-import Menu from './components/ui/Menu'
 import ModalDialog from './components/ui/ModalDialog'
 import ToastHost from './components/ui/ToastHost'
 import { notify } from './components/ui/toast'
-import type { MenuItem } from './components/ui/menu-types'
 import {
   loadApps,
-  saveApp,
-  removeApp,
   launchApp,
   runningApps,
   detectParadoxGames,
@@ -432,13 +424,6 @@ function LauncherApp({
   /** 宿主窗口是否在前台：失焦时把标题栏、侧栏和主视觉压暗一档 */
   const [windowFocused, setWindowFocused] = useState(true)
 
-  const [dialogVisible, setDialogVisible] = useState(false)
-  const [editing, setEditing] = useState<LauncherApp | null>(null)
-  const saveMark = useRef<HTMLSpanElement>(null)
-  const deleteMark = useRef<SVGSVGElement>(null)
-  const [pendingDelete, setPendingDelete] = useState<LauncherApp | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; app: LauncherApp } | null>(null)
-
   /** 账户抽屉的开关（账户内容在 AccountView 内部，这里只管开合） */
   const [accountAccepted] = useState(() => hasConsent('account'))
   const [restoringAccount, setRestoringAccount] = useState(accountAccepted)
@@ -531,8 +516,6 @@ function LauncherApp({
       window.removeEventListener('focus', poll)
     }
   }, [apps, refreshRunning, running.length])
-
-  const [gameWritePending, setGameWritePending] = useState(false)
 
   const [launches, setLaunches] = useState<LaunchEvent[]>(readLaunches)
   const recentGames = useMemo(() => {
@@ -670,8 +653,6 @@ function LauncherApp({
       // 首帧缓存不可用时，宿主设置仍可在初始化时恢复。
     }
   }, [material])
-
-  const takenNames = useMemo(() => apps.map((item) => item.name), [apps])
 
   /**
    * 头像图片取不到时显示的首字，只认昵称。昵称为空就交给用户图标；
@@ -943,18 +924,6 @@ function LauncherApp({
     : selectedRunning
       ? t('home.running')
       : launchLabel
-  const menuRunning = !!menu && running.includes(menu.app.name)
-  const menuItems: MenuItem[] = [
-    {
-      id: 'launch',
-      label: t(menuRunning ? 'home.running' : 'menu.launch'),
-      icon: 'player-play-filled',
-      disabled: menuRunning || launching !== null,
-    },
-    { id: 'edit', label: t('menu.edit'), icon: 'pencil' },
-    { id: 'delete', label: t('menu.remove'), icon: 'trash', danger: true, separatorBefore: true },
-  ]
-
   /**
    * 把宿主错误转成界面文案。
    *
@@ -1278,7 +1247,7 @@ function LauncherApp({
       startupNoticeOpen
     )
       return
-    if (menu || dialogVisible || pendingDelete || accountOpen) return
+    if (accountOpen) return
     if (document.querySelector('.dialog:not([hidden])')) return
 
     if (preferencesName && !modsGameName) {
@@ -1317,11 +1286,6 @@ function LauncherApp({
       void onLaunch(selected)
       return
     }
-
-    if (event.key === 'F2' && selected) {
-      event.preventDefault()
-      openEdit(selected)
-    }
   }
 
   useEffect(() => {
@@ -1348,9 +1312,6 @@ function LauncherApp({
     // 它读到的状态已全部列在下面，等价于按内容依赖。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    menu,
-    dialogVisible,
-    pendingDelete,
     accountOpen,
     modsGameName,
     view,
@@ -1394,14 +1355,6 @@ function LauncherApp({
     if (app) void onLaunch(app)
   }
 
-  /** 首页选中游戏后右键打开同一套菜单：编辑与移除不必再占一个常驻按钮 */
-  function onHomeContextMenu(event: React.MouseEvent) {
-    const app = selected
-    if (!app) return
-    event.preventDefault()
-    setMenu({ x: event.clientX, y: event.clientY, app })
-  }
-
   /** 账户页做过的任何变更都会广播回来，标题栏文案直接吃缓存，不再单独请求 */
   function onAccountChanged(state: AccountState | null) {
     setAccount(state)
@@ -1419,89 +1372,6 @@ function LauncherApp({
         state.rememberedEmail,
       ),
     )
-  }
-
-  function openEdit(app: LauncherApp) {
-    setEditing(app)
-    setDialogVisible(true)
-  }
-
-  async function onSave(app: LauncherApp) {
-    if (gameWritePending) return
-    const originalName = editing?.name
-    setGameWritePending(true)
-    try {
-      await saveApp(app, originalName)
-      setApps((current) => {
-        const key = current.some((item) => item.name === originalName) ? originalName : app.name
-        return current.some((item) => item.name === key)
-          ? current.map((item) => (item.name === key ? app : item))
-          : [...current, app]
-      })
-      await playDialogAction(saveMark.current, 'save')
-      onSelect(app.name)
-      setDialogVisible(false)
-      // 更换执行文件会重置独立游戏配置，不能通过条目表单完整恢复。
-      const previous = editing
-      const matchesOptions = (entry: LauncherApp) =>
-        (entry.arguments ?? null) === (app.arguments ?? null) &&
-        (entry.workingDirectory ?? null) === (app.workingDirectory ?? null) &&
-        (entry.iconPath ?? null) === (app.iconPath ?? null)
-      const reversible =
-        previous &&
-        previous.name === app.name &&
-        previous.executablePath === app.executablePath &&
-        !matchesOptions(previous)
-      notify(t('toast.saved'), {
-        undo: reversible
-          ? async () => {
-              const latest = (await loadApps()).find((entry) => entry.name === app.name)
-              if (
-                !latest ||
-                latest.executablePath !== app.executablePath ||
-                !matchesOptions(latest)
-              ) {
-                throw new Error(t('toast.changed'))
-              }
-              try {
-                await saveApp(previous, app.name)
-              } catch (error) {
-                throw new Error(errorMessage(error, { name: app.name }), { cause: error })
-              }
-              setApps((current) =>
-                current.map((entry) => (entry.name === app.name ? previous : entry)),
-              )
-            }
-          : undefined,
-      })
-    } catch (error) {
-      notify(errorMessage(error, { name: app.name }), { dismissible: true })
-    } finally {
-      setGameWritePending(false)
-    }
-  }
-
-  async function confirmDelete() {
-    const target = pendingDelete
-    if (!target || gameWritePending) return
-    setGameWritePending(true)
-    try {
-      await removeApp(target.name)
-      await playDeleteMark(deleteMark.current)
-      setApps((current) => current.filter((item) => item.name !== target.name))
-      if (selectedName === target.name) {
-        setSelectedName(null)
-        writeSelectedGame(null)
-        persistAppearance({ selectedGame: '' })
-      }
-      setPendingDelete(null)
-      setDialogVisible(false)
-      notify(t('toast.removed'))
-    } catch (error) {
-      notify(errorMessage(error, { name: target.name }), { dismissible: true })
-    } finally {
-      setGameWritePending(false)
-    }
   }
 
   const [resume, setResume] = useState<{ game: LauncherApp; save: ResumeSave } | null>(null)
@@ -1680,16 +1550,6 @@ function LauncherApp({
       launchPending.current = false
       setLaunching(null)
     }
-  }
-
-  function onMenuSelect(id: string) {
-    const target = menu?.app
-    setMenu(null)
-    if (!target) return
-
-    if (id === 'launch') void onLaunch(target)
-    else if (id === 'edit') openEdit(target)
-    else if (id === 'delete') setPendingDelete(target)
   }
 
   function setTheme(value: Theme) {
@@ -2178,7 +2038,6 @@ function LauncherApp({
               <div
                 ref={homeLayoutRef}
                 className={`home${selected ? ' home-game' : ''}${hasBackdrop ? ' on-backdrop' : ''}${startupBlocking ? ' home-awaiting-entrance' : ''}`}
-                onContextMenu={onHomeContextMenu}
               >
                 <HomeMark
                   key={JSON.stringify([executablePath, locale])}
@@ -2358,19 +2217,6 @@ function LauncherApp({
           {t('settings.closeBehavior.remember')}
         </label>
       </ModalDialog>
-      <AppEditDialog
-        actionMarkRef={saveMark}
-        visible={dialogVisible}
-        app={editing}
-        takenNames={takenNames}
-        saving={gameWritePending}
-        onClose={() => {
-          if (!gameWritePending) setDialogVisible(false)
-        }}
-        onSave={(app) => void onSave(app)}
-        onDelete={(name) => setPendingDelete(apps.find((item) => item.name === name) ?? null)}
-      />
-
       <ModalDialog
         open={startupNoticeOpen}
         title={startupNotice}
@@ -2384,49 +2230,6 @@ function LauncherApp({
       >
         <p>{t('release.startupCaution')}</p>
       </ModalDialog>
-
-      <ModalDialog
-        compact
-        open={pendingDelete !== null}
-        title={t('dialog.remove.title')}
-        symbol={<DeleteMark ref={deleteMark} />}
-        tone="danger"
-        width={380}
-        onClose={() => {
-          if (!gameWritePending) setPendingDelete(null)
-        }}
-        footer={
-          <>
-            <Btn
-              data-dialog-cancel
-              disabled={gameWritePending}
-              onClick={() => setPendingDelete(null)}
-            >
-              {t('common.cancel')}
-            </Btn>
-            <Btn
-              variant="danger"
-              disabled={gameWritePending}
-              aria-busy={gameWritePending}
-              onClick={() => void confirmDelete()}
-            >
-              {t('dialog.remove.confirm')}
-            </Btn>
-          </>
-        }
-      >
-        <p>{t('dialog.remove.body').replace('{name}', pendingDelete?.name ?? '')}</p>
-      </ModalDialog>
-
-      {menu && (
-        <Menu
-          x={menu.x}
-          y={menu.y}
-          items={menuItems}
-          onSelect={onMenuSelect}
-          onClose={() => setMenu(null)}
-        />
-      )}
 
       {!startupBlocking && <ToastHost />}
     </div>
