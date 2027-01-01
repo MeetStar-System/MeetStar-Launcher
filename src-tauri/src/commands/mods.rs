@@ -905,6 +905,16 @@ pub async fn collections(
     request: mods::collections::Request,
 ) -> Result<serde_json::Value, String> {
     use mods::collections::Request;
+    if matches!(request, Request::PickCover) {
+        let Some(path) = dialogs::pick_collection_cover(&app).await else {
+            return Ok(serde_json::Value::Null);
+        };
+        return tauri::async_runtime::spawn_blocking(move || {
+            mods::collections::metadata::thumbnail(Path::new(&path)).map(serde_json::Value::String)
+        })
+        .await
+        .map_err(|e| format!("MOD_IO: {e}"))?;
+    }
     let save = matches!(request, Request::Export { .. });
     let path = if save || matches!(request, Request::Preview) {
         let Some(path) = dialogs::collection_path(&app, save).await else {
@@ -919,6 +929,13 @@ pub async fn collections(
         let kind = with_library(&state, |lib| {
             mods::require_game(lib, &game).map(|(_, kind)| kind)
         })?;
+        if matches!(request, Request::Environment) {
+            let exe = with_library(&state, |lib| {
+                mods::require_game(lib, &game).map(|(app, _)| app.executable_path.clone())
+            })?;
+            let version = crate::domain::library::version_label_for(&exe);
+            return Ok(serde_json::json!({"gameId":kind.storage_id(),"version":version}));
+        }
         if let (Request::Preview, Some(path)) = (&request, &path) {
             return mods::collections::offline::preview(path, kind.storage_id());
         }

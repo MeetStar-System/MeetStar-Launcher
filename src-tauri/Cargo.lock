@@ -2127,6 +2127,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2548,6 +2550,7 @@ dependencies = [
  "dotenvy",
  "downloader-bridge",
  "encoding_rs",
+ "image",
  "libc",
  "libloading 0.8.9",
  "log",

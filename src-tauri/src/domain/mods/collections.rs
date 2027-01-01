@@ -1,9 +1,11 @@
+pub(crate) mod metadata;
 pub(crate) mod offline;
 use super::{
     manifest,
     revisions::{Locks, Record},
     Kind, Modpack,
 };
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -26,6 +28,12 @@ pub(crate) struct Info {
     pub author: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub game_version: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub required_dlc: Vec<metadata::Dlc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_hash: Option<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +53,8 @@ pub(crate) struct Preset {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Bundle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cover: Option<String>,
     format_version: u8,
     game_id: String,
     info: Info,
@@ -64,6 +74,7 @@ fn invalid(e: impl std::fmt::Display) -> String {
 }
 impl Bundle {
     fn validate(&self, game: &str) -> Result<(), String> {
+        metadata::validate(self)?;
         let i = &self.info;
         let mut ids = HashSet::new();
         if self.format_version != 1
@@ -120,7 +131,7 @@ fn read(bytes: Vec<u8>, game: &str) -> Result<Bundle, String> {
         return Err(INVALID.into());
     }
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(invalid)?;
-    if zip.len() > 66 {
+    if zip.len() > 67 {
         return Err(INVALID.into());
     }
     let mut files = BTreeMap::new();
@@ -162,6 +173,7 @@ fn read(bytes: Vec<u8>, game: &str) -> Result<Bundle, String> {
         packs.push(p);
     }
     let b = Bundle {
+        cover: files.remove("assets/cover.jpg").map(|b| STANDARD.encode(b)),
         format_version: h.format_version,
         game_id: h.game_id,
         info: h.info,
@@ -204,6 +216,12 @@ fn encode(b: &Bundle) -> Result<Vec<u8>, String> {
         "manifest.json".into(),
         serde_json::to_vec(&h).map_err(invalid)?,
     )?;
+    if let Some(cover) = &b.cover {
+        write(
+            "assets/cover.jpg".into(),
+            STANDARD.decode(cover).map_err(invalid)?,
+        )?;
+    }
     let mut resources = vec![];
     let mut indices = BTreeMap::new();
     for mut p in b.packs.clone() {
@@ -265,7 +283,7 @@ fn list(records: &[Record]) -> Result<serde_json::Value, String> {
         "{:x}",
         Sha256::digest(serde_json::to_vec(records).map_err(invalid)?)
     );
-    Ok(serde_json::json!({"rows":rows,"digest":digest}))
+    Ok(serde_json::json!({"rows":rows,"digest":digest,"covers":metadata::covers(records)}))
 }
 fn unique(records: &[Record], label: &str) -> String {
     for n in 1.. {
@@ -339,6 +357,8 @@ fn replace(records: &mut Vec<Record>, id: &str, bundle: Option<Bundle>) {
 #[serde(tag = "action", rename_all = "camelCase")]
 pub(crate) enum Request {
     List,
+    Environment,
+    PickCover,
     Preview,
     Install {
         digest: String,
@@ -357,6 +377,7 @@ pub(crate) enum Request {
         digest: String,
         info: Info,
         ids: Vec<String>,
+        cover: Option<String>,
         #[serde(default)]
         offline: bool,
     },
@@ -375,7 +396,7 @@ pub(crate) fn run(
     let state = list(&records)?;
     let digest = match &request {
         Request::List => return Ok(state),
-        Request::Preview => return Err(INVALID.into()),
+        Request::PickCover | Request::Environment | Request::Preview => return Err(INVALID.into()),
         Request::Install { digest, .. }
         | Request::Remove { digest, .. }
         | Request::Copy { digest, .. }
@@ -393,6 +414,7 @@ pub(crate) fn run(
             if let Some(stage) = stage {
                 stage.publish()?
             }
+            metadata::store(&bundle)?;
             let id = bundle.info.id.clone();
             replace(&mut records, &id, Some(bundle))
         }
@@ -406,7 +428,11 @@ pub(crate) fn run(
             records.push(r);
         }
         Request::Export {
-            info, ids, offline, ..
+            mut info,
+            ids,
+            offline,
+            cover,
+            ..
         } => {
             let mut packs = vec![];
             for id in ids {
@@ -418,7 +444,9 @@ pub(crate) fn run(
                     locks: r.current().locks.clone(),
                 });
             }
+            info.cover_hash = cover.as_deref().map(metadata::hash).transpose()?;
             let bundle = Bundle {
+                cover,
                 format_version: 1,
                 game_id: kind.storage_id().into(),
                 info,
@@ -544,6 +572,7 @@ mod tests {
                 digest: digest.clone(),
                 ids,
                 offline: false,
+                cover: None,
                 info,
             },
             Some(&path),

@@ -42,6 +42,7 @@ arboard = "3.6"
 tauri-plugin-single-instance = "2.3"
 downloader-bridge = { path = "downloader-bridge" }
 base64 = "0.22"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 sha2 = "0.10"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"], optional = true }
 

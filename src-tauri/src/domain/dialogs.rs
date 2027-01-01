@@ -142,3 +142,7 @@ pub async fn collection_path(app: &AppHandle, save: bool) -> Option<String> {
         pick_file(app, "安装整合包", &["mslpack"]).await
     }
 }
+
+pub async fn pick_collection_cover(app: &AppHandle) -> Option<String> {
+    pick_file(app, "选择整合包封面", &["png", "jpg", "jpeg"]).await
+}

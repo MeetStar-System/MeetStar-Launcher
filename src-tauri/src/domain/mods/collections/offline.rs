@@ -248,6 +248,7 @@ mod tests {
         .unwrap();
         fs::rename(source, root.join(&hash)).unwrap();
         let bundle = Bundle {
+            cover: None,
             format_version: 1,
             game_id: "hoi4".into(),
             info: Info {
@@ -257,6 +258,9 @@ mod tests {
                 default_pack_id: "a".into(),
                 author: String::new(),
                 description: String::new(),
+                game_version: String::new(),
+                required_dlc: vec![],
+                cover_hash: None,
             },
             packs: vec![
                 Preset {

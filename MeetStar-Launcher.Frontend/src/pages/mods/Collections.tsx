@@ -1,3 +1,4 @@
+import CollectionRequirements, { type Requirements, validVersion } from './CollectionRequirements'
 import { useState, useEffect } from 'react'
 import { invokeCommand } from '../../api/ipc'
 import { useLocale } from '../../i18n/react'
@@ -8,7 +9,8 @@ import LoadingBar from '../../components/ui/LoadingBar'
 import { notify } from '../../components/ui/toast'
 import './Collections.css'
 
-type Info = {
+type Info = Partial<Requirements> & {
+  coverHash?: string
   id: string
   name: string
   version: string
@@ -25,8 +27,9 @@ type Row = {
   locked: boolean
   origin: null | { info: Info; preset: string }
 }
-type Catalog = { digest: string; rows: Row[] }
+type Catalog = { covers?: Record<string, string>; digest: string; rows: Row[] }
 type Bundle = {
+  cover?: string
   offline?: { token: string; bytes: number; count: number }
   info: Info
   packs: { id: string; name: string; mods: string[]; locks: Record<string, string> | null }[]
@@ -50,6 +53,28 @@ export default function Collections({ game, locked, perform, apply, edit, instal
   const [exporting, setExporting] = useState(false)
   const [offline, setOffline] = useState(false)
   const [ids, setIds] = useState<string[]>([])
+  const [detail, setDetail] = useState('')
+  const [cover, setCover] = useState<string>()
+  const [requirements, setRequirements] = useState<Requirements>({
+    gameVersion: '',
+    requiredDlc: [],
+  })
+  function pick() {
+    void perform(async () => {
+      try {
+        const result = await invokeCommand<string | null>('collections', {
+          game,
+          request: { action: 'pickCover' },
+        })
+        if (result) {
+          setCover(result)
+          setFailed(false)
+        }
+      } catch {
+        setFailed(true)
+      }
+    })
+  }
   const [form, setForm] = useState({
     id: '',
     name: '',
@@ -72,6 +97,7 @@ export default function Collections({ game, locked, perform, apply, edit, instal
     }
   }, [game, retry])
   function cancel() {
+    setDetail('')
     setPreview(undefined)
     setRemove('')
     setExporting(false)
@@ -145,6 +171,13 @@ export default function Collections({ game, locked, perform, apply, edit, instal
       {locked && <LoadingBar label={t('common.loading')} width={320} />}
       {preview ? (
         <section>
+          {preview.cover && (
+            <img
+              className="collection-cover"
+              alt=""
+              src={'data:image/jpeg;base64,' + preview.cover}
+            />
+          )}
           <h2>
             {preview.info.name} · {old && old[0].origin?.info.version + ' → '}
             {preview.info.version}
@@ -160,6 +193,7 @@ export default function Collections({ game, locked, perform, apply, edit, instal
                 })
               : t('collections.notice')}
           </p>
+          <CollectionRequirements game={game} value={preview.info} />
           {old && <p>{t('collections.keep')}</p>}
           {preview.packs.map((p) => {
             const previous = old?.find((r) => r.origin?.preset === p.id)
@@ -197,6 +231,19 @@ export default function Collections({ game, locked, perform, apply, edit, instal
       ) : exporting ? (
         <section>
           <h2>{t('collections.export')}</h2>
+          {cover && (
+            <img className="collection-cover" alt="" src={'data:image/jpeg;base64,' + cover} />
+          )}
+          <header>
+            <Btn disabled={locked} onClick={pick}>
+              {t('collections.pickCover')}
+            </Btn>
+            {cover && (
+              <Btn disabled={locked} onClick={() => setCover(undefined)}>
+                {t('collections.clearCover')}
+              </Btn>
+            )}
+          </header>
           <div className="collection-fields">
             {(['id', 'name', 'version', 'author', 'description'] as const).map((k) => (
               <label key={k}>
@@ -209,6 +256,12 @@ export default function Collections({ game, locked, perform, apply, edit, instal
               </label>
             ))}
           </div>
+          <CollectionRequirements
+            game={game}
+            value={requirements}
+            change={setRequirements}
+            locked={locked}
+          />
           <p>{t('collections.choose')}</p>
           {catalog.rows.map((r) => (
             <label className="collection-row" key={r.id}>
@@ -238,6 +291,7 @@ export default function Collections({ game, locked, perform, apply, edit, instal
               variant="primary"
               disabled={
                 locked ||
+                !validVersion(requirements.gameVersion) ||
                 !ids.length ||
                 !form.name.trim() ||
                 !form.version.trim() ||
@@ -247,7 +301,8 @@ export default function Collections({ game, locked, perform, apply, edit, instal
                 run('export', {
                   ids,
                   offline: offline && canEmbed,
-                  info: { ...form, defaultPackId: ids[0] },
+                  cover,
+                  info: { ...form, ...requirements, defaultPackId: ids[0] },
                 })
               }
             >
@@ -257,23 +312,52 @@ export default function Collections({ game, locked, perform, apply, edit, instal
         </section>
       ) : (
         <>
-          <footer>
-            <Btn disabled={locked || !catalog.rows.length} onClick={() => setExporting(true)}>
-              {t('collections.export')}
-            </Btn>
-            <Btn variant="primary" disabled={locked} onClick={() => run('preview')}>
-              {t('collections.install')}
-            </Btn>
-          </footer>
+          {detail ? (
+            <header>
+              <Btn disabled={locked} onClick={cancel}>
+                {t('collections.back')}
+              </Btn>
+            </header>
+          ) : (
+            <footer>
+              <Btn disabled={locked || !catalog.rows.length} onClick={() => setExporting(true)}>
+                {t('collections.export')}
+              </Btn>
+              <Btn variant="primary" disabled={locked} onClick={() => run('preview')}>
+                {t('collections.install')}
+              </Btn>
+            </footer>
+          )}
           {!groups.size && <div className="mods-pack-empty">{t('collections.empty')}</div>}
           {Array.from(groups, ([id, rows]) => {
+            if (detail && detail !== id) return null
             const info = rows[0].origin!.info
+            const art = info.coverHash && catalog.covers?.[info.coverHash]
             return (
               <section key={id}>
+                {art && (
+                  <img
+                    className="collection-cover"
+                    data-small={!detail}
+                    alt=""
+                    src={'data:image/jpeg;base64,' + art}
+                  />
+                )}
                 <header>
                   <h2>
                     {info.name} · {info.version}
                   </h2>
+                  {!detail && (
+                    <Btn
+                      disabled={locked}
+                      onClick={() => {
+                        setRemove('')
+                        setDetail(id)
+                      }}
+                    >
+                      {t('collections.details')}
+                    </Btn>
+                  )}
                   <Btn disabled={locked} onClick={() => setRemove(id)}>
                     {t('collections.remove')}
                   </Btn>
@@ -281,6 +365,26 @@ export default function Collections({ game, locked, perform, apply, edit, instal
                 <p>
                   {info.id} · {info.author} {info.description}
                 </p>
+                {detail && (
+                  <>
+                    <CollectionRequirements game={game} value={info} />
+                    <details>
+                      <summary>
+                        {t('collections.contents')} · {new Set(rows.flatMap((r) => r.mods)).size}
+                      </summary>
+                      {rows.map((r) => (
+                        <div key={r.id}>
+                          <strong>{r.name}</strong>
+                          <ol>
+                            {r.mods.map((mod) => (
+                              <li key={mod}>{mod}</li>
+                            ))}
+                          </ol>
+                        </div>
+                      ))}
+                    </details>
+                  </>
+                )}
                 {remove === id ? (
                   <>
                     <p>{t('collections.keep')}</p>

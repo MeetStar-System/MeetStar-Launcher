@@ -2,6 +2,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import Collections from './Collections'
+import { matchesVersion, validVersion } from './CollectionRequirements'
 import { invokeCommand } from '../../api/ipc'
 
 vi.mock('../../api/ipc', () => ({ invokeCommand: vi.fn() }))
@@ -70,6 +71,74 @@ it.each([true, false])('先预览并确认安装，玩家选择预设后才应�
     expect(apply).not.toHaveBeenCalled()
     await click('collections.use')
     expect(apply).toHaveBeenCalledWith('Demo · Base')
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it('区分完整版本、分支和无法读取的游戏版本', () => {
+  expect(matchesVersion('1.37.*', 'v1.37.5.0')).toBe(true)
+  expect(matchesVersion('1.37.*', 'v1.370.5')).toBe(false)
+  expect(matchesVersion('1.37', 'v1.37.5')).toBe(false)
+  expect(matchesVersion('1.37', 'v1.37')).toBe(true)
+  expect(matchesVersion('1.37', null)).toBeNull()
+  expect(validVersion('1.37.*')).toBe(true)
+  expect(validVersion('1.*.0')).toBe(false)
+})
+
+it('详情展示封面、版本和各项 DLC 状态，返回列表保留预设', async () => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const info = {
+    id: 'test',
+    name: 'Test',
+    version: '1',
+    gameVersion: '1.37.*',
+    coverHash: 'sha',
+    requiredDlc: ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id })),
+  }
+  const ipc = vi.mocked(invokeCommand).mockReset()
+  ipc
+    .mockResolvedValueOnce({
+      rows: [{ id: '1', name: 'Standard', mods: ['steam:1'], origin: { info, preset: 'p' } }],
+      covers: { sha: 'YWJj' },
+    })
+    .mockResolvedValueOnce({ version: 'v1.37.5.0', gameId: 'eu4' })
+    .mockResolvedValueOnce({
+      items: [
+        { id: 'a', enabled: true },
+        { id: 'b', enabled: false },
+        { id: 'c', enabled: null },
+      ],
+    })
+  const click = async (key: string) =>
+    act(async () => {
+      Array.from(host.querySelectorAll('button'))
+        .find((b) => b.textContent === key)!
+        .click()
+    })
+  try {
+    await act(async () =>
+      root.render(
+        <Collections
+          game="eu4"
+          locked={false}
+          perform={(fn) => fn()}
+          apply={vi.fn()}
+          edit={vi.fn()}
+          installed={new Set()}
+        />,
+      ),
+    )
+    await click('collections.details')
+    expect(host.querySelector('img')?.src).toBe('data:image/jpeg;base64,YWJj')
+    for (const key of ['match', 'enabled', 'disabled', 'integrated', 'absent'])
+      expect(host.textContent).toContain('collections.' + key)
+    expect(host.textContent).toContain('steam:1')
+    expect(ipc).toHaveBeenLastCalledWith('game_options', { game: 'eu4', change: null })
+    await click('collections.back')
+    expect(host.textContent).toContain('Standard')
+    expect(host.textContent).not.toContain('collections.contents')
   } finally {
     await act(async () => root.unmount())
   }
