@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { notifyStartupReady } from '../api/bridge'
 import { readStartupStage, onStartupMainShown } from '../api/windowApi'
 
-/** 确认首屏和启动页打字动画均已完成。恢复焦点时沿用已完成的交接状态。 */
-export function useStartupExperience(ready: boolean, desktop: boolean, typed = true): boolean {
+/** 首屏就绪即交接，装饰动画不参与等待。恢复焦点时沿用已完成的交接状态。 */
+export function useStartupExperience(ready: boolean, desktop: boolean): boolean {
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
-    if (!ready || !typed) return
+    if (!ready) return
     let active = true
     let shown = false
     let unlisten: (() => void) | undefined
@@ -62,7 +62,7 @@ export function useStartupExperience(ready: boolean, desktop: boolean, typed = t
       window.clearTimeout(timer)
       unlisten?.()
     }
-  }, [ready, desktop, typed])
+  }, [ready, desktop])
 
   return visible
 }

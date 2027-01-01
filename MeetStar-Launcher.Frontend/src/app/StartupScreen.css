@@ -34,24 +34,20 @@
 .startup-progress {
   margin-top: var(--sp-2);
   width: min(264px, 70%);
-  height: 5px;
-  border-radius: var(--r-track);
-  background: var(--line);
-  overflow: hidden;
 }
 
-.startup-progress span {
+.startup-progress svg {
   display: block;
-  height: 100%;
-  background: var(--accent-solid);
-  border-radius: inherit;
-  transform-origin: left;
-  /* 加载阶段控制 transform，独立的 scale 让快速启动时的填充跟随标题。 */
-  scale: 1 1;
-  transition-property: transform, scale;
-  transition-timing-function: var(--ease-out), linear;
+  fill: none;
+  stroke: var(--accent-solid);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
 
-  @starting-style {
-    scale: 0 1;
-  }
+.startup-progress .startup-track {
+  stroke: var(--line);
+}
+
+.startup-progress svg svg {
+  transition: width var(--dur-enter) var(--ease-out);
 }

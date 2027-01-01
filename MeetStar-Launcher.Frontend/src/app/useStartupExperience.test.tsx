@@ -39,20 +39,21 @@ it('先订阅交接再通知宿主，主窗口显示后保持就绪', async () =
   expect(unlisten).toHaveBeenCalledOnce()
 })
 
-it('名称显示完整后才通知宿主，首屏等待期间保持加载页，丢失交接事件后读取就绪状态', async () => {
+it('首屏就绪即通知宿主，首屏等待期间保持加载页，丢失交接事件后读取就绪状态', async () => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   vi.mocked(onStartupMainShown).mockResolvedValue(() => {})
   vi.mocked(readStartupStage).mockResolvedValueOnce('waiting').mockResolvedValueOnce('ready')
-  function Page({ typed }: { typed: boolean }) {
-    return useStartupExperience(true, true, typed) ? 'home' : 'loading'
+  function Page({ ready }: { ready: boolean }) {
+    return useStartupExperience(ready, true) ? 'home' : 'loading'
   }
   const node = document.createElement('div')
   const root = createRoot(node)
   try {
-    await act(async () => root.render(<Page typed={false} />))
+    await act(async () => root.render(<Page ready={false} />))
     expect(notifyStartupReady).not.toHaveBeenCalled()
-    await act(async () => root.render(<Page typed />))
+    await act(async () => root.render(<Page ready />))
+    expect(notifyStartupReady).toHaveBeenCalledTimes(1)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(250)
     })

@@ -1380,6 +1380,24 @@ export function useSkeletonPulse<E extends HTMLElement>(enabled = true): React.R
   return ref
 }
 
+/** 整周期平移保持波形连续，首屏提交时可随时停止。 */
+export function useStartupWave(): React.RefObject<SVGPathElement | null> {
+  const ref = useRef<SVGPathElement>(null)
+  useLayoutEffect(() => {
+    if (!ref.current || prefersReducedMotion()) return
+    const tween = gsap.to(ref.current, {
+      x: 24,
+      duration: seconds(durations().skeleton),
+      repeat: -1,
+      ease: 'none',
+    })
+    return () => {
+      tween.kill()
+    }
+  }, [])
+  return ref
+}
+
 // ---------- 数字滚动 ----------
 
 /**

@@ -2429,8 +2429,6 @@ export default function App() {
   const stage = useStartupStage(accepted)
   const [previewed, setPreviewed] = useState(false)
   const [startupReady, setStartupReady] = useState(false)
-  const [typed, setTyped] = useState(false)
-  const finishTyping = useCallback(() => setTyped(true), [])
   useEffect(() => {
     if (!needsConsent) return
     void previewStartup()
@@ -2440,8 +2438,8 @@ export default function App() {
         setPreviewed(true)
       })
   }, [needsConsent])
-  const startupBlocking = !useStartupExperience(startupReady, isDesktop(), typed)
-  const showSplash = needsConsent ? !typed || !previewed : startupBlocking
+  const startupBlocking = !useStartupExperience(startupReady, isDesktop())
+  const showSplash = needsConsent ? !previewed : startupBlocking
   return (
     <LocaleProvider>
       {needsConsent && !showSplash && (!accepted || stage !== 'interface') && (
@@ -2482,9 +2480,7 @@ export default function App() {
           startupBlocking={startupBlocking}
         />
       )}
-      {showSplash && (
-        <StartupScreen stage={stage} ready={needsConsent || startupReady} onTyped={finishTyping} />
-      )}
+      {showSplash && <StartupScreen stage={stage} ready={needsConsent || startupReady} />}
     </LocaleProvider>
   )
 }
