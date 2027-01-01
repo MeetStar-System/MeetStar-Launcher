@@ -916,13 +916,29 @@ pub async fn collections(
     };
     tauri::async_runtime::spawn_blocking(move || {
         let state: LibState<'_> = app.state();
+        let kind = with_library(&state, |lib| {
+            mods::require_game(lib, &game).map(|(_, kind)| kind)
+        })?;
+        if let (Request::Preview, Some(path)) = (&request, &path) {
+            return mods::collections::offline::preview(path, kind.storage_id());
+        }
+        if save {
+            return mods::collections::run(kind, request, path.as_deref(), None);
+        }
+        let stage = match &request {
+            Request::Install {
+                bundle,
+                token: Some(token),
+                ..
+            } => Some(mods::collections::offline::stage(bundle, token)?),
+            _ => None,
+        };
         with_library(&state, |lib| {
-            let (_, kind) = mods::require_game(lib, &game)?;
-            if let (Request::Preview, Some(path)) = (&request, &path) {
-                return serde_json::to_value(mods::collections::open(path, kind.storage_id())?)
-                    .map_err(|e| format!("MOD_IO: {e}"));
+            let (_, current) = mods::require_game(lib, &game)?;
+            if current != kind {
+                return Err("MOD_INVALID: 游戏已变更".into());
             }
-            mods::collections::execute(kind, request, path.as_deref())
+            mods::collections::run(kind, request, None, stage)
         })
     })
     .await

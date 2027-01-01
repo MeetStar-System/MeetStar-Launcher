@@ -225,6 +225,15 @@ export default {
     lookupFailed: 'Check the item ID, game and visibility.',
   },
   collections: {
+    embed: 'Include mod files for locked presets',
+    embedHint:
+      'Only share content you may distribute. Unlocked presets use references. Maximum unpacked size is 4 GiB.',
+    lockHint:
+      'Lock content in the modpack editor and restore any missing snapshots before exporting files.',
+    payload:
+      'Includes {count} snapshots, about {size} MiB unpacked. Confirm to verify and store them without changing active mods.',
+    included: 'Files included',
+    cached: 'Snapshots saved',
     title: 'Collections',
     install: 'Install or update',
     export: 'Export collection',

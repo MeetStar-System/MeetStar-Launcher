@@ -224,6 +224,12 @@ export default {
     lookupFailed: '工坊条目查询失败，请检查编号、所属游戏与可见性。',
   },
   collections: {
+    embed: '附带锁定预设的模组文件',
+    embedHint: '仅分享获准分发的内容。未锁定的预设只导出引用。解压后总量上限为 4 GiB。',
+    lockHint: '请先在模组包编辑器锁定内容，并确保选中的锁定预设已有本地快照。',
+    payload: '内含 {count} 份快照，解压后约 {size} MiB。确认后校验并保存，不改变当前启用状态。',
+    included: '附带文件',
+    cached: '快照已保存',
     title: '整合包',
     install: '安装或更新',
     export: '导出整合包',

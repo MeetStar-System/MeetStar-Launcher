@@ -1,3 +1,4 @@
+pub(crate) mod offline;
 use super::{
     manifest,
     revisions::{Locks, Record},
@@ -234,6 +235,8 @@ struct Row<'a> {
     mods: &'a [String],
     origin: Option<&'a Origin>,
     modified: bool,
+    locked: bool,
+    cached: bool,
 }
 fn list(records: &[Record]) -> Result<serde_json::Value, String> {
     let rows: Vec<_> = records
@@ -243,6 +246,15 @@ fn list(records: &[Record]) -> Result<serde_json::Value, String> {
             name: &r.pack.name,
             mods: &r.pack.mod_ids,
             origin: r.origin.as_ref(),
+            locked: r.current().locks.is_some(),
+            cached: r.current().locks.as_ref().is_some_and(|l| {
+                l.values().all(|h| {
+                    super::revisions::object_dir()
+                        .join(h)
+                        .join("effective.mod")
+                        .is_file()
+                })
+            }),
             modified: r
                 .origin
                 .as_ref()
@@ -331,6 +343,7 @@ pub(crate) enum Request {
     Install {
         digest: String,
         bundle: Bundle,
+        token: Option<String>,
     },
     Remove {
         digest: String,
@@ -344,12 +357,19 @@ pub(crate) enum Request {
         digest: String,
         info: Info,
         ids: Vec<String>,
+        #[serde(default)]
+        offline: bool,
     },
 }
-pub(crate) fn execute(
+#[cfg(test)]
+fn execute(kind: Kind, request: Request, path: Option<&Path>) -> Result<serde_json::Value, String> {
+    run(kind, request, path, None)
+}
+pub(crate) fn run(
     kind: Kind,
     request: Request,
     path: Option<&Path>,
+    stage: Option<offline::Staged>,
 ) -> Result<serde_json::Value, String> {
     let mut records = super::load_records(&super::packs_path(kind))?;
     let state = list(&records)?;
@@ -365,8 +385,14 @@ pub(crate) fn execute(
         return Err("MOD_INVALID: 模组包已变更，请刷新".into());
     }
     match request {
-        Request::Install { bundle, .. } => {
+        Request::Install { bundle, token, .. } => {
             bundle.validate(kind.storage_id())?;
+            if token.is_some() != stage.is_some() {
+                return Err(INVALID.into());
+            }
+            if let Some(stage) = stage {
+                stage.publish()?
+            }
             let id = bundle.info.id.clone();
             replace(&mut records, &id, Some(bundle))
         }
@@ -379,7 +405,9 @@ pub(crate) fn execute(
             r.history[0].locks = source.current().locks.clone();
             records.push(r);
         }
-        Request::Export { info, ids, .. } => {
+        Request::Export {
+            info, ids, offline, ..
+        } => {
             let mut packs = vec![];
             for id in ids {
                 let r = records.iter().find(|r| r.id == id).ok_or(INVALID)?;
@@ -390,18 +418,23 @@ pub(crate) fn execute(
                     locks: r.current().locks.clone(),
                 });
             }
-            let bytes = encode(&Bundle {
+            let bundle = Bundle {
                 format_version: 1,
                 game_id: kind.storage_id().into(),
                 info,
                 packs,
-            })?;
+            };
+            let bytes = encode(&bundle)?;
             let path = path.ok_or(INVALID)?;
             if !path
                 .extension()
                 .is_some_and(|s| s.eq_ignore_ascii_case("mslpack"))
             {
                 return Err(INVALID.into());
+            }
+            if offline {
+                offline::write(path, &bytes, &bundle, &super::revisions::object_dir())?;
+                return Ok(state);
             }
             super::atomic_write(path, &bytes).map_err(|e| format!("MOD_IO: {e}"))?;
             return Ok(state);
@@ -510,6 +543,7 @@ mod tests {
             Request::Export {
                 digest: digest.clone(),
                 ids,
+                offline: false,
                 info,
             },
             Some(&path),

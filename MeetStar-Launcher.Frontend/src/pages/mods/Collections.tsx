@@ -21,10 +21,13 @@ type Row = {
   name: string
   mods: string[]
   modified: boolean
+  cached: boolean
+  locked: boolean
   origin: null | { info: Info; preset: string }
 }
 type Catalog = { digest: string; rows: Row[] }
 type Bundle = {
+  offline?: { token: string; bytes: number; count: number }
   info: Info
   packs: { id: string; name: string; mods: string[]; locks: Record<string, string> | null }[]
 }
@@ -45,6 +48,7 @@ export default function Collections({ game, locked, perform, apply, edit, instal
   const [preview, setPreview] = useState<Bundle>()
   const [remove, setRemove] = useState('')
   const [exporting, setExporting] = useState(false)
+  const [offline, setOffline] = useState(false)
   const [ids, setIds] = useState<string[]>([])
   const [form, setForm] = useState({
     id: '',
@@ -72,6 +76,7 @@ export default function Collections({ game, locked, perform, apply, edit, instal
     setRemove('')
     setExporting(false)
     setIds([])
+    setOffline(false)
   }
   function run(action: string, params: object = {}) {
     void perform(async () => {
@@ -122,6 +127,12 @@ export default function Collections({ game, locked, perform, apply, edit, instal
     const count = mods.filter((id) => !installed.has(id)).length
     return count ? t('collections.missing', { count }) : null
   }
+  const selectedLocks = catalog.rows.filter((r) => ids.includes(r.id) && r.locked && r.mods.length)
+  const canEmbed = selectedLocks.length > 0 && selectedLocks.every((r) => r.cached)
+  function install(value: Bundle) {
+    const { offline: payload, ...bundle } = value
+    run('install', payload ? { bundle, token: payload.token } : { bundle })
+  }
   const old = preview ? groups.get(preview.info.id) : undefined
   const back = (
     <Btn disabled={locked} onClick={cancel}>
@@ -131,6 +142,7 @@ export default function Collections({ game, locked, perform, apply, edit, instal
   return (
     <div className="collections">
       {error}
+      {locked && <LoadingBar label={t('common.loading')} width={320} />}
       {preview ? (
         <section>
           <h2>
@@ -140,7 +152,14 @@ export default function Collections({ game, locked, perform, apply, edit, instal
           <p>
             {preview.info.id} · {preview.info.author} {preview.info.description}
           </p>
-          <p>{t('collections.notice')}</p>
+          <p>
+            {preview.offline
+              ? t('collections.payload', {
+                  count: preview.offline.count,
+                  size: (preview.offline.bytes / 1048576).toFixed(2),
+                })
+              : t('collections.notice')}
+          </p>
           {old && <p>{t('collections.keep')}</p>}
           {preview.packs.map((p) => {
             const previous = old?.find((r) => r.origin?.preset === p.id)
@@ -148,7 +167,8 @@ export default function Collections({ game, locked, perform, apply, edit, instal
               <details key={p.id}>
                 <summary>
                   {p.name} {p.id === preview.info.defaultPackId && t('collections.default')} ·{' '}
-                  {t('mods.packSize', { count: p.mods.length })} {missing(p.mods)}{' '}
+                  {t('mods.packSize', { count: p.mods.length })}{' '}
+                  {preview.offline && p.locks ? t('collections.included') : missing(p.mods)}{' '}
                   {p.locks && t('mods.locked')}
                 </summary>
                 {previous && (
@@ -169,11 +189,7 @@ export default function Collections({ game, locked, perform, apply, edit, instal
             ))}
           <footer>
             {back}
-            <Btn
-              variant="primary"
-              disabled={locked}
-              onClick={() => run('install', { bundle: preview })}
-            >
+            <Btn variant="primary" disabled={locked} onClick={() => install(preview)}>
               {t('collections.confirm')}
             </Btn>
           </footer>
@@ -199,13 +215,23 @@ export default function Collections({ game, locked, perform, apply, edit, instal
               <Checkbox
                 checked={ids.includes(r.id)}
                 disabled={locked}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setOffline(false)
                   setIds(e.target.checked ? [...ids, r.id] : ids.filter((id) => id !== r.id))
-                }
+                }}
               />
-              {r.name} {ids[0] === r.id && t('collections.default')}
+              {r.name} {r.locked && t('mods.locked')} {ids[0] === r.id && t('collections.default')}
             </label>
           ))}
+          <label className="collection-row">
+            <Checkbox
+              disabled={locked || !canEmbed}
+              checked={offline && canEmbed}
+              onChange={(e) => setOffline(e.target.checked)}
+            />
+            {t('collections.embed')}
+          </label>
+          <p>{t(canEmbed ? 'collections.embedHint' : 'collections.lockHint')}</p>
           <footer>
             {back}
             <Btn
@@ -217,7 +243,13 @@ export default function Collections({ game, locked, perform, apply, edit, instal
                 !form.version.trim() ||
                 !/^[a-zA-Z0-9_-]{1,64}$/.test(form.id)
               }
-              onClick={() => run('export', { ids, info: { ...form, defaultPackId: ids[0] } })}
+              onClick={() =>
+                run('export', {
+                  ids,
+                  offline: offline && canEmbed,
+                  info: { ...form, defaultPackId: ids[0] },
+                })
+              }
             >
               {t('collections.export')}
             </Btn>
@@ -267,7 +299,8 @@ export default function Collections({ game, locked, perform, apply, edit, instal
                         {r.origin?.preset === info.defaultPackId && t('collections.default')}{' '}
                         {r.modified && t('collections.edited')}
                         <small>
-                          {t('mods.packSize', { count: r.mods.length })} {missing(r.mods)}
+                          {t('mods.packSize', { count: r.mods.length })}{' '}
+                          {r.cached ? t('collections.cached') : missing(r.mods)}
                         </small>
                       </span>
                       <Btn disabled={locked} onClick={() => run('copy', { id: r.id })}>
