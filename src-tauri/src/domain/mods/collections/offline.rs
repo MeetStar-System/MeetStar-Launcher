@@ -12,6 +12,7 @@ use std::{
 const INDEX: &str = "collection.mslpack";
 const MAX: u64 = 4 * 1024 * 1024 * 1024;
 struct Pending {
+    _download: Option<tempfile::TempPath>,
     path: PathBuf,
     token: String,
 }
@@ -40,6 +41,13 @@ fn verify(dir: &Path, hash: &str) -> Result<(), String> {
     Ok(())
 }
 pub(crate) fn preview(path: &Path, game: &str) -> Result<serde_json::Value, String> {
+    preview_owned(path, game, None)
+}
+pub(super) fn preview_owned(
+    path: &Path,
+    game: &str,
+    download: Option<tempfile::TempPath>,
+) -> Result<serde_json::Value, String> {
     let mut zip = zip::ZipArchive::new(File::open(path).map_err(invalid)?).map_err(invalid)?;
     if zip.len() > 100000 {
         return Err(INVALID.into());
@@ -88,10 +96,21 @@ pub(crate) fn preview(path: &Path, game: &str) -> Result<serde_json::Value, Stri
     let mut value = serde_json::to_value(&bundle).map_err(invalid)?;
     value["offline"] = serde_json::json!({"token":token,"bytes":total,"count":expected.len()});
     *PENDING.lock().map_err(|_| INVALID)? = Some(Pending {
+        _download: download,
         path: path.into(),
         token,
     });
     Ok(value)
+}
+pub(crate) fn discard(token: &str) {
+    if let Ok(mut pending) = PENDING.lock() {
+        if pending
+            .as_ref()
+            .is_some_and(|p| p.token == token && p._download.is_some())
+        {
+            *pending = None;
+        }
+    }
 }
 pub(crate) struct Staged {
     dir: tempfile::TempDir,
@@ -110,7 +129,15 @@ pub(crate) fn stage(bundle: &Bundle, token: &str) -> Result<Staged, String> {
         .ok_or(INVALID)?
         .path
         .clone();
-    extract(&path, bundle, &revisions::object_dir())
+    let staged = extract(&path, bundle, &revisions::object_dir())?;
+    let mut pending = PENDING.lock().map_err(|_| INVALID)?;
+    if pending
+        .as_ref()
+        .is_some_and(|p| p.path == path && p.token == token)
+    {
+        *pending = None;
+    }
+    Ok(staged)
 }
 fn extract(path: &Path, bundle: &Bundle, root: &Path) -> Result<Staged, String> {
     fs::create_dir_all(root).map_err(invalid)?;

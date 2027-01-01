@@ -168,3 +168,80 @@ it('详情展示封面、版本和各项 DLC 状态，返回列表保留预设',
     await act(async () => root.unmount())
   }
 })
+
+it.each(['history', 'check'])('预览版本后确认才安装 %s', async (action) => {
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const info = { id: 'demo', name: 'Demo', version: '2', defaultPackId: 'base' }
+  const versions = {
+    source: 'https://example.org/releases.json',
+    history: [{ hash: 'saved', time: 1000, version: '1' }],
+  }
+  const row = {
+    id: '1',
+    name: 'Base',
+    mods: ['steam:1'],
+    origin: { info, preset: 'base', versions },
+  }
+  const catalog = { digest: 'original', rows: [row] }
+  const bundle = {
+    info: { ...info, version: action === 'history' ? '1' : '3' },
+    packs: [{ id: 'base', name: 'Base', mods: ['steam:2'] }],
+  }
+  const ipc = vi.mocked(invokeCommand).mockReset()
+  ipc
+    .mockResolvedValueOnce(catalog)
+    .mockResolvedValueOnce({ gameId: 'hoi4', version: 'v1' })
+    .mockResolvedValueOnce({ items: [] })
+  const click = async (key: string) =>
+    act(async () => {
+      Array.from(host.querySelectorAll('button'))
+        .find((b) => b.textContent === key)!
+        .click()
+    })
+  try {
+    await act(async () =>
+      root.render(
+        <Collections
+          game="hoi4"
+          locked={false}
+          perform={(fn) => fn()}
+          apply={vi.fn()}
+          edit={vi.fn()}
+          installed={new Set()}
+        />,
+      ),
+    )
+    await click('collections.details')
+    expect(ipc).toHaveBeenCalledTimes(3)
+    if (action === 'check') {
+      ipc.mockResolvedValueOnce({
+        releases: [
+          { version: '3', size: 1024, sha256: 'verified', newer: true, notes: 'test notes' },
+        ],
+      })
+      await click('collections.check')
+      expect(host.textContent).toContain('test notes')
+    }
+    ipc.mockResolvedValueOnce(bundle)
+    await click(action === 'check' ? 'collections.download' : 'collections.restorePreview')
+    expect(ipc).toHaveBeenLastCalledWith('collections', {
+      game: 'hoi4',
+      request: {
+        action,
+        digest: 'original',
+        id: 'demo',
+        ...(action === 'check' ? { download: 'verified' } : { hash: 'saved' }),
+      },
+    })
+    expect(host.textContent).toContain('steam:2')
+    ipc.mockResolvedValueOnce(catalog)
+    await click(action === 'check' ? 'collections.updateConfirm' : 'collections.restoreConfirm')
+    expect(ipc).toHaveBeenLastCalledWith('collections', {
+      game: 'hoi4',
+      request: { action: 'install', digest: 'original', bundle },
+    })
+  } finally {
+    await act(async () => root.unmount())
+  }
+})

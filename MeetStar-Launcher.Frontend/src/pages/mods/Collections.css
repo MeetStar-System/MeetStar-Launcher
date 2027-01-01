@@ -114,3 +114,25 @@
   flex: 1;
   min-width: 120px;
 }
+.collection-versions {
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  padding: var(--sp-3);
+}
+.collection-version-body,
+.collection-version-body label,
+.collection-release {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.collection-version-body {
+  padding-top: var(--sp-3);
+}
+.collection-release {
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--line);
+}
+.collection-release small {
+  overflow-wrap: anywhere;
+}

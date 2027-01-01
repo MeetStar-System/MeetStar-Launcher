@@ -1,5 +1,7 @@
 pub(crate) mod metadata;
 pub(crate) mod offline;
+pub(crate) mod remote;
+mod versions;
 use super::{
     manifest,
     revisions::{Locks, Record},
@@ -41,6 +43,8 @@ pub(super) struct Origin {
     info: Info,
     preset: String,
     base: u64,
+    #[serde(default, skip_serializing_if = "versions::Versions::empty")]
+    versions: versions::Versions,
     #[serde(
         default,
         skip_serializing_if = "super::collection_settings::Settings::empty"
@@ -355,6 +359,7 @@ fn replace(records: &mut Vec<Record>, id: &str, bundle: Option<Bundle>) {
                 info: b.info.clone(),
                 preset: p.id,
                 base: r.current().number,
+                versions: Default::default(),
                 settings: settings.clone(),
             });
             records.push(r);
@@ -366,6 +371,28 @@ fn replace(records: &mut Vec<Record>, id: &str, bundle: Option<Bundle>) {
 pub(crate) enum Request {
     List,
     Environment,
+    Transfer {
+        hash: String,
+        cancel: bool,
+    },
+    Discard {
+        token: String,
+    },
+    Source {
+        digest: String,
+        id: String,
+        source: String,
+    },
+    Check {
+        digest: String,
+        id: String,
+        download: Option<String>,
+    },
+    History {
+        digest: String,
+        id: String,
+        hash: String,
+    },
     Settings {
         digest: String,
         id: String,
@@ -407,10 +434,18 @@ pub(crate) fn run(
 ) -> Result<serde_json::Value, String> {
     let mut records = super::load_records(&super::packs_path(kind))?;
     let state = list(&records)?;
+    let previous = versions::hashes(&records);
     let digest = match &request {
         Request::List => return Ok(state),
-        Request::PickCover | Request::Environment | Request::Preview => return Err(INVALID.into()),
-        Request::Settings { digest, .. }
+        Request::Transfer { .. }
+        | Request::Discard { .. }
+        | Request::PickCover
+        | Request::Environment
+        | Request::Preview => return Err(INVALID.into()),
+        Request::Check { digest, .. }
+        | Request::Source { digest, .. }
+        | Request::History { digest, .. }
+        | Request::Settings { digest, .. }
         | Request::Install { digest, .. }
         | Request::Remove { digest, .. }
         | Request::Copy { digest, .. }
@@ -420,6 +455,35 @@ pub(crate) fn run(
         return Err("MOD_INVALID: 模组包已变更，请刷新".into());
     }
     match request {
+        Request::Source { id, source, .. } => {
+            versions::find(&records, &id)?;
+            if !source.is_empty() {
+                remote::endpoint(&source)?;
+            }
+            for o in records
+                .iter_mut()
+                .filter_map(|r| r.origin.as_mut())
+                .filter(|o| o.info.id == id)
+            {
+                o.versions.source = source.clone();
+            }
+        }
+        Request::Check { id, download, .. } => {
+            return remote::check(
+                versions::find(&records, &id)?,
+                kind.storage_id(),
+                download.as_deref(),
+            )
+        }
+        Request::History { id, hash, .. } => {
+            let bundle = versions::restore(
+                &versions::root(),
+                versions::find(&records, &id)?,
+                kind.storage_id(),
+                &hash,
+            )?;
+            return serde_json::to_value(bundle).map_err(invalid);
+        }
         Request::Install { bundle, token, .. } => {
             bundle.validate(kind.storage_id())?;
             if token.is_some() != stage.is_some() {
@@ -430,7 +494,15 @@ pub(crate) fn run(
             }
             metadata::store(&bundle)?;
             let id = bundle.info.id.clone();
-            replace(&mut records, &id, Some(bundle))
+            let versions = versions::advance(&versions::root(), &records, &bundle)?;
+            replace(&mut records, &id, Some(bundle));
+            for o in records
+                .iter_mut()
+                .filter_map(|r| r.origin.as_mut())
+                .filter(|o| o.info.id == id)
+            {
+                o.versions = versions.clone();
+            }
         }
         Request::Settings { id, settings, .. } => {
             let mut found = false;
@@ -498,6 +570,9 @@ pub(crate) fn run(
         _ => return Err(INVALID.into()),
     }
     super::persist_records(kind, &records)?;
+    for hash in previous.difference(&versions::hashes(&records)) {
+        let _ = std::fs::remove_file(versions::root().join(hash));
+    }
     list(&records)
 }
 
@@ -526,6 +601,31 @@ mod tests {
             .all(|r| r.origin.as_ref().unwrap().settings == settings));
         let info = &rows[0].origin.as_ref().unwrap().info;
         assert!(!serde_json::to_string(info).unwrap().contains("dlc/a.dlc"));
+    }
+
+    #[test]
+    fn history_restores_removed_presets_and_rejects_corruption() {
+        let root = tempfile::tempdir().unwrap();
+        let mut rows = vec![];
+        replace(&mut rows, "demo", Some(sample()));
+        let mut edited = rows[0].pack.clone();
+        edited.mod_ids.clear();
+        rows[0].append(edited, None);
+        let mut next = sample();
+        next.info.version = "2".into();
+        next.packs.pop();
+        let versions = versions::advance(root.path(), &rows, &next).unwrap();
+        assert_eq!(versions.history.len(), 1);
+        let hash = versions.history[0].hash.clone();
+        replace(&mut rows, "demo", Some(next));
+        let origin = rows.iter_mut().find_map(|r| r.origin.as_mut()).unwrap();
+        origin.versions = versions;
+        let old = versions::restore(root.path(), origin, "hoi4", &hash).unwrap();
+        assert_eq!(old.packs.len(), 2);
+        assert_eq!(old.packs[0].mods, sample().packs[0].mods);
+        assert!(versions::restore(root.path(), origin, "eu4", &hash).is_err());
+        std::fs::write(root.path().join(&hash), b"bad").unwrap();
+        assert!(versions::restore(root.path(), origin, "hoi4", &hash).is_err());
     }
 
     #[test]

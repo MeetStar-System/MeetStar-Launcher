@@ -905,6 +905,13 @@ pub async fn collections(
     request: mods::collections::Request,
 ) -> Result<serde_json::Value, String> {
     use mods::collections::Request;
+    if let Request::Transfer { hash, cancel } = &request {
+        return mods::collections::remote::status(hash, *cancel);
+    }
+    if let Request::Discard { token } = &request {
+        mods::collections::offline::discard(token);
+        return Ok(serde_json::Value::Null);
+    }
     if matches!(request, Request::PickCover) {
         let Some(path) = dialogs::pick_collection_cover(&app).await else {
             return Ok(serde_json::Value::Null);
@@ -939,7 +946,7 @@ pub async fn collections(
         if let (Request::Preview, Some(path)) = (&request, &path) {
             return mods::collections::offline::preview(path, kind.storage_id());
         }
-        if save {
+        if save || matches!(request, Request::Check { .. } | Request::History { .. }) {
             return mods::collections::run(kind, request, path.as_deref(), None);
         }
         let stage = match &request {

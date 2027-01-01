@@ -1,6 +1,7 @@
+import CollectionVersions, { type Versions, type Release } from './CollectionVersions'
 import type { LocalSettings } from './CollectionSettings'
 import CollectionRequirements, { type Requirements, validVersion } from './CollectionRequirements'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { invokeCommand } from '../../api/ipc'
 import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
@@ -26,7 +27,7 @@ type Row = {
   modified: boolean
   cached: boolean
   locked: boolean
-  origin: null | { info: Info; preset: string; settings?: LocalSettings }
+  origin: null | { info: Info; preset: string; settings?: LocalSettings; versions?: Versions }
 }
 type Catalog = { covers?: Record<string, string>; digest: string; rows: Row[] }
 type Bundle = {
@@ -54,6 +55,12 @@ export default function Collections({ game, locked, perform, apply, edit, instal
   const [exporting, setExporting] = useState(false)
   const [offline, setOffline] = useState(false)
   const [ids, setIds] = useState<string[]>([])
+  const [releases, setReleases] = useState<Release[]>()
+  const [transfer, setTransfer] = useState<Release>()
+  const [received, setReceived] = useState<number>()
+  const stopped = useRef(false)
+  const [stopping, setStopping] = useState(false)
+  const [task, setTask] = useState('')
   const [detail, setDetail] = useState('')
   const [cover, setCover] = useState<string>()
   const [requirements, setRequirements] = useState<Requirements>({
@@ -97,7 +104,47 @@ export default function Collections({ game, locked, perform, apply, edit, instal
       alive = false
     }
   }, [game, retry])
+  const pending = preview?.offline?.token
+  useEffect(
+    () => () => {
+      if (pending && task === 'download')
+        void invokeCommand('collections', {
+          game,
+          request: { action: 'discard', token: pending },
+        }).catch(() => {})
+    },
+    [game, pending, task],
+  )
+  useEffect(() => {
+    if (!transfer) return
+    let live = true
+    const timer = setInterval(() => {
+      void invokeCommand<number | null>('collections', {
+        game,
+        request: { action: 'transfer', hash: transfer.sha256, cancel: false },
+      })
+        .then((n) => {
+          if (live && n !== null) setReceived(n)
+        })
+        .catch(() => {})
+    }, 600)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [game, transfer])
+  function stopDownload() {
+    if (!transfer) return
+    setStopping(true)
+    stopped.current = true
+    void invokeCommand('collections', {
+      game,
+      request: { action: 'transfer', hash: transfer.sha256, cancel: true },
+    }).catch(() => {})
+  }
   function cancel() {
+    setReleases(undefined)
+    setTask('')
     setDetail('')
     setPreview(undefined)
     setRemove('')
@@ -106,19 +153,51 @@ export default function Collections({ game, locked, perform, apply, edit, instal
     setOffline(false)
   }
   function run(action: string, params: object = {}) {
+    const download =
+      action === 'check' && 'download' in params
+        ? releases?.find((r) => r.sha256 === params.download)
+        : undefined
+    if (action !== 'install') setTask(download ? 'download' : action)
+    if (download) {
+      stopped.current = false
+      setStopping(false)
+      setReceived(undefined)
+      setTransfer(download)
+    }
+    if (action === 'check' && !('download' in params)) setReleases(undefined)
     void perform(async () => {
       setFailed(false)
       try {
-        const result = await invokeCommand<Catalog | Bundle | null>('collections', {
-          game,
-          request: { action, digest: catalog?.digest, ...params },
-        })
+        const result = await invokeCommand<Catalog | Bundle | { releases: Release[] } | null>(
+          'collections',
+          {
+            game,
+            request: { action, digest: catalog?.digest, ...params },
+          },
+        )
         if (!result) return
+        if (download && stopped.current) {
+          if ('packs' in result && result.offline)
+            void invokeCommand('collections', {
+              game,
+              request: { action: 'discard', token: result.offline.token },
+            }).catch(() => {})
+          return
+        }
+        if ('releases' in result) {
+          setReleases(result.releases)
+          return
+        }
         if ('packs' in result) {
           setPreview(result)
           return
         }
         setCatalog(result)
+        if (action === 'source') {
+          setReleases(undefined)
+          notify(t('collections.sourceSaved'))
+          return
+        }
         if (action === 'settings') {
           notify(t('collections.settingsSaved'))
           return
@@ -127,13 +206,25 @@ export default function Collections({ game, locked, perform, apply, edit, instal
         if (action === 'copy') notify(t('collections.copied'))
         cancel()
       } catch {
-        setFailed(true)
+        if (!download || !stopped.current) setFailed(true)
+      } finally {
+        if (download) setTransfer(undefined)
       }
     })
   }
   const error = failed && (
     <div role="alert">
-      {t('collections.failed')}{' '}
+      {t(
+        task === 'source'
+          ? 'collections.sourceFailed'
+          : task === 'check'
+            ? 'collections.checkFailed'
+            : task === 'download'
+              ? 'collections.downloadFailed'
+              : task === 'history'
+                ? 'collections.historyFailed'
+                : 'collections.failed',
+      )}{' '}
       <Btn
         disabled={locked}
         onClick={() => {
@@ -173,7 +264,29 @@ export default function Collections({ game, locked, perform, apply, edit, instal
   return (
     <div className="collections">
       {error}
-      {locked && <LoadingBar label={t('common.loading')} width={320} />}
+      {locked && (
+        <LoadingBar
+          label={t(
+            task === 'download'
+              ? 'collections.downloading'
+              : task === 'check'
+                ? 'collections.checking'
+                : 'common.loading',
+          )}
+          width={320}
+        />
+      )}
+      {transfer && (
+        <div className="collection-status">
+          <span>
+            {t('collections.downloading')} · {((received ?? 0) / 1048576).toFixed(2)} /{' '}
+            {(transfer.size / 1048576).toFixed(2)} MiB
+          </span>
+          <Btn disabled={stopping} onClick={stopDownload}>
+            {t('common.cancel')}
+          </Btn>
+        </div>
+      )}
       {preview ? (
         <section>
           {preview.cover && (
@@ -229,7 +342,13 @@ export default function Collections({ game, locked, perform, apply, edit, instal
           <footer>
             {back}
             <Btn variant="primary" disabled={locked} onClick={() => install(preview)}>
-              {t('collections.confirm')}
+              {t(
+                task === 'history'
+                  ? 'collections.restoreConfirm'
+                  : task === 'download'
+                    ? 'collections.updateConfirm'
+                    : 'collections.confirm',
+              )}
             </Btn>
           </footer>
         </section>
@@ -372,6 +491,14 @@ export default function Collections({ game, locked, perform, apply, edit, instal
                 </p>
                 {detail && (
                   <>
+                    <CollectionVersions
+                      key={rows[0].origin?.versions?.source ?? ''}
+                      current={info.version}
+                      versions={rows[0].origin?.versions}
+                      locked={locked}
+                      releases={releases}
+                      run={(action, params) => run(action, { id, ...params })}
+                    />
                     <CollectionRequirements
                       game={game}
                       value={info}
