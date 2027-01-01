@@ -291,24 +291,25 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
                 variant="tabs"
                 label={t('saves.title')}
                 value={source}
+                disabled={busy}
                 options={[
                   {
                     value: 'local',
                     label: t('saves.local'),
+                    icon: 'device-floppy',
                     count: data.files.length,
-                    disabled: busy,
                   },
                   {
                     value: 'cloud',
                     label: t('saves.cloud'),
+                    icon: 'cloud',
                     count: data.cloudStatus === 'ready' ? (data.cloud?.length ?? 0) : undefined,
-                    disabled: busy,
                   },
                   {
                     value: 'backups',
                     label: t('saves.backups'),
+                    icon: 'history',
                     count: data.backups.length,
-                    disabled: busy,
                   },
                 ]}
                 onChange={(value) => {

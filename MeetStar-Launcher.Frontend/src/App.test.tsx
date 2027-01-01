@@ -219,7 +219,7 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     await act(() => vi.dynamicImportSettled())
     expect(container.querySelector('.mods-current')).not.toBeNull()
     expect(container.querySelector('.mods-editor')).toBeNull()
-    await click('.mods-manage')
+    await click('[role="radio"][value="packs"]')
     await click('.mods-cover')
     expect(container.querySelector('.mods-editor')).not.toBeNull()
     expect(container.querySelector('.backdrop-image')).toBeNull()
@@ -574,7 +574,9 @@ it('模组管理中点击首页，确认放弃修改后关闭面板并显示欢�
     await act(async () =>
       container.querySelector<HTMLButtonElement>('.game-management [data-section="mods"]')!.click(),
     )
-    await act(async () => container.querySelector<HTMLButtonElement>('.mods-manage')!.click())
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[role="radio"][value="packs"]')!.click(),
+    )
     await act(async () => container.querySelector<HTMLButtonElement>('.mods-cover')!.click())
     await act(async () =>
       container

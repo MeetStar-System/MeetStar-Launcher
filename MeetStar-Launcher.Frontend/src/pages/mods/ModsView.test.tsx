@@ -517,9 +517,21 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
     expect(host.textContent).toContain('Demo interface')
     const switches = () => host.querySelectorAll<HTMLButtonElement>('.mods-current [role="switch"]')
     expect(switches()).toHaveLength(2)
-    await act(async () => host.querySelector<HTMLButtonElement>('.mods-enabled-tab')!.click())
+    const selectedTab = () =>
+      host.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')!
+    expect(selectedTab().value).toBe('mods')
+    await act(async () => {
+      selectedTab().focus()
+      selectedTab().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      )
+    })
+    expect(selectedTab().value).toBe('enabled')
+    expect(document.activeElement).toBe(selectedTab())
     expect(switches()).toHaveLength(1)
-    await act(async () => host.querySelector<HTMLButtonElement>('.mods-tab')!.click())
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[role="radio"][value="mods"]')!.click(),
+    )
     expect(switches()).toHaveLength(2)
     expect(switches()[0].getAttribute('aria-checked')).toBe('true')
     await act(async () => switches()[1].click())
@@ -559,7 +571,9 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
     })
     expect(host.textContent).toContain('External')
     expect(host.textContent).not.toContain('mods.waitingInstall')
-    await act(async () => host.querySelector<HTMLButtonElement>('.mods-manage')!.click())
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[role="radio"][value="packs"]')!.click(),
+    )
     expect(host.textContent).toContain('mods.emptyPacks')
     await act(async () => {
       window.dispatchEvent(new Event('focus'))
@@ -572,7 +586,9 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
     expect(host.querySelector('.mods-cards')).not.toBeNull()
-    await act(async () => host.querySelector<HTMLButtonElement>('.mods-tab')!.click())
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[role="radio"][value="mods"]')!.click(),
+    )
     expect(host.textContent).toContain('Demo interface')
   } finally {
     spy.mockRestore()
@@ -587,12 +603,12 @@ it('运行中保留模组浏览，退出后恢复当前组合启动', async () =
   const host = document.createElement('div')
   const root = createRoot(host)
   const launch = vi.fn()
-  const render = (running: boolean) =>
+  const render = (running: boolean, launching = false) =>
     act(async () =>
       root.render(
         <ActiveModsView
           game="Stellaris"
-          launching={false}
+          launching={launching}
           running={running}
           onBack={() => {}}
           onLaunch={() => {}}
@@ -603,10 +619,14 @@ it('运行中保留模组浏览，退出后恢复当前组合启动', async () =
     )
   const action = () => host.querySelector<HTMLButtonElement>('.mods-heading .btn-primary')!
   try {
+    await render(false, true)
+    expect(host.querySelectorAll('[role="radio"]:disabled')).toHaveLength(4)
     await render(true)
     expect(action().disabled).toBe(true)
     expect(action().textContent).toContain('home.running')
-    expect(host.querySelector<HTMLButtonElement>('.mods-enabled-tab')!.disabled).toBe(false)
+    expect(host.querySelector<HTMLButtonElement>('[role="radio"][value="enabled"]')!.disabled).toBe(
+      false,
+    )
     action().click()
     expect(launch).not.toHaveBeenCalled()
     await render(false)
@@ -647,7 +667,9 @@ it('主页拖拽提交完整顺序，筛选和集合型游戏禁用拖拽', asyn
   try {
     await render(false)
     expect(host.querySelector('[draggable="true"]')).toBeNull()
-    await act(async () => host.querySelector<HTMLButtonElement>('.mods-enabled-tab')!.click())
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('[role="radio"][value="enabled"]')!.click(),
+    )
     const rows = host.querySelectorAll('.mods-item')
     const drag = new Event('dragstart', { bubbles: true })
     Object.assign(drag, { dataTransfer: { setData: vi.fn() } })

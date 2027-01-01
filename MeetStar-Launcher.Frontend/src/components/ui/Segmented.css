@@ -1,39 +1,58 @@
 .segmented[data-variant='tabs'] {
+  --tab-height: 36px;
   display: inline-flex;
-  gap: var(--sp-2);
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
+  flex-wrap: wrap;
+  padding: var(--sp-1);
+  /* 换行后两端仍按单行高度收圆。 */
+  border-radius: calc(var(--sp-1) + var(--tab-height) / 2);
+  corner-shape: round;
+  background: var(--pane-fill-strong);
+  backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow-card);
+  isolation: isolate;
 }
+
 .segmented[data-variant='tabs'] button {
   display: inline-flex;
+  flex-grow: 1;
   align-items: center;
+  justify-content: center;
   gap: var(--sp-2);
-  min-height: 36px;
-  padding: 0 var(--sp-2);
+  min-height: var(--tab-height);
+  padding: var(--sp-1) var(--sp-4);
+  border-radius: var(--r-track);
+  corner-shape: round;
+  font-size: var(--fs-body);
   font-weight: 600;
-  border-radius: var(--r-control);
 }
-.segmented[data-variant='tabs'] button[aria-checked='true']::after {
-  content: '';
+
+.segment-indicator {
   position: absolute;
-  inset: auto var(--sp-2) 0;
-  height: 2px;
-  border-radius: var(--r-track);
-  background: currentColor;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  corner-shape: inherit;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  pointer-events: none;
 }
-.segmented[data-variant='tabs'] button:focus-visible {
-  outline: 1px dashed currentColor;
-  outline-offset: 1px;
-}
+
 .segment-count {
-  padding: 2px 6px;
-  border-radius: var(--r-track);
-  background: var(--face-sunken);
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
-.segmented button[aria-checked='true'] .segment-count {
-  background: var(--accent-soft);
+
+@container (max-width: 600px) {
+  .segmented[data-variant='tabs'] button {
+    gap: var(--sp-1);
+    padding-inline: var(--sp-2);
+  }
+}
+
+@container (max-width: 420px) {
+  .segmented[data-variant='tabs']:has(button:nth-of-type(4)) button {
+    flex-basis: 45%;
+  }
 }

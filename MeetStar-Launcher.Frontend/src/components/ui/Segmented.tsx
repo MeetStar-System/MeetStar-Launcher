@@ -1,32 +1,35 @@
+import { useLayoutMotion } from '../../motion'
+import Icon from './Icon'
 import './Segmented.css'
 
 interface SegmentedOption<T extends string> {
   value: T
   label: string
   disabled?: boolean
+  icon?: string
   count?: number
 }
 
 interface SegmentedProps<T extends string> {
   variant?: 'default' | 'tabs'
+  disabled?: boolean
   value: T
   options: readonly SegmentedOption<T>[]
   label: string
   onChange: (value: T) => void
 }
 
-/**
- * 分段选择器：滑块位置交给 CSS（--seg-count/--seg-index 两个变量），
- * 不重排按钮；语义 role="radiogroup" 自绘，不依赖 radix 原件
- * （radix 无 Segmented，toggle-group 的语义与滑块动画不匹配）。
- */
+/** 等宽选项用 CSS 定位滑块，页签按内容排版，选中底板跟随实际位置移动。 */
 export default function Segmented<T extends string>({
   variant = 'default',
+  disabled,
   value,
   options,
   label,
   onChange,
 }: SegmentedProps<T>) {
+  const isTabs = variant === 'tabs'
+  const track = useLayoutMotion(isTabs, '.segment-indicator')
   const index = Math.max(
     0,
     options.findIndex((option) => option.value === value),
@@ -39,23 +42,24 @@ export default function Segmented<T extends string>({
 
   return (
     <div
+      ref={track}
       className="segmented"
       data-variant={variant}
       role="radiogroup"
       aria-label={label}
-      style={trackStyle}
+      style={isTabs ? undefined : trackStyle}
     >
-      {variant === 'default' && <span className="segmented-thumb" aria-hidden="true" />}
+      {!isTabs && <span className="segmented-thumb" aria-hidden="true" />}
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           role="radio"
-          disabled={option.disabled}
+          disabled={disabled || option.disabled}
           value={option.value}
-          tabIndex={variant === 'tabs' ? (option.value === value ? 0 : -1) : undefined}
+          tabIndex={isTabs ? (option.value === value ? 0 : -1) : undefined}
           onKeyDown={
-            variant === 'tabs'
+            isTabs
               ? (event) => {
                   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
                   event.preventDefault()
@@ -79,6 +83,10 @@ export default function Segmented<T extends string>({
           aria-checked={option.value === value}
           onClick={() => onChange(option.value)}
         >
+          {isTabs && option.value === value && (
+            <span className="segment-indicator" data-layout-key="selection" aria-hidden="true" />
+          )}
+          {option.icon && <Icon name={option.icon} size={18} />}
           {option.label}
           {option.count !== undefined && <span className="segment-count">{option.count}</span>}
         </button>

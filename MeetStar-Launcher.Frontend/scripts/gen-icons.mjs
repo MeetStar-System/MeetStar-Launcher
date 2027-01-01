@@ -65,6 +65,8 @@ const ICONS = [
   'check',
   'puzzle',
   'blocks',
+  'cloud',
+  'package',
   'device-floppy',
   'power',
 ]

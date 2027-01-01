@@ -2,6 +2,7 @@ import Input from '../../components/ui/Input'
 import IconButton from '../../components/ui/IconButton'
 import LoadingBar from '../../components/ui/LoadingBar'
 import { notify } from '../../components/ui/toast'
+import Segmented from '../../components/ui/Segmented'
 import Select from '../../components/ui/Select'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
@@ -128,8 +129,6 @@ function CurrentMods({
   const [active, setActive] = useState<ActiveMods | null>(null)
   const page = useChangeTween<HTMLDivElement>(active ? tab : null, (el) => playEnter(el, 'page'))
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
-  const tabs = useLayoutMotion(!!active, '.mods-tab-indicator')
-  const indicator = <span className="mods-tab-indicator" data-layout-key="tab" aria-hidden="true" />
   const layout = useLayoutMotion(!!active && browsing, '.mods-item')
   const [error, setError] = useState<unknown>(null)
   const [applyError, setApplyError] = useState<unknown>(null)
@@ -715,46 +714,35 @@ function CurrentMods({
         <>
           {!workshopDetail && (
             <div className="mods-toolbar">
-              <div className="mods-tabs" ref={tabs}>
-                <button
-                  className="mods-tab"
+              <div className="mods-tabs">
+                <Segmented<Tab>
+                  variant="tabs"
+                  label={t('mods.title')}
+                  value={tab}
                   disabled={locked}
-                  aria-pressed={tab === 'mods'}
-                  onClick={() => onTab('mods')}
-                >
-                  {tab === 'mods' && indicator}
-                  {t('mods.modsTab')}
-                  <span>{allRows.length}</span>
-                </button>
-                <button
-                  className="mods-tab mods-enabled-tab"
-                  disabled={locked}
-                  aria-pressed={tab === 'enabled'}
-                  onClick={() => onTab('enabled')}
-                >
-                  {tab === 'enabled' && indicator}
-                  {t('mods.activeGroup')} <span>{known.length}</span>
-                </button>
-                <button
-                  className="mods-tab mods-manage"
-                  disabled={locked}
-                  aria-pressed={packsOpen}
-                  onClick={() => onTab('packs')}
-                >
-                  {packsOpen && indicator}
-                  {t('mods.packs')}
-                  <span>{active.packs.length}</span>
-                </button>
-                <button
-                  className="mods-tab mods-workshop-tab"
-                  disabled={locked}
-                  aria-pressed={workshopOpen}
-                  onClick={() => onTab('workshop')}
-                >
-                  <Icon name="brand-steam" size={16} />
-                  {workshopOpen && indicator}
-                  {t('workshop.tab')}
-                </button>
+                  onChange={onTab}
+                  options={[
+                    {
+                      value: 'mods',
+                      label: t('mods.modsTab'),
+                      icon: 'blocks',
+                      count: allRows.length,
+                    },
+                    {
+                      value: 'enabled',
+                      label: t('mods.activeGroup'),
+                      icon: 'checklist',
+                      count: known.length,
+                    },
+                    {
+                      value: 'packs',
+                      label: t('mods.packs'),
+                      icon: 'package',
+                      count: active.packs.length,
+                    },
+                    { value: 'workshop', label: t('workshop.tab'), icon: 'brand-steam' },
+                  ]}
+                />
               </div>
               {workshopOpen && <div className="workshop-slot" ref={setToolbar} />}
               {browsing && (
