@@ -9,18 +9,11 @@
 .saves-workspace {
   flex: 1;
   min-height: 0;
-  grid-template-rows: auto minmax(0, auto) auto;
+  grid-template-rows: auto minmax(0, auto);
   align-content: start;
 }
 .saves-content {
   align-content: start;
-  overflow: auto;
-}
-.saves-directory {
-  grid-row: 3;
-}
-.saves-path {
-  max-height: 2lh;
   overflow: auto;
 }
 
@@ -58,10 +51,10 @@
   margin-inline-start: auto;
 }
 
+/* 纯列表布局：列表撑满内容区，仅留内容盒的内边距 */
 .saves-browser {
-  display: grid;
-  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
-  align-items: start;
+  display: flex;
+  flex-direction: column;
   gap: var(--sp-4);
 }
 
@@ -75,39 +68,41 @@
 }
 
 .saves-list {
-  max-height: max(18rem, 55vh);
-  overflow: auto;
+  width: 100%;
   padding: var(--sp-2);
+}
+.saves-detail {
+  width: 100%;
 }
 .saves-list ul {
   list-style: none;
   padding: 0;
   margin: 0;
 }
+.saves-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
 .saves-list li + li {
   margin-top: var(--sp-1);
 }
 .saves-entry {
   position: relative;
-  width: 100%;
+  min-width: 0;
   height: auto;
-  padding: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
   gap: var(--sp-3);
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
+  flex: 1;
 }
-.saves-entry[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-.save-marker {
-  position: absolute;
-  inset-inline-start: 0;
-  width: 3px;
-  height: 26px;
-  background: var(--accent);
-  border-radius: var(--r-track);
+/* 行悬停反馈落在整行；图标位不再保留自己的底色，避免悬停时出现两块拼接 */
+.saves-list li:hover .saves-entry,
+.saves-list li:focus-within .saves-entry {
+  background: var(--face-hover);
+  color: var(--ink);
 }
 .save-symbol {
   flex: none;
@@ -117,30 +112,38 @@
   height: 38px;
   border-radius: var(--r-control);
   color: var(--ink-2);
-  background: var(--face-sunken);
+  background: transparent;
 }
-.saves-entry[aria-pressed='true'] .save-symbol,
-.save-heading .save-symbol {
-  color: var(--accent-text);
-  background: var(--accent-soft);
-}
+/* 行内摘要从三行收敛为「标题 + 单行元信息」，次级信息并入详情面板 */
 .save-summary {
   display: grid;
   min-width: 0;
   flex: 1;
-  gap: var(--sp-1);
+  gap: 2px;
 }
 .save-summary strong {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.save-continue {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
 .save-summary small:empty {
   display: none;
 }
+/* 非首个 small（类型·时间）留在列表里弱展示，campaign 行已含主要信息 */
+.save-summary small {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .save-summary small,
-.saves-detail dt,
-.saves-path {
+.saves-detail dt {
   font-size: var(--fs-sm);
   font-weight: 400;
   color: var(--ink-2);
@@ -148,24 +151,18 @@
 .saves-detail {
   display: grid;
   gap: var(--sp-4);
-  padding: var(--sp-5);
+  padding: var(--sp-4) var(--sp-5);
   overflow-wrap: anywhere;
-}
-.save-heading {
-  gap: var(--sp-3);
-  font-size: var(--fs-h2);
-}
-.save-heading .save-symbol {
-  width: 40px;
-  height: 40px;
 }
 .saves-detail dl {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
-  gap: var(--sp-3);
-  padding-block: var(--sp-4);
-  border-block: 1px solid var(--line);
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  background: var(--pane-fill-strong);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
 }
 .saves-detail dl > div:first-child:nth-last-child(odd) {
   grid-column: 1 / -1;
@@ -175,14 +172,72 @@
   font-size: var(--fs-body);
   font-weight: 500;
 }
+.saves-drawer .save-heading .save-symbol {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.saves-drawer .saves-detail .save-file-actions {
+  flex: none;
+  padding-inline-start: var(--sp-2);
+  border-inline-start: 1px solid var(--line);
+}
+/* 主操作单独一行占满，次操作并排 */
 .saves-detail .saves-filter > * {
   flex: 1 0 auto;
 }
+.saves-detail > .btn {
+  width: 100%;
+}
+/* 存档详情侧栏：复用 AccountView 的 drawer 骨架（scrim + 右滑面板），面板内容沿用 saves-detail */
+.saves-drawer {
+  /* 视图内局部层级，压不住标题栏与全局抽屉 */
+  z-index: 1;
+}
+.saves-drawer .drawer {
+  border-radius: var(--r-panel) 0 0 var(--r-panel);
+  border-inline-start: 1px solid var(--line);
+  background: var(--pane-solid);
+  --account-form-width: 460px;
+}
+.saves-drawer .saves-detail {
+  width: 100%;
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  padding: 0;
+}
+.saves-drawer .saves-directory-detail {
+  margin-inline-start: 0;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+.saves-directory-detail .saves-path {
+  flex: 1 1 9rem;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+/* 行尾操作：悬停行时浮现，避免常态视觉噪音 */
+.save-row-actions {
+  display: flex;
+  gap: var(--sp-1);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+li:hover .save-row-actions,
+li:focus-within .save-row-actions {
+  opacity: 1;
+}
+li[aria-pressed='true'] .save-row-actions,
+li:has([aria-pressed='true']) .save-row-actions {
+  opacity: 1;
+}
+/* 目录操作收进工具行：只留打开/重置两个图标钮，完整路径移到详情侧栏 */
 .saves-directory {
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-card);
-  background: var(--pane-fill-strong);
-  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-inline-start: auto;
 }
 .saves-path {
   flex: 1 1 14rem;
@@ -206,10 +261,6 @@
     gap: var(--sp-2);
     padding: var(--sp-3);
   }
-  .save-heading .save-symbol {
-    width: 36px;
-    height: 36px;
-  }
 }
 @container (max-width: 680px) {
   .saves-query {
@@ -218,20 +269,8 @@
     max-width: none;
   }
 }
-@container (max-width: 580px) {
-  .saves-browser {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .saves-list {
-    max-height: 13rem;
-  }
-}
-
 .saves-check-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--sp-2);
   padding-inline-start: var(--sp-2);
 }
 .save-selection {
@@ -241,16 +280,20 @@
   font-size: var(--fs-sm);
   padding-inline-start: var(--sp-4);
 }
-.saves-detail .save-heading {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-}
 
 .game-saves .preferences-heading {
   margin-bottom: var(--sp-4);
 }
 .saves-actions {
   margin-inline-start: auto;
+}
+.save-heading {
+  gap: var(--sp-3);
+  font-size: var(--fs-h2);
+}
+.save-heading .save-symbol {
+  width: 40px;
+  height: 40px;
 }
 .save-heading strong {
   min-width: 0;

@@ -22,6 +22,7 @@ it('uses the visible file revision for backup and restore and respects a running
     files: [first, second],
     backups: [{ ...second, revision: '3' }],
   })
+  const onLaunch = vi.fn()
   const onResume = vi.fn()
   const render = async (running: boolean) =>
     act(async () => {
@@ -31,6 +32,7 @@ it('uses the visible file revision for backup and restore and respects a running
             name="HOI4"
             running={running}
             resume={{ ...first, title: 'Campaign' }}
+            onLaunch={onLaunch}
             onResume={onResume}
             onBack={() => {}}
           />
@@ -42,22 +44,49 @@ it('uses the visible file revision for backup and restore and respects a running
   try {
     await render(false)
     expect(notify).not.toHaveBeenCalled()
-    expect(host.querySelectorAll('.save-file-actions button[aria-label]')).toHaveLength(3)
+    // 重构后行内操作：每行有导出/备份（或恢复/复制云存档）与删除两个以上带名的图标钮
+    expect(
+      host.querySelectorAll('.save-row-actions button[aria-label]').length,
+    ).toBeGreaterThanOrEqual(2)
     expect(host.querySelector('.saves-query [data-filter="all"]')).not.toBeNull()
     await click('.saves-actions .icon-action')
     expect(notify).toHaveBeenCalledWith(expect.any(String), { tone: 'success' })
     vi.mocked(gameSaves).mockRejectedValueOnce(new Error('read failure'))
     await click('.saves-actions .icon-action')
     expect(notify).toHaveBeenLastCalledWith(expect.any(String), { tone: 'error' })
-    expect(host.querySelector('article strong')?.textContent).toBe('Campaign')
-    await click('article > button')
+    await click('.saves-launch')
+    expect(onLaunch).toHaveBeenCalledOnce()
+    expect(host.querySelectorAll('.save-continue')).toHaveLength(1)
+    await click('.save-continue')
+    expect(onResume).toHaveBeenCalledWith(expect.objectContaining({ revision: first.revision }))
+    expect(host.querySelector('.saves-drawer.open')).toBeNull()
+    onResume.mockClear()
+    const rowButton = (index: number) =>
+      host.querySelector<HTMLButtonElement>(`ul li:nth-child(${index}) .saves-entry`)!
+    expect(rowButton(1).querySelector('strong')?.textContent?.startsWith('Campaign')).toBe(true)
+    await click('ul li:nth-child(1) .saves-entry')
+    await click('.saves-drawer .saves-detail > .btn')
     expect(onResume).toHaveBeenCalledWith(
       expect.objectContaining({ name: first.name, revision: first.revision }),
     )
-    await click('li:nth-child(2) button')
-    expect(host.querySelector('article')?.textContent).toContain('GER')
-    expect(button('article > button')).toBeNull()
-    await click('article > .saves-filter:last-child button:last-child')
+    await click('.saves-drawer .save-heading button')
+    expect(host.querySelector('.saves-drawer.open')).toBeNull()
+    await click('li:nth-child(2) .saves-entry')
+    expect(rowButton(2).textContent).toContain('GER')
+    // 非 campaign 存档的侧栏不出现继续游戏钮
+    expect(host.querySelector('.saves-drawer .saves-filter button')?.textContent).not.toContain(
+      'Resume',
+    )
+    // 行尾操作：导出是第 2 个图标钮（rename 只在 local 有，且插在最前）
+    await click('li:nth-child(2) .save-row-actions .icon-action:nth-of-type(2)')
+    expect(gameSaves).toHaveBeenCalledWith('HOI4', {
+      kind: 'export',
+      backup: false,
+      cloud: false,
+      file: second.name,
+      revision: '2',
+    })
+    await click('li:nth-child(2) .save-row-actions .icon-action:nth-of-type(3)')
     expect(gameSaves).toHaveBeenCalledWith('HOI4', {
       kind: 'backup',
       file: second.name,
@@ -65,9 +94,17 @@ it('uses the visible file revision for backup and restore and respects a running
     })
     await click('.saves-toolbar [value="backups"]')
     await render(true)
-    expect(button('article > .saves-filter:last-child button:last-child').disabled).toBe(true)
+    expect(button('.saves-launch').disabled).toBe(true)
+    // 备份页签回收钮不受运行态禁用（disabled = busy || (running && !showBackups)）；
+    // 改验 local 页签的删除钮在运行中禁用
+    await click('.saves-toolbar [value="local"]')
+    const del = host.querySelector<HTMLButtonElement>(
+      'ul li:nth-child(1) .save-row-actions .icon-action.danger',
+    )
+    expect(del?.disabled).toBe(true)
     await render(false)
-    await click('article > .saves-filter:last-child button:last-child')
+    await click('.saves-toolbar [value="backups"]')
+    await click('li:nth-child(1) .save-row-actions .icon-action:nth-of-type(2)')
     expect(gameSaves).toHaveBeenCalledWith('HOI4', {
       kind: 'restore',
       file: second.name,
@@ -80,10 +117,10 @@ it('uses the visible file revision for backup and restore and respects a running
       succeeded: 1,
       failures: [{ file: second.name, code: 'SAVE_IO' }],
     })
-    await click('article .saves-filter button:first-child')
+    await click('.saves-detail .saves-filter button:first-child')
     expect(batchSaves).toHaveBeenCalledWith('HOI4', 'backup', [first, second])
     expect(host.querySelectorAll('li input:checked')).toHaveLength(1)
-    await click('article .saves-filter button:first-child')
+    await click('.saves-detail .saves-filter button:first-child')
     expect(batchSaves).toHaveBeenLastCalledWith('HOI4', 'backup', [second])
     await click('.saves-toolbar [value="backups"]')
     expect(host.querySelectorAll('li input:checked')).toHaveLength(0)

@@ -2126,6 +2126,12 @@ function LauncherApp({
                           resume={
                             canQueryResume && resume?.game === selected ? resume.save : undefined
                           }
+                          launching={selectedBusy}
+                          onLaunch={
+                            !launching && !switchingConfig
+                              ? () => void onLaunch(selected)
+                              : undefined
+                          }
                           onResume={
                             sharedConfig && !switchingConfig && !launching
                               ? (save) => void onLaunch(selected, undefined, save)
