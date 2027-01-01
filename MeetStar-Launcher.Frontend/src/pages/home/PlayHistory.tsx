@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { gameSessions, onSessionsChanged, type GameSession } from '../../api/sessions'
+import { readActiveMods } from '../../api/mods'
 import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
 import IconButton from '../../components/ui/IconButton'
 import Icon from '../../components/ui/Icon'
-import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton'
+import { Skeleton } from '../../components/ui/Skeleton'
 import './GamePreferencesView.css'
 
 /** 用整秒显示短会话，超过一小时保留到分钟。 */
@@ -70,6 +71,34 @@ export default function PlayHistory({
       void listener.then((stop) => stop()).catch(console.warn)
     }
   }, [name, revision])
+  const [mods, setMods] = useState<number | null | 'failed'>()
+  useEffect(() => {
+    if (!steamAppId) return
+    let active = true
+    let known: string | undefined
+    let request = 0
+    const read = () => {
+      const id = ++request
+      void readActiveMods(name, known)
+        .then((result) => {
+          if (!active || id !== request || !result) return
+          known = result.revision
+          setMods(result.configured ? result.entries.length : null)
+        })
+        .catch((error) => {
+          if (!active || id !== request) return
+          known = undefined
+          console.warn('读取启用模组失败', error)
+          setMods('failed')
+        })
+    }
+    read()
+    window.addEventListener('focus', read)
+    return () => {
+      window.removeEventListener('focus', read)
+      active = false
+    }
+  }, [name, steamAppId, revision])
   const lastPlayed = rows?.find((row) => row.endedAt !== null)?.endedAt
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   return (
@@ -77,11 +106,53 @@ export default function PlayHistory({
       <header className="preferences-heading">
         <IconButton label={t('gamePreferences.back')} icon="chevron-left" onClick={onBack} />
         <h1 className="page-title">{t('sessions.title')}</h1>
-        <span className="preferences-game">{name}</span>
       </header>
-      <dl className="preferences-panel history-summary game-info">
-        <div>
-          <dt>{t('sessions.version')}</dt>
+      <dl className="game-metrics">
+        <div className="preferences-panel">
+          <dt>
+            <Icon name="history" />
+            {t('sessions.total')}
+          </dt>
+          <dd>
+            {rows === undefined ? (
+              <Skeleton shape="text" />
+            ) : rows ? (
+              playTime(
+                rows.reduce((sum, row) => sum + row.durationMs, 0),
+                t,
+              )
+            ) : (
+              '—'
+            )}
+          </dd>
+        </div>
+        <div className="preferences-panel">
+          <dt>
+            <Icon name="player-play-filled" />
+            {t('sessions.count')}
+          </dt>
+          <dd>{rows === undefined ? <Skeleton shape="text" /> : (rows?.length ?? '—')}</dd>
+        </div>
+        <div className="preferences-panel">
+          <dt>
+            <Icon name="blocks" />
+            {t('sessions.activeMods')}
+          </dt>
+          <dd>
+            {!steamAppId || mods === 'failed' ? (
+              '—'
+            ) : mods === undefined ? (
+              <Skeleton shape="text" />
+            ) : (
+              (mods ?? t('sessions.unconfigured'))
+            )}
+          </dd>
+        </div>
+        <div className="preferences-panel">
+          <dt>
+            <Icon name="info-circle" />
+            {t('sessions.version')}
+          </dt>
           <dd>
             {version === undefined ? (
               <Skeleton shape="text" />
@@ -90,95 +161,92 @@ export default function PlayHistory({
             )}
           </dd>
         </div>
-        {!!steamAppId && (
+      </dl>
+      <section className="preferences-panel game-info">
+        <h2 className="settings-section-title">{t('sessions.details')}</h2>
+        <dl className="history-summary">
           <div>
-            <dt>{t('sessions.appId')}</dt>
-            <dd>{steamAppId}</dd>
+            <dt>{t('sessions.last')}</dt>
+            <dd>
+              {rows === undefined ? (
+                <Skeleton shape="text" />
+              ) : lastPlayed != null ? (
+                date.format(lastPlayed)
+              ) : (
+                '—'
+              )}
+            </dd>
+          </div>
+          {!!steamAppId && (
+            <div>
+              <dt>{t('sessions.appId')}</dt>
+              <dd>{steamAppId}</dd>
+            </div>
+          )}
+          <div className="game-info-path">
+            <dt>{t('sessions.path')}</dt>
+            <dd className="selectable">{executablePath}</dd>
+          </div>
+        </dl>
+        {(rows === null || mods === 'failed') && (
+          <div role="alert">
+            {rows === null ? t('sessions.failed') : t('sessions.modsFailed')}{' '}
+            <Btn
+              onClick={() => {
+                if (rows === null) setRows(undefined)
+                if (mods === 'failed') setMods(undefined)
+                retry((x) => x + 1)
+              }}
+            >
+              {t('sessions.retry')}
+            </Btn>
           </div>
         )}
-        <div className="game-info-path">
-          <dt>{t('sessions.path')}</dt>
-          <dd className="selectable">{executablePath}</dd>
-        </div>
-      </dl>
-      <h2 className="settings-section-title">{t('sessions.history')}</h2>
-      {rows === undefined ? (
-        <SkeletonGroup shapes={['title', 'card', 'card']} />
-      ) : rows === null ? (
-        <div role="alert">
-          {t('sessions.failed')}{' '}
-          <Btn
-            onClick={() => {
-              setRows(undefined)
-              retry((x) => x + 1)
-            }}
-          >
-            {t('sessions.retry')}
-          </Btn>
-        </div>
-      ) : !rows.length ? (
-        <div className="history-empty">
-          <Icon name="history" size={32} />
-          <strong>{t('sessions.empty')}</strong>
-          <p>{t('sessions.intro')}</p>
-        </div>
-      ) : (
-        <>
-          <dl className="preferences-panel history-summary">
-            <div>
-              <dt>{t('sessions.total')}</dt>
-              <dd>
-                {playTime(
-                  rows.reduce((sum, row) => sum + row.durationMs, 0),
-                  t,
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('sessions.last')}</dt>
-              <dd>{lastPlayed != null ? date.format(lastPlayed) : '—'}</dd>
-            </div>
-            <div>
-              <dt>{t('sessions.count')}</dt>
-              <dd>{rows.length}</dd>
-            </div>
-          </dl>
-          {rows.map((row) => (
-            <article key={row.startedAt} className="preferences-panel">
-              <div className="history-total">
-                <strong>{date.format(row.startedAt)}</strong>
-                <span>{playTime(row.durationMs, t)}</span>
-              </div>
-              {row.running ? (
-                <p>{t('sessions.running')}</p>
-              ) : !row.endedAt ? (
-                <p>{t('sessions.interrupted')}</p>
-              ) : (
-                <>
-                  {row.exitCode !== 0 && (
-                    <p>
-                      {t('sessions.code')} {row.exitCode}
-                    </p>
+        {rows &&
+          (!rows.length ? (
+            <p className="history-empty">{t('sessions.empty')}</p>
+          ) : (
+            <details className="game-records">
+              <summary>
+                {t('sessions.history')} ({rows.length})
+              </summary>
+              {rows.map((row) => (
+                <article key={row.startedAt} className="preferences-panel">
+                  <div className="history-total">
+                    <strong>{date.format(row.startedAt)}</strong>
+                    <span>{playTime(row.durationMs, t)}</span>
+                  </div>
+                  {row.running ? (
+                    <p>{t('sessions.running')}</p>
+                  ) : !row.endedAt ? (
+                    <p>{t('sessions.interrupted')}</p>
+                  ) : (
+                    <>
+                      {row.exitCode !== 0 && (
+                        <p>
+                          {t('sessions.code')} {row.exitCode}
+                        </p>
+                      )}
+                      <p>
+                        {row.sync === 'synced'
+                          ? row.achievements.length
+                            ? t('sessions.earned')
+                            : t('sessions.none')
+                          : t(`sessions.${row.sync}`)}
+                      </p>
+                      {row.achievements.map((item) => (
+                        <div className="history-total" key={item.id}>
+                          <span>{item.title || item.id}</span>
+                          <small>{date.format(item.unlockedAt)}</small>
+                        </div>
+                      ))}
+                    </>
                   )}
-                  <p>
-                    {row.sync === 'synced'
-                      ? row.achievements.length
-                        ? t('sessions.earned')
-                        : t('sessions.none')
-                      : t(`sessions.${row.sync}`)}
-                  </p>
-                  {row.achievements.map((item) => (
-                    <div className="history-total" key={item.id}>
-                      <span>{item.title || item.id}</span>
-                      <small>{date.format(item.unlockedAt)}</small>
-                    </div>
-                  ))}
-                </>
-              )}
-            </article>
+                </article>
+              ))}
+            </details>
           ))}
-        </>
-      )}
+      </section>
     </section>
   )
 }

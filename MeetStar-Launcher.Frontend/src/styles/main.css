@@ -2033,7 +2033,69 @@ html[data-material='acrylic']
   display: grid;
   gap: var(--sp-3);
 }
+.game-management .settings-head .page-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.play-history .preferences-heading {
+  margin: 0 0 var(--sp-2);
+}
+.game-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+}
+.game-metrics > div {
+  padding: var(--sp-4);
+  align-content: space-between;
+  gap: var(--sp-4);
+  overflow-wrap: anywhere;
+}
+.game-metrics dt {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.game-metrics svg {
+  color: var(--accent-solid);
+  flex: none;
+}
+.game-metrics dd {
+  font-size: clamp(16px, 2.6cqi, 24px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+@container (max-width:540px) {
+  .game-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.play-history .game-info {
+  padding: var(--sp-5);
+}
+.game-info .settings-section-title {
+  margin: 0;
+}
+.game-records,
+.history-empty {
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-3);
+}
+.game-records summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.game-records article {
+  margin-top: var(--sp-3);
+}
 .play-history .history-summary {
+  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   margin: 0;
   padding-block: var(--sp-4);
@@ -2060,14 +2122,6 @@ html[data-material='acrylic']
   gap: var(--sp-2);
   overflow-wrap: anywhere;
 }
-.history-total small,
-.history-empty {
+.history-total small {
   color: var(--ink-2);
-}
-.history-empty {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  padding: var(--sp-6);
-  gap: var(--sp-3);
 }

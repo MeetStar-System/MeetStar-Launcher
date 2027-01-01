@@ -1362,10 +1362,10 @@ function LauncherApp({
     goBack,
   ])
 
-  function onSelect(name: string | null) {
+  function onSelect(name: string | null, keepGamePage = false) {
     if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
     if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
-    setPreferencesName(null)
+    setPreferencesName(keepGamePage && preferencesName ? name : null)
     setSelectedName(name)
     writeSelectedGame(name)
     persistAppearance({ selectedGame: name ?? '' })
@@ -1581,11 +1581,16 @@ function LauncherApp({
     </div>
   )
   const gameSections = [
-    { id: 'info' as const, label: 'sessions.info', icon: 'info-circle' },
+    { id: 'info' as const, label: 'sessions.title', icon: 'info-circle' },
     ...(hasSaves ? [{ id: 'saves' as const, label: 'sessions.saves', icon: 'device-floppy' }] : []),
     ...(hasDlc ? [{ id: 'dlc' as const, label: 'sessions.dlc', icon: 'folder' }] : []),
     ...(hasMods ? [{ id: 'mods' as const, label: 'sessions.mods', icon: 'blocks' }] : []),
   ]
+  if (
+    preferencesName &&
+    (gamePage === 'settings' ? !hasPreferences : !gameSections.some((item) => item.id === gamePage))
+  )
+    setGamePage('info')
   const gamePanel = useRef<HTMLDivElement>(null)
   const previousGamePage = useRef(gamePage)
   const sectionIndex = gameSections.findIndex((item) => item.id === gamePage)
@@ -1924,7 +1929,7 @@ function LauncherApp({
           recentGames={startupReady ? sidebarGames : []}
           loading={!startupReady}
           selectedName={selected?.name ?? null}
-          onSelectGame={onSelect}
+          onSelectGame={(name) => onSelect(name, true)}
           onHome={() => onSelect(null)}
           onCollection={() => requestView('collection')}
           onSettings={() => requestView('settings')}
@@ -2050,12 +2055,14 @@ function LauncherApp({
               >
                 {gamePage !== 'settings' && (
                   <header className="settings-head">
-                    <h1 className="page-title">{t('sessions.game')}</h1>
+                    <h1 className="page-title" title={preferencesName}>
+                      {preferencesName}
+                    </h1>
                   </header>
                 )}
                 <div className={gamePage === 'settings' ? undefined : 'settings-layout'}>
                   {gamePage !== 'settings' && (
-                    <SectionNav section={gamePage} label={t('sessions.game')}>
+                    <SectionNav section={gamePage} label={preferencesName}>
                       {gameSections.map((item) => (
                         <Btn
                           variant="ghost"
@@ -2082,7 +2089,7 @@ function LauncherApp({
                   <div
                     ref={gamePanel}
                     id="game-panel"
-                    key={gamePage}
+                    key={JSON.stringify([preferencesName, gamePage])}
                     className={gamePage === 'settings' ? undefined : 'game-panel'}
                   >
                     <Suspense

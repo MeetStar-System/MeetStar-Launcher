@@ -65,7 +65,7 @@ it('首页一言同日重开保持一致，本地午夜自动更换', async () =
   }
 })
 
-it('游戏设置独占主区，返回、切换游戏和移除条目均退出设置页', async () => {
+it('游戏设置独占主区，切换游戏保留设置页，返回和移除条目退出', async () => {
   installMockHost()
   writeSelectedGame('Hearts of Iron IV')
   localStorage.setItem('meetstar.launches', JSON.stringify([{ name: 'Stellaris', at: 1 }]))
@@ -102,8 +102,7 @@ it('游戏设置独占主区，返回、切换游戏和移除条目均退出设�
     }
     await click('.game-settings-btn')
     await click('.sb-recent-game')
-    expect(container.querySelector('.game-preferences')).toBeNull()
-    await click('.game-settings-btn')
+    expect(container.querySelector('.game-settings-page')).not.toBeNull()
     expect(container.querySelector('.preferences-game')?.textContent).toBe('Stellaris')
     await act(async () => subscription.mock.calls.at(-1)![0]([]))
     expect(container.querySelector('.game-preferences')).toBeNull()
@@ -272,6 +271,14 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     expect(container.querySelector('.sidebar.collapsed')).not.toBeNull()
     expect(main.scrollTop).toBe(360)
     await click('.sb-recent-game')
+    expect(container.querySelector('.game-management .settings-head h1')?.textContent).toBe(
+      'Stellaris',
+    )
+    expect(container.querySelector('.mods-current')).not.toBeNull()
+    await click('[data-section="info"]')
+    await act(() => vi.dynamicImportSettled())
+    expect(container.querySelectorAll('.game-metrics > div')).toHaveLength(4)
+    await click('.preferences-heading button')
     expect(container.querySelector('.game-management')).toBeNull()
     expect(container.querySelector('.home-mark h1')?.textContent).toBe('Stellaris')
     expect(container.querySelector('.home-tagline')?.textContent).toBe(
@@ -1231,7 +1238,8 @@ it.each([null, 'Hearts of Iron IV'])(
   },
 )
 
-it('游戏管理初始显示信息，可切换存档和 DLC 并返回首页', async () => {
+it('游戏管理初始显示信息，从 DLC 切换到不支持的游戏回到游戏信息', async () => {
+  localStorage.setItem('meetstar.launches', JSON.stringify([{ name: 'Crusader Kings III', at: 1 }]))
   installMockHost()
   writeSelectedGame('Stellaris')
   const container = document.createElement('div')
@@ -1260,6 +1268,11 @@ it('游戏管理初始显示信息，可切换存档和 DLC 并返回首页', as
     )
     await act(() => vi.dynamicImportSettled())
     expect(container.querySelector('.options-panel')).not.toBeNull()
+    await act(async () => container.querySelector<HTMLButtonElement>('.sb-recent-game')!.click())
+    expect(container.querySelector('[data-section="info"]')?.getAttribute('aria-current')).toBe(
+      'page',
+    )
+    expect(container.querySelector('.game-info-path')?.textContent).toContain('ck3.exe')
     await act(async () =>
       container.querySelector<HTMLButtonElement>('.preferences-heading button')!.click(),
     )
