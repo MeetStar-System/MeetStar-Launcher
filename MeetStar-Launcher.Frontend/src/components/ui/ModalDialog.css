@@ -1,0 +1,41 @@
+.dialog[data-compact] {
+  width: 352px;
+  border-radius: 20px;
+  padding: var(--sp-5);
+  gap: var(--sp-2);
+}
+.dialog[data-compact] .dialog-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  gap: var(--sp-4);
+  padding: 0;
+}
+.dialog[data-compact] .dialog-symbol {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+}
+.dialog[data-compact] .dialog-head h2 {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.dialog[data-compact] .dialog-body {
+  padding: var(--sp-1);
+  margin: calc(-1 * var(--sp-1));
+}
+.dialog[data-compact] .dialog-foot {
+  padding: var(--sp-3) 0 0;
+}
+.dialog[data-compact] .dialog-foot > .btn {
+  flex: 1 1 0;
+  min-height: 40px;
+  border-radius: 12px;
+}
+.remember-close {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}

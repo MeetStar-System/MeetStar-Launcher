@@ -915,6 +915,7 @@ function CurrentMods({
         </>
       )}
       <ModalDialog
+        compact
         open={!!removal}
         tone={keepLocal ? 'default' : 'danger'}
         icon="link-off"

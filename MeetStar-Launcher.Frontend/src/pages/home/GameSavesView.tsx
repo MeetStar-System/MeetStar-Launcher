@@ -623,6 +623,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
         )}
       </div>
       <ModalDialog
+        compact
         open={pending.length > 0}
         tone="danger"
         icon="trash"
@@ -655,6 +656,8 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
         </ul>
       </ModalDialog>
       <ModalDialog
+        compact={edit?.kind === 'delete'}
+        icon={edit?.kind === 'delete' ? 'trash' : 'pencil'}
         open={!!edit}
         title={edit ? t('saves.' + edit.kind) : ''}
         tone={edit?.kind === 'delete' ? 'danger' : 'default'}
@@ -667,6 +670,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
         footer={
           <>
             <Btn
+              data-dialog-cancel
               disabled={busy}
               onClick={() => {
                 setEdit(undefined)

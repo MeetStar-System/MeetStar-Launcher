@@ -374,6 +374,7 @@ export default function PluginsView() {
       )}
 
       <ModalDialog
+        compact
         open={!!removal?.open}
         symbol={<DeleteMark ref={deleteMark} />}
         tone="danger"

@@ -356,6 +356,7 @@ function ComponentPreviews() {
         </div>
       </div>
       <ModalDialog
+        compact
         open={open}
         onClose={() => setOpen(false)}
         originRef={trigger}

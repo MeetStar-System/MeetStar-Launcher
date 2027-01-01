@@ -2171,7 +2171,8 @@ function LauncherApp({
 
       <ModalDialog
         open={closeOpen}
-        width={430}
+        compact
+        icon="inbox"
         title={t('settings.closeBehavior.title')}
         onClose={() => {
           if (!closing) {
@@ -2181,21 +2182,24 @@ function LauncherApp({
         }}
         footer={
           <>
-            <Btn
-              data-dialog-cancel
-              disabled={closing}
-              onClick={() => {
-                setCloseOpen(false)
-                setRememberClose(false)
-              }}
-            >
-              {t('common.cancel')}
-            </Btn>
+            {!trayReady && (
+              <Btn
+                data-dialog-cancel
+                disabled={closing}
+                onClick={() => {
+                  setCloseOpen(false)
+                  setRememberClose(false)
+                }}
+              >
+                {t('common.cancel')}
+              </Btn>
+            )}
             <Btn disabled={closing} onClick={() => void completeClose('exit', rememberClose)}>
               {exitLabel}
             </Btn>
             {trayReady && (
               <Btn
+                data-dialog-cancel
                 variant="primary"
                 disabled={closing}
                 onClick={() => void completeClose('tray', rememberClose)}
@@ -2207,7 +2211,7 @@ function LauncherApp({
         }
       >
         <p>{t(trayReady ? 'settings.closeBehavior.hint' : 'settings.closeBehavior.unavailable')}</p>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 16 }}>
+        <label className="remember-close">
           <Checkbox
             checked={rememberClose}
             disabled={closing}
@@ -2244,6 +2248,7 @@ function LauncherApp({
       </ModalDialog>
 
       <ModalDialog
+        compact
         open={pendingDelete !== null}
         title={t('dialog.remove.title')}
         symbol={<DeleteMark ref={deleteMark} />}

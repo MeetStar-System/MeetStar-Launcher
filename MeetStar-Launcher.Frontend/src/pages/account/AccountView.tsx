@@ -725,6 +725,7 @@ export default function AccountView({
     <div className={`drawer-root${open ? ' open' : ''}`} inert={!open}>
       <div className="drawer-scrim" onClick={onClose} />
       <ModalDialog
+        compact
         open={open && content === 'profile' && confirmation.visible}
         title={confirmLabel}
         width={380}

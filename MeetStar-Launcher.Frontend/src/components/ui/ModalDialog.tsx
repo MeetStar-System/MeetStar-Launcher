@@ -4,6 +4,7 @@ import * as RadixDialog from '@radix-ui/react-dialog'
 import { useLocale } from '../../i18n/react'
 import { useForceMountPresence } from '../../motion'
 import Icon from './Icon'
+import './ModalDialog.css'
 
 interface ModalDialogProps {
   open: boolean
@@ -13,6 +14,7 @@ interface ModalDialogProps {
   actionMarkRef?: React.Ref<HTMLSpanElement>
   tone?: 'default' | 'danger'
   returnFocusRef?: React.RefObject<HTMLElement | null>
+  compact?: boolean
   width?: number
   originRef?: React.RefObject<HTMLElement | null>
   onClose: () => void
@@ -36,6 +38,7 @@ export default function ModalDialog({
   actionMarkRef,
   tone = 'default',
   returnFocusRef,
+  compact = false,
   width,
   originRef,
   onClose,
@@ -83,6 +86,7 @@ export default function ModalDialog({
         <RadixDialog.Overlay className="scrim" forceMount ref={overlayRef} hidden={overlayHidden} />
         <RadixDialog.Content
           className="dialog"
+          data-compact={compact || undefined}
           data-tone={tone}
           onOpenAutoFocus={(event) => {
             const target = event.currentTarget
@@ -103,7 +107,7 @@ export default function ModalDialog({
           ref={attachContent}
           hidden={contentHidden}
           aria-label={title}
-          style={width ? { width: `${width}px` } : undefined}
+          style={width && !compact ? { width: `${width}px` } : undefined}
           onCloseAutoFocus={(event) => {
             // 受控弹窗没有 Radix Trigger，返回发起操作的按钮。
             if (focusRef?.current?.isConnected) {
@@ -118,14 +122,14 @@ export default function ModalDialog({
               {actionMarkRef ? (
                 <>
                   <span data-action-icon style={{ gridArea: '1 / 1', display: 'grid' }}>
-                    {symbol ?? <Icon name={icon} size={20} />}
+                    {symbol ?? <Icon name={icon} size={compact ? 26 : 20} />}
                   </span>
                   <span data-action-done style={{ gridArea: '1 / 1', display: 'grid', opacity: 0 }}>
                     <Icon name="check" size={20} />
                   </span>
                 </>
               ) : (
-                (symbol ?? <Icon name={icon} size={20} />)
+                (symbol ?? <Icon name={icon} size={compact ? 26 : 20} />)
               )}
             </span>
             <RadixDialog.Title asChild>

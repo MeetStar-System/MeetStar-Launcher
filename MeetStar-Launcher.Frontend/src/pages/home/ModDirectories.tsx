@@ -174,6 +174,7 @@ export default function ModDirectories({ game, canMigrate, saving, onBusy }: Pro
         {error && <p role="alert">{t(error)}</p>}
       </div>
       <ModalDialog
+        compact
         open={!!proposal}
         title={t('modPaths.confirm')}
         icon="folder"
