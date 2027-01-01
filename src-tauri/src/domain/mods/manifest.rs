@@ -37,7 +37,7 @@ pub(crate) fn numeric_id(id: &str) -> bool {
         && !id.starts_with('0')
 }
 
-fn valid_reference(game_id: &str, source: &str, id: &str) -> bool {
+pub(super) fn valid_reference(game_id: &str, source: &str, id: &str) -> bool {
     match source {
         "steam" => numeric_id(id),
         "paradox" if game_id != "cities_skylines" => numeric_id(id),

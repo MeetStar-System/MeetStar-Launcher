@@ -451,3 +451,7 @@ MSL_ACCOUNT_CLIENT_PARAMS_JSON='{"EPIC_CLIENT_ID":"example-id","EPIC_CLIENT_SECR
 - **便携版（`cargo tauri build --no-bundle`）**：单 exe 无随包文件，构建脚本在 Windows + accounts 且 DLL 在场时把它内嵌进二进制；运行时按「`MEETSTAR_STEAM_DLL` 显式指定 → exe 旁已有文件 → 内嵌释放到 exe 目录 → 内嵌释放到数据目录」解析（`domain/account/steam.rs` 的 `resolve_library_path`）。
 
 内嵌在 macOS、未启用 accounts 或 DLL 缺席时不发生（生成空常量），构建不失败；此时 Steam 绑定在可用性检查报「安装包不完整」。替换 DLL 后重新构建即全链路生效。
+
+## 整合包与模组包
+
+游戏级模组包记录保存可选的整合包归属、预设 ID 和作者基线。独立模组包沿用旧格式。宿主先解析 .mslpack，再预览并在库锁内核对记录摘要，整批原子写入。安装和卸载不触碰游戏启用配置。先验证归档边界、同名预设、更新与保留本地修改，再验证界面切换与旧格式兼容。详见 [整合包规范](collections.md)。

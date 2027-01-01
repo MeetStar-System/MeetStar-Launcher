@@ -18,6 +18,7 @@ mod paradox;
 pub(crate) mod paths;
 pub(crate) use adapters::{game_kind, Kind, CITIES, PROFILES};
 pub(crate) use files::open_directory;
+pub(crate) mod collections;
 mod import;
 pub(crate) mod manifest;
 pub mod online;

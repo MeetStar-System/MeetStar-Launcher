@@ -84,6 +84,7 @@ pub fn run() {
             commands::mods::modpack_delete,
             commands::mods::mods_import,
             commands::mods::mods_paths,
+            commands::mods::collections,
             commands::mods::modpack_import,
             commands::mods::modpack_preview,
             commands::mods::modpack_update,

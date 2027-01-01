@@ -87,18 +87,18 @@ pub async fn pick_mod(app: &AppHandle, source_type: &str) -> Option<String> {
     }
 }
 
-/// 选择社区整合包文件，取消时返回 None。
+/// 选择社区模组包文件，取消时返回 None。
 pub async fn pick_modpack(app: &AppHandle) -> Option<String> {
-    pick_file(app, "导入整合包", &["mslmodpack"]).await
+    pick_file(app, "导入模组包", &["mslmodpack"]).await
 }
 
-/// 选择整合包导出路径，取消时返回 None。
+/// 选择模组包导出路径，取消时返回 None。
 pub async fn save_modpack(app: &AppHandle) -> Option<String> {
     app.dialog()
         .file()
-        .set_title("导出整合包")
+        .set_title("导出模组包")
         .set_file_name("modpack.mslmodpack")
-        .add_filter("MeetStar 整合包", &["mslmodpack"])
+        .add_filter("MSL 模组包", &["mslmodpack"])
         .blocking_save_file()
         .map(|path| path.to_string())
 }
@@ -127,4 +127,18 @@ pub(crate) async fn export_save(app: &AppHandle, name: &str, extension: &str) ->
         .add_filter("游戏存档", &[extension])
         .blocking_save_file()
         .map(|path| path.to_string())
+}
+
+pub async fn collection_path(app: &AppHandle, save: bool) -> Option<String> {
+    if save {
+        app.dialog()
+            .file()
+            .set_title("导出整合包")
+            .set_file_name("collection.mslpack")
+            .add_filter("MSL", &["mslpack"])
+            .blocking_save_file()
+            .map(|p| p.to_string())
+    } else {
+        pick_file(app, "安装整合包", &["mslpack"]).await
+    }
 }

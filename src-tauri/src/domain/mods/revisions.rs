@@ -29,6 +29,8 @@ pub(super) struct Record {
     pub id: String,
     #[serde(default)]
     pub history: Vec<Revision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<super::collections::Origin>,
 }
 
 impl Record {
@@ -58,6 +60,7 @@ impl Record {
                 ))
             ),
             history: vec![],
+            origin: None,
         };
         record.append(pack, None);
         record

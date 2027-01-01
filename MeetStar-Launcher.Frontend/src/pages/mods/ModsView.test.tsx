@@ -629,7 +629,7 @@ it('运行中保留模组浏览，退出后恢复当前组合启动', async () =
   const action = () => host.querySelector<HTMLButtonElement>('.mods-heading .btn-primary')!
   try {
     await render(false, true)
-    expect(host.querySelectorAll('[role="radio"]:disabled')).toHaveLength(4)
+    expect(host.querySelectorAll('[role="radio"]:disabled')).toHaveLength(5)
     await render(true)
     expect(action().disabled).toBe(true)
     expect(action().textContent).toContain('home.running')

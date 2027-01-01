@@ -1,3 +1,4 @@
+import Collections from './Collections'
 import SearchInput from '../../components/ui/SearchInput'
 import IconButton from '../../components/ui/IconButton'
 import LoadingBar from '../../components/ui/LoadingBar'
@@ -47,7 +48,7 @@ import ModIcon from '../../components/ModIcon'
 import SteamWorkshop from './SteamWorkshop'
 import ModsView, { type ModsViewProps, type EditorTarget } from './ModsView'
 
-type Tab = 'mods' | 'enabled' | 'packs' | 'workshop'
+type Tab = 'mods' | 'enabled' | 'packs' | 'collections' | 'workshop'
 type Props = ModsViewProps & { onLaunchCurrent: () => void }
 
 /** 首页只显示游戏实际配置。退出编辑器时重新读取，避免草稿替换当前状态。 */
@@ -128,7 +129,7 @@ function CurrentMods({
   const [synced, setSynced] = useState<{ cache: string; ids: string[] } | null>(null)
   const [active, setActive] = useState<ActiveMods | null>(null)
   const page = useGameTabMotion(
-    active ? ['mods', 'enabled', 'packs', 'workshop'].indexOf(tab) : null,
+    active ? ['mods', 'enabled', 'packs', 'collections', 'workshop'].indexOf(tab) : null,
   )
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const packLayout = useLayoutMotion(
@@ -680,7 +681,7 @@ function CurrentMods({
                 void openModPage(game, 'steam', workshopDetail?.id).catch(setApplyError)
               }
             />
-          ) : packsOpen ? (
+          ) : tab === 'collections' ? null : packsOpen ? (
             <>
               <IconButton
                 icon="file-import"
@@ -760,6 +761,7 @@ function CurrentMods({
                       icon: 'package',
                       count: active.packs.length,
                     },
+                    { value: 'collections', label: t('collections.title'), icon: 'package' },
                     { value: 'workshop', label: t('workshop.tab'), icon: 'brand-steam' },
                   ]}
                 />
@@ -850,7 +852,17 @@ function CurrentMods({
           />
           {!workshopOpen && (
             <div className="mods-catalog" ref={page}>
-              {packsOpen ? (
+              {tab === 'collections' ? (
+                <Collections
+                  key={game}
+                  game={game}
+                  locked={locked}
+                  perform={perform}
+                  apply={apply}
+                  edit={(name) => onEdit({ name })}
+                  installed={new Set(installed.keys())}
+                />
+              ) : packsOpen ? (
                 <div className="mods-cards" ref={packLayout}>
                   {!active.packs.length && (
                     <div ref={revealEmpty} className="mods-pack-empty">

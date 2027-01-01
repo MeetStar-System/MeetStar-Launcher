@@ -898,3 +898,33 @@ pub(crate) async fn game_options(
     .await
     .map_err(|e| format!("MOD_IO: {e}"))?
 }
+#[tauri::command]
+pub async fn collections(
+    app: AppHandle,
+    game: String,
+    request: mods::collections::Request,
+) -> Result<serde_json::Value, String> {
+    use mods::collections::Request;
+    let save = matches!(request, Request::Export { .. });
+    let path = if save || matches!(request, Request::Preview) {
+        let Some(path) = dialogs::collection_path(&app, save).await else {
+            return Ok(serde_json::Value::Null);
+        };
+        Some(std::path::PathBuf::from(path))
+    } else {
+        None
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        with_library(&state, |lib| {
+            let (_, kind) = mods::require_game(lib, &game)?;
+            if let (Request::Preview, Some(path)) = (&request, &path) {
+                return serde_json::to_value(mods::collections::open(path, kind.storage_id())?)
+                    .map_err(|e| format!("MOD_IO: {e}"));
+            }
+            mods::collections::execute(kind, request, path.as_deref())
+        })
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
