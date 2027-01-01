@@ -91,6 +91,7 @@ MeetStar-Launcher/
 │  ├─ build-example-plugin.mjs      生成示例 WASM、测试夹具与启停演示包
 │  └─ example-plugin/               wasm32-wasip1 示例插件源码
 ├─ MeetStar-Launcher.Frontend/      WebView 前端（React 19 + radix-ui）
+│  ├─ browser-tests/                Playwright 浏览器回归测试
 │  └─ src/
 │     ├─ app/                       启动、窗口与首页窗口外观
 │     ├─ account/                   头像地址与摘要计算
@@ -402,6 +403,8 @@ zip 容器，扩展名 `.mslplugin`，根目录固定 `manifest.json` + 入口 W
 在 `MeetStar-Launcher.Frontend/` 运行 `pnpm dev:desktop` 启动桌面开发版，`pnpm dev` 只启动浏览器前端。桌面命令从 5173 起逐个检查 IPv4 和 IPv6 回环地址，并把 Vite 的实际监听地址传给 Tauri。直接执行 `cargo tauri dev` 使用 `tauri.conf.json` 中固定的 5173 端口。
 
 验证范围按 [项目规范第 8 节](../AGENTS.md#8-验证)选择。前端命令见 `MeetStar-Launcher.Frontend/package.json` 的 `scripts`。新增错误码、command 名、事件名、配置字段时，同一变更内更新本文对应章节与 `README.md`。
+
+在前端目录运行 `pnpm test` 执行 Vitest 测试。浏览器回归首次运行前用 `pnpm exec playwright install chromium` 安装 Chromium，随后运行 `pnpm test:browser`。Playwright 启动 Vite，通过 `?mock=1` 加载模拟宿主，在正常和减少动效模式下检查键盘交互。原生窗口和 Tauri IPC 在桌面应用中验收。
 
 在仓库根目录运行宿主检查。构建以零错误、零警告为合格线。
 

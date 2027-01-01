@@ -25,6 +25,8 @@ jobs:
       - run: pnpm format:check
         continue-on-error: true
       - run: pnpm test
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm test:browser
       - run: pnpm build
 
   build:
