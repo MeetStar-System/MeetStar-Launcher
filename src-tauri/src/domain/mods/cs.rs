@@ -481,7 +481,11 @@ pub(super) fn apply_checked(
         return Err("MOD_IO: 游戏配置已变化，请刷新后再试".into());
     }
     cgsf::save(&path, &document)?;
-    Ok(AppliedConfig { path, previous })
+    Ok(AppliedConfig {
+        path,
+        previous,
+        profile: None,
+    })
 }
 
 // ---------- 导入 ----------

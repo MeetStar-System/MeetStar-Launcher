@@ -41,6 +41,11 @@ pub(super) struct Origin {
     info: Info,
     preset: String,
     base: u64,
+    #[serde(
+        default,
+        skip_serializing_if = "super::collection_settings::Settings::empty"
+    )]
+    pub(super) settings: super::collection_settings::Settings,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -311,10 +316,12 @@ fn unique(records: &[Record], label: &str) -> String {
     unreachable!()
 }
 fn replace(records: &mut Vec<Record>, id: &str, bundle: Option<Bundle>) {
+    let mut settings = super::collection_settings::Settings::default();
     let mut old = BTreeMap::new();
     let mut kept = vec![];
     for mut r in records.drain(..) {
         if let Some(o) = r.origin.as_ref().filter(|o| o.info.id == id) {
+            settings = o.settings.clone();
             if o.base == r.current().number {
                 old.insert(o.preset.clone(), r);
                 continue;
@@ -348,6 +355,7 @@ fn replace(records: &mut Vec<Record>, id: &str, bundle: Option<Bundle>) {
                 info: b.info.clone(),
                 preset: p.id,
                 base: r.current().number,
+                settings: settings.clone(),
             });
             records.push(r);
         }
@@ -358,6 +366,11 @@ fn replace(records: &mut Vec<Record>, id: &str, bundle: Option<Bundle>) {
 pub(crate) enum Request {
     List,
     Environment,
+    Settings {
+        digest: String,
+        id: String,
+        settings: super::collection_settings::Settings,
+    },
     PickCover,
     Preview,
     Install {
@@ -397,7 +410,8 @@ pub(crate) fn run(
     let digest = match &request {
         Request::List => return Ok(state),
         Request::PickCover | Request::Environment | Request::Preview => return Err(INVALID.into()),
-        Request::Install { digest, .. }
+        Request::Settings { digest, .. }
+        | Request::Install { digest, .. }
         | Request::Remove { digest, .. }
         | Request::Copy { digest, .. }
         | Request::Export { digest, .. } => digest,
@@ -417,6 +431,20 @@ pub(crate) fn run(
             metadata::store(&bundle)?;
             let id = bundle.info.id.clone();
             replace(&mut records, &id, Some(bundle))
+        }
+        Request::Settings { id, settings, .. } => {
+            let mut found = false;
+            for origin in records
+                .iter_mut()
+                .filter_map(|r| r.origin.as_mut())
+                .filter(|o| o.info.id == id)
+            {
+                origin.settings = settings.clone();
+                found = true;
+            }
+            if !found {
+                return Err(INVALID.into());
+            }
         }
         Request::Remove { id, .. } => replace(&mut records, &id, None),
         Request::Copy { id, .. } => {
@@ -479,6 +507,27 @@ mod tests {
     fn sample() -> Bundle {
         serde_json::from_value(serde_json::json!({"formatVersion":1,"gameId":"hoi4","info":{"id":"demo","name":"Example","version":"1","defaultPackId":"a"},"packs":[{"id":"a","name":"Base","mods":["steam:2","steam:1"]},{"id":"b","name":"Base","mods":["steam:1"]}]})).unwrap()
     }
+    #[test]
+    fn local_choices_survive_author_update_and_stay_out_of_exports() {
+        let mut rows = vec![];
+        replace(&mut rows, "demo", Some(sample()));
+        let settings = super::super::collection_settings::Settings {
+            debug: Some(true),
+            dlc: [("dlc/a.dlc".into(), false)].into(),
+        };
+        for row in &mut rows {
+            row.origin.as_mut().unwrap().settings = settings.clone();
+        }
+        let mut update = sample();
+        update.packs[1].id = "new".into();
+        replace(&mut rows, "demo", Some(update));
+        assert!(rows
+            .iter()
+            .all(|r| r.origin.as_ref().unwrap().settings == settings));
+        let info = &rows[0].origin.as_ref().unwrap().info;
+        assert!(!serde_json::to_string(info).unwrap().contains("dlc/a.dlc"));
+    }
+
     #[test]
     fn shared_resources_round_trip() {
         let bytes = encode(&sample()).unwrap();

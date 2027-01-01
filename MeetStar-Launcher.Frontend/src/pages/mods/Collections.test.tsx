@@ -7,6 +7,7 @@ import { invokeCommand } from '../../api/ipc'
 
 vi.mock('../../api/ipc', () => ({ invokeCommand: vi.fn() }))
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
+vi.mock('../../components/ui/toast', () => ({ notify: vi.fn() }))
 vi.mock('../../motion', () => ({ playButtonRipple: vi.fn(), useLoadingBar: vi.fn() }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
@@ -100,10 +101,18 @@ it('详情展示封面、版本和各项 DLC 状态，返回列表保留预设',
   const ipc = vi.mocked(invokeCommand).mockReset()
   ipc
     .mockResolvedValueOnce({
-      rows: [{ id: '1', name: 'Standard', mods: ['steam:1'], origin: { info, preset: 'p' } }],
+      digest: 'current',
+      rows: [
+        {
+          id: '1',
+          name: 'Standard',
+          mods: ['steam:1'],
+          origin: { info, preset: 'p', settings: { debug: true, dlc: { a: false } } },
+        },
+      ],
       covers: { sha: 'YWJj' },
     })
-    .mockResolvedValueOnce({ version: 'v1.37.5.0', gameId: 'eu4' })
+    .mockResolvedValueOnce({ version: 'v1.37.5.0', gameId: 'eu4', debug: true })
     .mockResolvedValueOnce({
       items: [
         { id: 'a', enabled: true },
@@ -136,6 +145,22 @@ it('详情展示封面、版本和各项 DLC 状态，返回列表保留预设',
       expect(host.textContent).toContain('collections.' + key)
     expect(host.textContent).toContain('steam:1')
     expect(ipc).toHaveBeenLastCalledWith('game_options', { game: 'eu4', change: null })
+    expect(host.querySelectorAll('.collection-settings .ui-select')).toHaveLength(3)
+    await click('collections.resetSettings')
+    ipc.mockResolvedValueOnce({
+      digest: 'changed',
+      rows: [{ id: '1', name: 'Standard', mods: ['steam:1'], origin: { info, preset: 'p' } }],
+    })
+    await click('collections.saveSettings')
+    expect(ipc).toHaveBeenLastCalledWith('collections', {
+      game: 'eu4',
+      request: {
+        action: 'settings',
+        id: 'test',
+        digest: 'current',
+        settings: { debug: null, dlc: {} },
+      },
+    })
     await click('collections.back')
     expect(host.textContent).toContain('Standard')
     expect(host.textContent).not.toContain('collections.contents')

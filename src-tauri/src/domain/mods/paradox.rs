@@ -437,6 +437,14 @@ pub(super) fn apply_entries(
     pack: &Modpack,
     entries: &[Entry],
 ) -> Result<AppliedConfig, String> {
+    apply_profile(game_dir, pack, entries, None)
+}
+pub(super) fn apply_profile(
+    game_dir: &Path,
+    pack: &Modpack,
+    entries: &[Entry],
+    settings: Option<&super::collection_settings::Settings>,
+) -> Result<AppliedConfig, String> {
     let by_id: HashMap<_, _> = entries
         .iter()
         .map(|entry| (entry.info.id.as_str(), entry))
@@ -456,7 +464,7 @@ pub(super) fn apply_entries(
         .iter()
         .map(|e| e.reference.clone())
         .collect::<Vec<_>>();
-    write_selection(game_dir, &refs, &selected, None)
+    write_profile(game_dir, &refs, &selected, None, settings)
 }
 
 pub(super) fn reorder(game_dir: &Path, known: &[String], order: &[usize]) -> Result<(), String> {
@@ -511,6 +519,15 @@ pub(super) fn write_selection(
     selected: &[&Entry],
     expected: Option<&[String]>,
 ) -> Result<AppliedConfig, String> {
+    write_profile(game_dir, refs, selected, expected, None)
+}
+fn write_profile(
+    game_dir: &Path,
+    refs: &[String],
+    selected: &[&Entry],
+    expected: Option<&[String]>,
+    settings: Option<&super::collection_settings::Settings>,
+) -> Result<AppliedConfig, String> {
     let path = game_dir.join("dlc_load.json");
     let previous = read_optional(&path)?;
     let mut config: Value = match &previous {
@@ -549,23 +566,40 @@ pub(super) fn write_selection(
         atomic_write(&game_dir.join("dlc_load.json.msl.bak"), bytes)
             .map_err(|e| format!("MOD_IO: {e}"))?;
     }
-    let bytes = serde_json::to_vec_pretty(&config).map_err(|e| format!("MOD_IO: {e}"))?;
-    // 官启不持有本进程的游戏库锁，避免覆盖准备描述文件期间的外部修改。
-    if read_optional(&path)? != previous {
-        return Err("MOD_IO: 游戏配置已变化，请刷新后再试".into());
+    let profile = super::collection_settings::switch(game_dir, object, refs, settings)?;
+    let result = (|| {
+        let bytes = serde_json::to_vec_pretty(&config).map_err(|e| format!("MOD_IO: {e}"))?;
+        if bytes.len() > 2 * 1024 * 1024 {
+            return Err("MOD_INVALID: 配置文件过大".to_string());
+        }
+        // 官启不持有本进程的游戏库锁，避免覆盖准备描述文件期间的外部修改。
+        if read_optional(&path)? != previous {
+            return Err("MOD_IO: 游戏配置已变化，请刷新后再试".into());
+        }
+        atomic_write(&path, &bytes).map_err(|e| format!("MOD_IO: {e}"))
+    })();
+    if let Err(error) = result {
+        if let Some(rollback) = profile {
+            rollback.restore()?
+        }
+        return Err(error);
     }
-    atomic_write(&path, &bytes).map_err(|e| format!("MOD_IO: {e}"))?;
-    Ok(AppliedConfig { path, previous })
+    Ok(AppliedConfig {
+        path,
+        previous,
+        profile,
+    })
 }
 
 pub(super) fn apply(
     profile: Profile,
     game_dir: &Path,
     pack: &Modpack,
+    settings: Option<&super::collection_settings::Settings>,
 ) -> Result<AppliedConfig, String> {
     let (entries, _) = scan(profile, game_dir)?;
     super::analysis::dependencies(&entries, &pack.mod_ids).launch_check()?;
-    apply_entries(game_dir, pack, &entries)
+    apply_profile(game_dir, pack, &entries, settings)
 }
 
 #[cfg(test)]
@@ -603,7 +637,7 @@ mod tests {
             name: "Space".into(),
             mod_ids: vec!["local:test.mod".into()],
         };
-        let saved = apply(STELLARIS, &dir, &pack).unwrap();
+        let saved = apply(STELLARIS, &dir, &pack, None).unwrap();
         let current = active(STELLARIS, &dir, &dir, None, || Ok(vec![]))
             .unwrap()
             .unwrap();
@@ -631,7 +665,7 @@ mod tests {
             name: "test".into(),
             mod_ids: vec!["local:test.mod".into()],
         };
-        let saved = apply(EU4, &game, &pack).unwrap();
+        let saved = apply(EU4, &game, &pack, None).unwrap();
         let selected = active(EU4, &game, &game, None, || Ok(vec![]))
             .unwrap()
             .unwrap();

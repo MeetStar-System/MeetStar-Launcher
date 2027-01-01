@@ -3,6 +3,7 @@
 
 mod analysis;
 mod cgsf;
+pub(crate) mod collection_settings;
 mod content;
 pub(crate) use content::{Progress, Run};
 mod cs;
@@ -178,6 +179,7 @@ struct Entry {
 }
 
 struct AppliedConfig {
+    profile: Option<Box<AppliedConfig>>,
     path: PathBuf,
     previous: Option<Vec<u8>>,
 }
@@ -185,6 +187,9 @@ struct AppliedConfig {
 impl AppliedConfig {
     /// 恢复启动前配置；恢复失败向调用方报告，备份仍保留。
     fn restore(self) -> Result<(), String> {
+        if let Some(profile) = self.profile {
+            profile.restore()?;
+        }
         match self.previous {
             Some(bytes) => atomic_write(&self.path, &bytes),
             None => fs::remove_file(&self.path),
@@ -670,17 +675,26 @@ fn active_from(
 
 fn apply_paradox(
     p: adapters::Profile,
+    exe: &Path,
     documents_dir: &Path,
     record: &revisions::Record,
 ) -> Result<AppliedConfig, String> {
     let pack = &record.pack;
     let game_dir = p.data_dir(documents_dir);
+    let settings = record
+        .origin
+        .as_ref()
+        .map(|o| &o.settings)
+        .filter(|s| !s.empty());
+    if let Some(s) = settings {
+        s.validate(exe, Kind::Paradox(p))?;
+    }
     if let Some(locks) = &record.current().locks {
         let entries = revisions::entries(&revisions::object_dir(), locks)?;
         analysis::dependencies(&entries, &pack.mod_ids).launch_check()?;
-        paradox::apply_entries(&game_dir, pack, &entries)
+        paradox::apply_profile(&game_dir, pack, &entries, settings)
     } else {
-        paradox::apply(p, &game_dir, pack)
+        paradox::apply(p, &game_dir, pack, settings)
     }
 }
 
@@ -736,6 +750,7 @@ pub fn apply(lib: &Library, game: &str, documents: &Path, name: &str) -> Result<
         cs::apply_ids(&ids, Path::new(&item.executable_path))?;
         return Ok(());
     }
+    crate::domain::launcher::ensure_stopped(Path::new(&item.executable_path))?;
     let p = kind.profile()?;
     if name.is_empty() {
         paradox::apply_entries(
@@ -747,7 +762,12 @@ pub fn apply(lib: &Library, game: &str, documents: &Path, name: &str) -> Result<
             &[],
         )?;
     } else {
-        apply_paradox(p, documents, &read_record(kind, name)?)?;
+        apply_paradox(
+            p,
+            Path::new(&item.executable_path),
+            documents,
+            &read_record(kind, name)?,
+        )?;
     }
     Ok(())
 }
@@ -772,14 +792,20 @@ pub fn launch(
     let record = read_record(kind, name)?;
     let pack = &record.pack;
     let applied = match kind {
-        Kind::Paradox(p) => apply_paradox(p, documents_dir, &record)?,
+        Kind::Paradox(p) => apply_paradox(p, executable_path, documents_dir, &record)?,
         Kind::Cities => {
             // 启用键只认本机真实目录；锁定快照仅保留修订历史，
             // 应用前以扫描校验引用齐全，进程守卫在 cs::apply_ids 内。
             cs::apply_ids(&pack.mod_ids, Path::new(&item.executable_path))?
         }
     };
-    match library::launch(lib, game, developer_mode, false) {
+    match library::launch(
+        lib,
+        game,
+        developer_mode,
+        false,
+        record.origin.as_ref().and_then(|o| o.settings.debug),
+    ) {
         Ok(outcome) => Ok(outcome),
         Err(error) => {
             applied.restore()?;

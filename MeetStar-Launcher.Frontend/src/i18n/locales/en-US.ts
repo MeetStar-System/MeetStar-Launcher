@@ -225,6 +225,15 @@ export default {
     lookupFailed: 'Check the item ID, game and visibility.',
   },
   collections: {
+    localSettings: 'Local game settings',
+    inherit: 'Use game settings',
+    localHint:
+      'Shared by all presets in this collection. Applied on the next preset activation and restored when switching to a standalone modpack. Excluded from exports.',
+    debug: 'Debug mode',
+    staleDlc: 'Reload or reset to clear unavailable DLC.',
+    resetSettings: 'Reset to game settings',
+    saveSettings: 'Save local settings',
+    settingsSaved: 'Saved for the next preset activation',
     gameVersion: 'Game version (optional)',
     versionHint: 'Enter an exact version or a prefix such as 1.37.*',
     localVersion: 'Installed version',

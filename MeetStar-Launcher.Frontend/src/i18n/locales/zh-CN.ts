@@ -224,6 +224,15 @@ export default {
     lookupFailed: '工坊条目查询失败，请检查编号、所属游戏与可见性。',
   },
   collections: {
+    localSettings: '本机游戏设置',
+    inherit: '沿用游戏设置',
+    localHint:
+      '此整合包的所有预设共用。保存后下次启用预设时生效，切回普通模组包时恢复。不会随整合包导出。',
+    debug: '调试模式',
+    staleDlc: '以下 DLC 无法核对，请刷新或重置设置。',
+    resetSettings: '全部沿用游戏设置',
+    saveSettings: '保存本机设置',
+    settingsSaved: '已保存，下次启用预设时生效',
     gameVersion: '适用游戏版本（可选）',
     versionHint: '填写完整版本号或以 .* 结尾，如 1.37.*',
     localVersion: '本机游戏版本',

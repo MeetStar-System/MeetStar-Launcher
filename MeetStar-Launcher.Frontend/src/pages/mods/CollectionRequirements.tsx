@@ -1,3 +1,4 @@
+import CollectionSettings, { type SettingsEditor } from './CollectionSettings'
 import { useEffect, useState } from 'react'
 import { gameOptions, type GameOptions } from '../../api/gameOptions'
 import { invokeCommand } from '../../api/ipc'
@@ -8,7 +9,12 @@ import Input from '../../components/ui/Input'
 
 type Dlc = { id: string; name: string }
 export type Requirements = { gameVersion: string; requiredDlc: Dlc[] }
-type Environment = { gameId: string; version: string | null; items?: GameOptions['items'] }
+type Environment = {
+  debug?: boolean
+  gameId: string
+  version: string | null
+  items?: GameOptions['items']
+}
 export function matchesVersion(required: string, local?: string | null): boolean | null {
   const actual = local?.match(/^v?(\d+(?:\.\d+)*)(?:\s|$)/i)?.[1]
   if (!actual) return null
@@ -19,17 +25,19 @@ export default function CollectionRequirements({
   game,
   value,
   change,
+  editor,
   locked,
 }: {
   game: string
   value: Partial<Requirements>
   change?: (next: Requirements) => void
+  editor?: SettingsEditor
   locked?: boolean
 }) {
   const { t } = useLocale()
   const [env, setEnv] = useState<Environment>()
   const { gameVersion = '', requiredDlc = [] } = value
-  const needed = !!(change || gameVersion || requiredDlc.length)
+  const needed = !!(editor || change || gameVersion || requiredDlc.length)
   useEffect(() => {
     if (!needed) return
     let live = true
@@ -53,6 +61,8 @@ export default function CollectionRequirements({
     }
   }, [game, needed])
   if (!needed) return null
+  if (env?.gameId === 'cities_skylines' && !change && !gameVersion && !requiredDlc.length)
+    return null
   if (!env) return <LoadingBar label={t('common.loading')} width={260} />
   const match = matchesVersion(gameVersion, env.version)
   const invalid = !!gameVersion && !validVersion(gameVersion)
@@ -143,6 +153,9 @@ export default function CollectionRequirements({
             )
           })}
         </>
+      )}
+      {editor && env.gameId && env.gameId !== 'cities_skylines' && (
+        <CollectionSettings {...editor} items={env.items} debug={env.debug} locked={locked} />
       )}
     </div>
   )

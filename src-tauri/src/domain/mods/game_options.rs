@@ -79,6 +79,16 @@ fn directory(path: &Path) -> Result<bool, String> {
     }
 }
 
+pub(super) fn editable_ids(exe: &Path) -> Result<HashSet<String>, String> {
+    Ok(
+        descriptors(exe.parent().ok_or("MOD_INVALID: 游戏目录无效")?, &[])?
+            .into_iter()
+            .filter(|item| item.enabled.is_some())
+            .map(|item| item.id)
+            .collect(),
+    )
+}
+
 fn descriptors(root: &Path, disabled: &[String]) -> Result<Vec<Item>, String> {
     let mut items = Vec::new();
     for source in ["dlc", "builtin_dlc", "integrated_dlc"] {

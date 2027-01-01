@@ -116,7 +116,13 @@ fn launch_app_inner(
         if let Some((pack, documents_dir)) = modpack.zip(documents_dir) {
             crate::domain::mods::launch(lib, &name, &pack, &documents_dir, developer_mode)
         } else {
-            library::launch(lib, &name, developer_mode, resume.is_some())
+            let debug = crate::domain::mods::game_kind(&item.executable_path).and_then(|kind| {
+                crate::domain::mods::collection_settings::active_debug(
+                    kind,
+                    &app.path().document_dir().ok()?,
+                )
+            });
+            library::launch(lib, &name, developer_mode, resume.is_some(), debug)
                 .map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))
         }
     })?;

@@ -934,7 +934,7 @@ pub async fn collections(
                 mods::require_game(lib, &game).map(|(app, _)| app.executable_path.clone())
             })?;
             let version = crate::domain::library::version_label_for(&exe);
-            return Ok(serde_json::json!({"gameId":kind.storage_id(),"version":version}));
+            return Ok(serde_json::json!({"gameId":kind.storage_id(),"version":version,"debug":crate::domain::launcher::supports_debug(Path::new(&exe))}));
         }
         if let (Request::Preview, Some(path)) = (&request, &path) {
             return mods::collections::offline::preview(path, kind.storage_id());
@@ -951,7 +951,8 @@ pub async fn collections(
             _ => None,
         };
         with_library(&state, |lib| {
-            let (_, current) = mods::require_game(lib, &game)?;
+            let (item, current) = mods::require_game(lib, &game)?;
+            if let Request::Settings{settings,..}=&request{settings.validate(Path::new(&item.executable_path),current)?;}
             if current != kind {
                 return Err("MOD_INVALID: 游戏已变更".into());
             }

@@ -99,3 +99,18 @@
 .collections section p {
   white-space: pre-wrap;
 }
+.collection-settings[open] {
+  display: grid;
+  gap: var(--sp-3);
+}
+.collection-settings[open] > summary {
+  margin-bottom: var(--sp-2);
+}
+.collection-settings .collection-status {
+  padding-block: var(--sp-1);
+  border-bottom: 1px solid var(--line);
+}
+.collection-settings .collection-status > span {
+  flex: 1;
+  min-width: 120px;
+}

@@ -1,3 +1,4 @@
+import type { LocalSettings } from './CollectionSettings'
 import CollectionRequirements, { type Requirements, validVersion } from './CollectionRequirements'
 import { useState, useEffect } from 'react'
 import { invokeCommand } from '../../api/ipc'
@@ -25,7 +26,7 @@ type Row = {
   modified: boolean
   cached: boolean
   locked: boolean
-  origin: null | { info: Info; preset: string }
+  origin: null | { info: Info; preset: string; settings?: LocalSettings }
 }
 type Catalog = { covers?: Record<string, string>; digest: string; rows: Row[] }
 type Bundle = {
@@ -118,6 +119,10 @@ export default function Collections({ game, locked, perform, apply, edit, instal
           return
         }
         setCatalog(result)
+        if (action === 'settings') {
+          notify(t('collections.settingsSaved'))
+          return
+        }
         if (action === 'export') notify(t('collections.done'))
         if (action === 'copy') notify(t('collections.copied'))
         cancel()
@@ -367,7 +372,15 @@ export default function Collections({ game, locked, perform, apply, edit, instal
                 </p>
                 {detail && (
                   <>
-                    <CollectionRequirements game={game} value={info} />
+                    <CollectionRequirements
+                      game={game}
+                      value={info}
+                      locked={locked}
+                      editor={{
+                        saved: rows[0].origin?.settings,
+                        save: (settings) => run('settings', { id, settings }),
+                      }}
+                    />
                     <details>
                       <summary>
                         {t('collections.contents')} · {new Set(rows.flatMap((r) => r.mods)).size}

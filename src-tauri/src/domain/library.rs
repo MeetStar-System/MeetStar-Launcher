@@ -276,8 +276,9 @@ pub fn launch(
     name: &str,
     developer_mode: bool,
     should_resume: bool,
+    debug: Option<bool>,
 ) -> Result<launcher::LaunchOutcome, String> {
-    let app = {
+    let mut app = {
         let Some(index) = find_index(&lib.items, name) else {
             return Err(format!("库里没有这个条目: {name}"));
         };
@@ -291,6 +292,10 @@ pub fn launch(
         }
     };
 
+    if let Some(debug) = debug {
+        app.game_overrides
+            .insert("debugMode".into(), if debug { "on" } else { "off" }.into());
+    }
     let outcome = launcher::launch(&app, developer_mode, should_resume)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
