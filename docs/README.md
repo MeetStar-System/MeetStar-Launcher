@@ -8,6 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [游戏记录与启动提醒](game-session-plan.md) | 后台计时、Steam 成就、通知位置与弹窗布局方案 |
 | [窗口关闭与托盘方案](tray-plan.md) | 关闭选择、后台资源管理与发布体积验证 |
 | [saves-dlc-plan.md](saves-dlc-plan.md) | 存档页面、续玩适配与 DLC 管理实施方案 |
 | [Steamworks 进程隔离](steam-process.md) | Windows 工坊与账号绑定的进程边界 |
