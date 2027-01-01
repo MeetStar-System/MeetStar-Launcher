@@ -1212,7 +1212,7 @@ html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-
   padding: 6px;
   background: var(--pane-solid);
 }
-.recent-popup[inert] > * {
+.recent-popup:is([inert], [data-morphing]) > * {
   opacity: clamp(0, calc(var(--morph-progress, 0) * 2 - 1), 1);
 }
 .recent-popup header,

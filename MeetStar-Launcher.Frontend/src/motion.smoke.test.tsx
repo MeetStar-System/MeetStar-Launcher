@@ -22,6 +22,7 @@ import {
   useGameActions,
   useTaglineChars,
   useTitleChars,
+  useForceMountPresence,
   useViewPresence,
 } from './motion'
 
@@ -70,6 +71,25 @@ describe('动效运行时冒烟', () => {
     root = null
     host = null
     gsap.globalTimeline.clear()
+  })
+
+  it('弹窗在退场中重开时从当前透明度接续，旧的隐藏回调失效', () => {
+    function Panel({ open }: { open: boolean }) {
+      const [hidden, attach] = useForceMountPresence(open, 'dialog')
+      return <div ref={attach} hidden={hidden} />
+    }
+    const panel = mount(<Panel open />).firstElementChild as HTMLElement
+    gsap.getTweensOf(panel).forEach((tween) => tween.progress(1))
+    act(() => root!.render(<Panel open={false} />))
+    gsap.getTweensOf(panel).forEach((tween) => tween.pause().progress(0.45))
+    const opacity = Number(panel.style.opacity)
+    expect(opacity).toBeGreaterThan(0)
+    expect(opacity).toBeLessThan(1)
+    act(() => root!.render(<Panel open />))
+    expect(Number(panel.style.opacity)).toBeCloseTo(opacity)
+    gsap.getTweensOf(panel).forEach((tween) => tween.progress(1))
+    expect(panel.hidden).toBe(false)
+    expect(panel.style.transform).toBe('')
   })
 
   it('新闻摘要快速反向时只保留一个标题，离开页面后清理副本', () => {

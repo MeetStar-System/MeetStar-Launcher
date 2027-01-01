@@ -16,7 +16,7 @@ import ActionLabel from '../../components/ui/ActionLabel'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
 import FloatingActionBar from '../../components/ui/FloatingActionBar'
-import { revealEmpty, playDeleteMark, useGameTabMotion } from '../../motion'
+import { anchorDrawer, revealEmpty, playDeleteMark, useGameTabMotion } from '../../motion'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -78,6 +78,8 @@ export default function GameSavesView({
   const [failures, setFailures] = useState<{ file: string; code: string }[]>([])
   const deleteMark = useRef<SVGSVGElement>(null)
   const batchDeleteMark = useRef<SVGSVGElement>(null)
+  const editOrigin = useRef<HTMLButtonElement>(null)
+  const deleteOrigin = useRef<HTMLButtonElement>(null)
   const [pending, setPending] = useState<SaveFile[]>([])
   function clearSelection() {
     setMarked(new Set())
@@ -260,8 +262,7 @@ export default function GameSavesView({
   // 行点击只切记录并展开详情；编辑对话框打开时收起，避免两层浮层叠加
   const drawer = useRef<HTMLElement>(null)
   function selectAndOpen(file: SaveFile, origin: HTMLElement) {
-    const rect = origin.getBoundingClientRect()
-    drawer.current?.style.setProperty('--drawer-origin', rect.top + rect.height / 2 + 'px')
+    anchorDrawer(drawer.current, origin)
     setSelectedName(file.name)
     if (!edit) setDetailOpen(true)
   }
@@ -496,7 +497,8 @@ export default function GameSavesView({
                                     label={t('saves.rename')}
                                     tooltipSide="top"
                                     disabled={busy || running}
-                                    onClick={() => {
+                                    onClick={(event) => {
+                                      editOrigin.current = event.currentTarget
                                       const base = saveStem(file.name)
                                       setStem(base)
                                       setError('')
@@ -565,7 +567,10 @@ export default function GameSavesView({
                                     tooltipSide="top"
                                     danger
                                     disabled={busy || (running && !showBackups)}
-                                    onClick={() => setPending([file])}
+                                    onClick={(event) => {
+                                      deleteOrigin.current = event.currentTarget
+                                      setPending([file])
+                                    }}
                                   />
                                 )}
                               </div>
@@ -650,7 +655,10 @@ export default function GameSavesView({
             <Btn
               variant="danger-outline"
               disabled={busy || !checked.length || (running && !showBackups)}
-              onClick={() => setPending(checked)}
+              onClick={(event) => {
+                deleteOrigin.current = event.currentTarget
+                setPending(checked)
+              }}
             >
               <Icon name="trash" />
               {t(showBackups ? 'saves.recycle' : 'saves.delete')}
@@ -756,7 +764,13 @@ export default function GameSavesView({
                   </Btn>
                 ) : showBackups ? (
                   <>
-                    <Btn disabled={busy} onClick={() => setPending([selected])}>
+                    <Btn
+                      disabled={busy}
+                      onClick={(event) => {
+                        deleteOrigin.current = event.currentTarget
+                        setPending([selected])
+                      }}
+                    >
                       {t('saves.recycle')}
                     </Btn>
                     <Btn
@@ -787,7 +801,8 @@ export default function GameSavesView({
                         tooltipSide="top"
                         danger={kind === 'delete'}
                         disabled={busy || running}
-                        onClick={() => {
+                        onClick={(event) => {
+                          editOrigin.current = event.currentTarget
                           const base = saveStem(selected.name)
                           setStem(kind === 'duplicate' ? base + ' (1)' : base)
                           setError('')
@@ -806,6 +821,7 @@ export default function GameSavesView({
         compact
         open={pending.length > 0}
         tone="danger"
+        originRef={deleteOrigin}
         deleteMarkRef={batchDeleteMark}
         title={t(showBackups ? 'saves.batchRecycle' : 'saves.batchDelete', {
           count: pending.length,
@@ -838,6 +854,7 @@ export default function GameSavesView({
       <ModalDialog
         compact={edit?.kind === 'delete'}
         icon="pencil"
+        originRef={editOrigin}
         deleteMarkRef={edit?.kind === 'delete' ? deleteMark : undefined}
         open={!!edit}
         title={edit ? t('saves.' + edit.kind) : ''}

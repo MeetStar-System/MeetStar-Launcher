@@ -37,7 +37,8 @@ export default function RecentCard({
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
-  const [hidden, attach] = useForceMountPresence(open, 'pop', toggle)
+  const actions = useRef<HTMLDivElement>(null)
+  const [hidden, attach] = useForceMountPresence(open, 'pop', actions)
   const [slide, setSlide] = useState<{ from: Entry; direction: number } | null>(null)
   const track = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -159,7 +160,7 @@ export default function RecentCard({
       <div className="recent-resume" inert={!hidden}>
         {resumeButton}
       </div>
-      <div className="home-action-bar recent-actions">
+      <div ref={actions} className="home-action-bar recent-actions">
         <div className="recent-track" ref={track}>
           {slide && launchButton(slide.from, true)}
           {launchButton(current)}

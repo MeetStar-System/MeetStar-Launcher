@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
+import { positionIndicator } from '../../motion'
+
 /** 页内分区导航。标签换行或窗口缩放后重新对齐选中指示条。 */
 export default function SectionNav({
   section,
@@ -18,12 +20,8 @@ export default function SectionNav({
     const activeButton = nav?.querySelector<HTMLButtonElement>('button[aria-current="page"]')
     if (!nav || !indicator || !activeButton) return
 
-    const positionIndicator = () => {
-      indicator.style.transform = `translateY(${activeButton.offsetTop}px)`
-      indicator.style.height = `${activeButton.offsetHeight}px`
-    }
-
-    positionIndicator()
+    const update = () => positionIndicator(indicator, activeButton, !!indicator.dataset.ready)
+    update()
     if (!indicator.dataset.ready) {
       // 首次显示时先定位，之后的分区切换才播放过渡。
       void indicator.offsetHeight
@@ -31,7 +29,7 @@ export default function SectionNav({
     }
 
     if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(positionIndicator)
+    const observer = new ResizeObserver(update)
     observer.observe(nav)
     for (const button of nav.querySelectorAll('button')) observer.observe(button)
     return () => observer.disconnect()

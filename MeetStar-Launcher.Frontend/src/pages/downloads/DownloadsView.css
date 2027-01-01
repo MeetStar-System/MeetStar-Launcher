@@ -99,7 +99,10 @@
   grid-row: 1 / span 2;
 }
 .task-center-empty {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
   text-align: center;
   padding-block: var(--sp-6);
 }

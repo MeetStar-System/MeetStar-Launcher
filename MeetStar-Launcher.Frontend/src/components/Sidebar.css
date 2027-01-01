@@ -73,8 +73,7 @@
   overscroll-behavior: contain;
 }
 
-/* 滑动选中胶囊：位移走 transform，不参与行内布局；缓动用匀加速匀减速，
-   不带弹簧过冲——过冲会让胶囊在落位后回弹 1px，看起来像在抖。 */
+/* 位移停在目标行，弹性只作用于底板的纵向比例。 */
 .sb-pill {
   position: absolute;
   top: 0;

@@ -1,3 +1,4 @@
+import SuccessMark from '../../components/ui/SuccessMark'
 import SectionNav from '../../components/ui/SectionNav'
 import Select from '../../components/ui/Select'
 import IconButton from '../../components/ui/IconButton'
@@ -103,12 +104,35 @@ interface SettingsViewProps {
   onUpdateLogLevel: (value: string) => void
   developerMode: boolean
   onUpdateDeveloperMode: (value: boolean) => void
-  onCopyBuildInfo: () => void
+  onCopyBuildInfo: () => Promise<boolean>
   onReplayEntrance: () => void
   onOpenFolder: () => void
   onScan: () => void
   onBackgroundFile: (file: File) => void
   onRemoveBackground: () => void
+}
+
+function CopyBuildButton({ copy }: { copy: () => Promise<boolean> }) {
+  const { t } = useLocale()
+  const [result, setResult] = useState(0)
+  const request = useRef(0)
+  useEffect(() => {
+    if (!result) return
+    const timer = window.setTimeout(() => setResult(0), 1500)
+    return () => window.clearTimeout(timer)
+  }, [result])
+  return (
+    <Btn
+      onClick={async () => {
+        const id = ++request.current
+        const copied = await copy()
+        if (request.current === id) setResult(copied ? id : 0)
+      }}
+    >
+      {result ? <SuccessMark key={result} /> : <Icon name="copy" />}
+      {t('release.developer.copy')}
+    </Btn>
+  )
 }
 
 function LinkedSettings({ open, children }: { open: boolean; children: React.ReactNode }) {
@@ -1010,7 +1034,7 @@ export default function SettingsView(props: SettingsViewProps) {
                 <LinkedSettings open={props.developerMode}>
                   <div className="set-row">
                     <div className="set-control set-actions">
-                      <Btn onClick={props.onCopyBuildInfo}>{t('release.developer.copy')}</Btn>
+                      <CopyBuildButton copy={props.onCopyBuildInfo} />
                       <Btn onClick={() => selectSection('logs')}>{t('logView.title')}</Btn>
                       <Btn onClick={props.onReplayEntrance}>{t('release.developer.replay')}</Btn>
                     </div>

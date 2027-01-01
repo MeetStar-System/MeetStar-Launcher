@@ -3,6 +3,8 @@ import type { Ref } from 'react'
 import { useLocale } from '../i18n/react'
 import GamepadIcon from './GamepadIcon'
 import {
+  positionIndicator,
+  stretchSidebarPill,
   playButtonRipple,
   replaySidebarIcon,
   playSettingsIcon,
@@ -134,15 +136,15 @@ export default function Sidebar({
 
     const target = nav.querySelector<HTMLElement>('.game-row[aria-selected="true"]')
     if (!target) {
+      stretchSidebarPill(pill, 0)
       pill.style.opacity = '0'
       pillPlaced.current = false
       return
     }
 
-    pill.style.height = `${target.offsetHeight}px`
-    pill.style.transform = `translate3d(0, ${target.offsetTop}px, 0)`
+    positionIndicator(pill, target, pillPlaced.current)
 
-    // 只有首次落位跳过过渡；导航切换保留过沿，胶图才会滑到新行
+    // 首次定位直接显示，后续导航从当前位置过渡。
     if (!pillPlaced.current) {
       pill.style.transition = 'none'
       void pill.offsetHeight

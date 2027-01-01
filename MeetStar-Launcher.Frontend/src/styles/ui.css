@@ -862,7 +862,14 @@ button.switch {
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion-off]) {
+    .switch:enabled::before {
+      transition:
+        transform var(--dur-enter) var(--ease-spring),
+        width var(--dur-base) var(--ease-spring),
+        scale var(--dur-enter) var(--ease-spring);
+    }
     .switch:enabled:active::before {
+      scale: 1 0.86;
       width: 20px;
       transition-duration: var(--dur-press);
     }
@@ -896,6 +903,10 @@ button.switch {
       &:not([aria-expanded='true']) > [data-icon='plus'] {
         rotate: 90deg;
       }
+      [data-piece='flap'] {
+        scale: 1 0.76;
+        translate: 0 1px;
+      }
       [data-piece='lid'] {
         rotate: -14deg;
         translate: 0 -1px;
@@ -928,6 +939,9 @@ button.switch {
     }
     [data-piece='lid'] {
       transform-origin: 18% 29%;
+    }
+    [data-piece='flap'] {
+      transform-origin: 50% 82%;
     }
     [data-piece='lens'] {
       transform-origin: 42% 42%;

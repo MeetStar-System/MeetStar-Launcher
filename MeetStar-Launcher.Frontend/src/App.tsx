@@ -27,6 +27,7 @@ import {
   useBackdropLayers,
   useHomeEntrance,
   useGameActions,
+  anchorDrawer,
   playButtonRipple,
   playSettingsIcon,
   useGamePanel,
@@ -131,7 +132,11 @@ import HomeMark from './pages/home/HomeMark'
 
 type LaunchEvent = { name: string; at: number }
 
-type NavigationEntry = { view: View }
+type NavigationEntry = { view: View; depth: number }
+
+function navigationDirection(from: NavigationEntry, to: NavigationEntry): 1 | -1 {
+  return to.depth > from.depth ? 1 : -1
+}
 
 // 续玩目标异步返回，按钮挂载时页面入场动画可能已经结束。
 function enterResumeButton(row: HTMLDivElement | null): (() => void) | undefined {
@@ -367,7 +372,7 @@ function LauncherApp({
     return () => window.removeEventListener('contextmenu', preventNativeMenu, true)
   }, [developerMode])
   const canScanGames = hasCommandTransport()
-  const [viewHistory, setViewHistory] = useState<NavigationEntry[]>([{ view: 'library' }])
+  const [viewHistory, setViewHistory] = useState<NavigationEntry[]>([{ view: 'library', depth: 0 }])
   const navigationEntry = viewHistory[viewHistory.length - 1]
   const view = navigationEntry.view
   const mainRef = useRef<HTMLElement>(null)
@@ -386,7 +391,7 @@ function LauncherApp({
       rememberScroll()
       setViewHistory((history) => {
         if (next === history[history.length - 1].view) return history
-        const entry = { view: next }
+        const entry = { view: next, depth: next === 'library' ? 0 : history.length }
         return next === 'library' ? [entry] : [...history, entry]
       })
     },
@@ -767,7 +772,7 @@ function LauncherApp({
 
   const [displayedEntry, viewLeaving, stageRef] = useViewPresence(
     navigationEntry,
-    undefined,
+    navigationDirection,
     isHomeEntry,
     isCollectionEntry,
   )
@@ -1733,8 +1738,10 @@ function LauncherApp({
       if (__APP_DIRTY__) lines.push(t('settings.about.dirty'))
       await navigator.clipboard.writeText(lines.join('\n'))
       notify(t('release.developer.copySuccess'))
+      return true
     } catch {
       notify(t('release.developer.copyFailed'), { dismissible: true })
+      return false
     }
   }
 
@@ -1779,8 +1786,10 @@ function LauncherApp({
         accountInitial={accountInitial}
         accountActive={accountOpen}
         theme={theme}
-        onAccount={() => {
-          if (!startupBlocking) setAccountOpen((open) => !open)
+        onAccount={(origin) => {
+          if (startupBlocking) return
+          if (!accountOpen) anchorDrawer(document.getElementById('account-drawer'), origin)
+          setAccountOpen((open) => !open)
         }}
         onToggleTheme={(origin) =>
           setThemeFromControl(theme === 'light' ? 'dark' : 'light', origin)
@@ -1888,7 +1897,7 @@ function LauncherApp({
                 onUpdateLogLevel={setLogLevel}
                 developerMode={developerMode}
                 onUpdateDeveloperMode={setDeveloperMode}
-                onCopyBuildInfo={() => void copyBuildInfo()}
+                onCopyBuildInfo={copyBuildInfo}
                 onReplayEntrance={() => requestView('library')}
                 onOpenFolder={() => void openConfigFolder()}
                 onScan={() => void scanGames()}

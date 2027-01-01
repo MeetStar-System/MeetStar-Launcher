@@ -55,6 +55,9 @@ import {
   restoreMotionSpeed,
   prefersReducedMotion,
   playSettingsIcon,
+  anchorDrawer,
+  stretchSidebarPill,
+  revealEmpty,
   playButtonRipple,
   replaySidebarIcon,
   playEnter,
@@ -248,6 +251,75 @@ describe('easeOf', () => {
 
   it('未知令牌回退 GSAP 内置曲线', () => {
     expect(easeOf('--ease-unknown')).toBe('power2.out')
+  })
+})
+
+describe('分层与反向反馈', () => {
+  it('侧栏反向从当前拉伸接续并取消旧动画', () => {
+    const pill = document.createElement('div')
+    const cancel = vi.fn()
+    const animate = vi.fn(() => ({ cancel }) as unknown as Animation)
+    pill.animate = animate
+    stretchSidebarPill(pill, 220)
+    const computed = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockReturnValueOnce({ scale: '1 1.12' } as CSSStyleDeclaration)
+    try {
+      stretchSidebarPill(pill, -180)
+    } finally {
+      computed.mockRestore()
+    }
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(animate).toHaveBeenLastCalledWith(
+      expect.arrayContaining([{ scale: '1 1.12' }, { scale: 'none' }]),
+      expect.objectContaining({ id: 'sidebar-stretch' }),
+    )
+    stretchSidebarPill(pill, 0)
+    expect(cancel).toHaveBeenCalledTimes(2)
+  })
+  it('抽屉基于所属容器测量触发点，展开期间保留返回坐标', () => {
+    const root = document.createElement('div')
+    const drawer = document.createElement('aside')
+    const origin = document.createElement('button')
+    root.append(drawer)
+    root.getBoundingClientRect = () => new DOMRect(10, 30, 1000, 600)
+    origin.getBoundingClientRect = () => new DOMRect(100, 90, 100, 40)
+    Object.defineProperties(drawer, { offsetWidth: { value: 400 }, offsetHeight: { value: 600 } })
+    anchorDrawer(drawer, origin)
+    expect(drawer.style.getPropertyValue('--drawer-x')).toBe('-660px')
+    expect(drawer.style.getPropertyValue('--drawer-y')).toBe('-220px')
+    expect(drawer.style.getPropertyValue('--drawer-sx')).toBe('0.25')
+    root.className = 'open'
+    origin.getBoundingClientRect = () => new DOMRect(500, 90, 120, 40)
+    anchorDrawer(drawer, origin)
+    expect(drawer.style.getPropertyValue('--drawer-sx')).toBe('0.25')
+  })
+  it('空态与菜单使用有上限的分层延迟，关闭动效时跳过', () => {
+    const panel = document.createElement('div')
+    const delays: number[] = []
+    for (let i = 0; i < 8; i++) {
+      const item = document.createElement('button')
+      item.setAttribute('role', 'menuitemradio')
+      item.animate = (_frames, options) => {
+        delays.push((options as KeyframeAnimationOptions).delay ?? 0)
+        return { cancel: vi.fn() } as unknown as Animation
+      }
+      panel.append(item)
+    }
+    playEnter(panel, 'menu')
+    expect(delays[1]).toBeGreaterThan(delays[0])
+    expect(delays[7]).toBe(delays[5])
+    revealEmpty(panel)
+    expect(delays[15]).toBe(delays[11])
+    const speed = motionSpeed()
+    try {
+      setMotionSpeed('0')
+      revealEmpty(panel)
+      playEnter(panel, 'menu')
+      expect(delays).toHaveLength(16)
+    } finally {
+      setMotionSpeed(speed)
+    }
   })
 })
 

@@ -36,6 +36,9 @@
 .sample-list {
   margin-top: var(--sp-4);
 }
+.motion-preview .range-control {
+  width: 160px;
+}
 .sample-detail p {
   padding-top: var(--sp-3);
 }

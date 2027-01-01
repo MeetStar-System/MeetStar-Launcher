@@ -7,6 +7,7 @@ import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
 import ModIcon from '../../components/ModIcon'
 import Btn from '../../components/ui/Btn'
+import SuccessMark from '../../components/ui/SuccessMark'
 import ActionLabel from '../../components/ui/ActionLabel'
 import IconButton from '../../components/ui/IconButton'
 import Input from '../../components/ui/Input'
@@ -65,6 +66,7 @@ export default function GameOptionsView({
   const [data, setData] = useState<GameOptions>()
   const panel = useLayoutMotion(!!data && !cities, '.dlc-card[data-layout-key]', 12, true)
   const [changed, setChanged] = useState(new Set<string>())
+  const [applied, setApplied] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -93,6 +95,7 @@ export default function GameOptionsView({
   function refresh() {
     if (!confirmLeave()) return
     setCategory(null)
+    setApplied(false)
     setData(undefined)
     setError('')
     setChanged(new Set())
@@ -109,6 +112,7 @@ export default function GameOptionsView({
         revision: data.revision,
         enabled: data.items.filter(checked).map((item) => item.id),
       })
+      setApplied(true)
       setData(updated)
       setChanged(new Set())
       setError('')
@@ -168,7 +172,8 @@ export default function GameOptionsView({
         disabled={locked || !dirty}
         onClick={() => void apply()}
       >
-        <ActionLabel state={saving ? 'saving' : 'apply'} busy={saving}>
+        <ActionLabel state={saving ? 'saving' : applied ? 'applied' : 'apply'} busy={saving}>
+          {applied && !saving && <SuccessMark />}
           {saving ? t('gamePreferences.saving') : t('gameOptions.apply')}
           {dirty ? ' (' + changed.size + ')' : ''}
         </ActionLabel>
@@ -274,13 +279,14 @@ export default function GameOptionsView({
                             label={label}
                             checked={!!checked(item)}
                             disabled={locked}
-                            onCheckedChange={() =>
+                            onCheckedChange={() => {
+                              setApplied(false)
                               setChanged((prev) => {
                                 const next = new Set(prev)
                                 if (!next.delete(item.id)) next.add(item.id)
                                 return next
                               })
-                            }
+                            }}
                           />
                         )}
                       </div>

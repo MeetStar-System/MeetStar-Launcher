@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { prefersReducedMotion } from '../../motion'
 import Icon from './Icon'
 
 /** 即时完成的操作也播完一圈。监听所属按钮，覆盖键盘和点击文字触发。 */
@@ -13,7 +14,19 @@ export default function RefreshIcon({
   const [clicked, setClicked] = useState(false)
   useEffect(() => {
     const button = ref.current?.closest('button')
-    const start = () => setClicked(true)
+    const start = () => {
+      if (
+        button?.disabled ||
+        button?.getAttribute('aria-busy') === 'true' ||
+        prefersReducedMotion()
+      )
+        return
+      for (const animation of ref.current?.getAnimations?.() ?? []) {
+        if ('animationName' in animation && animation.animationName === 'spin')
+          animation.currentTime = 0
+      }
+      setClicked(true)
+    }
     button?.addEventListener('click', start)
     return () => button?.removeEventListener('click', start)
   }, [])

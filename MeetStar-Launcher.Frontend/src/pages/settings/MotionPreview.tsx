@@ -16,6 +16,8 @@ import Input from '../../components/ui/Input'
 import IconButton from '../../components/ui/IconButton'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
+import Slider from '../../components/ui/Slider'
+import Select from '../../components/ui/Select'
 import Switch from '../../components/ui/Switch'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import './MotionPreview.css'
@@ -30,6 +32,8 @@ function Samples() {
     item.title.toLowerCase().includes(query.trim().toLowerCase()),
   )
   const next = useRef(4)
+  const [radius, setRadius] = useState(12)
+  const [choice, setChoice] = useState('1')
   const [loading, setLoading] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [hidden, attach] = useForceMountPresence(expanded, 'disclosure')
@@ -105,6 +109,30 @@ function Samples() {
             </ActionLabel>
           </Btn>
         </div>
+        <div className="sample-actions">
+          <Select
+            label={t('settings.motion.list')}
+            value={choice}
+            onChange={setChoice}
+            options={[1, 2, 3, 4].map((id) => ({ value: String(id), label: sample(id).title }))}
+          />
+          <label>
+            {t('settings.window.radius')}
+            <Slider
+              label={t('settings.window.radius')}
+              value={radius}
+              max={32}
+              onPreview={setRadius}
+              onCommit={setRadius}
+            />
+            {radius}px
+          </label>
+          <IconButton
+            icon="folder"
+            label={t(expanded ? 'settings.motion.collapse' : 'settings.motion.expand')}
+            onClick={() => setExpanded(!expanded)}
+          />
+        </div>
         <div
           className="sample-detail"
           ref={attach}
@@ -174,7 +202,12 @@ function Samples() {
             <p>{t('gameOptions.noResults')}</p>
           ) : (
             visible.map(({ id, title }) => (
-              <div key={id} data-layout-key={id} className="sample-row">
+              <div
+                key={id}
+                data-layout-key={id}
+                className="sample-row"
+                style={{ borderRadius: radius }}
+              >
                 <Icon name="device-gamepad-2" size={22} />
                 <strong>{title}</strong>
                 <IconButton

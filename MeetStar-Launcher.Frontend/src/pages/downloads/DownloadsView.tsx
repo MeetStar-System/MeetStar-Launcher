@@ -12,6 +12,7 @@ import { list, pause, resume, cancel, remove, type TaskSnapshot } from '../../ap
 import { useLocale } from '../../i18n/react'
 import Count from '../../components/ui/Count'
 import Btn from '../../components/ui/Btn'
+import SuccessMark from '../../components/ui/SuccessMark'
 import ActionLabel from '../../components/ui/ActionLabel'
 import Icon from '../../components/ui/Icon'
 import IconButton from '../../components/ui/IconButton'
@@ -306,7 +307,8 @@ export default function DownloadsView({ errorMessage }: Props) {
         <>
           {!hasTasks && jobsError === null && downloadError === null && (
             <p ref={revealEmpty} className="task-card task-center-empty">
-              {t('downloads.empty')}
+              <Icon name="download" size={36} />
+              <span>{t('downloads.empty')}</span>
             </p>
           )}
           {(Object.keys(groups) as (keyof typeof groups)[]).map((group) => {
@@ -337,7 +339,10 @@ export default function DownloadsView({ errorMessage }: Props) {
                           )}
                         </div>
                         <span className="task-state" data-state={state}>
-                          <ActionLabel state={state}>{t(`downloads.state.${state}`)}</ActionLabel>
+                          <ActionLabel state={state}>
+                            {state === 'installed' && <SuccessMark />}
+                            {t(`downloads.state.${state}`)}
+                          </ActionLabel>
                         </span>
                       </header>
                       {transfer &&

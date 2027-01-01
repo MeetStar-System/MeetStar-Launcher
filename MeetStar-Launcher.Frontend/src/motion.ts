@@ -258,6 +258,75 @@ export function playButtonRipple(event: React.MouseEvent<HTMLElement>): void {
   pulse.onfinish = pulse.oncancel = () => ring.remove()
 }
 
+/** 记录抽屉触发点。展开和收回使用同一组坐标，反向时交给 CSS 从当前帧接续。 */
+export function anchorDrawer(drawer: HTMLElement | null, trigger: HTMLElement) {
+  if (!drawer || prefersReducedMotion()) return
+  const root = drawer.parentElement
+  if (!root || root.classList.contains('open')) return
+  const bounds = root.getBoundingClientRect()
+  const rect = trigger.getBoundingClientRect()
+  if (!rect.width || !drawer.offsetWidth || !drawer.offsetHeight) return
+  const moving = drawer.getAnimations?.().some((a) => a.playState === 'running')
+  if (!moving) drawer.style.transition = 'none'
+  drawer.style.setProperty(
+    '--drawer-x',
+    rect.left + rect.width / 2 - bounds.right + drawer.offsetWidth / 2 + 'px',
+  )
+  drawer.style.setProperty(
+    '--drawer-y',
+    rect.top + rect.height / 2 - bounds.top - bounds.height / 2 + 'px',
+  )
+  drawer.style.setProperty('--drawer-sx', String(Math.min(1, rect.width / drawer.offsetWidth)))
+  drawer.style.setProperty('--drawer-sy', String(Math.min(1, rect.height / drawer.offsetHeight)))
+  if (!moving) {
+    void drawer.offsetHeight
+    drawer.style.removeProperty('transition')
+  }
+}
+
+/** 侧栏和页内导航共用定位与形变，尺寸观测器重复报告相同位置时不重播。 */
+export function positionIndicator(indicator: HTMLElement, target: HTMLElement, ready: boolean) {
+  const top = target.offsetTop
+  if (ready && indicator.dataset.top !== String(top)) {
+    stretchSidebarPill(
+      indicator,
+      target.getBoundingClientRect().top - indicator.getBoundingClientRect().top,
+    )
+  }
+  indicator.dataset.top = String(top)
+  indicator.style.height = target.offsetHeight + 'px'
+  indicator.style.transform = 'translate3d(0,' + top + 'px,0)'
+}
+
+const pillStretch = new WeakMap<HTMLElement, Animation>()
+
+/** 位置由 CSS 从当前帧接续，形变独立回落，避免让文字跟着缩放。 */
+export function stretchSidebarPill(pill: HTMLElement, distance: number) {
+  const previous = pillStretch.get(pill)
+  const start = previous ? getComputedStyle(pill).scale || 'none' : 'none'
+  previous?.cancel()
+  pillStretch.delete(pill)
+  if (!pill.animate || !distance || prefersReducedMotion()) return
+  const stretch = Math.min(0.22, Math.abs(distance) / 900)
+  const animation = pill.animate(
+    [
+      { scale: start },
+      { scale: '1 ' + (1 + stretch), offset: 0.45 },
+      { scale: '1 ' + (1 - stretch * 0.22), offset: 0.8 },
+      { scale: 'none' },
+    ],
+    {
+      id: 'sidebar-stretch',
+      duration: durations().enter + durations().press,
+      easing: getComputedStyle(pill).getPropertyValue('--ease').trim() || EASE_FALLBACK['--ease'],
+    },
+  )
+  pillStretch.set(pill, animation)
+  animation.onfinish = () => {
+    if (pillStretch.get(pill) === animation) pillStretch.delete(pill)
+  }
+}
+
 // 侧栏按钮的选中状态由导航维护，图标反馈独立于页面是否变化。
 const sidebarActions = new WeakMap<HTMLElement, Animation>()
 
@@ -690,7 +759,7 @@ function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, don
     button.width && button.height && card.width && card.height && !prefersReducedMotion()
 
   function draw() {
-    if (!opening && el.classList.contains('recent-popup'))
+    if (el.classList.contains('recent-popup'))
       el.style.setProperty('--morph-progress', String(progress.value))
     const remaining = 1 - progress.value
     const sx = 1 + (button.width / card.width - 1) * remaining
@@ -733,7 +802,7 @@ function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, don
 export function playEnter(
   el: HTMLElement,
   variant: EnterVariant | 'materialSheet' | DialogMorph | HorizontalMotion | 'disclosure' = 'rise',
-  options: { delay?: number; offsetY?: number; direction?: number } = {},
+  options: { delay?: number; offsetY?: number; direction?: number; resume?: boolean } = {},
 ): gsap.core.Tween {
   if (variant === 'materialSheet') return expandMaterialSheet(el)
   if (typeof variant === 'object') return morphDialog(el, variant.origin, true)
@@ -760,12 +829,14 @@ export function playEnter(
       overwrite: 'auto',
     })
   }
+  const stopLayers = variant === 'menu' ? revealLayers(el, '[role^="menuitem"]', 5) : undefined
   const preset = enterPreset(variant, durations())
   const from = options.offsetY === undefined ? preset.from : { ...preset.from, y: options.offsetY }
   if (typeof from.x === 'number') from.x *= options.direction ?? 1
-  gsap.set(el, { ...from })
+  if (!options.resume) gsap.set(el, { ...from })
   return gsap.to(el, {
     ...settleVars(from),
+    onInterrupt: stopLayers,
     duration: seconds(preset.duration),
     delay: seconds(options.delay ?? 0),
     ease: preset.ease,
@@ -879,11 +950,43 @@ export function playExit(
   })
 }
 
-/** 空态节点挂载时淡入。筛选文字变化时保留同一节点，避免重复触发。 */
+// 子层仅控制独立位移和透明度，父层保留自己的展开方向及缩放。
+function revealLayers(root: HTMLElement, selector: string, limit: number) {
+  if (prefersReducedMotion()) return
+  const timing = durations()
+  const easing =
+    getComputedStyle(root).getPropertyValue('--ease-out').trim() || EASE_FALLBACK['--ease-out']
+  const items = Array.from(root.querySelectorAll<HTMLElement>(selector))
+  const animations: Animation[] = []
+  const reverse = root.dataset.side === 'top'
+  if (reverse) items.reverse()
+  items.slice(0, 12).forEach((item, index) => {
+    if (!item.animate) return
+    const animation = item.animate(
+      [
+        { opacity: 0, translate: reverse ? '0 -5px' : '0 5px' },
+        { opacity: 1, translate: '0 0' },
+      ],
+      {
+        id: 'layer-enter',
+        duration: timing.base,
+        delay: timing.stagger * Math.min(index, limit),
+        fill: 'backwards',
+        easing,
+      },
+    )
+    animations.push(animation)
+  })
+  return () => animations.forEach((animation) => animation.cancel())
+}
+
+/** 空态按图形、说明、操作依次显现，纯文本只执行一次入场。 */
 export function revealEmpty(element: HTMLElement | null): (() => void) | undefined {
   if (!element || prefersReducedMotion()) return
+  const layers = revealLayers(element, ':scope > *', 3)
   const tween = playEnter(element, 'rise')
   return () => {
+    layers?.()
     tween.kill()
   }
 }
@@ -922,6 +1025,7 @@ export function useForceMountPresence(
 ): [hidden: boolean, elementRef: React.RefCallback<HTMLDivElement>] {
   const [hidden, setHidden] = useState(!visible)
   const [prevVisible, setPrevVisible] = useState(visible)
+  const exiting = useRef<HTMLDivElement | null>(null)
   const elementRef = useRef<HTMLDivElement | null>(null)
 
   if (prevVisible !== visible) {
@@ -935,7 +1039,8 @@ export function useForceMountPresence(
       elementRef.current = el
       if (!el || !visible) return
       const origin = originRef?.current
-      const tween = playEnter(el, origin ? { origin } : enter)
+      const tween = playEnter(el, origin ? { origin } : enter, { resume: exiting.current === el })
+      exiting.current = null
       return () => {
         tween.kill()
         elementRef.current = null
@@ -960,7 +1065,11 @@ export function useForceMountPresence(
     const duration = durations()
     const wait = prefersReducedMotion() ? 0 : duration.fast
     const tween = el ? playExit(el, enter === 'scrim' ? 'fade' : enter) : null
-    const timer = window.setTimeout(() => setHidden(true), wait)
+    exiting.current = el
+    const timer = window.setTimeout(() => {
+      exiting.current = null
+      setHidden(true)
+    }, wait)
     return () => {
       tween?.kill()
       window.clearTimeout(timer)
@@ -1747,6 +1856,8 @@ export function useSkeletonPulse<E extends HTMLElement>(
         })
         panel.append(copy)
         playExit(copy, 'fade', { onDone: () => copy.remove() })
+        let order = 0
+        const step = durations().stagger
         for (const element of next.slice(0, 12)) {
           if (element.offsetTop > offsetTop + innerHeight) break
           if (
@@ -1754,7 +1865,7 @@ export function useSkeletonPulse<E extends HTMLElement>(
             !element.matches('[data-layout-key]') &&
             !gsap.isTweening(element)
           )
-            playEnter(element, 'item')
+            playEnter(element, 'item', { delay: Math.min(order++, 4) * step })
         }
       })
     }
@@ -2729,7 +2840,7 @@ export function useSliderMotion(percent: number) {
     const el = track.current
     return () => {
       if (frame.current !== null) cancelAnimationFrame(frame.current)
-      if (el) gsap.killTweensOf(el, '--grip')
+      if (el) gsap.killTweensOf(el, '--grip,--squash')
     }
   }, [])
 
@@ -2759,8 +2870,15 @@ export function useSliderMotion(percent: number) {
   }
 
   function grip(pressed: boolean): void {
-    if (!track.current || prefersReducedMotion()) return
+    if (!track.current) return
+    if (prefersReducedMotion()) {
+      gsap.killTweensOf(track.current, '--grip,--squash')
+      track.current.style.removeProperty('--grip')
+      track.current.style.removeProperty('--squash')
+      return
+    }
     gsap.to(track.current, {
+      '--squash': pressed ? 0.94 : 1,
       '--grip': pressed ? 1.22 : 1,
       overwrite: 'auto',
       ease: sliderSpring,

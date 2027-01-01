@@ -28,7 +28,7 @@ interface TitleBarProps {
   accountInitial: string
   accountActive: boolean
   theme: 'light' | 'dark'
-  onAccount: () => void
+  onAccount: (origin: HTMLButtonElement) => void
   onToggleTheme: (origin: HTMLButtonElement) => void
 }
 
@@ -138,7 +138,7 @@ export default function TitleBar({
             aria-label={accountTip}
             aria-expanded={accountActive}
             aria-controls="account-drawer"
-            onClick={onAccount}
+            onClick={(event) => onAccount(event.currentTarget)}
           >
             <Avatar
               email={accountEmail}

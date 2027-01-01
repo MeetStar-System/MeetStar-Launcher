@@ -12,6 +12,7 @@ import * as api from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
+  prefersReducedMotion: () => true,
   playButtonRipple: vi.fn(),
   revealEmpty: () => undefined,
   playEnter: () => ({ kill: () => {} }),

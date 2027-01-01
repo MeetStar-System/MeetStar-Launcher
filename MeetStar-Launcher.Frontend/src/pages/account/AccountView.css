@@ -587,18 +587,18 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion-off]) .drawer-root > .drawer {
-    transform-origin: right var(--drawer-origin, var(--h-titlebar));
-    scale: 0.96 0.91;
+    transform-origin: center;
+    transform: translate(var(--drawer-x, calc(100% + 48px)), var(--drawer-y, 0px))
+      scale(var(--drawer-sx, 0.96), var(--drawer-sy, 0.91));
     opacity: 0;
     transition:
       transform var(--dur-enter) var(--ease-swift),
-      opacity var(--dur-base) var(--ease),
-      scale var(--dur-enter) var(--ease-swift);
+      opacity var(--dur-base) var(--ease);
   }
   :root:not([data-motion-off]) .drawer-root.open > .drawer {
-    scale: 1;
+    transform: none;
     opacity: 1;
-    transition-duration: var(--dur-layout), var(--dur-base), var(--dur-layout);
+    transition-duration: var(--dur-layout), var(--dur-base);
     transition-timing-function: var(--ease-out);
   }
 }

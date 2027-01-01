@@ -2,6 +2,12 @@ import { Icon as IconifyIcon } from '@iconify/react'
 
 // 独立路径供按钮局部反馈使用。其余图标沿用离线图标集。
 const parts = {
+  folder: (
+    <>
+      <path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9" />
+      <path data-piece="flap" d="M3 10h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </>
+  ),
   trash: (
     <>
       <path d="M5.5 7.5 7 20q.1 1 1.5 1h7q1.4 0 1.5-1l1.5-12.5M10 11v6m4-6v6" />
