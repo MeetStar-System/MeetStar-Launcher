@@ -67,3 +67,65 @@
 .sample-row strong {
   overflow-wrap: anywhere;
 }
+
+.motion-bench {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) minmax(260px, 1fr);
+  align-items: center;
+  gap: var(--sp-4);
+  margin-block: var(--sp-4);
+}
+.motion-stage {
+  background: var(--face-sunken);
+  min-height: 146px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-card);
+  overflow: clip;
+}
+.motion-stage > div {
+  background: var(--raised);
+  border-radius: var(--r-control);
+  box-shadow: var(--shadow-card);
+  padding: var(--sp-3);
+}
+.motion-stage > div:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.motion-stage .probe-dialog:not([hidden]) {
+  flex-direction: column;
+  width: 65%;
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-pop);
+}
+.probe-menu {
+  transform-origin: top left;
+  min-width: 48%;
+}
+.probe-menu span {
+  display: block;
+  padding: var(--sp-1);
+}
+.motion-readout {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.motion-readout svg {
+  width: 88px;
+  flex: none;
+}
+.motion-readout code {
+  display: block;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-meta);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 660px) {
+  .motion-bench {
+    grid-template-columns: 1fr;
+  }
+}

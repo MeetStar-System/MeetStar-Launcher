@@ -170,6 +170,14 @@
   width: 100%;
   margin: 0;
 }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .workshop-tags span:not(.item-exit) {
+    transition: scale var(--dur-enter) var(--ease-spring);
+    @starting-style {
+      scale: 0.94;
+    }
+  }
+}
 .workshop-tags span {
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--r-emblem);

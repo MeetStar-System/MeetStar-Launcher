@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
-import { positionIndicator } from '../../motion'
+import { prefersReducedMotion, positionIndicator } from '../../motion'
 
 /** 页内分区导航。标签换行或窗口缩放后重新对齐选中指示条。 */
 export default function SectionNav({
@@ -22,6 +22,16 @@ export default function SectionNav({
 
     const update = () => positionIndicator(indicator, activeButton, !!indicator.dataset.ready)
     update()
+    if (nav.scrollHeight > nav.clientHeight) {
+      const top = activeButton.offsetTop
+      const bottom = top + activeButton.offsetHeight
+      if (top < nav.scrollTop || bottom > nav.scrollTop + nav.clientHeight) {
+        nav.scrollTo?.({
+          top: top < nav.scrollTop ? top : bottom - nav.clientHeight,
+          behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+        })
+      }
+    }
     if (!indicator.dataset.ready) {
       // 首次显示时先定位，之后的分区切换才播放过渡。
       void indicator.offsetHeight

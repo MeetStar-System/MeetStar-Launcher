@@ -35,12 +35,36 @@
   pointer-events: none;
 }
 
+/* 用目标数字占位，计数补间经过位数边界时不再挤动相邻页签。 */
+.segment-count::before {
+  content: attr(data-size);
+  visibility: hidden;
+}
+.segment-count > span {
+  position: absolute;
+}
 .segment-count {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  white-space: nowrap;
+  transition: color var(--dur-base) var(--ease);
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .segmented[data-variant='tabs'] button > svg {
+    transition:
+      scale var(--dur-enter) var(--ease-spring),
+      translate var(--dur-enter) var(--ease-out);
+  }
+  :root:not([data-motion-off]) .segmented[data-variant='tabs'] button[aria-checked='true'] > svg {
+    translate: 0 -1px;
+    scale: 1.08;
+  }
+}
 @container (max-width: 600px) {
   .segmented[data-variant='tabs'] button {
     gap: var(--sp-1);

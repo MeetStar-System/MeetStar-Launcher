@@ -261,6 +261,28 @@
   transition: opacity var(--dur-fast) var(--ease) calc(var(--dur-base) * 0.8);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .sidebar:not(.dragging) {
+    .row-body {
+      transition:
+        opacity var(--dur-fast) var(--ease) var(--dur-press),
+        translate var(--dur-base) var(--ease-out) var(--dur-press);
+    }
+    &.collapsed .row-body {
+      translate: -6px 0;
+      transition:
+        opacity var(--dur-press) var(--ease),
+        translate var(--dur-fast) var(--ease);
+    }
+    .row-emblem {
+      transition: translate var(--dur-base) var(--ease-swift);
+    }
+    &:not(.collapsed) .row-emblem {
+      translate: 2px 0;
+    }
+  }
+}
+
 .collapsed .row-body {
   opacity: 0;
   transition: opacity var(--dur-press) var(--ease);

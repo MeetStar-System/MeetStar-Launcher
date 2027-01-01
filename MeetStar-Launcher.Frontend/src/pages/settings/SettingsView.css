@@ -440,6 +440,24 @@ html[data-material='frosted'] .settings {
     box-shadow var(--dur-fast) var(--ease);
 }
 
+.accent-swatch > svg {
+  opacity: 0;
+}
+.accent-swatch.active > svg {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .accent-swatch > svg {
+    transition:
+      scale var(--dur-enter) var(--ease-spring),
+      rotate var(--dur-enter) var(--ease-out),
+      opacity var(--dur-fast) var(--ease);
+  }
+  :root:not([data-motion-off]) .accent-swatch:not(.active) > svg {
+    scale: 0.55;
+    rotate: -24deg;
+  }
+}
 .accent-swatch:hover {
   transform: scale(1.08);
 }

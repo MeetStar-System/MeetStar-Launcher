@@ -63,9 +63,10 @@ export default function RecentCard({
   }, [])
   useLayoutEffect(() => {
     if (!open || !root.current) return
-    root.current
-      .querySelector<HTMLElement>('.recent-row[aria-pressed="true"]')
-      ?.scrollIntoView?.({ block: 'nearest' })
+    root.current.querySelector<HTMLElement>('.recent-row[aria-pressed="true"]')?.scrollIntoView?.({
+      block: 'nearest',
+      behavior: prefersReducedMotion() ? 'instant' : 'smooth',
+    })
     const tweens = playStaggerEnter(root.current, '.recent-list button', 'soft-reveal', 5)
     function outside(e: Event) {
       if (!root.current?.contains(e.target as Node)) setOpen(false)

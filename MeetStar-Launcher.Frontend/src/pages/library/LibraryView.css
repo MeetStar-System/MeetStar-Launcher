@@ -117,6 +117,11 @@
   .home-game .home-mark {
     view-transition-name: collection-cover;
   }
+  .col-card[data-selected-cover] .col-name,
+  .home-game .home-game-heading {
+    view-transition-name: collection-title;
+  }
+  &::view-transition-group(collection-title),
   &::view-transition-group(collection-cover) {
     animation-duration: var(--dur-layout);
     animation-timing-function: var(--ease-swift);
@@ -124,6 +129,8 @@
   &::view-transition-group(root) {
     animation-duration: var(--dur-enter);
   }
+  &::view-transition-new(collection-title),
+  &::view-transition-old(collection-title),
   &::view-transition-new(collection-cover),
   &::view-transition-old(collection-cover) {
     object-fit: contain;

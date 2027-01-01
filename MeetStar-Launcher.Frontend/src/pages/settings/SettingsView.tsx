@@ -7,7 +7,7 @@ import Slider from '../../components/ui/Slider'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import {
-  motionSpeed,
+  savedMotionSpeed,
   motionSpeeds,
   setMotionSpeed,
   playFadeIn,
@@ -452,7 +452,7 @@ function ComponentPreviews() {
 
 export default function SettingsView(props: SettingsViewProps) {
   const { t, locale } = useLocale()
-  const [speed, updateSpeed] = useState(motionSpeed)
+  const [speed, updateSpeed] = useState(savedMotionSpeed)
   const speedLabel = speed === '0' ? t('settings.motion.off') : speed + '×'
   const { section, onSelectSection, scrollRef } = props
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -693,7 +693,7 @@ export default function SettingsView(props: SettingsViewProps) {
                           )}
                           onClick={() => props.onUpdateAccent(preset.choice)}
                         >
-                          {currentAccent === preset.choice && <Icon name="check" size={14} />}
+                          <Icon name="check" size={14} />
                         </button>
                       ))}
 
@@ -956,7 +956,7 @@ export default function SettingsView(props: SettingsViewProps) {
                         try {
                           setMotionSpeed(motionSpeeds[index])
                         } catch {
-                          updateSpeed(motionSpeed())
+                          updateSpeed(savedMotionSpeed())
                           notify(t('error.actionFailed'), { dismissible: true })
                         }
                       }}

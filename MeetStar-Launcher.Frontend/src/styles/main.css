@@ -2139,6 +2139,42 @@ html[data-material='acrylic']
   display: grid;
   gap: var(--sp-3);
 }
+.preferences-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: 1200px;
+  margin: 0 auto var(--sp-5);
+}
+.preferences-loading .page-title {
+  margin: 0;
+}
+.preferences-loading button {
+  visibility: hidden;
+}
+.game-management .settings-head {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+}
+.game-management .settings-head > svg,
+.game-settings-page .preferences-heading > svg {
+  flex: none;
+  color: var(--accent-text);
+}
+:root:active-view-transition-type(game-management)
+  :is(.game-management-btn, .game-management .settings-head)
+  > .gamepad-icon,
+:root:active-view-transition-type(game-options)
+  :is(.game-settings-btn, .game-settings-page .preferences-heading)
+  > svg[data-icon='settings'] {
+  view-transition-name: game-action-symbol;
+}
+:root:active-view-transition-type(game-page)::view-transition-group(game-action-symbol) {
+  animation-duration: calc(var(--dur-fast) + var(--dur-layout));
+  animation-timing-function: var(--ease-swift);
+  z-index: 1;
+}
 .game-management .settings-head .page-title {
   overflow: hidden;
   white-space: nowrap;

@@ -812,6 +812,13 @@ export default {
   },
   settings: {
     motion: {
+      inspect: '单项回放',
+      card: '卡片',
+      panel: '弹窗',
+      menu: '菜单',
+      enter: '入场',
+      exit: '退场',
+      repeat: '模拟连点',
       preview: '动效预览',
       replay: '重新播放',
       list: '卡片排列',

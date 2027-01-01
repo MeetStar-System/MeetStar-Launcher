@@ -24,6 +24,8 @@ import {
   useGameActions,
   useTaglineChars,
   useTitleChars,
+  showFloatingLayer,
+  trackScrollEdges,
   useForceMountPresence,
   useViewPresence,
 } from './motion'
@@ -73,6 +75,47 @@ describe('动效运行时冒烟', () => {
     root = null
     host = null
     gsap.globalTimeline.clear()
+  })
+
+  it('菜单卸载后只保留不可交互副本，重开时清掉旧副本', async () => {
+    const menu = document.createElement('div')
+    menu.className = 'menu'
+    menu.innerHTML = '<button id="test-choice" role="menuitem" tabindex="0">测试</button>'
+    menu.getBoundingClientRect = () => new DOMRect(45, 20, 180, 80)
+    document.body.append(menu)
+    const close = showFloatingLayer(menu, 'menu')
+    gsap.getTweensOf(menu).forEach((tween) => tween.progress(1))
+    close()
+    menu.remove()
+    await Promise.resolve()
+    const copy = document.querySelector<HTMLElement>('.floating-exit')!
+    expect(copy.inert).toBe(true)
+    expect(copy.querySelector('[id],[tabindex],[role]')).toBeNull()
+    document.body.append(menu)
+    const cleanup = showFloatingLayer(menu, 'menu')
+    expect(copy.isConnected).toBe(false)
+    menu.remove()
+    cleanup()
+  })
+
+  it('滚动到边缘后只提示另一侧，卸载后清除标记', () => {
+    const root = document.createElement('div')
+    const list = document.createElement('div')
+    list.className = 'recent-list'
+    Object.defineProperties(list, { scrollHeight: { value: 500 }, clientHeight: { value: 200 } })
+    root.append(list)
+    const stop = trackScrollEdges(root)
+    for (const [top, edges] of [
+      [0, 'bottom'],
+      [50, 'both'],
+      [300, 'top'],
+    ] as const) {
+      list.scrollTop = top
+      list.dispatchEvent(new Event('scroll'))
+      expect(list.dataset.scrollEdges).toBe(edges)
+    }
+    stop()
+    expect(list.dataset.scrollEdges).toBeUndefined()
   })
 
   it('启动失败后同一按钮可重试，忙碌和运行中优先于失败', () => {

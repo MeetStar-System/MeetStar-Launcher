@@ -1,7 +1,16 @@
-import { useLayoutMotion } from '../../motion'
+import { useLabelWidth, useLayoutMotion } from '../../motion'
 import Count from './Count'
 import Icon from './Icon'
 import './Segmented.css'
+
+function SegmentCount({ value }: { value: number }) {
+  const width = useLabelWidth(String(value))
+  return (
+    <span className="segment-count" data-size={value} ref={width}>
+      <Count value={value} />
+    </span>
+  )
+}
 
 interface SegmentedOption<T extends string> {
   value: T
@@ -89,7 +98,7 @@ export default function Segmented<T extends string>({
           )}
           {option.icon && <Icon name={option.icon} size={18} />}
           {option.label}
-          {option.count !== undefined && <Count className="segment-count" value={option.count} />}
+          {option.count !== undefined && <SegmentCount value={option.count} />}
         </button>
       ))}
     </div>

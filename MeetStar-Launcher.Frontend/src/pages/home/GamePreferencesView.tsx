@@ -117,6 +117,7 @@ export default function GamePreferencesView({
         >
           <Icon name="chevron-right" size={17} className="preferences-back-icon" />
         </Btn>
+        <Icon name="settings" size={22} />
         <h1 className="page-title" id="preferences-title">
           {t('home.preferences')}
         </h1>

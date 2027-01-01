@@ -25,18 +25,77 @@ function durationMs(raw: string, fallback: number): number {
 }
 
 /** 启动器界面动画倍速，0 跳过动画。 */
-export const motionSpeeds = ['0', '0.5', '1', '1.5', '2'] as const
+/** 开发预览额外提供四分之一速，不改变用户设置的滑块档位。 */
+export const previewSpeeds = ['0', '0.25', '0.5', '1', '1.5', '2'] as const
+/** 设置页可保存的速度。 */
+export const motionSpeeds = previewSpeeds.filter((value) => value !== '0.25')
 type MotionSpeed = (typeof motionSpeeds)[number]
 const speedKey = 'msl.motion-speed'
-let speed: MotionSpeed = '1'
+let speed: (typeof previewSpeeds)[number] = '1'
+
+/** 按实际入场预设和退场令牌读取开发预览参数。 */
+export function inspectMotion(variant: 'pop' | 'dialog' | 'menu', leaving: boolean) {
+  const timing = durations()
+  const preset = enterPreset(variant, timing)
+  const token = leaving || variant === 'pop' ? '--ease' : '--ease-swift'
+  const curve =
+    getComputedStyle(document.documentElement).getPropertyValue(token).trim() ||
+    EASE_FALLBACK[token]
+  return {
+    duration: prefersReducedMotion() ? 0 : leaving ? timing.fast : preset.duration,
+    curve,
+    path: cubicBezierToPath(curve),
+  }
+}
+
+/** 设置页只显示可保存的档位。 */
+export function savedMotionSpeed(): MotionSpeed {
+  return speed === '0.25' ? '1' : speed
+}
+
+/** 滚动时标出仍有内容的边缘，离开滚动状态后移除提示。 */
+export function trackScrollEdges(root: HTMLElement) {
+  const active = new Map<HTMLElement, number>()
+  function reset(target: HTMLElement) {
+    delete target.dataset.scrollEdges
+    window.clearTimeout(active.get(target))
+    active.delete(target)
+  }
+  function scroll(event: Event) {
+    const target = event.target
+    if (
+      !(target instanceof HTMLElement) ||
+      !target.matches('.settings-content,.sb-nav,.recent-list,.ui-select-options,.main')
+    )
+      return
+    if (prefersReducedMotion()) {
+      reset(target)
+      return
+    }
+    const start = target.scrollTop > 1
+    const end = target.scrollTop + target.clientHeight < target.scrollHeight - 1
+    const next = start ? (end ? 'both' : 'top') : end ? 'bottom' : ''
+    if (target.dataset.scrollEdges !== next) target.dataset.scrollEdges = next
+    window.clearTimeout(active.get(target))
+    active.set(
+      target,
+      window.setTimeout(() => reset(target), durations().drawer),
+    )
+  }
+  root.addEventListener('scroll', scroll, { capture: true, passive: true })
+  return () => {
+    root.removeEventListener('scroll', scroll, true)
+    active.forEach((_, element) => reset(element))
+  }
+}
 
 /** 读取当前倍速，供设置页和固定时长的补间使用。 */
-export function motionSpeed(): MotionSpeed {
+export function motionSpeed(): (typeof previewSpeeds)[number] {
   return speed
 }
 
 /** 仅切换当前页面的倍速，开发预览不写入用户偏好。 */
-export function previewMotionSpeed(next: MotionSpeed): void {
+export function previewMotionSpeed(next: (typeof previewSpeeds)[number]): void {
   const root = document.documentElement
   const tokens = [
     '--stagger',
@@ -671,6 +730,81 @@ export function easeOf(token: string): string {
   return name
 }
 
+const floatingExits = new Map<string, { node: HTMLElement; tween: gsap.core.Tween }>()
+
+/** Radix 立即卸载交互层，退场只保留无焦点、无业务标识的画面。 */
+export function showFloatingLayer(element: HTMLDivElement, kind: 'menu' | 'tooltip') {
+  const previous = floatingExits.get(kind)
+  previous?.tween.kill()
+  previous?.node.remove()
+  floatingExits.delete(kind)
+  const enter = playEnter(element, kind)
+  return () => {
+    enter.kill()
+    if (!element.isConnected || prefersReducedMotion()) return
+    const rect = element.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    // 副本不参与 Radix 的焦点管理、键盘导航和后续布局测量。
+    const copy = element.cloneNode(true) as HTMLDivElement
+    const style = getComputedStyle(element)
+    copy.inert = true
+    copy.setAttribute('aria-hidden', 'true')
+    for (const node of [copy, ...copy.querySelectorAll('*')]) {
+      for (const attribute of [
+        'id',
+        'role',
+        'tabindex',
+        'aria-controls',
+        'aria-labelledby',
+        'aria-describedby',
+        'data-layout-key',
+      ])
+        node.removeAttribute(attribute)
+    }
+    copy.classList.add('floating-exit')
+    Object.assign(copy.style, {
+      position: 'fixed',
+      left: rect.left + 'px',
+      top: rect.top + 'px',
+      width: rect.width + 'px',
+      height: rect.height + 'px',
+      maxHeight: 'none',
+      minWidth: '0',
+      maxWidth: 'none',
+      margin: '0',
+      transform: 'none',
+      transformOrigin: style.transformOrigin,
+      pointerEvents: 'none',
+      opacity: style.opacity,
+      zIndex: style.zIndex,
+    })
+    const scroll = element.scrollTop
+    const optionScroll = element.querySelector('.ui-select-options')?.scrollTop
+    queueMicrotask(() => {
+      if (
+        element.isConnected ||
+        floatingExits.has(kind) ||
+        prefersReducedMotion() ||
+        document.querySelector(
+          kind === 'menu' ? '.menu[role="menu"]' : '.tooltip:not(.floating-exit)',
+        )
+      )
+        return
+      document.body.append(copy)
+      copy.scrollTop = scroll
+      const options = copy.querySelector('.ui-select-options')
+      if (options && optionScroll) options.scrollTop = optionScroll
+      const tween = playExit(copy, kind === 'tooltip' ? 'fade' : 'menu', {
+        onDone: () => {
+          copy.remove()
+          floatingExits.delete(kind)
+        },
+      })
+      floatingExits.set(kind, { node: copy, tween })
+    })
+  }
+}
+
 /** 入场变体的时长与缓动由 tokens.css 提供。 */
 type EnterVariant =
   | 'rise'
@@ -1014,7 +1148,7 @@ export function playExit(
     rise: { opacity: 0, y: 10 },
     pop: { opacity: 0, y: 12 },
     dialog: { opacity: 0, scale: 0.98, y: 2 },
-    menu: { opacity: 0, y: 4 },
+    menu: { opacity: 0, scaleX: 0.94, scaleY: 0.76 },
   }[variant]
   return gsap.to(el, {
     ...to,
@@ -1095,7 +1229,7 @@ export function useEnter<E extends HTMLElement>(
  */
 export function useForceMountPresence(
   visible: boolean,
-  enter: 'dialog' | 'pop' | 'scrim' | 'drawer' | 'disclosure',
+  enter: 'dialog' | 'pop' | 'scrim' | 'drawer' | 'disclosure' | 'menu',
   originRef?: React.RefObject<HTMLElement | null>,
 ): [hidden: boolean, elementRef: React.RefCallback<HTMLDivElement>] {
   const [hidden, setHidden] = useState(!visible)
@@ -2198,9 +2332,26 @@ export function useGameTabMotion(index: number | null): React.RefObject<HTMLDivE
   return ref
 }
 
+// 首次打开时标题图可能晚于 React 提交。只等一小段时间，慢资源继续显示原占位。
+function waitForHeading(parent: Element | null, selector: string) {
+  if (!parent || parent.querySelector(selector)) return
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      observer.disconnect()
+      window.clearTimeout(timeout)
+      resolve()
+    }
+    const observer = new MutationObserver(() => {
+      if (parent.querySelector(selector)) finish()
+    })
+    const timeout = window.setTimeout(finish, Math.min(50, durations().fast))
+    observer.observe(parent, { childList: true, subtree: true })
+  })
+}
+
 /** 从当前侧栏边缘揭开游戏子页。 */
-export function enterGamePage(update: () => void): void {
-  transitionGamePage(update, false)
+export function enterGamePage(update: () => void, settings = false): void {
+  transitionGamePage(update, false, settings)
 }
 
 /** 返回游戏首页时，从右侧收回到当前侧栏。 */
@@ -2208,7 +2359,7 @@ export function exitGamePage(update: () => void): void {
   transitionGamePage(update, true)
 }
 
-function transitionGamePage(update: () => void, closing: boolean): void {
+function transitionGamePage(update: () => void, closing: boolean, settings = false): void {
   if (!document.startViewTransition || prefersReducedMotion()) {
     update()
     return
@@ -2222,7 +2373,12 @@ function transitionGamePage(update: () => void, closing: boolean): void {
   }
 
   const transition = document.startViewTransition({
-    types: ['game-page'],
+    types: [
+      'game-page',
+      (closing ? frame?.querySelector('.game-settings-page') : settings)
+        ? 'game-options'
+        : 'game-management',
+    ],
     update: () => flushSync(update),
   })
   void transition.ready.then(
@@ -2524,7 +2680,13 @@ export function useViewPresence<T extends string | object>(
   const stageRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const stage = stageRef.current
-    if (stage) return attachCardLight(stage)
+    if (!stage) return
+    const stopLight = attachCardLight(stage)
+    const stopScroll = trackScrollEdges(document.body)
+    return () => {
+      stopLight()
+      stopScroll()
+    }
   }, [])
   const isTransitioning = useRef(false)
   const previousDisplayed = useRef(displayed)
@@ -2589,6 +2751,7 @@ export function useViewPresence<T extends string | object>(
           if (cancelled) return
           isTransitioning.current = false
           flushSync(() => setDisplayed(target))
+          if (hasCustomEntrance?.(target)) return waitForHeading(el, '.home-game-heading')
         },
       })
       return () => {

@@ -70,6 +70,8 @@ export default function Icon({
   }
   return (
     <IconifyIcon
+      // 齿轮来自本地集合，首帧就需要 SVG 参与游戏设置页的共享快照。
+      ssr={key === 'settings'}
       icon={icon}
       data-icon={key}
       width={size}

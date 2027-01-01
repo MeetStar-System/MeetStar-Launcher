@@ -1,3 +1,4 @@
+import GamepadIcon from './components/GamepadIcon'
 import GameSectionIcon from './pages/home/GameSectionIcon'
 import SectionNav from './components/ui/SectionNav'
 import PlayHistory, { playTime } from './pages/home/PlayHistory'
@@ -1457,7 +1458,7 @@ function LauncherApp({
       enterGamePage(() => {
         setGamePage(page)
         setPreferencesName(selected.name)
-      })
+      }, page === 'settings')
   }
   const resumeSave = canQueryResume && resume && resume.game === resumeGame ? resume.save : null
   const resumeButton = resumeGame && resumeSave && (
@@ -1937,6 +1938,7 @@ function LauncherApp({
               >
                 {gamePage !== 'settings' && (
                   <header className="settings-head">
+                    <GamepadIcon size={24} />
                     <h1 className="page-title" title={preferencesName}>
                       {preferencesName}
                     </h1>
@@ -1980,7 +1982,23 @@ function LauncherApp({
                     className={gamePage === 'settings' ? undefined : 'game-panel'}
                   >
                     <Suspense
-                      fallback={<SkeletonGroup shapes={STARTUP_SHAPES.settings} aria-busy="true" />}
+                      fallback={
+                        <>
+                          {gamePage === 'settings' && (
+                            <div
+                              className="preferences-heading preferences-loading"
+                              aria-hidden="true"
+                            >
+                              <Btn variant="ghost" disabled>
+                                <Icon name="chevron-right" size={17} />
+                              </Btn>
+                              <Icon name="settings" size={22} />
+                              <h1 className="page-title">{t('home.preferences')}</h1>
+                            </div>
+                          )}
+                          <SkeletonGroup shapes={STARTUP_SHAPES.settings} aria-busy="true" />
+                        </>
+                      }
                     >
                       {gamePage === 'info' ? (
                         <PlayHistory

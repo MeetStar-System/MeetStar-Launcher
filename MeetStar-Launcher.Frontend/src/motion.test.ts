@@ -50,6 +50,8 @@ import {
   easeOf,
   playCountUp,
   motionSpeed,
+  previewMotionSpeed,
+  inspectMotion,
   durations,
   setMotionSpeed,
   restoreMotionSpeed,
@@ -78,6 +80,9 @@ describe('动效时长单位', () => {
       setMotionSpeed('2')
       expect(durations().enter).toBe(105)
       expect(document.documentElement.style.getPropertyValue('--dur-settings-icon')).toBe('450ms')
+      previewMotionSpeed('0.25')
+      expect(inspectMotion('dialog', false).duration).toBe(840)
+      expect(localStorage.getItem('msl.motion-speed')).toBe('2')
       setMotionSpeed('0.5')
       expect(durations().enter).toBe(420)
       setMotionSpeed('0')
@@ -318,7 +323,7 @@ describe('分层与反向反馈', () => {
       playEnter(panel, 'menu')
       expect(delays).toHaveLength(16)
     } finally {
-      setMotionSpeed(speed)
+      previewMotionSpeed(speed)
     }
   })
 })

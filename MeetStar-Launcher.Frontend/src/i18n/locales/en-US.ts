@@ -841,6 +841,13 @@ export default {
   },
   settings: {
     motion: {
+      inspect: 'Component playback',
+      card: 'Card',
+      panel: 'Dialog',
+      menu: 'Menu',
+      enter: 'Enter',
+      exit: 'Exit',
+      repeat: 'Simulate rapid clicks',
       preview: 'Motion preview',
       replay: 'Replay',
       list: 'Card layout',

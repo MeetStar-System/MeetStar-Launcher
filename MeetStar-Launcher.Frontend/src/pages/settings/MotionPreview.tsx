@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LocaleProvider, useLocale } from '../../i18n/react'
 import {
   playDeleteMark,
+  inspectMotion,
   motionSpeed,
-  motionSpeeds,
+  previewSpeeds,
   previewMotionSpeed,
   useForceMountPresence,
   useGameTabMotion,
@@ -265,6 +266,117 @@ function Samples() {
   )
 }
 
+function MotionInspector() {
+  const { t } = useLocale()
+  const [kind, select] = useState<'pop' | 'dialog' | 'menu'>('pop')
+  const [visible, show] = useState(true)
+  const [revision, replay] = useState(0)
+  const [hidden, attach] = useForceMountPresence(visible, kind)
+  const timers = useRef<number[]>([])
+  function stop() {
+    timers.current.forEach((timer) => window.clearTimeout(timer))
+    timers.current = []
+  }
+  useEffect(() => stop, [])
+  const info = inspectMotion(kind, !visible)
+  const options = (
+    [
+      ['pop', 'card'],
+      ['dialog', 'panel'],
+      ['menu', 'menu'],
+    ] as const
+  ).map(([value, key]) => ({ value, label: t('settings.motion.' + key) }))
+  function play(mode: 'enter' | 'exit' | 'repeat') {
+    stop()
+    if (mode === 'repeat') {
+      const delay = Math.max(30, Math.round(inspectMotion(kind, true).duration * 0.6))
+      if (!info.duration) {
+        show(true)
+        return
+      }
+      show(false)
+      timers.current = [true, false, true, false, true].map((next, i) =>
+        window.setTimeout(() => show(next), delay * (i + 1)),
+      )
+      return
+    }
+    if (mode === 'enter' && visible) replay((n) => n + 1)
+    show(mode === 'enter')
+  }
+  return (
+    <section className="motion-inspector">
+      <div className="sample-actions">
+        <h2>{t('settings.motion.inspect')}</h2>
+        <Segmented
+          value={kind}
+          options={options}
+          label={t('settings.motion.inspect')}
+          onChange={(value) => {
+            stop()
+            select(value)
+            show(true)
+            replay((n) => n + 1)
+          }}
+        />
+      </div>
+      <div className="motion-bench">
+        <div className="motion-stage">
+          <div
+            key={revision}
+            hidden={hidden}
+            inert={!visible}
+            ref={attach}
+            className={'probe-' + kind}
+          >
+            {kind === 'menu' ? (
+              <div role="menu">
+                {options.map((item) => (
+                  <span role="menuitem" key={item.value}>
+                    {item.label}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <>
+                <Icon name={kind === 'dialog' ? 'settings' : 'device-gamepad-2'} size={22} />
+                <strong>{options.find((item) => item.value === kind)?.label}</strong>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="motion-readout">
+          <svg viewBox="-.1 -.25 1.2 1.5" aria-hidden="true">
+            <path d="M0 0V1H1" stroke="var(--line-strong)" strokeWidth=".018" fill="none" />
+            {info.path && (
+              <path
+                transform="translate(0 1) scale(1 -1)"
+                d={info.path}
+                fill="none"
+                stroke="var(--accent-text)"
+                strokeWidth=".035"
+              />
+            )}
+          </svg>
+          <div>
+            <strong>
+              {t(visible ? 'settings.motion.enter' : 'settings.motion.exit')} ·{' '}
+              {Math.round(info.duration)} ms
+            </strong>
+            <code>{info.curve}</code>
+          </div>
+        </div>
+      </div>
+      <div className="sample-actions">
+        <Btn onClick={() => play('enter')}>{t('settings.motion.enter')}</Btn>
+        <Btn disabled={!visible} onClick={() => play('exit')}>
+          {t('settings.motion.exit')}
+        </Btn>
+        <Btn onClick={() => play('repeat')}>{t('settings.motion.repeat')}</Btn>
+      </div>
+    </section>
+  )
+}
+
 function Preview() {
   const { t } = useLocale()
   const [speed, setSpeed] = useState(motionSpeed)
@@ -295,7 +407,7 @@ function Preview() {
         <strong>{t('settings.motion.title')}</strong>
         <Segmented
           label={t('settings.motion.title')}
-          options={motionSpeeds.map((value) => ({
+          options={previewSpeeds.map((value) => ({
             value,
             label: value === '0' ? t('settings.motion.off') : value + '×',
           }))}
@@ -307,6 +419,7 @@ function Preview() {
           }}
         />
       </div>
+      <MotionInspector key={speed + '-' + revision} />
       <Samples key={revision} />
     </main>
   )
