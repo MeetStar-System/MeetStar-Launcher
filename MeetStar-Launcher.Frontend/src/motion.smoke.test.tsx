@@ -28,6 +28,7 @@ import {
   trackScrollEdges,
   useForceMountPresence,
   useViewPresence,
+  useGameTabMotion,
 } from './motion'
 
 /** 真 GSAP + 真 React 渲染的冒烟：其余用例都把 GSAP mock 掉了，
@@ -69,6 +70,24 @@ function mount(node: React.ReactNode): HTMLDivElement {
 }
 
 describe('动效运行时冒烟', () => {
+  it('连续反向切页保留当前帧，完成时回收透明度和位移', () => {
+    function Tab({ index }: { index: number }) {
+      const ref = useGameTabMotion(index)
+      return <div ref={ref}>{index}</div>
+    }
+    const node = mount(<Tab index={0} />).firstElementChild as HTMLElement
+    act(() => root!.render(<Tab index={1} />))
+    gsap.getTweensOf(node)[0].progress(0.4)
+    const opacity = node.style.opacity
+    const position = node.style.transform
+    expect(Number(opacity)).toBeGreaterThan(0)
+    act(() => root!.render(<Tab index={0} />))
+    expect(node.style.opacity).toBe(opacity)
+    expect(node.style.transform).toBe(position)
+    gsap.getTweensOf(node)[0].progress(1)
+    expect(node.style.opacity).toBe('')
+    expect(node.style.transform).toBe('')
+  })
   afterEach(() => {
     act(() => root?.unmount())
     host?.remove()

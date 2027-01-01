@@ -46,7 +46,7 @@ Windows 主窗口隐藏或最小化时请求 WebView2 降低内存目标，恢�
 
 平台边界：仅 Windows 与 macOS。`domain/config.rs`、`domain/steam.rs`、`commands/appearance.rs` 的其他目标直接 `compile_error!`。用户输入视为不可信，路径与参数在进入领域服务前校验绝对路径、存在性与上限。
 
-游戏设置边界：domain/mods/game_options.rs 按适配器读取安装目录中的 DLC 描述文件或都市天际线内置项。宿主在游戏库锁内复核修订，仅更新 disabled_dlcs 或内置 CGSF 键，保留模组和其他字段。前端维护未应用的选择。
+游戏设置边界：domain/mods/game_options.rs 按适配器读取安装目录中的 DLC 描述文件或都市天际线内置项。宿主在游戏库锁内复核修订，仅更新 disabled_dlcs 或内置 CGSF 键，保留模组和其他字段。DLC 开关即时保存，下次启动生效。连续操作按宿主返回的修订串行写入，同一项只保留最后选择。写入失败时恢复到最近一次确认的状态并显示错误。都市天际线内置选项仍在点击应用后写入。
 
 存档边界：存档服务按游戏适配器定位游戏文档目录。游戏级存档库可指定独立扫描目录，备份存放于 MSL 数据目录。导入和恢复创建新文件，目录内操作接受文件名和扫描修订。群星另接受一层战役目录下的相对名称，备份和恢复保留战役目录，拒绝链接和越界路径。EU4 文本和压缩档及群星压缩档按可识别的元数据展示详情。首批支持 HOI4、EU4、Stellaris；Windows Steam 版 HOI4 1.20.2.1 支持续玩游戏记录的本地档。目标来自游戏生成的 continue_game.json，宿主启动前复核目标并附加 --continuelastsave。自定义扫描目录或自定义启动参数启用时隐藏续玩入口。Steam 云端内容由 Steam 提供。
 

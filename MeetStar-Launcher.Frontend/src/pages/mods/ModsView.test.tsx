@@ -581,11 +581,13 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
     await act(async () =>
       host.querySelector<HTMLButtonElement>('[role="radio"][value="packs"]')!.click(),
     )
-    expect(host.textContent).toContain('mods.emptyPacks')
+    expect(host.querySelector('.mods-pack-empty')?.textContent).toContain('mods.emptyPacks')
+    expect(host.querySelector('.mods-pack-card')).toBeNull()
     await act(async () => {
       window.dispatchEvent(new Event('focus'))
     })
-    expect(host.querySelector('.mods-cards')).not.toBeNull()
+    expect(host.querySelector('.mods-pack-card .mods-card-info h2')).not.toBeNull()
+    expect(host.querySelector('.mods-pack-empty')).toBeNull()
     await act(async () => host.querySelector<HTMLButtonElement>('.mods-cover')!.click())
     expect(host.querySelector('.mods-current')).toBeNull()
     expect(host.querySelector('.mods-editor')).not.toBeNull()

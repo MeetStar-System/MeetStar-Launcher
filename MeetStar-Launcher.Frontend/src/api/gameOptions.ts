@@ -13,7 +13,7 @@ export interface GameOptions {
   }[]
 }
 
-/** 按修订提交全部可编辑项的选择。冲突时由页面保留草稿并提示刷新。 */
+/** 按修订提交全部可编辑项的选择。冲突时返回错误，由页面提示刷新。 */
 export function gameOptions(
   game: string,
   change: { revision: string; enabled: string[] } | null = null,

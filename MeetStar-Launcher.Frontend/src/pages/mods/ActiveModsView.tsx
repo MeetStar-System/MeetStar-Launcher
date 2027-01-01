@@ -40,7 +40,6 @@ import {
   type WorkshopItem,
 } from '../../api/mods'
 import Btn from '../../components/ui/Btn'
-import ActionLabel from '../../components/ui/ActionLabel'
 import Icon from '../../components/ui/Icon'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
@@ -132,6 +131,12 @@ function CurrentMods({
     active ? ['mods', 'enabled', 'packs', 'workshop'].indexOf(tab) : null,
   )
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
+  const packLayout = useLayoutMotion(
+    !!active && packsOpen,
+    '.mods-pack-card[data-layout-key]',
+    Infinity,
+    true,
+  )
   const layout = useLayoutMotion(
     !!active && browsing,
     '.mods-item[data-layout-key]',
@@ -846,21 +851,28 @@ function CurrentMods({
           {!workshopOpen && (
             <div className="mods-catalog" ref={page}>
               {packsOpen ? (
-                <div className="mods-cards">
+                <div className="mods-cards" ref={packLayout}>
                   {!active.packs.length && (
-                    <p ref={revealEmpty} className="mods-empty">
-                      {t('mods.emptyPacks')}
-                    </p>
+                    <div ref={revealEmpty} className="mods-pack-empty">
+                      <Icon name="package" size={52} />
+                      <p>{t('mods.emptyPacks')}</p>
+                    </div>
                   )}
                   {active.packs.map((pack) => (
-                    <article key={pack.name} data-current={pack.matches || undefined}>
+                    <article
+                      className="mods-pack-card"
+                      key={pack.name}
+                      data-layout-key={pack.name}
+                      data-current={pack.matches || undefined}
+                      aria-label={pack.name}
+                    >
                       <button
                         className="mods-cover"
                         disabled={locked}
-                        aria-label={pack.name}
+                        aria-label={t('mods.editPack') + ' · ' + pack.name}
                         onClick={() => onEdit({ name: pack.name })}
                       >
-                        {pack.coverIds?.length ? (
+                        {pack.coverIds?.some((id) => installed.get(id)?.iconPath) ? (
                           pack.coverIds.map((id, i) => {
                             const mod = installed.get(id)
                             return (
@@ -872,33 +884,39 @@ function CurrentMods({
                             )
                           })
                         ) : (
-                          <Icon name="puzzle" size={32} />
+                          <Icon name="package" size={42} />
                         )}
                       </button>
-                      <h2>{pack.name}</h2>
-                      <div className="mods-row-meta">
-                        {t('mods.packSize', { count: pack.count })}{' '}
-                        {pack.locked && t('mods.locked')}
-                      </div>
                       <div className="mods-card-actions">
+                        <div className="mods-card-info">
+                          <h2 title={pack.name}>{pack.name}</h2>
+                          <div className="mods-row-meta">
+                            {t('mods.packSize', { count: pack.count })}
+                            {pack.locked && <span>{t('mods.locked')}</span>}
+                          </div>
+                        </div>
                         <IconButton
                           icon="pencil"
                           tooltipSide="top"
-                          label={t('mods.editPack')}
+                          label={t('mods.editPack') + ' · ' + pack.name}
                           disabled={locked}
                           onClick={() => onEdit({ name: pack.name })}
                         />
-                        <Btn
-                          size="sm"
-                          variant="ghost"
-                          disabled={locked || pack.matches}
-                          onClick={() => apply(pack.name)}
-                        >
-                          <ActionLabel state={pack.matches ? 'current' : 'apply'}>
-                            {pack.matches && <Icon name="check" />}
-                            {t(pack.matches ? 'mods.currentPack' : 'mods.applyPack')}
-                          </ActionLabel>
-                        </Btn>
+                        {pack.matches ? (
+                          <span className="mods-pack-current">
+                            <Icon name="check" size={15} />
+                            {t('mods.currentPack')}
+                          </span>
+                        ) : (
+                          <Btn
+                            size="sm"
+                            variant="primary"
+                            disabled={locked}
+                            onClick={() => apply(pack.name)}
+                          >
+                            {t('mods.applyPack')}
+                          </Btn>
+                        )}
                       </div>
                     </article>
                   ))}

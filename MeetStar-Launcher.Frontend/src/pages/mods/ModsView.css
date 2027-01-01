@@ -499,26 +499,94 @@ button.mods-item-heading:hover .mods-icon {
   }
 }
 .mods-cards {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 272px), 1fr));
   gap: var(--sp-4);
-  padding-block: var(--sp-5);
+  padding: var(--sp-2) var(--sp-2) var(--sp-5);
 }
-.mods-cards article {
+.mods-cards:has(> .mods-pack-empty) {
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 100%;
+  padding: 0;
+}
+.mods-pack-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 220px;
+  color: var(--ink-2);
+  text-align: center;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.mods-pack-empty svg {
+  opacity: 0.45;
+}
+.mods-pack-card {
   min-width: 0;
+  border-radius: var(--r-card);
+  border: 1px solid var(--line);
+  background: var(--pane-fill-strong);
+  box-shadow: var(--shadow-card);
+  padding: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  container-type: inline-size;
+}
+.mods-pack-card[data-current] {
+  border-color: var(--accent);
+}
+.mods-card-info {
+  min-width: 0;
+  flex: 1;
+}
+.mods-card-info h2 {
+  font-size: var(--fs-title);
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0 0 var(--sp-1);
+}
+.mods-card-info .mods-row-meta {
+  gap: var(--sp-1) var(--sp-2);
   overflow-wrap: anywhere;
 }
-.mods-cards .mods-card-actions {
-  margin-top: var(--sp-2);
-  justify-content: flex-start;
+.mods-card-actions {
+  display: flex;
+  align-items: center;
   gap: var(--sp-2);
+  padding: 0 var(--sp-1) var(--sp-1);
 }
-.mods-cards h2,
+.mods-pack-current {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-radius: var(--r-control);
+}
+@container (max-width:225px) {
+  .mods-card-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .mods-card-info {
+    flex-basis: 100%;
+  }
+}
 .mods-detail h2 {
   font-size: var(--fs-h2);
   margin: var(--sp-4) 0 var(--sp-1);
 }
-.mods-card-actions,
 .mods-detail-head {
   display: flex;
   align-items: center;
@@ -527,6 +595,10 @@ button.mods-item-heading:hover .mods-icon {
 }
 .mods-cover {
   aspect-ratio: 2.35;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-text);
+  padding: 0;
   display: flex;
   width: 100%;
   gap: 2px;
@@ -540,11 +612,8 @@ button.mods-item-heading:hover .mods-icon {
   min-width: 0;
   border-radius: 0;
 }
-.mods-cover .mods-icon img {
-  transition: scale var(--dur-base) var(--ease-out);
-}
-.mods-cover:hover img {
-  scale: 1.025;
+.mods-cover:not(:has(.mods-icon)) {
+  background: var(--accent-soft);
 }
 .mods-detail-shade {
   position: fixed;
@@ -700,9 +769,6 @@ button.mods-item-heading:hover .mods-icon {
 }
 .mods-current .mods-catalog {
   margin-bottom: var(--sp-2);
-}
-.mods-current .mods-cards {
-  padding-top: 0;
 }
 
 .mods-comparison {
@@ -907,8 +973,8 @@ button.mods-item-heading:hover .mods-icon {
 .mods-item.mods-drop {
   background-color: var(--accent-soft);
 }
-.mods-cards article[data-current] .mods-cover {
-  box-shadow: 0 0 0 2px var(--accent);
+.mods-pack-card:has(.mods-cover:enabled):is(:hover, :focus-within) {
+  box-shadow: var(--shadow-card-hover);
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion-off]) {
@@ -937,11 +1003,25 @@ button.mods-item-heading:hover .mods-icon {
     .mods-drop > :is(.mods-item-heading, .mods-item-actions) {
       translate: 0 var(--drop-offset, 0);
     }
+    .mods-pack-card {
+      transition:
+        box-shadow var(--dur-base) var(--ease),
+        border-color var(--dur-fast) var(--ease);
+    }
+    .mods-pack-current {
+      transition:
+        opacity var(--dur-enter) var(--ease),
+        scale var(--dur-layout) var(--ease-spring);
+      @starting-style {
+        opacity: 0;
+        scale: 0.88;
+      }
+    }
     .mods-cover > * {
       transition: scale var(--dur-layout) var(--ease-out);
     }
     .mods-cover:enabled:is(:hover, :focus-visible) > * {
-      scale: 1.06;
+      scale: 1.035;
     }
     .mods-cover:enabled:active > * {
       scale: 0.98;

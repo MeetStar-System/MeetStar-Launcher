@@ -430,17 +430,20 @@ export function stretchSidebarPill(pill: HTMLElement, distance: number) {
   pillStretch.delete(pill)
   if (!pill.animate || !distance || prefersReducedMotion()) return
   const stretch = Math.min(0.22, Math.abs(distance) / 900)
+  const timing = durations()
+  const settle =
+    getComputedStyle(pill).getPropertyValue('--ease-out').trim() || EASE_FALLBACK['--ease-out']
   const animation = pill.animate(
     [
       { scale: start },
-      { scale: '1 ' + (1 + stretch), offset: 0.45 },
-      { scale: '1 ' + (1 - stretch * 0.22), offset: 0.8 },
+      { scale: '1 ' + (1 + stretch), offset: 0.38, easing: settle },
+      { scale: '1 ' + (1 - stretch * 0.16), offset: 0.76, easing: settle },
       { scale: 'none' },
     ],
     {
       id: 'sidebar-stretch',
-      duration: durations().enter + durations().press,
-      easing: getComputedStyle(pill).getPropertyValue('--ease').trim() || EASE_FALLBACK['--ease'],
+      duration: timing.enter + timing.press,
+      easing: 'linear',
     },
   )
   pillStretch.set(pill, animation)
@@ -2314,19 +2317,27 @@ export function useGamePanel(
 export function useGameTabMotion(index: number | null): React.RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null)
   const previous = useRef(index)
+  const interrupted = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
     const prior = previous.current
     previous.current = index
-    if (!el || index === null || prior === index || prefersReducedMotion()) return
+    const resume = interrupted.current === el
+    interrupted.current = null
+    if (!el || index === null || prior === index || prefersReducedMotion()) {
+      if (el && resume) gsap.set(el, { clearProps: 'opacity,transform' })
+      return
+    }
     const panel = el.closest('.game-panel')
     if (prior === null && panel && gsap.isTweening(panel)) return
     const tween =
       prior === null
         ? playFadeIn(el)
-        : playEnter(el, 'gameTab', { direction: index > prior ? 1 : -1 })
+        : playEnter(el, 'gameTab', { direction: index > prior ? 1 : -1, resume })
     return () => {
-      tween.progress(1).kill()
+      // 同一滚动容器连续切页时从中间帧回稳，避免重复从全透明开始。
+      if (tween.progress() < 1) interrupted.current = el
+      tween.kill()
     }
   }, [index])
   return ref
@@ -2401,14 +2412,21 @@ function transitionGamePage(update: () => void, closing: boolean, settings = fal
         pseudoElement: `::view-transition-old(${target})`,
       }
       const newPage = { duration, pseudoElement: `::view-transition-new(${target})` }
+      // 旧快照需保持裁切到交接结束。浏览器跳过过渡时也要回收留在根节点上的动画。
+      const clips: Animation[] = []
+      const animateClip = (frames: Keyframe[], options: KeyframeAnimationOptions) => {
+        clips.push(root.animate(frames, options))
+      }
+      const release = () => clips.forEach((clip) => clip.cancel())
+      void transition.finished.then(release, release)
       if (closing) {
         // 首页快照在上层，先从右边露出正文，再收回侧栏的剩余部分。
-        root.animate(
+        animateClip(
           [{ clipPath: hidden, easing }, { clipPath: content, offset, easing }, { clipPath: full }],
           newPage,
         )
         if (transparent) {
-          root.animate(
+          animateClip(
             [
               { clipPath: full, easing },
               { clipPath: rail, offset, easing },
@@ -2419,20 +2437,20 @@ function transitionGamePage(update: () => void, closing: boolean, settings = fal
         }
         return
       }
-      // 透明页后方应透出桌面，随揭示边界同步裁掉旧首页。
+      // 透明页的两张快照共用一条裁切边界，侧栏也从左向右交接，避免双层底色。
       if (transparent) {
-        root.animate(
-          [
-            { clipPath: full, easing: 'steps(1, end)' },
-            { clipPath: content, offset, easing },
-            { clipPath: hidden },
-          ],
+        animateClip(
+          [{ clipPath: full, easing }, { clipPath: content, offset, easing }, { clipPath: hidden }],
           oldPage,
         )
       }
-      root.animate(
+      animateClip(
         [
-          { clipPath: rail, opacity: 0 },
+          {
+            clipPath: transparent ? 'inset(0 100% 0 0)' : rail,
+            opacity: transparent ? 1 : 0,
+            easing,
+          },
           { clipPath: rail, opacity: 1, offset, easing },
           { clipPath: full, opacity: 1 },
         ],

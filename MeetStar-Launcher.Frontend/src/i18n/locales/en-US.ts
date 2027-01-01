@@ -63,7 +63,6 @@ export default {
     other: 'Uncategorized',
     status: 'Status',
     readonly: 'Read only',
-    pending: 'Pending',
     categories: {
       expansion: 'Expansions',
       content: 'Content packs',
@@ -79,7 +78,8 @@ export default {
     short: 'DLC',
     dlc: 'DLC manager',
     cities: 'Built-in game settings',
-    dlcHint: 'DLC changes take effect at next launch. The platform checks ownership.',
+    dlcHint:
+      'DLC changes save automatically and take effect at next launch. The platform checks ownership.',
     citiesHint: 'These options are independent of mods and packs.',
     search: 'Search by name',
     all: 'All',

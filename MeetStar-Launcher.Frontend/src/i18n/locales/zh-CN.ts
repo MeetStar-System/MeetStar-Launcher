@@ -64,7 +64,6 @@ export default {
     other: '未分类',
     status: '启用状态',
     readonly: '只读',
-    pending: '待应用',
     categories: {
       expansion: '扩展包',
       content: '内容包',
@@ -80,7 +79,7 @@ export default {
     short: 'DLC',
     dlc: 'DLC 管理',
     cities: '内置游戏设置',
-    dlcHint: '独立 DLC 可在下次启动时启用或停用。平台负责校验授权。',
+    dlcHint: '切换后自动保存，下次启动游戏时生效。平台负责校验授权。',
     citiesHint: '这些设置独立于模组和整合包。',
     search: '搜索名称',
     all: '全部',

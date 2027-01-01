@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { revealEmpty, useLayoutMotion } from '../../motion'
 import { gameOptions, type GameOptions } from '../../api/gameOptions'
 import { IpcError } from '../../api/ipc'
@@ -53,7 +53,7 @@ function failure(reason: unknown): string {
   return (reason instanceof IpcError && errorCodeToKey(reason.code)) || 'error.actionFailed'
 }
 
-/** 展示宿主扫描的选项。写入失败保持未应用的选择，重新读取前确认放弃。 */
+/** DLC 切换时立即写入，都市天际线内置选项保留手动应用。 */
 export default function GameOptionsView({
   name,
   ref,
@@ -73,9 +73,12 @@ export default function GameOptionsView({
   const [category, setCategory] = useState<string | null>(null)
   const [status, setStatus] = useState('all')
   const [reload, setReload] = useState(0)
+  const desired = useRef(new Map<string, boolean>())
+  const [pending, setPending] = useState(new Map<string, boolean>())
   const dirty = changed.size > 0
-  const locked = !!running || saving || !shared
-  const confirmLeave = () => !saving && (!dirty || window.confirm(t('gameOptions.discard')))
+  const locked = !!running || (!!cities && saving) || !shared
+  const confirmLeave = () =>
+    !desired.current.size && !saving && (!dirty || window.confirm(t('gameOptions.discard')))
   useImperativeHandle(ref, () => ({ confirmLeave }))
   useEffect(() => {
     let current = true
@@ -102,7 +105,46 @@ export default function GameOptionsView({
     setReload((v) => v + 1)
   }
   function checked(item: GameOptions['items'][number]) {
+    if (!cities) return pending.get(item.id) ?? item.enabled
     return changed.has(item.id) ? !item.enabled : item.enabled
+  }
+  // 宿主按整份列表校验修订。串行提交，写入期间同一项只保留最后一次选择。
+  async function toggleDlc(id: string, value: boolean) {
+    if (!data || locked) return
+    const changes = desired.current
+    const writing = changes.size > 0
+    changes.set(id, value)
+    setPending(new Map(changes))
+    if (writing) return
+    setSaving(true)
+    setError('')
+    let confirmed = data
+    try {
+      while (changes.size) {
+        const sent = new Map(changes)
+        confirmed = await gameOptions(name, {
+          revision: confirmed.revision,
+          enabled: confirmed.items
+            .filter((item) => item.enabled !== null && (sent.get(item.id) ?? item.enabled))
+            .map((item) => item.id),
+        })
+        setData(confirmed)
+        for (const [key, target] of changes) {
+          if (sent.get(key) === target) changes.delete(key)
+        }
+        // 排队期间切回原值的开关无需再次写盘。
+        for (const item of confirmed.items) {
+          if (changes.get(item.id) === item.enabled) changes.delete(item.id)
+        }
+        setPending(new Map(changes))
+      }
+    } catch (reason) {
+      changes.clear()
+      setPending(new Map())
+      setError(failure(reason))
+    } finally {
+      setSaving(false)
+    }
   }
   async function apply() {
     if (!data || locked || !dirty) return
@@ -166,18 +208,20 @@ export default function GameOptionsView({
         disabled={saving || (!data && !error)}
         onClick={refresh}
       />
-      <Btn
-        variant="primary"
-        aria-busy={saving}
-        disabled={locked || !dirty}
-        onClick={() => void apply()}
-      >
-        <ActionLabel state={saving ? 'saving' : applied ? 'applied' : 'apply'} busy={saving}>
-          {applied && !saving && <SuccessMark />}
-          {saving ? t('gamePreferences.saving') : t('gameOptions.apply')}
-          {dirty ? ' (' + changed.size + ')' : ''}
-        </ActionLabel>
-      </Btn>
+      {cities && (
+        <Btn
+          variant="primary"
+          aria-busy={saving}
+          disabled={locked || !dirty}
+          onClick={() => void apply()}
+        >
+          <ActionLabel state={saving ? 'saving' : applied ? 'applied' : 'apply'} busy={saving}>
+            {applied && !saving && <SuccessMark />}
+            {saving ? t('gamePreferences.saving') : t('gameOptions.apply')}
+            {dirty ? ' (' + changed.size + ')' : ''}
+          </ActionLabel>
+        </Btn>
+      )}
     </div>
   )
   return (
@@ -253,7 +297,7 @@ export default function GameOptionsView({
                         key={item.id}
                         className={cities ? 'preference-row' : 'dlc-card'}
                         data-layout-key={cities ? undefined : item.id}
-                        data-pending={changed.has(item.id) || undefined}
+                        data-pending={pending.has(item.id) || changed.has(item.id) || undefined}
                       >
                         {!cities && <ModIcon wide mod={item} name={label} />}
                         <span className="option-label">
@@ -264,16 +308,20 @@ export default function GameOptionsView({
                                 'gameOptions.' +
                                   (state === null ? item.source : state ? 'enabled' : 'disabled'),
                               )}
-                              {changed.has(item.id) && ' · ' + t('gameOptions.pending')}
+                              {pending.has(item.id) && ' · ' + t('gamePreferences.saving')}
                             </small>
                           )}
                         </span>
                         {state !== null && (
                           <Switch
                             label={label}
-                            checked={!!checked(item)}
+                            checked={state}
                             disabled={locked}
-                            onCheckedChange={() => {
+                            onCheckedChange={(value) => {
+                              if (!cities) {
+                                void toggleDlc(item.id, value)
+                                return
+                              }
                               setApplied(false)
                               setChanged((prev) => {
                                 const next = new Set(prev)
