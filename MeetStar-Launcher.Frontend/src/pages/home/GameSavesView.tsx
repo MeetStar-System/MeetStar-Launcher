@@ -413,9 +413,6 @@ export default function GameSavesView({
                 </ul>
               )}
               {error && <p role="alert">{t(error)}</p>}
-              {cloud && data.cloudStatus === 'ready' && <p>{t('saves.cloudHint')}</p>}
-              {showBackups && <p>{t('saves.restoreHint')}</p>}
-              {running && <p>{t('saves.running')}</p>}
               {selected && target ? (
                 <div className="saves-browser">
                   <div className="saves-list">
