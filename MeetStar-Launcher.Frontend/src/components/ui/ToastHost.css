@@ -57,6 +57,9 @@
 .toast-card[data-tone='error'] {
   --status: var(--danger);
 }
+.toast-card[data-tone='warning'] {
+  --status: var(--warning);
+}
 .toast-card[data-tone='info'] {
   --status: var(--accent-text);
 }

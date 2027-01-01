@@ -37,7 +37,7 @@ export default {
     center: '底部居中',
     left: '左下角',
     preview: '通知将在这里显示',
-    offline: 'Steam 未运行，成就可能无法同步',
+    offline: 'Steam 未运行，部分功能可能无法使用。',
     unknown: '未能读取 Steam 运行状态',
     total: '累计游玩',
     empty: '暂无游玩记录',

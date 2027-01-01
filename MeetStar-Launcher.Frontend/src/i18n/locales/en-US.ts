@@ -36,7 +36,7 @@ export default {
     center: 'Bottom center',
     left: 'Bottom left',
     preview: 'Notifications will appear here',
-    offline: 'Steam is not running. Achievements may not sync.',
+    offline: 'Steam is not running. Some features may be unavailable.',
     unknown: 'Could not check Steam status',
     total: 'Total playtime',
     empty: 'No play history yet',

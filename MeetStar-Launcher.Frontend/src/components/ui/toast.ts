@@ -12,7 +12,7 @@ export interface ToastItem {
   message: string
   dismissible: boolean
   duration: number
-  tone: 'success' | 'error' | 'info'
+  tone: 'success' | 'error' | 'warning' | 'info'
   action?: { label: string; run: () => void }
   undo?: () => Promise<void>
   /** 出场补间进行中：Host 据此播放离场并禁点 */

@@ -124,6 +124,7 @@
   /* 主色块上的前景色：中深色底用白字，浅色底由 JS 转深墨 */
   --accent-ink: #ffffff;
   --success: #1f8f55;
+  --warning: #a56206;
   --danger: #c33a2c;
   --danger-solid: #c33a2c;
   --danger-ink: #fff;
@@ -176,6 +177,7 @@ html[data-theme='dark'] {
   --accent-solid-pressed: #7c7aae;
   --accent-ink: #ffffff;
   --success: #4ec98a;
+  --warning: #f5b94e;
   --danger: #e0574a;
 
   --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.16);

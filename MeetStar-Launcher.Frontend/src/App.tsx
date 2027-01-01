@@ -553,7 +553,7 @@ function LauncherApp({
     steamChecked.current = true
     void steamRunning()
       .then((running) => {
-        if (!running) notify(t('sessions.offline'), { tone: 'info', duration: 6500 })
+        if (!running) notify(t('sessions.offline'), { tone: 'warning', duration: 6500 })
       })
       .catch((error) => {
         console.warn('Steam 进程检测失败', error)

@@ -1306,6 +1306,12 @@ it.each(['offline', 'unknown', 'online'] as const)(
       await act(async () => container.querySelector<HTMLButtonElement>('.sb-settings')!.click())
       await act(async () => container.querySelector<HTMLButtonElement>('.sb-home')!.click())
       expect(check).toHaveBeenCalledTimes(1)
+      if (status === 'offline') {
+        expect(toast).toHaveBeenCalledWith(
+          translate(currentLocale(), 'sessions.offline'),
+          expect.objectContaining({ tone: 'warning' }),
+        )
+      }
       for (const key of ['offline', 'unknown']) {
         expect(
           toast.mock.calls.some(
