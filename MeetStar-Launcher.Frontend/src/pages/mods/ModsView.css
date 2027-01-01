@@ -55,18 +55,8 @@
   font-size: var(--fs-sm);
   color: var(--ink-2);
 }
-.mods-field input,
-.mods-search,
-.mods-sources .ui-select,
-.mods-source-input {
-  height: var(--h-control-lg);
-  border: 1px solid var(--line-strong);
-  background: var(--face);
-  border-radius: var(--r-control);
-  padding: 0 var(--sp-3);
-  color: var(--ink);
-  font: inherit;
-  min-width: 0;
+.mods-field .input,
+.mods-search {
   width: 100%;
 }
 .mods-sources {
@@ -306,6 +296,7 @@
   border-bottom: 1px solid var(--line);
 }
 .mods-tabs {
+  flex: 1 1 auto;
   isolation: isolate;
   position: relative;
   display: flex;
@@ -313,12 +304,22 @@
   gap: var(--sp-1);
   flex-wrap: wrap;
 }
+.mods-workshop-tab {
+  margin-inline-start: var(--sp-4);
+}
+.mods-workshop-tab::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--sp-2));
+  height: 16px;
+  border-inline-start: 1px solid var(--line-strong);
+}
 .mods-tab {
   display: inline-flex;
   position: relative;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 36px;
   font-weight: 600;
   color: var(--ink-2);
   padding-inline: var(--sp-3);
@@ -392,18 +393,9 @@ body:not(:has(.mods-detail)) [data-detail-origin] .mods-row-label strong {
   width: clamp(160px, 21cqi, 280px);
 }
 
-.mods-search {
-  height: 34px;
+.mods-search-control .mods-search {
   padding-inline-end: var(--h-control);
-  background: var(--face-sunken);
-  border-color: transparent;
 }
-
-.mods-search:focus {
-  border-color: var(--accent-text);
-  background: var(--raised);
-}
-
 .mods-add {
   font-weight: 600;
   background: var(--raised);
@@ -708,7 +700,6 @@ button.mods-item-heading:hover .mods-icon {
 
 .mods-current .mods-utilities > .ui-select {
   flex: none;
-  min-width: max-content;
 }
 .mods-current .mods-search {
   max-width: 220px;

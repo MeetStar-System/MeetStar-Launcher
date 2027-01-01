@@ -1,6 +1,6 @@
-import type { InputHTMLAttributes } from 'react'
+import type { ComponentPropsWithRef } from 'react'
 
-interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
+interface InputProps extends Omit<ComponentPropsWithRef<'input'>, 'size'> {
   /** 校验态：true 时 aria-invalid 生效，样式走 ui.css 的 [aria-invalid] 规则 */
   invalid?: boolean
 }

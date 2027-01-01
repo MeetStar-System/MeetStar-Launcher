@@ -12,6 +12,7 @@ export default function Select<T extends string>({
   options,
   disabled,
   reserveScrollbar,
+  filterIcon,
   onChange,
 }: {
   id?: string
@@ -20,6 +21,8 @@ export default function Select<T extends string>({
   options: { value: T; label: string }[]
   disabled?: boolean
   reserveScrollbar?: boolean
+  /** 紧凑筛选按钮以空字符串表示未筛选。 */
+  filterIcon?: string
   onChange: (value: T) => void
 }) {
   // 等浮层完成定位后再聚焦，避免长列表打开时跳到第一项。
@@ -38,19 +41,28 @@ export default function Select<T extends string>({
         type="button"
         {...(id ? { id } : {})}
         className="ui-select"
+        data-filter={filterIcon ? (value ? 'active' : 'all') : undefined}
         disabled={disabled}
         aria-label={selected === label ? label : `${label} · ${selected}`}
         title={selected}
       >
-        <span>{selected}</span>
-        <Icon name="chevron-right" size={14} />
+        {filterIcon ? (
+          <span>
+            <Icon name={filterIcon} size={18} />
+          </span>
+        ) : (
+          <>
+            <span>{selected}</span>
+            <Icon name="chevron-right" size={14} />
+          </>
+        )}
       </Menu.Trigger>
       <Menu.Portal>
         <DropdownContent
           className="menu ui-select-menu"
           data-reserve-scrollbar={reserveScrollbar || undefined}
           sideOffset={5}
-          align="start"
+          align={filterIcon ? 'end' : 'start'}
           collisionPadding={10}
           aria-label={label}
         >

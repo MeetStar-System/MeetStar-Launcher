@@ -1,3 +1,4 @@
+import Input from '../../components/ui/Input'
 import IconButton from '../../components/ui/IconButton'
 import { notify } from '../../components/ui/toast'
 import RefreshIcon from '../../components/ui/RefreshIcon'
@@ -332,7 +333,7 @@ export default function SteamWorkshop({
       }}
     >
       <div className="workshop-search">
-        <input
+        <Input
           type="search"
           maxLength={2048}
           value={input}

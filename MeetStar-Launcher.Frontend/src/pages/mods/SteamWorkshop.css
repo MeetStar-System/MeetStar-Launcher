@@ -29,31 +29,15 @@
   flex: 1 1 210px;
   min-width: 0;
   align-items: center;
-  background: var(--face-sunken);
-  border-radius: var(--r-control);
-  padding-inline-end: 3px;
-}
-.workshop-search:focus-within {
-  outline: 1px solid var(--accent);
+  gap: var(--sp-1);
 }
 .mods-current .workshop-search .mods-search {
   flex: 1;
   max-width: none;
   min-width: 0;
-  padding-inline-end: var(--sp-2);
-  border: none;
-  background: transparent;
-  outline: 0;
 }
 .workshop-tools .ui-select {
   max-width: min(36%, 180px);
-  color: var(--ink);
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.workshop-tools .ui-select:hover {
-  background: var(--face-hover);
 }
 .workshop-pages {
   justify-content: center;
@@ -204,7 +188,7 @@
 .workshop-placeholders .workshop-card-actions > .skeleton {
   flex: none;
 }
-@container (max-width:840px) {
+@container (max-width: 900px) {
   .workshop-slot {
     flex-basis: 100%;
     max-width: none;

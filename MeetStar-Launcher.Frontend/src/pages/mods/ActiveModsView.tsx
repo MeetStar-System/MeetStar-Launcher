@@ -1,3 +1,4 @@
+import Input from '../../components/ui/Input'
 import IconButton from '../../components/ui/IconButton'
 import LoadingBar from '../../components/ui/LoadingBar'
 import { notify } from '../../components/ui/toast'
@@ -686,10 +687,12 @@ function CurrentMods({
             </>
           ) : (
             <>
-              <Btn disabled={locked} onClick={() => onEdit({ sources: true })}>
-                <Icon name="plus" />
-                {t('mods.addMods')}
-              </Btn>
+              <IconButton
+                icon="plus"
+                label={t('mods.addMods')}
+                disabled={locked}
+                onClick={() => onEdit({ sources: true })}
+              />
               <Btn variant="primary" disabled={running || locked || !active} onClick={onLaunch}>
                 <Icon name="player-play-filled" size={12} />
                 {t(running ? 'home.running' : launching ? 'home.launching' : 'mods.launchCurrent')}
@@ -743,7 +746,7 @@ function CurrentMods({
                   <span>{active.packs.length}</span>
                 </button>
                 <button
-                  className="mods-tab"
+                  className="mods-tab mods-workshop-tab"
                   disabled={locked}
                   aria-pressed={workshopOpen}
                   onClick={() => onTab('workshop')}
@@ -756,7 +759,7 @@ function CurrentMods({
               {workshopOpen && <div className="workshop-slot" ref={setToolbar} />}
               {browsing && (
                 <div className="mods-utilities">
-                  <input
+                  <Input
                     type="search"
                     className="mods-search"
                     aria-label={t('mods.search')}
@@ -765,6 +768,7 @@ function CurrentMods({
                     onChange={(e) => setQuery(e.target.value)}
                   />
                   <Select
+                    filterIcon="adjustments-horizontal"
                     label={t('mods.allSources')}
                     value={source}
                     onChange={setSource}

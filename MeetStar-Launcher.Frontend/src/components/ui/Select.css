@@ -29,3 +29,17 @@
   scrollbar-gutter: stable;
   padding-inline-end: var(--sp-1);
 }
+
+.ui-select[data-filter] {
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+.ui-select[data-filter] > span {
+  display: flex;
+}
+.ui-select[data-filter='active'] {
+  color: var(--accent-text);
+  background: var(--face-sunken);
+}

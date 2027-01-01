@@ -1,3 +1,4 @@
+import Input from '../../components/ui/Input'
 import IconButton from '../../components/ui/IconButton'
 import { notify } from '../../components/ui/toast'
 import RefreshIcon from '../../components/ui/RefreshIcon'
@@ -1151,7 +1152,7 @@ export default function ModsView({
             {copyName !== null && (
               <label className="mods-field">
                 {t('mods.sameName')}
-                <input
+                <Input
                   maxLength={100}
                   value={copyName}
                   onChange={(event) => setCopyName(event.target.value)}
@@ -1278,7 +1279,7 @@ export default function ModsView({
         >
           <label className="mods-field">
             {t('mods.name')}
-            <input
+            <Input
               ref={nameRef}
               value={nameInput}
               disabled={locked}
@@ -1346,7 +1347,7 @@ export default function ModsView({
           {!sourcesOnly && (
             <div className="mods-toolbar">
               <div className="mods-search-control">
-                <input
+                <Input
                   ref={searchRef}
                   className="mods-search"
                   value={query}
@@ -1411,7 +1412,7 @@ export default function ModsView({
                   setStatus('')
                 }}
               />
-              <input
+              <Input
                 className="mods-source-input"
                 aria-label={sourceLabel}
                 placeholder={sourceLabel}
