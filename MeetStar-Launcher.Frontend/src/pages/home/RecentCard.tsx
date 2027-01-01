@@ -1,13 +1,7 @@
 import LaunchButton from './LaunchButton'
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
-import {
-  playEnter,
-  playExit,
-  prefersReducedMotion,
-  playStaggerEnter,
-  useForceMountPresence,
-} from '../../motion'
+import { playEnter, playExit, prefersReducedMotion, useForceMountPresence } from '../../motion'
 import Icon from '../../components/ui/Icon'
 import { relativeTime } from '../../format'
 import GameIcon from '../../components/GameIcon'
@@ -39,8 +33,7 @@ export default function RecentCard({
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
-  const actions = useRef<HTMLDivElement>(null)
-  const [hidden, attach] = useForceMountPresence(open, 'pop', actions)
+  const [hidden, attach] = useForceMountPresence(open, 'pop', toggle)
   const [slide, setSlide] = useState<{ from: Entry; direction: number } | null>(null)
   const track = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -63,11 +56,15 @@ export default function RecentCard({
   }, [])
   useLayoutEffect(() => {
     if (!open || !root.current) return
-    root.current.querySelector<HTMLElement>('.recent-row[aria-pressed="true"]')?.scrollIntoView?.({
-      block: 'nearest',
-      behavior: prefersReducedMotion() ? 'instant' : 'smooth',
-    })
-    const tweens = playStaggerEnter(root.current, '.recent-list button', 'soft-reveal', 5)
+    // 只滚动历史列表，避免展开过程中带动首页或改变按钮位置。
+    const list = root.current.querySelector<HTMLElement>('.recent-list')
+    const selected = list?.querySelector<HTMLElement>('.recent-row[aria-pressed="true"]')
+    if (list && selected) {
+      const viewport = list.getBoundingClientRect()
+      const row = selected.getBoundingClientRect()
+      if (row.top < viewport.top) list.scrollTop += row.top - viewport.top
+      else if (row.bottom > viewport.bottom) list.scrollTop += row.bottom - viewport.bottom
+    }
     function outside(e: Event) {
       if (!root.current?.contains(e.target as Node)) setOpen(false)
     }
@@ -83,7 +80,6 @@ export default function RecentCard({
     document.addEventListener('focusin', outside, true)
     document.addEventListener('keydown', escape, true)
     return () => {
-      tweens.forEach((tween) => tween.kill())
       document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('focusin', outside, true)
       document.removeEventListener('keydown', escape, true)
@@ -170,7 +166,7 @@ export default function RecentCard({
       <div className="recent-resume" inert={!hidden}>
         {resumeButton}
       </div>
-      <div ref={actions} className="home-action-bar recent-actions">
+      <div className="home-action-bar recent-actions">
         <div className="recent-track" ref={track}>
           {slide && launchButton(slide.from, true)}
           {launchButton(current)}

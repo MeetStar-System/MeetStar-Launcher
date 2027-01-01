@@ -1266,10 +1266,12 @@ html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-
   color: var(--ink-2);
 }
 .recent-toggle svg {
-  transform: rotate(-90deg);
+  transform: rotate(-90deg) scaleX(var(--recent-turn, 1));
 }
-.recent-toggle[aria-expanded='true'] svg {
-  transform: rotate(90deg);
+.recent-actions .recent-toggle[aria-expanded='true'] {
+  --recent-turn: -1;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .recent-popup {
   position: absolute;
@@ -1280,8 +1282,18 @@ html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-
   padding: 6px;
   background: var(--pane-solid);
 }
-.recent-popup:is([inert], [data-morphing]) > * {
-  opacity: clamp(0, calc(var(--morph-progress, 0) * 2 - 1), 1);
+.recent-popup[inert]:not([data-morphing]) {
+  visibility: hidden;
+}
+.recent-popup[data-morphing] {
+  overflow: clip;
+  translate: 0 calc(9px * (1 - var(--recent-progress)));
+}
+.recent-popup[data-morphing] > * {
+  opacity: clamp(0, calc(var(--recent-progress) * 2 - 0.6), 1);
+}
+.recent-popup[data-morphing] .recent-list {
+  opacity: clamp(0, calc(var(--recent-progress) * 2 - 0.9), 1);
 }
 .recent-popup header,
 .steam-news header {
@@ -1599,7 +1611,6 @@ html[data-material='acrylic']
 @media (prefers-reduced-motion: no-preference) {
   .recent-row img,
   .recent-row svg,
-  .recent-toggle svg,
   .news-toggle::after,
   .news-banner img {
     transition: transform var(--dur-layout) var(--ease-spring);
@@ -1996,6 +2007,12 @@ html[data-material='acrylic']
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion-off]) .home-action-bar {
+    .recent-toggle {
+      transition:
+        background-color var(--dur-fast) var(--ease),
+        color var(--dur-fast) var(--ease),
+        scale var(--dur-enter) var(--ease-spring);
+    }
     .btn:enabled:active {
       scale: 0.94;
       transition-duration: var(--dur-press);

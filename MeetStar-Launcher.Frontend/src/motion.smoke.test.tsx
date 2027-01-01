@@ -70,6 +70,28 @@ function mount(node: React.ReactNode): HTMLDivElement {
 }
 
 describe('动效运行时冒烟', () => {
+  it('最近游玩反向展开时按钮和列表沿用同一进度，结束后清除临时样式', () => {
+    const origin = document.createElement('button')
+    const list = document.createElement('div')
+    list.className = 'recent-popup'
+    Object.defineProperty(list, 'offsetHeight', { value: 200 })
+    const enter = playEnter(list, { origin }).progress(0.3)
+    const height = parseFloat(list.style.height)
+    expect(height).toBeGreaterThan(0)
+    expect(height).toBeLessThan(200)
+    expect(Number(origin.style.getPropertyValue('--recent-turn'))).toBeCloseTo(1 - height / 100)
+    enter.kill()
+    const exit = playExit(list, { origin })
+    expect(parseFloat(list.style.height)).toBeCloseTo(height)
+    exit.progress(0.25).kill()
+    const partial = list.style.height
+    const replay = playEnter(list, { origin })
+    expect(list.style.height).toBe(partial)
+    replay.progress(1)
+    expect(list.style.height).toBe('')
+    expect(list.dataset.morphing).toBeUndefined()
+    expect(origin.style.getPropertyValue('--recent-turn')).toBe('')
+  })
   it('连续反向切页保留当前帧，完成时回收透明度和位移', () => {
     function Tab({ index }: { index: number }) {
       const ref = useGameTabMotion(index)

@@ -943,7 +943,44 @@ type DialogMorph = { origin: HTMLElement }
 // 中途按 Esc 时沿用上一帧的进度，反向收回到按钮。
 const morphProgress = new WeakMap<HTMLElement, { value: number }>()
 
+// 最近游玩从启动栏上沿展开。保持文字原尺寸，箭头和列表共用同一进度。
+function revealRecent(el: HTMLElement, toggle: HTMLElement, opening: boolean, done?: () => void) {
+  const progress = morphProgress.get(el) ?? { value: opening ? 0 : 1 }
+  el.style.removeProperty('height')
+  const height = el.offsetHeight
+  const timing = durations()
+  const remaining = opening ? 1 - progress.value : progress.value
+  function draw() {
+    const p = progress.value
+    toggle.style.setProperty('--recent-turn', String(1 - 2 * p))
+    el.style.height = height * p + 'px'
+    el.style.opacity = String(Math.min(1, p * 3))
+    el.style.setProperty('--recent-progress', String(p))
+  }
+  morphProgress.set(el, progress)
+  el.dataset.morphing = ''
+  draw()
+  return gsap.to(progress, {
+    value: opening ? 1 : 0,
+    duration: height
+      ? seconds((opening ? timing.enter + timing.press : timing.enter) * Math.sqrt(remaining))
+      : 0,
+    ease: easeOf('--ease-swift'),
+    onUpdate: draw,
+    onComplete: () => {
+      morphProgress.delete(el)
+      delete el.dataset.morphing
+      toggle.style.removeProperty('--recent-turn')
+      el.style.removeProperty('--recent-progress')
+      el.style.removeProperty('height')
+      el.style.removeProperty('opacity')
+      done?.()
+    },
+  })
+}
+
 function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, done?: () => void) {
+  if (el.classList.contains('recent-popup')) return revealRecent(el, origin, opening, done)
   const progress = morphProgress.get(el) ?? { value: opening ? 0 : 1 }
   const button = origin.getBoundingClientRect()
   // 先移除上次补间的缩放，再测量浮层的布局位置。
@@ -959,8 +996,6 @@ function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, don
     button.width && button.height && card.width && card.height && !prefersReducedMotion()
 
   function draw() {
-    if (el.classList.contains('recent-popup'))
-      el.style.setProperty('--morph-progress', String(progress.value))
     const remaining = 1 - progress.value
     const sx = 1 + (button.width / card.width - 1) * remaining
     const sy = 1 + (button.height / card.height - 1) * remaining
@@ -984,7 +1019,6 @@ function morphDialog(el: HTMLElement, origin: HTMLElement, opening: boolean, don
     onUpdate: canMorph ? draw : undefined,
     onComplete: () => {
       morphProgress.delete(el)
-      el.style.removeProperty('--morph-progress')
       if (opening) {
         delete el.dataset.morphing
         if (body) body.inert = false
