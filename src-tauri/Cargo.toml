@@ -31,7 +31,11 @@ rust-embed = { version = "8" }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 semver = "1"
 tempfile = "3"
-wasmtime = "52.0.1"
+# 插件使用核心模块和 WASI P1，保留 WAT 输入，省去调试器、性能分析和磁盘缓存。
+wasmtime = { version = "52.0.1", default-features = false, features = [
+    "anyhow", "cranelift", "runtime", "std", "wat", "threads", "parallel-compilation",
+    "gc", "gc-copying", "gc-drc", "gc-null", "stack-switching",
+] }
 wasmtime-wasi = { version = "52.0.1", default-features = false, features = ["p1"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls"] }
 arboard = "3.6"
