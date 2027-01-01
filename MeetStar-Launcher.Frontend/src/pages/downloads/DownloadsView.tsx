@@ -248,7 +248,7 @@ export default function DownloadsView({ errorMessage }: Props) {
   }
 
   const loading = jobs === null || downloads === null
-  const layout = useLayoutMotion(!loading, '.task-card[data-layout-key]')
+  const layout = useLayoutMotion(!loading, '.task-card[data-layout-key]', Infinity, true)
   const hasTasks = Object.values(groups).some((tasks) => tasks.length > 0)
 
   return (

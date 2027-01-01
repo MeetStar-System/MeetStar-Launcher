@@ -353,3 +353,30 @@ li:has([aria-pressed='true']) .save-row-actions {
 .saves-entry[aria-pressed='true'] .save-summary small:first-of-type {
   color: var(--accent-text);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .saves-list {
+    .save-row-actions {
+      translate: 5px 0;
+      transition:
+        opacity var(--dur-fast) var(--ease),
+        translate var(--dur-enter) var(--ease-out);
+    }
+    li:is(:hover, :focus-within, :has([aria-pressed='true'])) .save-row-actions {
+      translate: 0;
+    }
+    .save-symbol {
+      transition:
+        color var(--dur-base) var(--ease),
+        scale var(--dur-enter) var(--ease-spring);
+    }
+    .saves-entry:enabled:is(:hover, :focus-visible, [aria-pressed='true']) .save-symbol {
+      color: var(--accent-text);
+      scale: 1.1;
+    }
+    .saves-entry:enabled:active .save-symbol {
+      scale: 0.94;
+      transition-duration: var(--dur-press);
+    }
+  }
+}

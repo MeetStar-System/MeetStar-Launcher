@@ -30,7 +30,7 @@
   border-color: var(--line-strong);
 }
 
-.btn:active {
+.btn:enabled:active {
   transform: scale(0.985);
   background: var(--face-active);
 }
@@ -120,7 +120,7 @@
   color: var(--ink);
 }
 
-.icon-btn:active {
+.icon-btn:enabled:active {
   transform: scale(0.92);
   background: var(--face-active);
 }
@@ -549,12 +549,6 @@
   margin-bottom: var(--sp-2);
 }
 
-/* ─────────────────────────────────────────────────────────────
-   提示气泡：替代原生 title。定位由组件写入 left/top，
-   这里只负责观感；动画只动 opacity，避免与定位 transform 打架。
-   ───────────────────────────────────────────────────────────── */
-/* 提示气泡：radix 定位（data-side 碰撞翻转），这里只负责观感；
-   动画只动 opacity，避免与定位 transform 打架 */
 .tooltip {
   z-index: 90;
   max-width: 280px;
@@ -569,13 +563,7 @@
   overflow-wrap: anywhere;
   box-shadow: var(--shadow-pop);
   pointer-events: none;
-  animation: tooltip-in var(--dur-fast) var(--ease);
-}
-
-@keyframes tooltip-in {
-  from {
-    opacity: 0;
-  }
+  transform-origin: var(--radix-tooltip-content-transform-origin, center);
 }
 
 /* ---------- 分段选择器 ---------- */
@@ -653,7 +641,9 @@
   border-radius: 50%;
   corner-shape: round;
   background: var(--raised);
-  transition: transform var(--dur-fast) var(--ease-spring);
+  transition:
+    transform var(--dur-enter) var(--ease-spring),
+    width var(--dur-base) var(--ease-out);
 }
 
 .switch[aria-checked='true']::before {
@@ -842,4 +832,70 @@ button.switch {
 .ui-select:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) {
+    .switch:enabled:active::before {
+      width: 20px;
+      transition-duration: var(--dur-press);
+    }
+    .switch[aria-checked='true']:enabled:active::before {
+      transform: translateX(10px);
+    }
+    :is(.segmented button, .ui-select, .menu-item, .seg-tabs button) {
+      transition-property: background-color, color, border-color, scale;
+      transition-duration: var(--dur-base);
+      transition-timing-function: var(--ease-spring);
+    }
+    :is(.segmented button, .ui-select, .menu-item, .seg-tabs button):active:not(
+        :disabled,
+        [data-disabled]
+      ) {
+      scale: 0.97;
+      transition-duration: var(--dur-press);
+    }
+    :is(.btn, .icon-action, .menu-item) > svg[data-icon] {
+      transition:
+        rotate var(--dur-enter) var(--ease-spring),
+        translate var(--dur-enter) var(--ease-spring),
+        scale var(--dur-enter) var(--ease-spring);
+    }
+    :is(.btn, .icon-action, .menu-item):is(:hover, :focus-visible, [data-highlighted]):not(
+        :disabled,
+        [aria-busy='true'],
+        [data-disabled]
+      ) {
+      &:not([aria-expanded='true']) > [data-icon='plus'] {
+        rotate: 90deg;
+      }
+      > [data-icon='trash'] {
+        rotate: -10deg;
+      }
+      > [data-icon='search'] {
+        scale: 1.12;
+        rotate: -8deg;
+      }
+      > [data-icon='download'],
+      > [data-icon='arrow-down'] {
+        translate: 0 2px;
+      }
+      > [data-icon='arrow-up'] {
+        translate: 0 -2px;
+      }
+      > [data-icon='copy'] {
+        translate: 1px -1px;
+      }
+      > [data-icon='arrow-left'] {
+        translate: -2px 0;
+      }
+      > [data-icon='arrow-right'],
+      > [data-icon='player-play'] {
+        translate: 2px 0;
+      }
+    }
+    .btn[aria-expanded='true'] > [data-icon='plus'] {
+      rotate: 135deg;
+    }
+  }
 }

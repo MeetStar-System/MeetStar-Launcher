@@ -14,6 +14,7 @@ import {
   playSkeletonPulse,
   playStaggerEnter,
   useNewsTurn,
+  useLayoutMotion,
   useBackdropLayers,
   useGameActions,
   useTaglineChars,
@@ -66,6 +67,52 @@ describe('动效运行时冒烟', () => {
     root = null
     host = null
     gsap.globalTimeline.clear()
+  })
+
+  it('卡片换组仅补位，移除后副本不可交互，同键回归时立即回收', async () => {
+    const previous = window.ResizeObserver
+    window.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    function List({ group }: { group: string }) {
+      const ref = useLayoutMotion(true, '[data-layout-key]', Infinity, true)
+      return (
+        <div ref={ref}>
+          {group && (
+            <div key={group}>
+              <button id="task" data-layout-key="job">
+                任务
+              </button>
+            </div>
+          )}
+        </div>
+      )
+    }
+    try {
+      const container = mount(<List group="active" />)
+      const change = async (group: string) => {
+        await act(async () => {
+          root!.render(<List group={group} />)
+        })
+      }
+      await change('finished')
+      expect(container.querySelector('.item-exit')).toBeNull()
+      await change('')
+      const layer = container.querySelector<HTMLElement>('.item-exit')
+      expect(layer?.inert).toBe(true)
+      expect(layer?.querySelector('[id], [data-layout-key]')).toBeNull()
+      await change('active')
+      expect(container.querySelector('.item-exit')).toBeNull()
+      expect(container.querySelectorAll('#task')).toHaveLength(1)
+      await change('')
+      const exit = container.querySelector('.item-exit')!
+      gsap.getTweensOf(exit).forEach((tween) => tween.progress(1))
+      expect(container.querySelector('.item-exit')).toBeNull()
+    } finally {
+      window.ResizeObserver = previous
+    }
   })
 
   it('背景交叉淡入时保留旧图，连切完成后只留最后一张', () => {

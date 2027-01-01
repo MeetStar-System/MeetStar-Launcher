@@ -201,3 +201,21 @@
   color: var(--danger);
   overflow-wrap: anywhere;
 }
+
+.task-center {
+  position: relative;
+}
+.task-state,
+.task-symbol {
+  transition:
+    color var(--dur-base) var(--ease),
+    background-color var(--dur-base) var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .task-symbol svg {
+    transition: scale var(--dur-enter) var(--ease-spring);
+  }
+  :root:not([data-motion-off]) .task-card:is(:hover, :focus-within) .task-symbol svg {
+    scale: 1.12;
+  }
+}

@@ -141,6 +141,10 @@ function enterResumeButton(row: HTMLDivElement | null): (() => void) | undefined
   }
 }
 
+function isCollectionEntry(entry: NavigationEntry): boolean {
+  return entry.view === 'collection'
+}
+
 function isHomeEntry(entry: NavigationEntry): boolean {
   return entry.view === 'library'
 }
@@ -764,6 +768,7 @@ function LauncherApp({
     navigationEntry,
     undefined,
     isHomeEntry,
+    isCollectionEntry,
   )
   const displayedView = displayedEntry.view
   // 条目被移除或改名时，返回主页，避免同名条目重新出现时自动打开设置。
@@ -1893,6 +1898,7 @@ function LauncherApp({
 
             {displayedView === 'collection' && (
               <LibraryView
+                selectedName={selected?.name}
                 apps={apps}
                 scanning={scanning}
                 canScan={canScanGames}

@@ -14,5 +14,14 @@ export default function Icon({
   className?: string
 }) {
   const icon = name.startsWith('tabler:') ? name : `tabler:${name}`
-  return <IconifyIcon icon={icon} width={size} height={size} className={className} aria-hidden="true" />
+  return (
+    <IconifyIcon
+      icon={icon}
+      data-icon={icon.slice(7)}
+      width={size}
+      height={size}
+      className={className}
+      aria-hidden="true"
+    />
+  )
 }

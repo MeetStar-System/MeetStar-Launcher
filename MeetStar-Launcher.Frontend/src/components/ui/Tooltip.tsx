@@ -1,7 +1,16 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import * as RadixTooltip from '@radix-ui/react-tooltip'
+import { playEnter } from '../../motion'
 import './Tooltip.css'
+
+function revealTip(node: HTMLDivElement | null) {
+  if (!node) return
+  const tween = playEnter(node, 'tooltip')
+  return () => {
+    tween.kill()
+  }
+}
 
 interface TooltipProps {
   content: string
@@ -36,6 +45,7 @@ export function Tooltip({
         <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
         <RadixTooltip.Portal>
           <RadixTooltip.Content
+            ref={revealTip}
             className="tooltip"
             side={side}
             sideOffset={6}

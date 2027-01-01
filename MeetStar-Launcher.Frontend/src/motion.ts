@@ -462,6 +462,8 @@ type EnterVariant =
   | 'pop'
   | 'dialog'
   | 'menu'
+  | 'item'
+  | 'tooltip'
   | 'toast'
   | 'scrim'
   | 'drawer'
@@ -504,6 +506,12 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
       from: { opacity: 0, scale: 0.96, y: 4 },
       duration: duration.enter,
       ease: easeOf('--ease-swift'),
+    },
+    item: { ...slideUp, from: { opacity: 0 } },
+    tooltip: {
+      from: { opacity: 0, scale: 0.93 },
+      duration: duration.fast,
+      ease: easeOf('--ease-out'),
     },
     menu: {
       ...slideUp,
@@ -674,7 +682,7 @@ export function playEnter(
     ease: preset.ease,
     // 只清本补间写过的属性：clearProps 传 'all' 会连元素自己的内联样式
     // （ModalDialog 的 width、牌面的 --i/--n 等）一起抹掉
-    clearProps: 'opacity,transform',
+    clearProps: variant === 'item' ? 'opacity' : 'opacity,transform',
   })
 }
 
@@ -716,7 +724,7 @@ export function toastCountdown(
   })
 }
 
-type ExitVariant = 'toast' | 'drawer' | 'fade' | 'rise' | 'pop' | 'dialog' | 'menu'
+type ExitVariant = 'item' | 'toast' | 'drawer' | 'fade' | 'rise' | 'pop' | 'dialog' | 'menu'
 
 /**
  * 出场补间：把元素补到目标态，onComplete 交给调用方卸载。
@@ -765,6 +773,7 @@ export function playExit(
     })
   }
   const to: gsap.TweenVars = {
+    item: { opacity: 0, scale: 0.96, y: 4 },
     drawer: { xPercent: 100 },
     fade: { opacity: 0 },
     rise: { opacity: 0, y: 10 },
@@ -1112,15 +1121,20 @@ export function useLayoutMotion(
   enabled: boolean,
   selector = ':scope > [data-layout-motion]',
   maxTravel = Infinity,
+  animateItems = false,
 ): React.RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const container = ref.current
-    if (!container || !enabled || prefersReducedMotion() || typeof ResizeObserver === 'undefined') {
+    if (!container || !enabled || typeof ResizeObserver === 'undefined') {
       return
     }
 
+    const sizes = new WeakMap<HTMLElement, { width: number; height: number }>()
+    const exits = new Map<string, { layer: HTMLElement; tween: gsap.core.Tween }>()
+    const entries = new Map<HTMLElement, gsap.core.Tween>()
+    let initial = true
     const positions = new Map<
       HTMLElement,
       { x: number; y: number; tween?: gsap.core.Tween } | null
@@ -1144,6 +1158,8 @@ export function useLayoutMotion(
       )
       const changes = Array.from(positions, ([element, previous]) => {
         const { x, y } = offsets.get(element)!
+        if (animateItems)
+          sizes.set(element, { width: element.offsetWidth, height: element.offsetHeight })
         // 嵌套内容只补间相对父卡片的位移，避免父子同时移动时位移叠加。
         for (let parent = element.parentElement; parent; parent = parent.parentElement) {
           const offset = offsets.get(parent)
@@ -1154,7 +1170,11 @@ export function useLayoutMotion(
       })
 
       for (const { element, previous, x, y } of changes) {
-        if (!previous) {
+        if (!previous || prefersReducedMotion()) {
+          if (previous?.tween) {
+            previous.tween.kill()
+            gsap.set(element, { clearProps: 'transform' })
+          }
           positions.set(element, { x, y })
           continue
         }
@@ -1187,38 +1207,101 @@ export function useLayoutMotion(
     const resize = new ResizeObserver(updatePositions)
 
     const syncChildren = () => {
+      const animate = animateItems && !prefersReducedMotion()
+      const removed = new Map<string, HTMLElement>()
+      const added: HTMLElement[] = []
       // 跨分组时 React 会重新挂载行，用业务键交接旧位置和未走完的位移。
       const detached = new Map<string, { x: number; y: number }>()
       for (const [element, position] of positions) {
         if (container.contains(element)) continue
         const key = element.dataset.layoutKey
         if (key && position) {
+          if (animate) removed.set(key, element)
           detached.set(key, {
             x: position.x + Number(gsap.getProperty(element, 'x')),
             y: position.y + Number(gsap.getProperty(element, 'y')),
           })
         }
+        entries.get(element)?.kill()
+        entries.delete(element)
         position?.tween?.kill()
         resize.unobserve(element)
         positions.delete(element)
       }
       container.querySelectorAll<HTMLElement>(selector).forEach((element) => {
         if (positions.has(element)) return
-        positions.set(element, detached.get(element.dataset.layoutKey ?? '') ?? null)
+        const key = element.dataset.layoutKey
+        if (key) {
+          removed.delete(key)
+          const exit = exits.get(key)
+          if (exit) {
+            exit.tween.kill()
+            exit.layer.remove()
+            exits.delete(key)
+          }
+          if (animate && !detached.has(key)) added.push(element)
+        }
+        positions.set(element, detached.get(key ?? '') ?? null)
         resize.observe(element)
       })
       updatePositions()
+      if (!animate) {
+        initial = false
+        return
+      }
+      // 只为可见行创建短暂副本。跨组复用同一业务键时只移动，不重复出入场。
+      const bounds = container.getBoundingClientRect()
+      const visible = (row: HTMLElement, y: number) =>
+        bounds.top + y < innerHeight && bounds.top + y + (sizes.get(row)?.height ?? 0) >= 0
+      for (const [key, element] of removed) {
+        if (exits.size >= 8) break
+        const { x, y } = detached.get(key)!
+        if (!visible(element, y)) continue
+        const layer = document.createElement('div')
+        layer.className = 'item-exit'
+        layer.inert = true
+        layer.style.left = x + 'px'
+        layer.style.top = y + 'px'
+        layer.style.width = sizes.get(element)!.width + 'px'
+        const copy = element.cloneNode(true) as HTMLElement
+        copy.removeAttribute('data-layout-key')
+        copy.removeAttribute('id')
+        copy.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'))
+        copy.style.removeProperty('transform')
+        layer.append(copy)
+        container.append(layer)
+        const tween = playExit(layer, 'item', {
+          onDone: () => {
+            layer.remove()
+            exits.delete(key)
+          },
+        })
+        exits.set(key, { layer, tween })
+      }
+      let index = 0
+      for (const element of added) {
+        const point = positions.get(element)
+        if (!point || !visible(element, point.y) || index >= 16) continue
+        const delay = initial ? durations().stagger * Math.min(index, 5) : 0
+        index++
+        const tween = playEnter(element, 'item', { delay })
+        entries.set(element, tween)
+        tween.eventCallback('onComplete', () => entries.delete(element))
+      }
+      initial = false
     }
 
     const children = new MutationObserver((records) => {
-      const changed = records.some(
-        ({ target, addedNodes, removedNodes }) =>
-          target === container ||
-          [...addedNodes, ...removedNodes].some(
-            (node) =>
-              node instanceof HTMLElement &&
-              (positions.has(node) || node.matches(selector) || node.querySelector(selector)),
-          ),
+      const changed = records.some(({ target, addedNodes, removedNodes }) =>
+        [...addedNodes, ...removedNodes].some(
+          (node) =>
+            node instanceof HTMLElement &&
+            !node.classList.contains('item-exit') &&
+            (target === container ||
+              positions.has(node) ||
+              node.matches(selector) ||
+              node.querySelector(selector)),
+        ),
       )
       if (changed) syncChildren()
     })
@@ -1229,13 +1312,21 @@ export function useLayoutMotion(
     return () => {
       children.disconnect()
       resize.disconnect()
+      for (const { layer, tween } of exits.values()) {
+        tween.kill()
+        layer.remove()
+      }
+      for (const [element, tween] of entries) {
+        tween.kill()
+        element.style.removeProperty('opacity')
+      }
       for (const [element, position] of positions) {
         if (!position?.tween) continue
         position.tween.kill()
         gsap.set(element, { clearProps: 'transform' })
       }
     }
-  }, [enabled, selector, maxTravel])
+  }, [enabled, selector, maxTravel, animateItems])
 
   return ref
 }
@@ -1920,6 +2011,7 @@ export function useViewPresence<T extends string | object>(
   target: T,
   directionFor?: (from: T, to: T) => 1 | -1,
   hasCustomEntrance?: (view: T) => boolean,
+  isCollection?: (view: T) => boolean,
 ): [displayed: T, leaving: boolean, stageRef: React.RefObject<HTMLDivElement | null>] {
   const [displayed, setDisplayed] = useState<T>(target)
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -1968,6 +2060,28 @@ export function useViewPresence<T extends string | object>(
     previousDisplayed.current = displayed
     isTransitioning.current = true
     direction.current = directionFor?.(displayed, target)
+    const shareCover =
+      (hasCustomEntrance?.(target) && el.querySelector('[data-selected-cover]')) ||
+      (isCollection?.(target) && el.querySelector('.home-game .home-mark'))
+    if (
+      shareCover &&
+      document.startViewTransition &&
+      CSS.supports('selector(:active-view-transition-type(collection))')
+    ) {
+      // 复用舞台的提交点。导航被打断时丢弃旧快照的回调。
+      let cancelled = false
+      document.startViewTransition({
+        types: ['collection'],
+        update: () => {
+          if (cancelled) return
+          isTransitioning.current = false
+          flushSync(() => setDisplayed(target))
+        },
+      })
+      return () => {
+        cancelled = true
+      }
+    }
     const tween = playExit(el, 'fade', {
       offsetY: direction.current && -direction.current * 12,
       onDone: () => setDisplayed(target),
@@ -1975,7 +2089,7 @@ export function useViewPresence<T extends string | object>(
     return () => {
       tween.kill()
     }
-  }, [target, displayed, directionFor, hasCustomEntrance])
+  }, [target, displayed, directionFor, hasCustomEntrance, isCollection])
 
   return [displayed, displayed !== target, stageRef]
 }

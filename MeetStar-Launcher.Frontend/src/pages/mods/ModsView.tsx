@@ -49,7 +49,7 @@ import {
 } from '../../api/mods'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
-import { useEnter, useLayoutMotion } from '../../motion'
+import { useEnter, useForceMountPresence, useLayoutMotion } from '../../motion'
 import type {
   InstalledMod,
   ModAnalysis,
@@ -146,6 +146,7 @@ export default function ModsView({
   const sourcesOnly = !!target?.sources
   const [showSources, setShowSources] = useState(!!target?.sources)
   const [naming, setNaming] = useState<'new' | 'rename' | 'copy' | 'save' | null>(null)
+  const [sourcesHidden, sourcesRef] = useForceMountPresence(showSources, 'disclosure')
   const [nameInput, setNameInput] = useState('')
   const panel = useEnter<HTMLElement>('page')
   const listRef = useLayoutMotion(
@@ -1393,111 +1394,113 @@ export default function ModsView({
               </div>
             </div>
           )}
-          <section className="mods-sources" id="mods-sources" hidden={!showSources}>
-            <div className="mods-panel-heading">
-              <h2>{t('mods.sources')}</h2>
-            </div>
-            <div className="mods-actions mods-source-controls">
-              <Select<typeof source>
-                label={t('mods.sources')}
-                value={source}
-                disabled={locked}
-                options={(['local', 'steam', 'paradox'] as const)
-                  .filter((key) => key !== 'paradox' || !cities)
-                  .map((value) => ({ value, label: t(`mods.source.${value}`) }))}
-                onChange={(next) => {
-                  setSource(next)
-                  setSourceInput('')
-                  setWorkshop(null)
-                  setStatus('')
-                }}
-              />
-              <Input
-                className="mods-source-input"
-                aria-label={sourceLabel}
-                placeholder={sourceLabel}
-                value={sourceInput}
-                maxLength={source === 'steam' ? 2048 : 100}
-                disabled={locked}
-                onChange={(event) => {
-                  setSourceInput(event.target.value)
-                  setWorkshop(null)
-                  setStatus('')
-                }}
-              />
-              {source !== 'local' && (
-                <Btn
+          <div id="mods-sources" ref={sourcesRef} hidden={sourcesHidden} inert={!showSources}>
+            <section className="mods-sources">
+              <div className="mods-panel-heading">
+                <h2>{t('mods.sources')}</h2>
+              </div>
+              <div className="mods-actions mods-source-controls">
+                <Select<typeof source>
+                  label={t('mods.sources')}
+                  value={source}
                   disabled={locked}
-                  onClick={() => void perform(() => openModPage(game, source))}
-                >
-                  {t('mods.browse')}
-                </Btn>
-              )}
-              {source === 'steam' && (
-                <Btn
-                  disabled={locked || !validOnlineId}
-                  onClick={() =>
-                    void perform(async () => setWorkshop(await lookupWorkshop(game, onlineId)))
-                  }
-                >
-                  {t('mods.lookup')}
-                </Btn>
-              )}
-              {source === 'paradox' && validOnlineId && sourceButton(`paradox:${onlineId}`)}
-              {source !== 'steam' && (
-                <>
+                  options={(['local', 'steam', 'paradox'] as const)
+                    .filter((key) => key !== 'paradox' || !cities)
+                    .map((value) => ({ value, label: t(`mods.source.${value}`) }))}
+                  onChange={(next) => {
+                    setSource(next)
+                    setSourceInput('')
+                    setWorkshop(null)
+                    setStatus('')
+                  }}
+                />
+                <Input
+                  className="mods-source-input"
+                  aria-label={sourceLabel}
+                  placeholder={sourceLabel}
+                  value={sourceInput}
+                  maxLength={source === 'steam' ? 2048 : 100}
+                  disabled={locked}
+                  onChange={(event) => {
+                    setSourceInput(event.target.value)
+                    setWorkshop(null)
+                    setStatus('')
+                  }}
+                />
+                {source !== 'local' && (
                   <Btn
-                    disabled={locked || (source === 'paradox' && !validOnlineId)}
-                    onClick={() => install('folder')}
+                    disabled={locked}
+                    onClick={() => void perform(() => openModPage(game, source))}
                   >
-                    {t('mods.importFolder')}
+                    {t('mods.browse')}
                   </Btn>
+                )}
+                {source === 'steam' && (
                   <Btn
-                    disabled={locked || (source === 'paradox' && !validOnlineId)}
-                    onClick={() => install('zip')}
+                    disabled={locked || !validOnlineId}
+                    onClick={() =>
+                      void perform(async () => setWorkshop(await lookupWorkshop(game, onlineId)))
+                    }
                   >
-                    {t('mods.importZip')}
+                    {t('mods.lookup')}
                   </Btn>
-                </>
-              )}
-              {!sourcesOnly && source === 'paradox' && (
-                <Btn
-                  disabled={locked || !validOnlineId || enabled.has(`paradox:${onlineId}`)}
-                  onClick={() => addReference(`paradox:${onlineId}`)}
-                >
-                  {t('mods.addReference')}
-                </Btn>
-              )}
-            </div>
-            <p className="mods-notice">
-              {t(
-                source === 'steam' && !data.canSubscribe
-                  ? 'mods.workshopExternal'
-                  : cities && source === 'local'
-                    ? 'mods.citiesLocal'
-                    : `mods.sourceHint.${source}`,
-              )}
-            </p>
-            <p className="mods-directory" title={data.dataDirectory}>
-              {data.dataDirectory}
-            </p>
-            {source === 'steam' && workshop && (
-              <div className="mods-actions mods-source-result">
-                <strong title={workshop.title}>
-                  {modDisplayName('steam:' + workshop.id, workshop.title, locale)}
-                </strong>
-                {sourceButton(`steam:${workshop.id}`, false, 'lookup')}
-                {!sourcesOnly && (
+                )}
+                {source === 'paradox' && validOnlineId && sourceButton(`paradox:${onlineId}`)}
+                {source !== 'steam' && (
+                  <>
+                    <Btn
+                      disabled={locked || (source === 'paradox' && !validOnlineId)}
+                      onClick={() => install('folder')}
+                    >
+                      {t('mods.importFolder')}
+                    </Btn>
+                    <Btn
+                      disabled={locked || (source === 'paradox' && !validOnlineId)}
+                      onClick={() => install('zip')}
+                    >
+                      {t('mods.importZip')}
+                    </Btn>
+                  </>
+                )}
+                {!sourcesOnly && source === 'paradox' && (
                   <Btn
-                    disabled={locked || enabled.has(`steam:${workshop.id}`)}
-                    onClick={() => addReference(`steam:${workshop.id}`)}
+                    disabled={locked || !validOnlineId || enabled.has(`paradox:${onlineId}`)}
+                    onClick={() => addReference(`paradox:${onlineId}`)}
                   >
                     {t('mods.addReference')}
                   </Btn>
                 )}
               </div>
-            )}
-          </section>
+              <p className="mods-notice">
+                {t(
+                  source === 'steam' && !data.canSubscribe
+                    ? 'mods.workshopExternal'
+                    : cities && source === 'local'
+                      ? 'mods.citiesLocal'
+                      : `mods.sourceHint.${source}`,
+                )}
+              </p>
+              <p className="mods-directory" title={data.dataDirectory}>
+                {data.dataDirectory}
+              </p>
+              {source === 'steam' && workshop && (
+                <div className="mods-actions mods-source-result">
+                  <strong title={workshop.title}>
+                    {modDisplayName('steam:' + workshop.id, workshop.title, locale)}
+                  </strong>
+                  {sourceButton(`steam:${workshop.id}`, false, 'lookup')}
+                  {!sourcesOnly && (
+                    <Btn
+                      disabled={locked || enabled.has(`steam:${workshop.id}`)}
+                      onClick={() => addReference(`steam:${workshop.id}`)}
+                    >
+                      {t('mods.addReference')}
+                    </Btn>
+                  )}
+                </div>
+              )}
+            </section>
+          </div>
           {data.warnings.length > 0 && (
             <details className="mods-notice">
               <summary>{t('mods.scanWarnings', { count: data.warnings.length })}</summary>

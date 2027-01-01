@@ -8,6 +8,7 @@ import type { LauncherApp } from '../../types'
 import './LibraryView.css'
 
 interface LibraryViewProps {
+  selectedName?: string
   apps: LauncherApp[]
   /** 只列已入库的游戏，扫描进度与空态都要能回到这一步 */
   scanning: boolean
@@ -25,6 +26,7 @@ function countText(value: number, template: string): string {
 }
 
 export default function LibraryView({
+  selectedName,
   apps,
   scanning,
   canScan,
@@ -81,6 +83,7 @@ export default function LibraryView({
               type="button"
               className="col-card"
               title={card.app.executablePath}
+              data-selected-cover={card.app.name === selectedName ? '' : undefined}
               onClick={() => onSelect(card.app.name)}
             >
               <span className="col-art">

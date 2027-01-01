@@ -111,3 +111,36 @@
   font-size: var(--fs-sm);
   color: var(--ink);
 }
+
+:root:active-view-transition-type(collection) {
+  .col-card[data-selected-cover] .col-art,
+  .home-game .home-mark {
+    view-transition-name: collection-cover;
+  }
+  &::view-transition-group(collection-cover) {
+    animation-duration: var(--dur-layout);
+    animation-timing-function: var(--ease-swift);
+  }
+  &::view-transition-group(root) {
+    animation-duration: var(--dur-enter);
+  }
+  &::view-transition-new(collection-cover),
+  &::view-transition-old(collection-cover) {
+    object-fit: contain;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .col-card {
+    .col-art img {
+      transition: scale var(--dur-layout) var(--ease-out);
+    }
+    &:is(:hover, :focus-visible) .col-art img {
+      scale: 1.045;
+    }
+    &:active .col-art img {
+      scale: 1.01;
+      transition-duration: var(--dur-press);
+    }
+  }
+}

@@ -62,7 +62,7 @@ export default function GameOptionsView({
 }: Props) {
   const { locale, t } = useLocale()
   const [data, setData] = useState<GameOptions>()
-  const panel = useLayoutMotion(!!data && !cities, '.dlc-card', 12)
+  const panel = useLayoutMotion(!!data && !cities, '.dlc-card[data-layout-key]', 12, true)
   const [changed, setChanged] = useState(new Set<string>())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -245,6 +245,7 @@ export default function GameOptionsView({
                       <div
                         key={item.id}
                         className={cities ? 'preference-row' : 'dlc-card'}
+                        data-layout-key={cities ? undefined : item.id}
                         data-pending={changed.has(item.id) || undefined}
                       >
                         {!cities && <ModIcon wide mod={item} name={label} />}

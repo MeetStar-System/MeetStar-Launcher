@@ -48,9 +48,6 @@
   border: 1px solid var(--line);
   background: var(--pane-fill-strong);
 }
-.dlc-card {
-  transition: border-color var(--dur-base) var(--ease);
-}
 .dlc-card[data-pending] {
   border-color: var(--accent);
 }
@@ -86,4 +83,19 @@
   .dlc-tools > :first-child {
     grid-column: 1 / -1;
   }
+}
+
+.dlc-panel {
+  position: relative;
+}
+.dlc-card {
+  transition:
+    border-color var(--dur-base) var(--ease),
+    box-shadow var(--dur-enter) var(--ease);
+}
+.dlc-card:is(:hover, :focus-within) {
+  box-shadow: var(--shadow-card-hover);
+}
+.dlc-card small {
+  transition: color var(--dur-base) var(--ease);
 }
