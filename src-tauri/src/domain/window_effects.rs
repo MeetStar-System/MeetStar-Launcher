@@ -169,12 +169,6 @@ pub fn apply(app: &AppHandle, settings: &AppearanceSettings) {
 /// 最小化时降低 WebView2 内存目标，恢复窗口时解除限制。旧运行时缺少接口时保留默认行为。
 #[cfg(windows)]
 pub fn update_memory_target(window: &tauri::Window, event: &tauri::WindowEvent) {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL,
-    };
-    use windows_core::Interface;
-    static LOW: AtomicBool = AtomicBool::new(false);
     if window.label() != MAIN_LABEL
         || !matches!(
             event,
@@ -183,12 +177,27 @@ pub fn update_memory_target(window: &tauri::Window, event: &tauri::WindowEvent) 
     {
         return;
     }
-    let Ok(low) = window.is_minimized() else {
+    let Ok(low) = window
+        .is_minimized()
+        .and_then(|m| window.is_visible().map(|v| m || !v))
+    else {
         return;
     };
     let Some(view) = window.get_webview_window(MAIN_LABEL) else {
         return;
     };
+    set_memory_target(&view, low);
+}
+
+/// 隐藏窗口可能不触发尺寸事件，托盘操作需主动同步内存目标。
+#[cfg(windows)]
+pub(crate) fn set_memory_target<R: tauri::Runtime>(view: &tauri::WebviewWindow<R>, low: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL,
+    };
+    use windows_core::Interface;
+    static LOW: AtomicBool = AtomicBool::new(false);
     if LOW.swap(low, Ordering::Relaxed) == low {
         return;
     }

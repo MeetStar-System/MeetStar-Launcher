@@ -91,9 +91,16 @@ export default function DownloadsView({ errorMessage }: Props) {
     return refreshing.current
   }, [])
   useEffect(() => {
-    void refresh()
-    const timer = window.setInterval(() => void refresh(), 1500)
-    return () => window.clearInterval(timer)
+    const reload = () => {
+      if (!document.hidden) void refresh()
+    }
+    reload()
+    const timer = window.setInterval(reload, 1500)
+    document.addEventListener('visibilitychange', reload)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', reload)
+    }
   }, [refresh])
 
   async function run(action: () => Promise<unknown>) {

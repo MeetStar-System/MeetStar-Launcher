@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useEffectEvent,
   useState,
 } from 'react'
 import { avatarEmail } from './account/avatar'
@@ -28,7 +29,14 @@ import {
   useLayoutMotion,
   useViewPresence,
 } from './motion'
-import { previewStartup, previewWindowRadius } from './api/windowApi'
+import Checkbox from './components/ui/Checkbox'
+import {
+  setupTray,
+  onWindowClose,
+  finishClose,
+  previewStartup,
+  previewWindowRadius,
+} from './api/windowApi'
 import TitleBar from './components/TitleBar'
 import { useStartupExperience } from './app/useStartupExperience'
 import { requiresStartupNotice } from './releaseChannel'
@@ -544,6 +552,71 @@ function LauncherApp({
   const [sharedConfig, setSharedConfig] = useState(true)
   const [switchingConfig, setSwitchingConfig] = useState(false)
   const [scanOnStart, setScanOnStartState] = useState<boolean>(readScanOnStart)
+  const [closeBehavior, setCloseBehavior] =
+    useState<NonNullable<AppearanceSettings['closeBehavior']>>('ask')
+  const [closeOpen, setCloseOpen] = useState(false)
+  const [rememberClose, setRememberClose] = useState(false)
+  const [trayReady, setTrayReady] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const closingRef = useRef(false)
+  const showLabel = t('settings.closeBehavior.show')
+  const exitLabel = t('settings.closeBehavior.exit')
+  useEffect(() => {
+    if (!desktop || startupBlocking) return
+    let active = true
+    void setupTray(showLabel, exitLabel)
+      .then(() => {
+        if (active) setTrayReady(true)
+      })
+      .catch((error) => {
+        if (active) setTrayReady(false)
+        console.warn('托盘初始化失败', error)
+      })
+    return () => {
+      active = false
+    }
+  }, [desktop, startupBlocking, showLabel, exitLabel])
+  async function completeClose(action: 'tray' | 'exit', remember: boolean): Promise<void> {
+    if (closingRef.current) return
+    closingRef.current = true
+    setClosing(true)
+    try {
+      if (remember) {
+        const base = hostAppearanceRef.current
+        if (!base) throw new Error('外观设置未加载')
+        const next = { ...base, closeBehavior: action }
+        await saveAppearance(next)
+        hostAppearanceRef.current = next
+        setCloseBehavior(action)
+      }
+      await finishClose(action === 'tray')
+      setCloseOpen(false)
+      setRememberClose(false)
+    } catch (error) {
+      console.warn('关闭操作失败', error)
+      notify(t('error.actionFailed'), { dismissible: true })
+      setCloseOpen(true)
+    } finally {
+      closingRef.current = false
+      setClosing(false)
+    }
+  }
+  const requestClose = useEffectEvent(() => {
+    if (closeOpen || closingRef.current) return
+    if (closeBehavior === 'ask' || (closeBehavior === 'tray' && !trayReady)) setCloseOpen(true)
+    else void completeClose(closeBehavior, false)
+  })
+  useEffect(() => {
+    if (!desktop || startupBlocking) return
+    const listener = onWindowClose(() => requestClose())
+    void listener.catch((error) => console.warn('关闭监听失败', error))
+    return () => {
+      void listener.then(
+        (stop) => stop(),
+        () => {},
+      )
+    }
+  }, [desktop, startupBlocking])
   /**
    * 日志级别：宿主外观里持久化，首帧先用 info 占位。
    * 这是界面侧的显示值，真正的落盘阈值在宿主 `logging` 里，保存后立即生效。
@@ -886,6 +959,7 @@ function LauncherApp({
     setSharedConfig(!appearance.independentGameConfig)
     setWindowFrame(appearance.windowFrame)
     setWindowRadius(appearance.windowRadius)
+    setCloseBehavior(appearance.closeBehavior ?? 'ask')
     setLogRetentionDays(appearance.logRetentionDays ?? 30)
     const events = latestLaunches(appearance.launches.filter(isLaunchEvent))
     setLaunches(events)
@@ -931,9 +1005,13 @@ function LauncherApp({
           }
           if (
             hostAppearanceRef.current === next &&
-            ('windowFrame' in patch || 'windowRadius' in patch || 'logRetentionDays' in patch)
+            ('closeBehavior' in patch ||
+              'windowFrame' in patch ||
+              'windowRadius' in patch ||
+              'logRetentionDays' in patch)
           ) {
             hostAppearanceRef.current = base
+            setCloseBehavior(base.closeBehavior ?? 'ask')
             setWindowFrame(base.windowFrame)
             setWindowRadius(base.windowRadius)
             setLogRetentionDays(base.logRetentionDays ?? 30)
@@ -1818,6 +1896,11 @@ function LauncherApp({
                 onConfigChange={changeConfigSource}
                 gameNames={apps.map((app) => app.name)}
                 scanOnStart={scanOnStart}
+                closeBehavior={closeBehavior}
+                onCloseBehaviorChange={(value) => {
+                  setCloseBehavior(value)
+                  persistAppearance({ closeBehavior: value })
+                }}
                 logRetentionDays={logRetentionDays}
                 onRetentionChange={(days) => persistAppearance({ logRetentionDays: days })}
                 logLevel={logLevel}
@@ -2086,6 +2169,53 @@ function LauncherApp({
         onChanged={onAccountChanged}
       />
 
+      <ModalDialog
+        open={closeOpen}
+        width={430}
+        title={t('settings.closeBehavior.title')}
+        onClose={() => {
+          if (!closing) {
+            setCloseOpen(false)
+            setRememberClose(false)
+          }
+        }}
+        footer={
+          <>
+            <Btn
+              data-dialog-cancel
+              disabled={closing}
+              onClick={() => {
+                setCloseOpen(false)
+                setRememberClose(false)
+              }}
+            >
+              {t('common.cancel')}
+            </Btn>
+            <Btn disabled={closing} onClick={() => void completeClose('exit', rememberClose)}>
+              {exitLabel}
+            </Btn>
+            {trayReady && (
+              <Btn
+                variant="primary"
+                disabled={closing}
+                onClick={() => void completeClose('tray', rememberClose)}
+              >
+                {t('settings.closeBehavior.tray')}
+              </Btn>
+            )}
+          </>
+        }
+      >
+        <p>{t(trayReady ? 'settings.closeBehavior.hint' : 'settings.closeBehavior.unavailable')}</p>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 16 }}>
+          <Checkbox
+            checked={rememberClose}
+            disabled={closing}
+            onChange={(event) => setRememberClose(event.target.checked)}
+          />
+          {t('settings.closeBehavior.remember')}
+        </label>
+      </ModalDialog>
       <AppEditDialog
         actionMarkRef={saveMark}
         visible={dialogVisible}

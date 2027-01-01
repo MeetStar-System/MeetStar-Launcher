@@ -12,7 +12,9 @@ Windows 启用 accounts 时，主进程串行派发工坊查询、订阅变更�
 游戏主页的「游戏设置」打开 `pages/home/GamePreferencesView.tsx`，与主页和模组管理互斥。返回键或 Esc 回到该游戏主页，菜单展开时 Esc 先关闭菜单。全局「设置 → 游戏」仅管理扫描。选择后自动保存，文本在失焦或回车时提交。宿主按游戏读取安装目录的 settings-layout.json 和当前来源的 pdx_settings.txt，仅修改双方已有字段。共用模式在游戏停止时核对快照、备份并原子替换。
 「设置 → 启动器」统一选择游戏设置、模组顺序与 DLC 来源。Library 串行处理切换、配置写入和启动。独立模式读取 MSL 副本，模组内容仍从安装位置读取。当前所有游戏均未验证独立启动，副本只读，普通启动、按包启动和应用配置均返回 `GAME_CONFIG_UNVERIFIED:`。切回共用恢复官方目录，保留副本。
 
-Windows 主窗口最小化时请求 WebView2 降低内存目标，恢复后切回正常目标，后台任务继续运行。
+主窗口交接后，前端通过 `window_tray_setup` 传入本地化菜单文案并监听 Tauri 的 `tauri://close-requested`。宿主 `tray.rs` 管理托盘和恢复入口，`window_finish_close` 仅在托盘存在时允许隐藏，退出时结束进程。托盘不可用时前端提供取消和退出。
+
+Windows 主窗口隐藏或最小化时请求 WebView2 降低内存目标，恢复后切回正常目标，后台任务继续运行。
 
 品牌首页和游戏主页的 Steam 公告首次打开时收起，显示游戏图标和最新标题。两处共用 localStorage 的 `meetstar.newsExpanded`，切换页面和重启后恢复上次的展开或收起状态。点击右侧加号展开，点击减号收起，展开后点击配图或公告标题打开原文。品牌首页按游戏汇总 Steam 官方公告，按最新公告时间排序，默认显示最近成功启动且仍在库中的游戏。该游戏无公告或没有启动记录时显示最新公告。收起和展开时均可用滚轮切换游戏，展开后还支持横滑、左右按钮、底部分页和方向键翻阅。最新公告在七天内发布且未打开时显示圆点。打开原文成功后，前端在 localStorage 的 meetstar.readNews 中保留最近 100 条不同公告的 gid。游戏主页只展示当前游戏的公告。宿主从游戏库匹配可执行路径，在库锁外解析 Steam 清单、请求公告和下载图片。按 AppID 在内存缓存 30 分钟，刷新失败时沿用旧内容。前端切换游戏后丢弃旧响应，资讯加载独立于游戏启动。品牌首页的最近游玩卡片从成功启动记录中筛选仍在游戏库的条目，在启动记录中选择游戏会切换卡片和续玩目标，点击卡片才会启动游戏。切换选择保留原有记录顺序。
 
@@ -187,6 +189,7 @@ MeetStar-Launcher/
          ├─ runtime.rs               WASI linker、宿主函数结果回传与 epoch 中断
          ├─ host_functions.rs        受控宿主能力（联网、粘贴板、文件、总线、日志）
          └─ subscription.rs          插件总线订阅者与 on_event 分发
+   ├─ tray.rs                     托盘菜单、隐藏与退出
    └─ second_instance.rs          单实例接管、外部打开插件包的路径队列
 ```
 
@@ -211,7 +214,7 @@ MeetStar-Launcher/
 | 文件 | 内容 |
 |---|---|
 | `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`、`gameOverrides?`（字段到独立值的映射，debugMode 为 on 或 off，省略时跟随 MSL 调试模式，缺省为空，改绑程序清空，普通条目编辑不得注入）；首次运行自动创建空数组 |
-| `appearance.json` | `AppearanceSettings`：日志保留天数（`logRetentionDays`，7、14、30、90 或 0 永久，默认 30）、窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground，Windows 纯自绘且圆角大于 0 时仅使用网页叠色），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
+| `appearance.json` | `AppearanceSettings`：关闭行为（`closeBehavior`，`ask` 每次询问、`tray` 隐藏到托盘、`exit` 退出，缺失或非法回退到 `ask`）、日志保留天数（`logRetentionDays`，7、14、30、90 或 0 永久，默认 30）、窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground，Windows 纯自绘且圆角大于 0 时仅使用网页叠色），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
 | `modpacks/<gameId>.workshop.json` | 本机按游戏保留主动订阅和退订的工坊编号、标题，供文件移除后再次订阅。当前账号订阅状态以 Steam 为准。 |
 | `modpacks/cities_skylines.json` | 都市天际线整合包，引用 local 和 steam，读取旧修订时排除 builtin，快照保留历史，游戏读取本机插件 |
 | `modpacks/hoi4.json`、`modpacks/eu4.json`、`modpacks/stellaris.json` | HOI4、EU4 与 Stellaris 整合包数组，每项 `{ name, modIds, id, history }`，旧 `{ name, modIds }` 读入时生成初始修订，首次持久化保留 `hoi4.v1.bak`；模组 ID 使用 `local:<描述文件名>`、`steam:<创意工坊ID>` 或 `paradox:<平台ID>`，数组对应启用顺序，历史修订包含 `number, timestamp, pack, locks`（哈希映射或 null） |

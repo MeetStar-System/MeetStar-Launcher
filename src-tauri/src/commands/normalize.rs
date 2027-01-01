@@ -11,6 +11,9 @@ pub fn window(settings: &mut crate::models::AppearanceSettings, fallback: &str) 
     ) {
         settings.window_frame = fallback.into();
     }
+    if !matches!(settings.close_behavior.as_str(), "ask" | "tray" | "exit") {
+        settings.close_behavior = "ask".into();
+    }
     settings.window_radius = settings.window_radius.clamp(0, 32);
 }
 
@@ -18,6 +21,12 @@ pub fn window(settings: &mut crate::models::AppearanceSettings, fallback: &str) 
 fn window_settings_preserve_defaults_and_bound_radius() {
     use crate::models::AppearanceSettings;
     let mut settings: AppearanceSettings = serde_json::from_str("{}").unwrap();
+    assert_eq!(settings.close_behavior, "ask");
+    for (input, expected) in [("invalid", "ask"), ("tray", "tray"), ("exit", "exit")] {
+        settings.close_behavior = input.into();
+        window(&mut settings, "system");
+        assert_eq!(settings.close_behavior, expected);
+    }
     assert_eq!(settings.window_radius, 8);
     assert_eq!(
         settings.window_frame,

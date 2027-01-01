@@ -47,6 +47,26 @@ export function onStartupStage(handler: (stage: StartupStage) => void): Promise<
   return currentWindow().listen<StartupStage>('startup-stage', (event) => handler(event.payload))
 }
 
+/** 托盘初始化失败时由视图保留取消和退出操作。 */
+export function setupTray(showLabel: string, exitLabel: string): Promise<void> {
+  if (!hasHost()) return Promise.resolve()
+  return invokeCommand('window_tray_setup', { showLabel, exitLabel })
+}
+
+/** 统一拦截标题栏和系统关闭请求，退出由宿主显式执行。 */
+export function onWindowClose(handler: () => void): Promise<() => void> {
+  if (!hasHost()) return Promise.resolve(() => {})
+  return currentWindow().onCloseRequested((event) => {
+    event.preventDefault()
+    handler()
+  })
+}
+
+/** 隐藏失败时调用方保留主窗口并显示错误。 */
+export function finishClose(hide: boolean): Promise<void> {
+  return invokeCommand('window_finish_close', { hide })
+}
+
 export async function minimizeWindow(): Promise<void> {
   if (!hasHost()) return
   await currentWindow().minimize()

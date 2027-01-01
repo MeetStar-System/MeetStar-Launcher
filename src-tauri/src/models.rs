@@ -44,6 +44,9 @@ pub struct AppearanceSettings {
     /// 主窗口装饰模式，旧配置按系统选择。
     #[serde(default = "default_window_frame")]
     pub window_frame: String,
+    /// 未配置时先询问，防止意外结束后台任务。
+    #[serde(default = "default_close_behavior")]
+    pub close_behavior: String,
     /// 纯自绘窗口半径，单位为逻辑像素。
     #[serde(default = "default_window_radius")]
     pub window_radius: i32,
@@ -104,6 +107,10 @@ pub struct AppearanceSettings {
     pub launches: Vec<LaunchRecord>,
 }
 
+fn default_close_behavior() -> String {
+    "ask".into()
+}
+
 fn default_window_frame() -> String {
     #[cfg(windows)]
     if windows_version::OsVersion::current().build < 22000 {
@@ -124,6 +131,7 @@ impl Default for AppearanceSettings {
     fn default() -> Self {
         Self {
             window_frame: default_window_frame(),
+            close_behavior: default_close_behavior(),
             window_radius: default_window_radius(),
             theme: "light".into(),
             material: "acrylic".into(),

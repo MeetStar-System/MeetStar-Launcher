@@ -14,6 +14,7 @@ mod models;
 mod plugins;
 mod second_instance;
 mod startup;
+mod tray;
 
 /// 启动 Tauri 应用；`main.rs` 只做这一件事。
 ///
@@ -36,6 +37,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(second_instance::PendingPluginPath::default())
         .invoke_handler(tauri::generate_handler![
+            tray::window_tray_setup,
+            tray::window_finish_close,
             startup::startup_preview,
             startup::startup_begin,
             startup::startup_stage,

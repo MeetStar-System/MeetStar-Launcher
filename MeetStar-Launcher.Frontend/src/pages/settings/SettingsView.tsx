@@ -1,3 +1,4 @@
+import Select from '../../components/ui/Select'
 import IconButton from '../../components/ui/IconButton'
 import GamepadIcon from '../../components/GamepadIcon'
 import Slider from '../../components/ui/Slider'
@@ -74,9 +75,11 @@ interface SettingsViewProps {
   gameNames: string[]
   onConfigChange: (shared: boolean) => void
   scanOnStart: boolean
-  /** 日志落盘阈值：'debug' / 'info' / 'warn' / 'error' */
+  closeBehavior: NonNullable<AppearanceSettings['closeBehavior']>
+  onCloseBehaviorChange: (value: NonNullable<AppearanceSettings['closeBehavior']>) => void
   logRetentionDays: number
   onRetentionChange: (days: number) => void
+  /** 日志落盘阈值：'debug' / 'info' / 'warn' / 'error' */
   logLevel: string
   /** 首次拉取未结束：数量与配置路径显示骨架 */
   onUpdateTheme: (value: 'light' | 'dark', origin: HTMLButtonElement) => void
@@ -870,6 +873,20 @@ export default function SettingsView(props: SettingsViewProps) {
                     <h3>{t('settings.language.title')}</h3>
                   </div>
                   <LanguageSelector />
+                </div>
+                <div className="set-row">
+                  <div className="set-copy">
+                    <h3>{t('settings.closeBehavior.label')}</h3>
+                  </div>
+                  <Select
+                    label={t('settings.closeBehavior.label')}
+                    value={props.closeBehavior}
+                    options={(['ask', 'tray', 'exit'] as const).map((value) => ({
+                      value,
+                      label: t(`settings.closeBehavior.${value}`),
+                    }))}
+                    onChange={props.onCloseBehaviorChange}
+                  />
                 </div>
                 <div className="set-row">
                   <div className="set-copy">

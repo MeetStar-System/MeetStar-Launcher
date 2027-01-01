@@ -371,7 +371,9 @@ export default function ModsView({
         pending = false
       }
     }
-    const reload = () => void refreshCatalog()
+    const reload = () => {
+      if (!document.hidden) void refreshCatalog()
+    }
     const timer = window.setInterval(reload, 4500)
     window.addEventListener('focus', reload)
     document.addEventListener('visibilitychange', reload)

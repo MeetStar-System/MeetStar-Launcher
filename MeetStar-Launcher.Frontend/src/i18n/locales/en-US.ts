@@ -841,6 +841,17 @@ export default {
         moss: 'Moss',
       },
     },
+    closeBehavior: {
+      label: 'When closing the window',
+      ask: 'Ask every time',
+      tray: 'Hide to tray',
+      exit: 'Quit MSL',
+      show: 'Show main window',
+      title: 'Close the MSL window?',
+      hint: 'Downloads continue in the background. Open MSL again from the tray.',
+      unavailable: 'Tray unavailable. Cancel or quit MSL.',
+      remember: 'Remember my choice',
+    },
     window: {
       title: 'Window frame',
       custom: 'Custom',

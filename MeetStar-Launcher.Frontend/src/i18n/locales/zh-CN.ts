@@ -810,6 +810,17 @@ export default {
         moss: '苔绿',
       },
     },
+    closeBehavior: {
+      label: '关闭窗口时',
+      ask: '每次询问',
+      tray: '隐藏到托盘',
+      exit: '退出 MSL',
+      show: '显示主窗口',
+      title: '关闭 MSL 窗口？',
+      hint: '隐藏后，下载会在后台继续。可从托盘重新打开窗口。',
+      unavailable: '托盘不可用。可以取消或退出 MSL。',
+      remember: '记住我的选择',
+    },
     window: {
       title: '窗体类型',
       custom: '纯自绘',

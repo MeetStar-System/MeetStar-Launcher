@@ -879,6 +879,49 @@ it('资讯未返回时保留占位，空列表与请求失败分别展示', asyn
   }
 })
 
+it.each([true, false])('关闭请求共用弹窗，托盘可用状态 %s', async (available) => {
+  installMockHost()
+  const bridge = await import('./api/bridge')
+  const api = await import('./api/windowApi')
+  const desktop = vi.spyOn(bridge, 'isDesktop').mockReturnValue(true)
+  const setup = vi.spyOn(api, 'setupTray').mockImplementation(async () => {
+    if (!available) throw new Error('tray unavailable')
+  })
+  let request: () => void = () => {}
+  const listen = vi.spyOn(api, 'onWindowClose').mockImplementation(async (handler) => {
+    request = handler
+    return () => {}
+  })
+  const finish = vi.spyOn(api, 'finishClose').mockResolvedValue()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => {
+      request()
+      request()
+    })
+    const dialogs = Array.from(document.querySelectorAll('[role="dialog"]')).filter((dialog) =>
+      dialog.textContent?.includes(translate(currentLocale(), 'settings.closeBehavior.title')),
+    )
+    expect(dialogs).toHaveLength(1)
+    const buttons = Array.from(dialogs[0]!.querySelectorAll('button'))
+    const find = (key: 'tray' | 'exit') =>
+      buttons.find(
+        (button) =>
+          button.textContent === translate(currentLocale(), `settings.closeBehavior.${key}`),
+      )
+    expect(Boolean(find('tray'))).toBe(available)
+    await act(async () => find(available ? 'tray' : 'exit')!.click())
+    expect(finish).toHaveBeenCalledExactlyOnceWith(available)
+  } finally {
+    await act(async () => root.unmount())
+    for (const spy of [desktop, setup, listen, finish]) spy.mockRestore()
+    container.remove()
+  }
+})
+
 it.each(['grid', 'image'] as const)('离开透明档到 %s 时先绘制底色再保存宿主外观', async (kind) => {
   installMockHost()
   const bridge = await import('./api/bridge')

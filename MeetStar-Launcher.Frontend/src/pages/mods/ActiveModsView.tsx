@@ -178,9 +178,13 @@ function CurrentMods({
         pending = false
       }
     }
-    const reload = () => void read(true)
+    const reload = () => {
+      if (!document.hidden) void read(true)
+    }
     reload()
-    const timer = window.setInterval(() => void read(), 1500)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void read()
+    }, 1500)
     window.addEventListener('focus', reload)
     document.addEventListener('visibilitychange', reload)
     return () => {

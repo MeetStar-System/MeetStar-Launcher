@@ -159,7 +159,7 @@ pub fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: &tauri::RunEvent) {
 }
 
 /// 启动期间仅排队，避免第二实例打断主窗口的网页加载流程。
-fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
     if !crate::startup::is_ready(app) {
         return;
     }
@@ -168,7 +168,10 @@ fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
             if window.is_minimized()? {
                 window.unminimize()?;
             }
+            window.as_ref().show()?;
             window.show()?;
+            #[cfg(windows)]
+            crate::domain::window_effects::set_memory_target(&window, false);
             window.set_focus()
         };
         if let Err(error) = activate() {

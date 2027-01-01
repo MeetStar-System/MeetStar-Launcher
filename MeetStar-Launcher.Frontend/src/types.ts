@@ -157,6 +157,7 @@ export interface AppearanceSettings {
   settingsSection: string
   /** 日志落盘阈值："debug" / "info" / "warn" / "error" */
   logRetentionDays?: number
+  closeBehavior?: 'ask' | 'tray' | 'exit'
   logLevel: string
   /** 最近一次启动记录，最新的在前 */
   launches: LaunchRecord[]
