@@ -260,6 +260,17 @@ export default function GameSavesView({
     })
   }
 
+  const resetDirectoryButton = data?.isCustom && (
+    <Btn
+      size="sm"
+      variant="ghost"
+      disabled={busy || batch}
+      onClick={() => void perform({ kind: 'resetDirectory' })}
+    >
+      {t('saves.reset')}
+    </Btn>
+  )
+
   return (
     <section className="game-preferences game-saves">
       <div className="preferences-heading">
@@ -288,6 +299,13 @@ export default function GameSavesView({
               label={t('saves.refresh')}
               disabled={busy}
               onClick={refreshList}
+            />
+            <IconButton
+              icon="folder"
+              label={t('saves.open')}
+              tooltipSide="top"
+              disabled={busy}
+              onClick={() => void perform({ kind: 'open' })}
             />
             <Btn
               disabled={busy || running || batch}
@@ -346,24 +364,6 @@ export default function GameSavesView({
                   setQuery('')
                 }}
               />
-              <div className="saves-directory">
-                <IconButton
-                  icon="folder"
-                  label={t('saves.open')}
-                  tooltipSide="top"
-                  disabled={busy}
-                  onClick={() => void perform({ kind: 'open' })}
-                />
-                {data.isCustom && (
-                  <IconButton
-                    icon="refresh"
-                    label={t('saves.reset')}
-                    tooltipSide="top"
-                    disabled={busy || batch}
-                    onClick={() => void perform({ kind: 'resetDirectory' })}
-                  />
-                )}
-              </div>
               <div className="saves-filter saves-query">
                 <Input
                   type="search"
@@ -601,8 +601,21 @@ export default function GameSavesView({
                 </div>
               ) : (
                 <div className="saves-empty" role="status">
-                  <Icon name={term ? 'search' : showBackups ? 'copy' : 'device-floppy'} size={32} />
+                  <Icon
+                    className="saves-empty-icon"
+                    name={
+                      term || filter !== 'all'
+                        ? 'search'
+                        : cloud
+                          ? 'cloud'
+                          : showBackups
+                            ? 'history'
+                            : 'device-floppy'
+                    }
+                    size={52}
+                  />
                   <p>{t(emptyMessage())}</p>
+                  {source === 'local' && !data.files.length && resetDirectoryButton}
                 </div>
               )}
             </div>
@@ -684,16 +697,7 @@ export default function GameSavesView({
                 >
                   {t('saves.choose')}
                 </Btn>
-                {data?.isCustom && (
-                  <Btn
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || batch}
-                    onClick={() => void perform({ kind: 'resetDirectory' })}
-                  >
-                    {t('saves.reset')}
-                  </Btn>
-                )}
+                {resetDirectoryButton}
               </div>
               {isResume(selected) && resume && (
                 <Btn

@@ -54,6 +54,10 @@ it('uses the visible file revision for backup and restore and respects a running
     vi.mocked(gameSaves).mockRejectedValueOnce(new Error('read failure'))
     await click('.saves-actions .icon-action')
     expect(notify).toHaveBeenLastCalledWith(expect.any(String), { tone: 'error' })
+    await act(async () =>
+      host.querySelectorAll<HTMLButtonElement>('.saves-actions .icon-action')[1].click(),
+    )
+    expect(gameSaves).toHaveBeenCalledWith('HOI4', { kind: 'open' })
     await click('.saves-launch')
     expect(onLaunch).toHaveBeenCalledOnce()
     expect(host.querySelectorAll('.save-row-actions .icon-action.save-continue')).toHaveLength(1)
