@@ -8,6 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [窗口关闭与托盘方案](tray-plan.md) | 关闭选择、后台资源管理与发布体积验证 |
 | [saves-dlc-plan.md](saves-dlc-plan.md) | 存档页面、续玩适配与 DLC 管理实施方案 |
 | [Steamworks 进程隔离](steam-process.md) | Windows 工坊与账号绑定的进程边界 |
 | [使用与登录确认](consent.md) | 首次使用、账号协议与版本更新 |
