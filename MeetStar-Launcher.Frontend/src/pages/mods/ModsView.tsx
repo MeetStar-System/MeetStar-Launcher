@@ -49,7 +49,14 @@ import {
 } from '../../api/mods'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
-import { revealEmpty, useEnter, useForceMountPresence, useLayoutMotion } from '../../motion'
+import DeleteMark from '../../components/ui/DeleteMark'
+import {
+  playDeleteMark,
+  revealEmpty,
+  useEnter,
+  useForceMountPresence,
+  useLayoutMotion,
+} from '../../motion'
 import type {
   InstalledMod,
   ModAnalysis,
@@ -58,6 +65,7 @@ import type {
   ModpackRevision,
   ModState,
 } from '../../types'
+import Count from '../../components/ui/Count'
 import Btn from '../../components/ui/Btn'
 import ModIcon from '../../components/ModIcon'
 import { workshopItemId } from './workshopItemId'
@@ -161,6 +169,7 @@ export default function ModsView({
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const deleteMark = useRef<SVGSVGElement>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [draggedId, setDraggedId] = useState<string | null>(null)
   const [source, setSource] = useState<'local' | 'steam' | 'paradox'>('local')
@@ -724,6 +733,7 @@ export default function ModsView({
     setBusy(true)
     try {
       const packs = await deleteModpack(game, originalName)
+      await playDeleteMark(deleteMark.current)
       setData((current) => current && { ...current, packs })
       edit(packs[0])
     } catch (failure) {
@@ -1826,11 +1836,12 @@ export default function ModsView({
             )}
             {confirmDelete && (
               <div className="mods-notice mods-actions">
+                <DeleteMark ref={deleteMark} />
                 <span>{t('mods.deleteConfirm', { name: originalName ?? '' })}</span>
                 <Btn variant="danger" size="sm" disabled={locked} onClick={() => void remove()}>
                   {t('common.confirm')}
                 </Btn>
-                <Btn size="sm" onClick={() => setConfirmDelete(false)}>
+                <Btn size="sm" disabled={busy} onClick={() => setConfirmDelete(false)}>
                   {t('common.cancel')}
                 </Btn>
               </div>
@@ -1845,7 +1856,7 @@ export default function ModsView({
               <section className="mods-installed">
                 <h2 className="mods-group">
                   {t('mods.availableMods')}
-                  <span>{visibleIds.length}</span>
+                  <Count value={visibleIds.length} />
                 </h2>
                 {!visibleIds.length && (
                   <p ref={revealEmpty} className="mods-empty">
@@ -1883,7 +1894,7 @@ export default function ModsView({
               <section className="mods-enabled">
                 <h2 className="mods-group">
                   {t(cities ? 'mods.citiesSelection' : 'mods.enabled')}
-                  <span>{draft.modIds.length}</span>
+                  <Count value={draft.modIds.length} />
                   {data.canSubscribe && missingSteam.length > 0 && (
                     <Btn
                       size="sm"

@@ -12,6 +12,7 @@ import * as api from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
+  playButtonRipple: vi.fn(),
   revealEmpty: () => undefined,
   playEnter: () => ({ kill: () => {} }),
   playExit: (_el: HTMLElement, _variant: string, options: { onDone: () => void }) => {
@@ -23,8 +24,10 @@ vi.mock('../../motion', () => ({
   transitionModsTab: (_panel: HTMLElement, _change: string, update: () => void) => update(),
   transitionWorkshop: (_row: HTMLElement, update: () => void) => update(),
   transitionDetail: (_row: HTMLElement, update: () => void) => update(),
+  useCountUp: () => ({ current: null }),
   useLayoutMotion: () => ({ current: null }),
   useGameTabMotion: () => ({ current: null }),
+  useLabelWidth: () => ({ current: null }),
   useChangeTween: () => ({ current: null }),
   useForceMountPresence: (open: boolean) => [!open, () => {}],
   playDeleteMark: () => Promise.resolve(),

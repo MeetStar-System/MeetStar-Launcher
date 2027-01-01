@@ -16,7 +16,6 @@ import ActionLabel from '../../components/ui/ActionLabel'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
 import FloatingActionBar from '../../components/ui/FloatingActionBar'
-import DeleteMark from '../../components/ui/DeleteMark'
 import { revealEmpty, playDeleteMark, useGameTabMotion } from '../../motion'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
@@ -807,7 +806,7 @@ export default function GameSavesView({
         compact
         open={pending.length > 0}
         tone="danger"
-        symbol={<DeleteMark ref={batchDeleteMark} />}
+        deleteMarkRef={batchDeleteMark}
         title={t(showBackups ? 'saves.batchRecycle' : 'saves.batchDelete', {
           count: pending.length,
         })}
@@ -839,7 +838,7 @@ export default function GameSavesView({
       <ModalDialog
         compact={edit?.kind === 'delete'}
         icon="pencil"
-        symbol={edit?.kind === 'delete' ? <DeleteMark ref={deleteMark} /> : undefined}
+        deleteMarkRef={edit?.kind === 'delete' ? deleteMark : undefined}
         open={!!edit}
         title={edit ? t('saves.' + edit.kind) : ''}
         tone={edit?.kind === 'delete' ? 'danger' : 'default'}

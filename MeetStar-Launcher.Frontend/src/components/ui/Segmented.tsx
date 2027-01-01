@@ -1,4 +1,5 @@
 import { useLayoutMotion } from '../../motion'
+import Count from './Count'
 import Icon from './Icon'
 import './Segmented.css'
 
@@ -88,7 +89,7 @@ export default function Segmented<T extends string>({
           )}
           {option.icon && <Icon name={option.icon} size={18} />}
           {option.label}
-          {option.count !== undefined && <span className="segment-count">{option.count}</span>}
+          {option.count !== undefined && <Count className="segment-count" value={option.count} />}
         </button>
       ))}
     </div>

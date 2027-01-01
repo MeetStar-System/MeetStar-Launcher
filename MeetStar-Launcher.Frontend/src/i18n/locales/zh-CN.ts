@@ -817,6 +817,7 @@ export default {
       add: '新增卡片',
       reorder: '切换顺序',
       item: '示例项目 {index}',
+      navigation: '导航与页签',
       states: '控件与状态',
       dialog: '打开弹窗',
       expand: '展开详情',

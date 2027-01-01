@@ -1,4 +1,6 @@
 import type { MouseEventHandler } from 'react'
+import GamepadIcon from '../GamepadIcon'
+import { playButtonRipple, playSettingsIcon, replaySidebarIcon } from '../../motion'
 import RefreshIcon from './RefreshIcon'
 import Icon from './Icon'
 import { Tooltip } from './Tooltip'
@@ -30,6 +32,15 @@ export default function IconButton({
   danger?: boolean
   tooltipSide?: 'left' | 'top'
 }) {
+  const gamepad = icon === 'device-gamepad-2'
+  const replay =
+    busy || disabled
+      ? undefined
+      : gamepad
+        ? playSettingsIcon
+        : icon === 'settings'
+          ? replaySidebarIcon
+          : undefined
   return (
     <Tooltip content={tooltip} side={tooltipSide}>
       <button
@@ -41,12 +52,40 @@ export default function IconButton({
           .filter(Boolean)
           .join(' ')}
         disabled={disabled}
-        onClick={onClick}
+        onPointerDown={
+          replay
+            ? (event) => {
+                if (event.button === 0 && event.isPrimary) playButtonRipple(event)
+              }
+            : undefined
+        }
+        onClickCapture={(event) => {
+          if (!replay || !event.detail || !event.currentTarget.querySelector('.button-ripple'))
+            playButtonRipple(event)
+        }}
+        data-section={gamepad ? 'games' : undefined}
+        onPointerEnter={
+          replay
+            ? (event) => {
+                if (event.pointerType === 'mouse') replay(event.currentTarget)
+              }
+            : undefined
+        }
+        onClick={
+          replay
+            ? (event) => {
+                replay(event.currentTarget)
+                onClick?.(event)
+              }
+            : onClick
+        }
       >
         {icon === 'refresh' || busy ? (
           <RefreshIcon busy={busy} size={18} />
+        ) : gamepad ? (
+          <GamepadIcon size={20} />
         ) : (
-          <Icon name={icon} size={18} />
+          <Icon name={icon} size={icon === 'settings' ? 20 : 18} />
         )}
       </button>
     </Tooltip>

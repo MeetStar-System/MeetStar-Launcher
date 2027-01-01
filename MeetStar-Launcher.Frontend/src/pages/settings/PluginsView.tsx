@@ -1,4 +1,3 @@
-import DeleteMark from '../../components/ui/DeleteMark'
 import { playDeleteMark, playDialogAction } from '../../motion'
 /**
  * 插件管理面板。
@@ -376,7 +375,7 @@ export default function PluginsView() {
       <ModalDialog
         compact
         open={!!removal?.open}
-        symbol={<DeleteMark ref={deleteMark} />}
+        deleteMarkRef={deleteMark}
         tone="danger"
         title={t('plugins.uninstallTitle')}
         width={400}

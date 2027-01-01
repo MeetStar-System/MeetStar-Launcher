@@ -104,6 +104,12 @@ svg {
   corner-shape: round;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) :focus-within::-webkit-scrollbar-thumb,
+  :root:not([data-motion-off]) :hover::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--ink-2) 42%, transparent);
+  }
+}
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--ink-3) 70%, transparent);
 }
@@ -1892,12 +1898,8 @@ html[data-material='acrylic']
       scale: 0.94;
       transition-duration: var(--dur-press);
     }
-    :is(.game-management-btn, .game-settings-btn) svg,
     .home-launch-text {
       transition: transform var(--dur-layout) var(--ease-spring);
-    }
-    :is(.game-management-btn, .game-settings-btn):enabled:is(:hover, :focus-visible) svg {
-      transform: rotate(-12deg) scale(1.1);
     }
     .home-play-track {
       transition: transform var(--dur-layout) var(--ease-swift);

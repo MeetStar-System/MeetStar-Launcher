@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react'
 import { LocaleProvider, useLocale } from '../../i18n/react'
 import {
+  playDeleteMark,
   motionSpeed,
   motionSpeeds,
   previewMotionSpeed,
   useForceMountPresence,
+  useGameTabMotion,
   useLayoutMotion,
 } from '../../motion'
 import Btn from '../../components/ui/Btn'
@@ -31,11 +33,44 @@ function Samples() {
   const [loading, setLoading] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [hidden, attach] = useForceMountPresence(expanded, 'disclosure')
+  const [removal, setRemoval] = useState<{ id: number; title: string } | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const deleteMark = useRef<SVGSVGElement>(null)
   const [open, setOpen] = useState(false)
   const origin = useRef<HTMLButtonElement>(null)
+  const [tab, setTab] = useState('game')
+  const panel = useGameTabMotion(tab === 'game' ? 0 : 1)
   const list = useLayoutMotion(!loading, '[data-layout-key]', Infinity, true)
   return (
     <>
+      <section>
+        <div className="sample-actions">
+          <h2>{t('settings.motion.navigation')}</h2>
+          <IconButton
+            icon="device-gamepad-2"
+            label={t('sessions.game')}
+            onClick={() => setTab('game')}
+          />
+          <IconButton
+            icon="settings"
+            label={t('sessions.settings')}
+            onClick={() => setTab('settings')}
+          />
+        </div>
+        <div className="sample-actions">
+          <Segmented
+            variant="tabs"
+            value={tab}
+            onChange={setTab}
+            label={t('settings.motion.navigation')}
+            options={[
+              { value: 'game', label: t('sessions.game'), count: items.length },
+              { value: 'settings', label: t('sessions.settings') },
+            ]}
+          />
+          <div ref={panel}>{t(tab === 'game' ? 'sessions.game' : 'sessions.settings')}</div>
+        </div>
+      </section>
       <section>
         <h2>{t('settings.motion.states')}</h2>
         <div className="sample-actions">
@@ -155,13 +190,46 @@ function Samples() {
                 <IconButton
                   icon="trash"
                   label={t('common.delete') + ' ' + id}
-                  onClick={() => setItems((current) => current.filter((item) => item.id !== id))}
+                  onClick={() => setRemoval({ id, title })}
                 />
               </div>
             ))
           )}
         </div>
       </section>
+      <ModalDialog
+        compact
+        open={removal !== null}
+        title={t('common.delete')}
+        tone="danger"
+        deleteMarkRef={deleteMark}
+        onClose={() => {
+          if (!deleting) setRemoval(null)
+        }}
+        footer={
+          <>
+            <Btn data-dialog-cancel disabled={deleting} onClick={() => setRemoval(null)}>
+              {t('common.cancel')}
+            </Btn>
+            <Btn
+              variant="danger"
+              disabled={deleting}
+              aria-busy={deleting}
+              onClick={async () => {
+                setDeleting(true)
+                setItems((current) => current.filter((item) => item.id !== removal?.id))
+                await playDeleteMark(deleteMark.current)
+                setRemoval(null)
+                setDeleting(false)
+              }}
+            >
+              {t('common.delete')}
+            </Btn>
+          </>
+        }
+      >
+        <p>{removal?.title}</p>
+      </ModalDialog>
     </>
   )
 }

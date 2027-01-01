@@ -101,6 +101,32 @@
 }
 
 /* 仅图标的方按钮 */
+button.icon-action,
+button[data-section] {
+  position: relative;
+}
+
+.icon-wave {
+  position: absolute;
+  translate: -50% -50%;
+  aspect-ratio: 1;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  corner-shape: round;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.button-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  background: currentColor;
+  pointer-events: none;
+  opacity: 0;
+}
+
 .icon-btn {
   width: 28px;
   height: 28px;

@@ -846,6 +846,7 @@ export default {
       add: 'Add card',
       reorder: 'Reverse order',
       item: 'Sample item {index}',
+      navigation: 'Navigation and tabs',
       states: 'Controls and states',
       dialog: 'Open dialog',
       expand: 'Show details',

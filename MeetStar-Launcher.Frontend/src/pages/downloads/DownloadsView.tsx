@@ -10,6 +10,7 @@ import {
 } from '../../api/mods'
 import { list, pause, resume, cancel, remove, type TaskSnapshot } from '../../api/downloader'
 import { useLocale } from '../../i18n/react'
+import Count from '../../components/ui/Count'
 import Btn from '../../components/ui/Btn'
 import ActionLabel from '../../components/ui/ActionLabel'
 import Icon from '../../components/ui/Icon'
@@ -238,7 +239,12 @@ export default function DownloadsView({ errorMessage }: Props) {
           {percent === undefined ? (
             <span>{t('downloads.unknownProgress')}</span>
           ) : (
-            <strong>{percentFormat.format(percent / 100)}</strong>
+            <strong>
+              <Count
+                value={Math.round(percent * 10)}
+                format={(value) => percentFormat.format(value / 1000)}
+              />
+            </strong>
           )}
         </div>
         <div
@@ -310,7 +316,7 @@ export default function DownloadsView({ errorMessage }: Props) {
               <section className="task-section" key={group}>
                 <h2 className="task-section-heading">
                   {t(`downloads.group.${group}`)}
-                  <span>{byteFormat.format(rows.length)}</span>
+                  <Count value={rows.length} format={byteFormat.format} />
                 </h2>
                 <div className="task-list">
                   {rows.map(({ id, title, state, job, transfer }) => (

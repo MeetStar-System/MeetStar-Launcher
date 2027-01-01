@@ -42,7 +42,13 @@ import {
   type AccountCache,
 } from '../../api/accountCache'
 import { countryOptions, type CountryOption } from './countries'
-import { playDialogAction, playEnter, useChangeTween, useInnerDialog } from '../../motion'
+import {
+  shakeDialog,
+  playDialogAction,
+  playEnter,
+  useChangeTween,
+  useInnerDialog,
+} from '../../motion'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import EulaDocument from '../../components/EulaDocument'
 import { avatarEmail } from '../../account/avatar'
@@ -153,6 +159,7 @@ export default function AccountView({
   const displayName = profile?.displayName || profileEmail || t('account.fallbackName')
   const avatarLetter = displayName.trim().charAt(0).toUpperCase() || 'P'
 
+  const errorRef = useRef<HTMLSpanElement>(null)
   const registerError = (() => {
     if (regConfirm !== '' && regPassword !== regConfirm) {
       return t('account.errors.passwordMismatch')
@@ -169,6 +176,10 @@ export default function AccountView({
     regCountry.trim() !== '' &&
     regBirth !== '' &&
     registerError === ''
+  const invalid = !!registerError
+  useEffect(() => {
+    if (invalid && errorRef.current) return shakeDialog(errorRef.current)
+  }, [invalid])
 
   function stopEpicPolling() {
     if (epicTimerRef.current !== null) {
@@ -1088,7 +1099,11 @@ export default function AccountView({
                     name="msl-register-secret-confirm"
                     spellCheck={false}
                   />
-                  {registerError && <span className="field-error">{registerError}</span>}
+                  {registerError && (
+                    <span ref={errorRef} role="alert" className="field-error">
+                      {registerError}
+                    </span>
+                  )}
                 </div>
                 <div className="field-pair">
                   <div className="field">

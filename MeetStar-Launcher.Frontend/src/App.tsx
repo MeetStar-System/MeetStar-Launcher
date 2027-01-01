@@ -27,6 +27,7 @@ import {
   useBackdropLayers,
   useHomeEntrance,
   useGameActions,
+  playButtonRipple,
   playSettingsIcon,
   useGamePanel,
   enterGamePage,
@@ -1935,6 +1936,7 @@ function LauncherApp({
                       {gameSections.map((item) => (
                         <Btn
                           variant="ghost"
+                          onClickCapture={playButtonRipple}
                           data-section={item.id}
                           aria-controls="game-panel"
                           key={item.id}
@@ -1943,7 +1945,7 @@ function LauncherApp({
                             if (event.pointerType === 'mouse') playSettingsIcon(event.currentTarget)
                           }}
                           onClick={(event) => {
-                            playSettingsIcon(event.currentTarget, event.detail > 0)
+                            playSettingsIcon(event.currentTarget)
                             if (
                               gamePage === item.id ||
                               (preferencesRef.current && !preferencesRef.current.confirmLeave()) ||
@@ -2152,7 +2154,7 @@ function LauncherApp({
                       {hasPreferences && (
                         <IconButton
                           className="game-settings-btn"
-                          icon="adjustments-horizontal"
+                          icon="settings"
                           label={t('sessions.settings')}
                           tooltipSide="top"
                           disabled={launching !== null || selectedRunning}

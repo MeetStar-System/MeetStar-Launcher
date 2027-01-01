@@ -4,6 +4,7 @@ import * as RadixDialog from '@radix-ui/react-dialog'
 import { useLocale } from '../../i18n/react'
 import { useForceMountPresence } from '../../motion'
 import Icon from './Icon'
+import DeleteMark from './DeleteMark'
 import './ModalDialog.css'
 
 interface ModalDialogProps {
@@ -11,6 +12,7 @@ interface ModalDialogProps {
   title: string
   icon?: string
   symbol?: ReactNode
+  deleteMarkRef?: React.RefObject<SVGSVGElement | null>
   actionMarkRef?: React.Ref<HTMLSpanElement>
   tone?: 'default' | 'danger'
   returnFocusRef?: React.RefObject<HTMLElement | null>
@@ -35,6 +37,7 @@ export default function ModalDialog({
   title,
   icon = 'info-circle',
   symbol,
+  deleteMarkRef,
   actionMarkRef,
   tone = 'default',
   returnFocusRef,
@@ -47,6 +50,12 @@ export default function ModalDialog({
 }: ModalDialogProps) {
   const { t } = useLocale()
   const focusRef = returnFocusRef ?? originRef
+  const mark =
+    deleteMarkRef || icon === 'trash' ? (
+      <DeleteMark ref={deleteMarkRef ?? null} />
+    ) : (
+      (symbol ?? <Icon name={icon} size={compact ? 26 : 20} />)
+    )
   // 不在渲染期写 ref（react-hooks/refs）：useRef 初值已是最新 onClose，后续由 effect 跟进
   const closeRef = useRef(onClose)
 
@@ -126,14 +135,14 @@ export default function ModalDialog({
               {actionMarkRef ? (
                 <>
                   <span data-action-icon style={{ gridArea: '1 / 1', display: 'grid' }}>
-                    {symbol ?? <Icon name={icon} size={compact ? 26 : 20} />}
+                    {mark}
                   </span>
                   <span data-action-done style={{ gridArea: '1 / 1', display: 'grid', opacity: 0 }}>
                     <Icon name="check" size={20} />
                   </span>
                 </>
               ) : (
-                (symbol ?? <Icon name={icon} size={compact ? 26 : 20} />)
+                mark
               )}
             </span>
             <RadixDialog.Title asChild>

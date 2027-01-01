@@ -1,5 +1,7 @@
 import { notify } from '../../../components/ui/toast'
-import { useState, useEffect, useCallback } from 'react'
+import DeleteMark from '../../../components/ui/DeleteMark'
+import { playDeleteMark } from '../../../motion'
+import { useRef, useState, useEffect, useCallback } from 'react'
 import { logInventory, deleteLogs, exportLog, openLogs, type LogInventory } from '../../../api/logs'
 import { useLocale } from '../../../i18n/react'
 import Btn from '../../../components/ui/Btn'
@@ -54,22 +56,26 @@ function Files({ desktop, days, onDays }: Props) {
   const { t } = useLocale()
   const [data, setData] = useState<LogInventory>()
   const [selected, setSelected] = useState<string[]>([])
+  const deleteMark = useRef<SVGSVGElement>(null)
   const [confirmation, setConfirmation] = useState<{ names: string[]; days?: number }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  const refresh = useCallback(async (manual = false) => {
-    setSelected([])
-    setConfirmation(undefined)
-    try {
-      setData(await logInventory())
-      if (manual) notify(t('toast.logsRefreshed'))
-      setError(false)
-    } catch (e) {
-      setData(undefined)
-      setError(true)
-      console.warn('日志清单读取失败', e)
-    }
-  }, [t])
+  const refresh = useCallback(
+    async (manual = false) => {
+      setSelected([])
+      setConfirmation(undefined)
+      try {
+        setData(await logInventory())
+        if (manual) notify(t('toast.logsRefreshed'))
+        setError(false)
+      } catch (e) {
+        setData(undefined)
+        setError(true)
+        console.warn('日志清单读取失败', e)
+      }
+    },
+    [t],
+  )
   useEffect(() => {
     if (desktop) void refresh()
   }, [desktop, refresh])
@@ -156,6 +162,7 @@ function Files({ desktop, days, onDays }: Props) {
       {data?.failed && <p role="alert">{t('logView.retry')}</p>}
       {confirmation && (
         <div className="log-confirm" role="alert">
+          {confirmation.days === undefined && <DeleteMark ref={deleteMark} />}
           <strong>{t('logView.confirm')}</strong>
           <p>{confirmation.names.join(', ')}</p>
           <div className="log-toolbar">
@@ -172,6 +179,7 @@ function Files({ desktop, days, onDays }: Props) {
                 } else
                   void run(async () => {
                     await deleteLogs(selected)
+                    await playDeleteMark(deleteMark.current)
                     await refresh()
                   })
               }}

@@ -451,6 +451,7 @@
 }
 
 .field-error {
+  display: block;
   font-size: var(--fs-meta);
   color: var(--danger);
 }

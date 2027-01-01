@@ -131,6 +131,9 @@
   margin: 0;
 }
 .workshop-stats,
+.workshop-tags {
+  position: relative;
+}
 .workshop-related,
 .workshop-community {
   border-top: 1px solid var(--line);

@@ -55,6 +55,8 @@ import {
   restoreMotionSpeed,
   prefersReducedMotion,
   playSettingsIcon,
+  playButtonRipple,
+  replaySidebarIcon,
   playEnter,
   playSkeletonPulse,
   playWorkshopRows,
@@ -116,7 +118,7 @@ describe('动效时长单位', () => {
     ['saves', 'disk'],
     ['dlc', 'flap'],
     ['mods', 'block'],
-  ])('游戏导航 %s 点击时接续悬停中的图标动作', (section, part) => {
+  ])('游戏导航 %s 重复激活时取消旧动作并重播', (section, part) => {
     const button = document.createElement('button')
     button.dataset.section = section
     button.innerHTML = `<svg class="settings-nav-icon"><g data-part="${part}"/></svg>`
@@ -128,10 +130,68 @@ describe('动效时长单位', () => {
     playSettingsIcon(button)
     const cancel = vi.fn()
     icon.getAnimations = () => [{ playState: 'running', cancel } as unknown as Animation]
-    playSettingsIcon(button, true)
-    expect(animate).toHaveBeenCalledOnce()
-    expect(cancel).not.toHaveBeenCalled()
+    playSettingsIcon(button)
+    expect(animate).toHaveBeenCalledTimes(2)
+    expect(cancel).toHaveBeenCalledOnce()
   })
+
+  it('连点替换两层波纹，键盘从按钮中央扩散，禁用后跳过', () => {
+    const button = document.createElement('button')
+    const icon = document.createElement('span')
+    icon.className = 'row-emblem'
+    button.append(icon)
+    button.getBoundingClientRect = () => new DOMRect(10, 10, 100, 40)
+    icon.getBoundingClientRect = () => new DOMRect(20, 20, 20, 20)
+    const original = HTMLElement.prototype.animate
+    const animate = vi.fn(() => ({}) as Animation)
+    HTMLElement.prototype.animate = animate
+    try {
+      const trigger = (detail: number) =>
+        playButtonRipple({
+          target: icon,
+          currentTarget: button,
+          detail,
+          clientX: 35,
+          clientY: 20,
+        } as unknown as React.MouseEvent<HTMLElement>)
+      trigger(1)
+      expect(animate).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ clipPath: 'circle(0% at 25% 25%)' })]),
+        expect.objectContaining({ id: 'button-ripple' }),
+      )
+      trigger(0)
+      expect(animate).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ clipPath: 'circle(0% at 50% 50%)' })]),
+        expect.objectContaining({ id: 'button-ripple' }),
+      )
+      expect(button.querySelectorAll('.icon-wave,.button-ripple')).toHaveLength(2)
+      expect(button.querySelector<HTMLElement>('.icon-wave')?.style.left).toBe('20%')
+      button.disabled = true
+      trigger(1)
+      expect(animate).toHaveBeenCalledTimes(4)
+    } finally {
+      HTMLElement.prototype.animate = original
+    }
+  })
+
+  it.each(['sb-settings', 'sb-recent-game', 'downloads'])(
+    '侧栏 %s 连点只保留最近一次播放',
+    (kind) => {
+      const button = document.createElement('button')
+      button.className = kind
+      button.innerHTML =
+        kind === 'sb-recent-game'
+          ? '<span class="sb-recent-emblem"></span>'
+          : '<svg class="' + (kind === 'downloads' ? 'sb-download-arrow' : '') + '"></svg>'
+      const cancel = vi.fn()
+      const play = vi.fn(() => ({ cancel }) as unknown as Animation)
+      button.firstElementChild!.animate = play
+      replaySidebarIcon(button)
+      replaySidebarIcon(button)
+      expect(cancel).toHaveBeenCalledOnce()
+      expect(play).toHaveBeenCalledTimes(2)
+    },
+  )
 
   it.each([-1, 1])('游戏页签从对应方向滑入并清理位移（%i）', (direction) => {
     const el = document.createElement('div')

@@ -7,7 +7,6 @@ import Select from '../../components/ui/Select'
 import InstallList from './InstallList'
 import { useModFilter } from './modFilters'
 import { useInstallQueue } from './installQueue'
-import DeleteMark from '../../components/ui/DeleteMark'
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import DropdownContent from '../../components/ui/DropdownContent'
@@ -935,7 +934,7 @@ function CurrentMods({
         tone={keepLocal ? 'default' : 'danger'}
         icon="link-off"
         actionMarkRef={removal?.steam ? unlinkMark : undefined}
-        symbol={removal?.steam ? undefined : <DeleteMark ref={deleteMark} />}
+        deleteMarkRef={removal?.steam ? undefined : deleteMark}
         width={500}
         title={t(removal?.steam ? 'mods.unsubscribeTitle' : 'mods.deleteLocal')}
         onClose={() => {

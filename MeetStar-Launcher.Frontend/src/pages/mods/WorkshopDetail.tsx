@@ -8,7 +8,7 @@ import ImageViewer from '../../components/ui/ImageViewer'
 import RefreshIcon from '../../components/ui/RefreshIcon'
 import { workshopTagLabel } from '../../i18n'
 import { useLocale } from '../../i18n/react'
-import { playEnter, playExit, playStaggerEnter } from '../../motion'
+import { playEnter, playExit, playStaggerEnter, useLayoutMotion } from '../../motion'
 import WorkshopPreview from './WorkshopPreview'
 import './WorkshopDetail.css'
 
@@ -262,6 +262,7 @@ export default function WorkshopDetail({
   const panel = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const [item, setItem] = useState(snapshot)
+  const tags = useLayoutMotion(item.tags.length > 0, ':scope > [data-layout-key]', 16, true)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [loading, setLoading] = useState(!external && !snapshot.details)
@@ -336,9 +337,11 @@ export default function WorkshopDetail({
         <aside className="workshop-info">
           <h3>{t('workshop.info')}</h3>
           {item.tags.length > 0 && (
-            <div className="workshop-tags">
+            <div ref={tags} className="workshop-tags">
               {item.tags.map((tag) => (
-                <span key={tag}>{workshopTagLabel(locale, tag)}</span>
+                <span key={tag} data-layout-key={tag}>
+                  {workshopTagLabel(locale, tag)}
+                </span>
               ))}
             </div>
           )}

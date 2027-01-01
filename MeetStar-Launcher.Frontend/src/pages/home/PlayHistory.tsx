@@ -3,6 +3,7 @@ import { gameSessions, onSessionsChanged, type GameSession } from '../../api/ses
 import { readActiveMods } from '../../api/mods'
 import { useForceMountPresence } from '../../motion'
 import { useLocale } from '../../i18n/react'
+import Count from '../../components/ui/Count'
 import Btn from '../../components/ui/Btn'
 import IconButton from '../../components/ui/IconButton'
 import Icon from '../../components/ui/Icon'
@@ -120,10 +121,10 @@ export default function PlayHistory({
             {rows === undefined ? (
               <Skeleton shape="text" />
             ) : rows ? (
-              playTime(
-                rows.reduce((sum, row) => sum + row.durationMs, 0),
-                t,
-              )
+              <Count
+                value={rows.reduce((sum, row) => sum + row.durationMs, 0)}
+                format={(ms) => playTime(ms, t)}
+              />
             ) : (
               '—'
             )}
@@ -134,7 +135,15 @@ export default function PlayHistory({
             <Icon name="player-play-filled" />
             {t('sessions.count')}
           </dt>
-          <dd>{rows === undefined ? <Skeleton shape="text" /> : (rows?.length ?? '—')}</dd>
+          <dd>
+            {rows === undefined ? (
+              <Skeleton shape="text" />
+            ) : rows ? (
+              <Count value={rows.length} />
+            ) : (
+              '—'
+            )}
+          </dd>
         </div>
         <div className="preferences-panel">
           <dt>
@@ -146,8 +155,10 @@ export default function PlayHistory({
               '—'
             ) : mods === undefined ? (
               <Skeleton shape="text" />
+            ) : mods === null ? (
+              t('sessions.unconfigured')
             ) : (
-              (mods ?? t('sessions.unconfigured'))
+              <Count value={mods} />
             )}
           </dd>
         </div>

@@ -181,12 +181,11 @@ export function previewSidebarToggle(button: HTMLButtonElement): Animation | und
   )
 }
 
-/** 首页门扇绕左侧打开再合上，悬停后立即点击时接续已有动作。 */
-export function playHomeDoor(button: HTMLButtonElement, keepPlaying = false): void {
+/** 首页门扇绕左侧打开再合上，每次激活都从头播放。 */
+export function playHomeDoor(button: HTMLButtonElement): void {
   const door = button.querySelector<SVGPathElement>('.sb-door')
   if (!door?.animate || prefersReducedMotion()) return
   const animations = door.getAnimations()
-  if (keepPlaying && animations.some((animation) => animation.playState === 'running')) return
   for (const animation of animations) animation.cancel()
   const easing =
     getComputedStyle(door).getPropertyValue('--ease-swift').trim() || EASE_FALLBACK['--ease-swift']
@@ -198,6 +197,96 @@ export function playHomeDoor(button: HTMLButtonElement, keepPlaying = false): vo
       { transform: 'none' },
     ],
     { duration: durations().drawer + durations().enter },
+  )
+}
+
+/** 委托导航点击，键盘激活从中心扩散。独立装饰层保留按钮焦点和图标动画。 */
+export function playButtonRipple(event: React.MouseEvent<HTMLElement>): void {
+  const button = event.target instanceof Element ? event.target.closest('button') : null
+  if (
+    !button ||
+    !event.currentTarget.contains(button) ||
+    button.disabled ||
+    button.getAttribute('aria-busy') === 'true' ||
+    prefersReducedMotion() ||
+    !button.animate
+  )
+    return
+  const rect = button.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const pointer = event.detail || event.type === 'pointerdown'
+  const x = pointer ? (100 * (event.clientX - rect.left)) / rect.width : 50
+  const y = pointer ? (100 * (event.clientY - rect.top)) / rect.height : 50
+  const origin = ' at ' + x + '% ' + y + '%)'
+  const icon = button.querySelector('.row-emblem, svg, img')?.getBoundingClientRect()
+  for (const old of button.querySelectorAll(':scope > .button-ripple, :scope > .icon-wave')) {
+    old.getAnimations?.().forEach((animation) => animation.cancel())
+    old.remove()
+  }
+  const wave = document.createElement('span')
+  wave.className = 'button-ripple'
+  wave.setAttribute('aria-hidden', 'true')
+  button.append(wave)
+  const easing =
+    getComputedStyle(button).getPropertyValue('--ease-swift').trim() ||
+    EASE_FALLBACK['--ease-swift']
+  const animation = wave.animate(
+    [
+      { clipPath: 'circle(0%' + origin, opacity: 0.19 },
+      { clipPath: 'circle(58%' + origin, opacity: 0.1, offset: 0.62 },
+      { clipPath: 'circle(142%' + origin, opacity: 0 },
+    ],
+    { id: 'button-ripple', duration: durations().drawer + durations().fast, easing },
+  )
+  animation.onfinish = animation.oncancel = () => wave.remove()
+  if (!icon?.width) return
+  const ring = document.createElement('span')
+  ring.className = 'icon-wave'
+  ring.setAttribute('aria-hidden', 'true')
+  ring.style.left = ((icon.left + icon.width / 2 - rect.left) * 100) / rect.width + '%'
+  ring.style.top = ((icon.top + icon.height / 2 - rect.top) * 100) / rect.height + '%'
+  ring.style.width = Math.min(icon.width, icon.height, 20) + 'px'
+  button.append(ring)
+  const pulse = ring.animate(
+    [
+      { transform: 'scale(.72)', opacity: 0.12 },
+      { transform: 'scale(1.12)', opacity: 0.32, offset: 0.32 },
+      { transform: 'scale(1.75)', opacity: 0 },
+    ],
+    { id: 'icon-wave', duration: durations().drawer, easing },
+  )
+  pulse.onfinish = pulse.oncancel = () => ring.remove()
+}
+
+// 侧栏按钮的选中状态由导航维护，图标反馈独立于页面是否变化。
+const sidebarActions = new WeakMap<HTMLElement, Animation>()
+
+/** 重播齿轮、下载箭头或最近游戏徽标，保留按钮的焦点与按压样式。 */
+export function replaySidebarIcon(button: HTMLButtonElement): void {
+  sidebarActions.get(button)?.cancel()
+  if (button.disabled || prefersReducedMotion()) return
+  const target = button.querySelector<HTMLElement | SVGElement>(
+    '.sb-download-arrow, .sb-recent-emblem, .sb-settings svg, svg[data-icon=settings]',
+  )
+  if (!target?.animate) return
+  const transforms = target.matches('.sb-download-arrow')
+    ? ['none', 'translateY(-1.5px)', 'translateY(3px)', 'none']
+    : target.matches('.sb-recent-emblem')
+      ? ['none', 'scale(0.88)', 'scale(1.08)', 'none']
+      : ['rotate(0deg)', 'rotate(360deg)']
+  const easing =
+    getComputedStyle(button).getPropertyValue('--ease-swift').trim() ||
+    EASE_FALLBACK['--ease-swift']
+  sidebarActions.set(
+    button,
+    target.animate(
+      transforms.map((transform) => ({ transform })),
+      {
+        id: 'sidebar-action',
+        duration: durations().drawer,
+        easing,
+      },
+    ),
   )
 }
 
@@ -255,11 +344,10 @@ export function playTipChange(card: HTMLElement): gsap.core.Tween | null {
 }
 
 /** 设置分区悬停或点击时播放图标动作。系统减少动效或图标尚未挂载时跳过。 */
-export function playSettingsIcon(button: HTMLButtonElement, keepPlaying = false): void {
+export function playSettingsIcon(button: HTMLButtonElement): void {
   const icon = button.querySelector<SVGSVGElement>('.settings-nav-icon, .gamepad-icon')
   if (!icon || prefersReducedMotion() || !icon.animate) return
   const animations = icon.getAnimations({ subtree: true })
-  if (keepPlaying && animations.some((animation) => animation.playState === 'running')) return
   for (const animation of animations) animation.cancel()
   const style = getComputedStyle(icon)
   const duration = durationMs(style.getPropertyValue('--dur-settings-icon'), durations().drawer)
@@ -1726,7 +1814,8 @@ export function playCountUp(
     duration: seconds(durations().enter * 1.5),
     ease: easeOf('--ease-out'),
     onUpdate() {
-      el.textContent = format(Math.round(counter.value))
+      const text = format(Math.round(counter.value))
+      if (el.textContent !== text) el.textContent = text
     },
     onComplete() {
       el.textContent = format(to)
@@ -1741,18 +1830,54 @@ export function useCountUp(
 ): React.RefObject<HTMLSpanElement | null> {
   const ref = useRef<HTMLSpanElement | null>(null)
   const prev = useRef(value)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
-    if (!el) return
-    const from = prev.current
-    prev.current = value
-    const tween = playCountUp(el, from, value, format)
+    if (!el || prev.current === value) return
+    if (!el.isConnected) {
+      prev.current = value
+      return
+    }
+    const tween = playCountUp(el, prev.current, value, (current) => {
+      prev.current = current
+      return format(current)
+    })
     return () => {
       tween.kill()
     }
     // format 每次渲染重建，数字动画只跟 value 走（语言切换会整页重载）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
+  return ref
+}
+
+/** 按钮文案切换时，从当前显示宽度过渡至自然宽度。 */
+export function useLabelWidth(state: string) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const previous = useRef(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const width = el.offsetWidth
+    const from = previous.current
+    previous.current = width
+    if (!from || !width || width === from || prefersReducedMotion()) return
+    const tween = gsap.fromTo(
+      el,
+      { width: from, overflow: 'clip' },
+      {
+        width,
+        duration: seconds(durations().base),
+        ease: easeOf('--ease-out'),
+        clearProps: 'width,overflow',
+      },
+    )
+    return () => {
+      previous.current = el.offsetWidth
+      tween.kill()
+      el.style.removeProperty('width')
+      el.style.removeProperty('overflow')
+    }
+  }, [state])
   return ref
 }
 
@@ -1780,7 +1905,15 @@ export function playStaggerEnter(
       }
     : enterPreset(variant, duration)
   const step = prefersReducedMotion() ? 0 : duration.stagger / 1000
-  const items = Array.from(container.querySelectorAll<HTMLElement>(selector))
+  const all = Array.from(container.querySelectorAll<HTMLElement>(selector))
+  // 长列表仅处理首屏和邻近一屏，先统一读取位置再写入动画。
+  const items =
+    all.length <= 32
+      ? all
+      : all.filter((item) => {
+          const rect = item.getBoundingClientRect()
+          return rect.bottom >= -window.innerHeight && rect.top <= window.innerHeight * 2
+        })
   return items.map((item, index) => {
     gsap.set(item, { ...preset.from })
     return gsap.to(item, {

@@ -2,7 +2,13 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'r
 import type { Ref } from 'react'
 import { useLocale } from '../i18n/react'
 import GamepadIcon from './GamepadIcon'
-import { playSettingsIcon, playHomeDoor, previewSidebarToggle } from '../motion'
+import {
+  playButtonRipple,
+  replaySidebarIcon,
+  playSettingsIcon,
+  playHomeDoor,
+  previewSidebarToggle,
+} from '../motion'
 import GameIcon from './GameIcon'
 import type { LauncherApp } from '../types'
 import Icon from './ui/Icon'
@@ -212,8 +218,9 @@ export default function Sidebar({
     persistSize({ width: WIDTH_DEFAULT, collapsed: size.collapsed })
   }
 
-  function toggleCollapsed() {
+  function toggleCollapsed(event: React.MouseEvent<HTMLButtonElement>) {
     togglePreview.current?.cancel()
+    togglePreview.current = previewSidebarToggle(event.currentTarget)
     const next = { ...size, collapsed: !size.collapsed }
     setSize(next)
     persistSize(next)
@@ -239,7 +246,13 @@ export default function Sidebar({
           )}
         </span>
       </div>
-      <nav ref={listRef} className="sb-nav" role="listbox" aria-label={t('sidebar.nav')}>
+      <nav
+        onClickCapture={playButtonRipple}
+        ref={listRef}
+        className="sb-nav"
+        role="listbox"
+        aria-label={t('sidebar.nav')}
+      >
         <div ref={pillRef} className="sb-pill" aria-hidden="true" />
 
         {/* 展开开关：与列表行同构（同一行高、同一徽标），两种形态观感一致 */}
@@ -287,7 +300,7 @@ export default function Sidebar({
             if (event.pointerType === 'mouse' && !loading) playHomeDoor(event.currentTarget)
           }}
           onClick={(event) => {
-            playHomeDoor(event.currentTarget, event.detail > 0)
+            playHomeDoor(event.currentTarget)
             onHome()
           }}
         >
@@ -335,7 +348,13 @@ export default function Sidebar({
                 aria-selected={homeActive && app.name === selectedName}
                 aria-label={app.name}
                 title={app.name}
-                onClick={() => onSelectGame(app.name)}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === 'mouse') replaySidebarIcon(event.currentTarget)
+                }}
+                onClick={(event) => {
+                  replaySidebarIcon(event.currentTarget)
+                  onSelectGame(app.name)
+                }}
               >
                 <span className="row-emblem sb-recent-emblem" aria-hidden="true">
                   <GameIcon app={app}>{app.name.trim().charAt(0).toUpperCase() || '?'}</GameIcon>
@@ -359,7 +378,7 @@ export default function Sidebar({
               if (event.pointerType === 'mouse') playSettingsIcon(event.currentTarget)
             }}
             onClick={(event) => {
-              playSettingsIcon(event.currentTarget, event.detail > 0)
+              playSettingsIcon(event.currentTarget)
               onCollection()
             }}
           >
@@ -377,7 +396,13 @@ export default function Sidebar({
               role="option"
               aria-selected={downloadsActive}
               title={size.collapsed ? t('downloads.title') : undefined}
-              onClick={onDownloads}
+              onPointerEnter={(event) => {
+                if (event.pointerType === 'mouse') replaySidebarIcon(event.currentTarget)
+              }}
+              onClick={(event) => {
+                replaySidebarIcon(event.currentTarget)
+                onDownloads()
+              }}
             >
               <span className="row-emblem">
                 <svg
@@ -409,7 +434,13 @@ export default function Sidebar({
             role="option"
             aria-selected={settingsActive}
             title={size.collapsed ? t('sidebar.settings') : undefined}
-            onClick={onSettings}
+            onPointerEnter={(event) => {
+              if (event.pointerType === 'mouse') replaySidebarIcon(event.currentTarget)
+            }}
+            onClick={(event) => {
+              replaySidebarIcon(event.currentTarget)
+              onSettings()
+            }}
           >
             <span className="row-emblem">
               <Icon name="settings" size={20} />

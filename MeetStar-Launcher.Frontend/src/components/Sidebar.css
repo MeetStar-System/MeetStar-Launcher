@@ -204,31 +204,6 @@
   scale: 0.9;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .sb-settings:is(:hover, :focus-visible) svg {
-    animation: sb-gear-turn var(--dur-drawer) var(--ease-swift);
-  }
-
-  .sb-settings-slot button:is(:hover, :focus-visible) .sb-download-arrow {
-    animation: sb-arrow-drop var(--dur-drawer) var(--ease);
-  }
-}
-
-@keyframes sb-gear-turn {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@keyframes sb-arrow-drop {
-  20% {
-    transform: translateY(-1.5px);
-  }
-  55% {
-    transform: translateY(3px);
-  }
-}
-
 .sb-recent-emblem {
   overflow: hidden;
   border: 1px solid var(--line);

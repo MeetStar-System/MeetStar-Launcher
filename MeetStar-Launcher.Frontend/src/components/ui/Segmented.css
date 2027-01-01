@@ -2,10 +2,8 @@
   --tab-height: 36px;
   display: inline-flex;
   flex-wrap: wrap;
-  padding: var(--sp-1);
-  /* 换行后两端仍按单行高度收圆。 */
-  border-radius: calc(var(--sp-1) + var(--tab-height) / 2);
-  corner-shape: round;
+  padding: var(--seg-inset);
+  border-radius: var(--r-control);
   background: var(--pane-fill-strong);
   backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
   box-shadow:
@@ -22,8 +20,7 @@
   gap: var(--sp-2);
   min-height: var(--tab-height);
   padding: var(--sp-1) var(--sp-4);
-  border-radius: var(--r-track);
-  corner-shape: round;
+  border-radius: var(--r-segment);
   font-size: var(--fs-body);
   font-weight: 600;
 }

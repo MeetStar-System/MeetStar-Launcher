@@ -10,10 +10,13 @@ import {
   motionSpeeds,
   setMotionSpeed,
   playFadeIn,
+  playButtonRipple,
   playSettingsIcon,
+  playDeleteMark,
   playEnter,
   useChangeTween,
   useCountUp,
+  useForceMountPresence,
   useLayoutMotion,
 } from '../../motion'
 import { notify } from '../../components/ui/toast'
@@ -106,6 +109,16 @@ interface SettingsViewProps {
   onScan: () => void
   onBackgroundFile: (file: File) => void
   onRemoveBackground: () => void
+}
+
+function LinkedSettings({ open, children }: { open: boolean; children: React.ReactNode }) {
+  const [hidden, ref] = useForceMountPresence(open, 'disclosure')
+  if (hidden) return null
+  return (
+    <div ref={ref} inert={!open}>
+      {children}
+    </div>
+  )
 }
 
 function LanguageSelector() {
@@ -312,6 +325,8 @@ function ComponentPreviews() {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const danger = dialog === 'danger'
+  const deleteMark = useRef<SVGSVGElement>(null)
+  const [deleting, setDeleting] = useState(false)
 
   function previewToast(tone: (typeof previewTones)[number]) {
     notify(t('release.developer.' + tone + 'Message'), { tone, dismissible: tone !== 'success' })
@@ -363,20 +378,29 @@ function ComponentPreviews() {
       <ModalDialog
         compact
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          if (!deleting) setOpen(false)
+        }}
         originRef={trigger}
         title={t('release.developer.' + dialog)}
         tone={danger ? 'danger' : 'default'}
-        icon={danger ? 'trash' : 'info-circle'}
+        deleteMarkRef={danger ? deleteMark : undefined}
         footer={
           <>
-            <Btn data-dialog-cancel onClick={() => setOpen(false)}>
+            <Btn data-dialog-cancel disabled={deleting} onClick={() => setOpen(false)}>
               {t(dialog === 'loading' ? 'common.close' : 'common.cancel')}
             </Btn>
             {dialog !== 'loading' && (
               <Btn
                 variant={danger ? 'danger' : 'primary'}
-                onClick={() => {
+                disabled={deleting}
+                aria-busy={deleting}
+                onClick={async () => {
+                  if (danger) {
+                    setDeleting(true)
+                    await playDeleteMark(deleteMark.current)
+                    setDeleting(false)
+                  }
                   setOpen(false)
                   notify(t('release.developer.confirmed'))
                 }}
@@ -544,9 +568,10 @@ export default function SettingsView(props: SettingsViewProps) {
                 if (event.pointerType === 'mouse') playSettingsIcon(event.currentTarget)
               }}
               onClick={(event) => {
-                playSettingsIcon(event.currentTarget, event.detail > 0)
+                playSettingsIcon(event.currentTarget)
                 selectSection(item.id)
               }}
+              onClickCapture={playButtonRipple}
               data-section={item.id}
             >
               <SettingsIcon section={item.id} />
@@ -683,7 +708,7 @@ export default function SettingsView(props: SettingsViewProps) {
                         onChange={props.onUpdateFrame}
                       />
                     </div>
-                    {props.windowFrame === 'custom' && (
+                    <LinkedSettings open={props.windowFrame === 'custom'}>
                       <div className="set-block-body">
                         <BackgroundSlider
                           label={t('settings.window.radius')}
@@ -694,7 +719,7 @@ export default function SettingsView(props: SettingsViewProps) {
                           onCommit={props.onSaveRadius}
                         />
                       </div>
-                    )}
+                    </LinkedSettings>
                   </div>
                   <div className="set-block background-settings">
                     <div className="set-block-head">
@@ -941,7 +966,7 @@ export default function SettingsView(props: SettingsViewProps) {
                     />
                   </div>
                 </div>
-                {props.developerMode && (
+                <LinkedSettings open={props.developerMode}>
                   <div className="set-row">
                     <div className="set-copy">
                       <h3>{t('settings.logLevel.title')}</h3>
@@ -953,7 +978,7 @@ export default function SettingsView(props: SettingsViewProps) {
                       onChange={props.onUpdateLogLevel}
                     />
                   </div>
-                )}
+                </LinkedSettings>
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.config.title')}</h3>
@@ -982,7 +1007,7 @@ export default function SettingsView(props: SettingsViewProps) {
                     />
                   </div>
                 </div>
-                {props.developerMode && (
+                <LinkedSettings open={props.developerMode}>
                   <div className="set-row">
                     <div className="set-control set-actions">
                       <Btn onClick={props.onCopyBuildInfo}>{t('release.developer.copy')}</Btn>
@@ -990,8 +1015,8 @@ export default function SettingsView(props: SettingsViewProps) {
                       <Btn onClick={props.onReplayEntrance}>{t('release.developer.replay')}</Btn>
                     </div>
                   </div>
-                )}
-                {props.developerMode && <ComponentPreviews />}
+                  <ComponentPreviews />
+                </LinkedSettings>
               </div>
             )}
             {section === 'games' && (
