@@ -899,3 +899,9 @@ button.switch {
     }
   }
 }
+
+.skeleton-exit {
+  position: absolute;
+  pointer-events: none;
+  overflow: clip;
+}

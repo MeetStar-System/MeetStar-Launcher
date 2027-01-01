@@ -21,8 +21,19 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('mock
 // 主题在 index.html 里先写到 <html data-theme>：默认白天，
 // 用户切换过深色时按 localStorage 恢复，避免首帧闪一下亮色。
 restoreMotionSpeed()
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+const root = createRoot(document.getElementById('root')!)
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('motion-preview')) {
+  void import('./pages/settings/MotionPreview').then(({ default: MotionPreview }) => {
+    root.render(
+      <StrictMode>
+        <MotionPreview />
+      </StrictMode>,
+    )
+  })
+} else {
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+}

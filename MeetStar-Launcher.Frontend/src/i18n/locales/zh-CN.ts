@@ -811,6 +811,18 @@ export default {
   },
   settings: {
     motion: {
+      preview: '动效预览',
+      replay: '重新播放',
+      list: '卡片排列',
+      add: '新增卡片',
+      reorder: '切换顺序',
+      item: '示例项目 {index}',
+      states: '控件与状态',
+      dialog: '打开弹窗',
+      expand: '展开详情',
+      collapse: '收起详情',
+      wait: '加载占位',
+      note: '可在过渡中再次点击，检查组件能否从当前位置反向运动。',
       title: '动画速度',
       description: '拖到最左侧可关闭动画。',
       off: '关闭',

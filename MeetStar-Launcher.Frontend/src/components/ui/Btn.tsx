@@ -1,7 +1,8 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import './Btn.css'
 
 interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  ref?: Ref<HTMLButtonElement>
   variant?: 'default' | 'primary' | 'ghost' | 'danger' | 'danger-outline'
   size?: 'sm' | 'md' | 'lg'
   children?: ReactNode

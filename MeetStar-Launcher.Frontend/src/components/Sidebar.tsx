@@ -391,7 +391,10 @@ export default function Sidebar({
                   strokeLinejoin="round"
                   aria-hidden="true"
                 >
-                  <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                  <path
+                    className="sb-download-tray"
+                    d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+                  />
                   <path className="sb-download-arrow" d="M12 3v12m-5-5 5 5 5-5" />
                 </svg>
               </span>

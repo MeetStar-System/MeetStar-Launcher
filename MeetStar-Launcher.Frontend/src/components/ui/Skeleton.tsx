@@ -38,6 +38,8 @@ export function Skeleton({
 }
 
 interface SkeletonGroupProps {
+  /** 仅用于整组被正文替换且父容器常驻的场景。 */
+  handoff?: boolean
   /** 组内的块数，或每块的形状清单 */
   shapes: SkeletonShape[] | number
   className?: string
@@ -51,10 +53,11 @@ interface SkeletonGroupProps {
  */
 export function SkeletonGroup({
   shapes,
+  handoff = false,
   className = '',
   'aria-busy': ariaBusy,
 }: SkeletonGroupProps) {
-  const pulseRef = useSkeletonPulse<HTMLDivElement>()
+  const pulseRef = useSkeletonPulse<HTMLDivElement>(true, handoff)
   const list =
     typeof shapes === 'number'
       ? Array.from({ length: shapes }, () => 'line' as SkeletonShape)

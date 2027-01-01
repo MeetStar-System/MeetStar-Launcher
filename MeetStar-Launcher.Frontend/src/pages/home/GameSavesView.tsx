@@ -12,11 +12,12 @@ import {
 import { IpcError } from '../../api/ipc'
 import IconButton from '../../components/ui/IconButton'
 import Btn from '../../components/ui/Btn'
+import ActionLabel from '../../components/ui/ActionLabel'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
 import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import DeleteMark from '../../components/ui/DeleteMark'
-import { playDeleteMark, useGameTabMotion } from '../../motion'
+import { revealEmpty, playDeleteMark, useGameTabMotion } from '../../motion'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -258,7 +259,10 @@ export default function GameSavesView({
   const target = selected && { file: selected.name, revision: selected.revision }
   const [detailOpen, setDetailOpen] = useState(false)
   // 行点击只切记录并展开详情；编辑对话框打开时收起，避免两层浮层叠加
-  function selectAndOpen(file: SaveFile) {
+  const drawer = useRef<HTMLElement>(null)
+  function selectAndOpen(file: SaveFile, origin: HTMLElement) {
+    const rect = origin.getBoundingClientRect()
+    drawer.current?.style.setProperty('--drawer-origin', rect.top + rect.height / 2 + 'px')
     setSelectedName(file.name)
     if (!edit) setDetailOpen(true)
   }
@@ -328,12 +332,18 @@ export default function GameSavesView({
             </Btn>
             <Btn
               className="saves-launch"
+              aria-busy={launching}
               variant="primary"
               disabled={!onLaunch || running || busy || batch || launching}
               onClick={onLaunch}
             >
-              <Icon name="player-play-filled" />
-              {t(running ? 'home.running' : launching ? 'home.launching' : 'menu.launch')}
+              <ActionLabel
+                state={running ? 'running' : launching ? 'launching' : 'idle'}
+                busy={launching}
+              >
+                {!launching && <Icon name={running ? 'check' : 'player-play-filled'} />}
+                {t(running ? 'home.running' : launching ? 'home.launching' : 'menu.launch')}
+              </ActionLabel>
             </Btn>
           </div>
         )}
@@ -446,7 +456,9 @@ export default function GameSavesView({
                               variant="ghost"
                               disabled={batch && busy}
                               aria-pressed={batch ? marked.has(file.revision) : undefined}
-                              onClick={() => (batch ? toggle(file) : selectAndOpen(file))}
+                              onClick={(event) =>
+                                batch ? toggle(file) : selectAndOpen(file, event.currentTarget)
+                              }
                             >
                               <span className="save-symbol">
                                 <Icon name={saveIcon(file)} size={20} />
@@ -566,7 +578,7 @@ export default function GameSavesView({
                   </div>
                 </div>
               ) : (
-                <div className="saves-empty" role="status">
+                <div ref={revealEmpty} className="saves-empty" role="status">
                   <Icon
                     className="saves-empty-icon"
                     name={
@@ -587,7 +599,7 @@ export default function GameSavesView({
             </div>
           </>
         )}
-        {!loaded && <SkeletonGroup shapes={['line', 'line', 'line']} aria-busy="true" />}
+        {!loaded && <SkeletonGroup handoff shapes={['line', 'line', 'line']} aria-busy="true" />}
         {loaded && !data && !error && <p>{t('saves.unavailable')}</p>}
         {!data && error && (
           <div className="saves-toolbar">
@@ -653,7 +665,7 @@ export default function GameSavesView({
         inert={!detailOpen || !selected || !target}
       >
         <div className="drawer-scrim" onClick={() => setDetailOpen(false)} />
-        <aside className="drawer saves-drawer-panel">
+        <aside ref={drawer} className="drawer saves-drawer-panel">
           {selected && target && (
             <article className="saves-detail" aria-live="polite">
               <header className="save-heading">

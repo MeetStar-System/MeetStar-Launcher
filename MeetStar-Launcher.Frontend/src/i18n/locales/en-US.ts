@@ -840,6 +840,18 @@ export default {
   },
   settings: {
     motion: {
+      preview: 'Motion preview',
+      replay: 'Replay',
+      list: 'Card layout',
+      add: 'Add card',
+      reorder: 'Reverse order',
+      item: 'Sample item {index}',
+      states: 'Controls and states',
+      dialog: 'Open dialog',
+      expand: 'Show details',
+      collapse: 'Hide details',
+      wait: 'Loading placeholder',
+      note: 'Click again during the transition to see whether it reverses from its current position.',
       title: 'Animation speed',
       description: 'Slide fully left to disable animations.',
       off: 'Off',

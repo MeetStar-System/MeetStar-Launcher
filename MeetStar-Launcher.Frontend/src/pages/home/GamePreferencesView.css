@@ -23,6 +23,7 @@
   font-size: var(--fs-body);
 }
 .preferences-panel {
+  position: relative;
   padding: var(--sp-2) var(--sp-5) var(--sp-4);
   border: 1px solid var(--line);
   border-radius: var(--r-card);

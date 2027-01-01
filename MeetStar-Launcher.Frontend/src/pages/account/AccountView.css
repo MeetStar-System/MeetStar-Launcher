@@ -583,3 +583,21 @@
     }
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .drawer-root > .drawer {
+    transform-origin: right var(--drawer-origin, var(--h-titlebar));
+    scale: 0.96 0.91;
+    opacity: 0;
+    transition:
+      transform var(--dur-enter) var(--ease-swift),
+      opacity var(--dur-base) var(--ease),
+      scale var(--dur-enter) var(--ease-swift);
+  }
+  :root:not([data-motion-off]) .drawer-root.open > .drawer {
+    scale: 1;
+    opacity: 1;
+    transition-duration: var(--dur-layout), var(--dur-base), var(--dur-layout);
+    transition-timing-function: var(--ease-out);
+  }
+}

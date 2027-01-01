@@ -12,6 +12,7 @@ import * as api from '../../api/mods'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../motion', () => ({
+  revealEmpty: () => undefined,
   playEnter: () => ({ kill: () => {} }),
   playExit: (_el: HTMLElement, _variant: string, options: { onDone: () => void }) => {
     options.onDone()

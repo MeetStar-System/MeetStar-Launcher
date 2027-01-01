@@ -54,7 +54,11 @@ export default function ModalDialog({
     closeRef.current = onClose
   }, [onClose])
 
-  const [contentHidden, contentRef] = useForceMountPresence(open, 'dialog', originRef)
+  const [contentHidden, contentRef] = useForceMountPresence(
+    open,
+    'dialog',
+    originRef ?? returnFocusRef,
+  )
   const [overlayHidden, overlayRef] = useForceMountPresence(open, 'scrim')
 
   const attachContent = useCallback(

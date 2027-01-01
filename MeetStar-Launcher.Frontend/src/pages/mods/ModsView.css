@@ -888,3 +888,43 @@ button.mods-item-heading:hover .mods-icon {
     }
   }
 }
+
+.mods-browse-list,
+.mods-columns {
+  position: relative;
+}
+.mods-item[data-moving] {
+  opacity: 0.52;
+  background-color: var(--accent-soft);
+}
+.mods-item.mods-drop {
+  background-color: var(--accent-soft);
+}
+.mods-cards article[data-current] .mods-cover {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) {
+    .mods-item {
+      transition:
+        background-color var(--dur-fast) var(--ease),
+        box-shadow var(--dur-base) var(--ease),
+        scale var(--dur-enter) var(--ease-spring);
+    }
+    .mods-item[data-moving] {
+      scale: 0.98;
+    }
+    .mods-item.mods-drop {
+      scale: 0.99;
+    }
+    .mods-cover > * {
+      transition: scale var(--dur-layout) var(--ease-out);
+    }
+    .mods-cover:enabled:is(:hover, :focus-visible) > * {
+      scale: 1.06;
+    }
+    .mods-cover:enabled:active > * {
+      scale: 0.98;
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useState } from 'react'
-import { useLayoutMotion } from '../../motion'
+import { revealEmpty, useLayoutMotion } from '../../motion'
 import { gameOptions, type GameOptions } from '../../api/gameOptions'
 import { IpcError } from '../../api/ipc'
 import { errorCodeToKey } from '../../i18n/errorKeys'
@@ -7,6 +7,7 @@ import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
 import ModIcon from '../../components/ModIcon'
 import Btn from '../../components/ui/Btn'
+import ActionLabel from '../../components/ui/ActionLabel'
 import IconButton from '../../components/ui/IconButton'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
@@ -161,9 +162,16 @@ export default function GameOptionsView({
         disabled={saving || (!data && !error)}
         onClick={refresh}
       />
-      <Btn variant="primary" disabled={locked || !dirty} onClick={() => void apply()}>
-        {saving ? t('gamePreferences.saving') : t('gameOptions.apply')}
-        {dirty ? ' (' + changed.size + ')' : ''}
+      <Btn
+        variant="primary"
+        aria-busy={saving}
+        disabled={locked || !dirty}
+        onClick={() => void apply()}
+      >
+        <ActionLabel state={saving ? 'saving' : 'apply'} busy={saving}>
+          {saving ? t('gamePreferences.saving') : t('gameOptions.apply')}
+          {dirty ? ' (' + changed.size + ')' : ''}
+        </ActionLabel>
       </Btn>
     </div>
   )
@@ -193,7 +201,7 @@ export default function GameOptionsView({
         {running && <p>{t('gameOptions.running')}</p>}
         {!shared && <p>{t('error.gameConfigUnverified')}</p>}
         {error && <p role="alert">{t(error)}</p>}
-        {!data && !error && <SkeletonGroup shapes={5} aria-busy="true" />}
+        {!data && !error && <SkeletonGroup handoff shapes={5} aria-busy="true" />}
         {data && (
           <>
             <div className={cities ? 'preference-actions' : 'dlc-tools'}>
@@ -226,7 +234,7 @@ export default function GameOptionsView({
               />
             </div>
             {!visible.length && (
-              <p className={cities ? undefined : 'dlc-empty'}>
+              <p ref={revealEmpty} className={cities ? undefined : 'dlc-empty'}>
                 {t(data.items.length ? 'gameOptions.noResults' : 'gameOptions.empty')}
               </p>
             )}

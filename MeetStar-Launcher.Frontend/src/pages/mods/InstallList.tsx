@@ -2,6 +2,7 @@ import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import IconButton from '../../components/ui/IconButton'
 import { useEffect, useRef, useState } from 'react'
 import Btn from '../../components/ui/Btn'
+import ActionLabel from '../../components/ui/ActionLabel'
 import Icon from '../../components/ui/Icon'
 import ModalDialog from '../../components/ui/ModalDialog'
 import { useLocale } from '../../i18n/react'
@@ -35,6 +36,7 @@ export default function InstallList({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [failure, setFailure] = useState('')
   const [completed, setCompleted] = useState(0)
+  const review = useRef<HTMLButtonElement>(null)
   const stop = useRef(false)
   const alive = useRef(true)
   useEffect(() => {
@@ -94,7 +96,7 @@ export default function InstallList({
             </>
           }
         >
-          <Btn variant="primary" onClick={() => setOpen(true)}>
+          <Btn ref={review} variant="primary" onClick={() => setOpen(true)}>
             {t('workshop.review')}
             <Icon name="chevron-right" />
           </Btn>
@@ -109,6 +111,7 @@ export default function InstallList({
       )}
       <ModalDialog
         open={open}
+        originRef={review}
         title={t('workshop.queue', { count: items.length })}
         icon="download"
         onClose={close}
@@ -122,8 +125,9 @@ export default function InstallList({
                   stop.current = true
                 }}
               >
-                {running && !current && <Icon name="refresh" className="icon-spin" />}
-                {t(stopping ? 'workshop.stopping' : 'workshop.stop')}
+                <ActionLabel state={stopping ? 'stopping' : 'stop'} busy={stopping || !current}>
+                  {t(stopping ? 'workshop.stopping' : 'workshop.stop')}
+                </ActionLabel>
               </Btn>
             ) : (
               <>

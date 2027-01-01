@@ -11,10 +11,11 @@ import {
 import { list, pause, resume, cancel, remove, type TaskSnapshot } from '../../api/downloader'
 import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
+import ActionLabel from '../../components/ui/ActionLabel'
 import Icon from '../../components/ui/Icon'
 import IconButton from '../../components/ui/IconButton'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
-import { useLayoutMotion } from '../../motion'
+import { revealEmpty, useLayoutMotion } from '../../motion'
 import './DownloadsView.css'
 
 interface Props {
@@ -61,7 +62,8 @@ export default function DownloadsView({ errorMessage }: Props) {
   const [jobsError, setJobsError] = useState<unknown>(null)
   const [downloadError, setDownloadError] = useState<unknown>(null)
   const [error, setError] = useState<unknown>(null)
-  const [busy, setBusy] = useState(false)
+  const [pendingAction, setPendingAction] = useState<string | null>(null)
+  const busy = pendingAction !== null
   const [manualRefresh, setManualRefresh] = useState(false)
   const refreshing = useRef<Promise<boolean> | null>(null)
 
@@ -103,8 +105,8 @@ export default function DownloadsView({ errorMessage }: Props) {
     }
   }, [refresh])
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true)
+  async function run(action: () => Promise<unknown>, key = 'other') {
+    setPendingAction(key)
     setError(null)
     try {
       await action()
@@ -114,7 +116,7 @@ export default function DownloadsView({ errorMessage }: Props) {
       // 操作可能与轮询并发，下一次快照必须在操作结束后发起。
       await refreshing.current
       await refresh()
-      setBusy(false)
+      setPendingAction(null)
     }
   }
 
@@ -170,7 +172,8 @@ export default function DownloadsView({ errorMessage }: Props) {
             tooltipSide="top"
             label={t('downloads.pause')}
             disabled={busy}
-            onClick={() => void run(() => pause(params))}
+            busy={pendingAction === 'pause:' + task.taskId}
+            onClick={() => void run(() => pause(params), 'pause:' + task.taskId)}
           />
         )}
         {['paused', 'failed', 'cancelled'].includes(task.state) && (
@@ -179,7 +182,8 @@ export default function DownloadsView({ errorMessage }: Props) {
             tooltipSide="top"
             label={t('downloads.resume')}
             disabled={busy}
-            onClick={() => void run(() => resume(params))}
+            busy={pendingAction === 'resume:' + task.taskId}
+            onClick={() => void run(() => resume(params), 'resume:' + task.taskId)}
           />
         )}
         {['queued', 'running', 'paused'].includes(task.state) && (
@@ -189,7 +193,8 @@ export default function DownloadsView({ errorMessage }: Props) {
             label={t('common.cancel')}
             disabled={busy}
             danger
-            onClick={() => void run(() => cancel(params))}
+            busy={pendingAction === 'cancel:' + task.taskId}
+            onClick={() => void run(() => cancel(params), 'cancel:' + task.taskId)}
           />
         )}
         {['completed', 'failed', 'cancelled'].includes(task.state) && (
@@ -199,7 +204,8 @@ export default function DownloadsView({ errorMessage }: Props) {
             label={t('downloads.removeTransfer')}
             disabled={busy}
             danger
-            onClick={() => void run(() => remove(params))}
+            busy={pendingAction === 'remove:' + task.taskId}
+            onClick={() => void run(() => remove(params), 'remove:' + task.taskId)}
           />
         )}
       </>
@@ -289,13 +295,13 @@ export default function DownloadsView({ errorMessage }: Props) {
       )}
 
       {loading ? (
-        <div className="task-list" aria-busy="true">
-          <SkeletonGroup shapes={['block', 'block']} />
-        </div>
+        <SkeletonGroup handoff className="task-list" aria-busy="true" shapes={['block', 'block']} />
       ) : (
         <>
           {!hasTasks && jobsError === null && downloadError === null && (
-            <p className="task-card task-center-empty">{t('downloads.empty')}</p>
+            <p ref={revealEmpty} className="task-card task-center-empty">
+              {t('downloads.empty')}
+            </p>
           )}
           {(Object.keys(groups) as (keyof typeof groups)[]).map((group) => {
             const rows = groups[group]
@@ -325,7 +331,7 @@ export default function DownloadsView({ errorMessage }: Props) {
                           )}
                         </div>
                         <span className="task-state" data-state={state}>
-                          {t(`downloads.state.${state}`)}
+                          <ActionLabel state={state}>{t(`downloads.state.${state}`)}</ActionLabel>
                         </span>
                       </header>
                       {transfer &&
@@ -363,9 +369,17 @@ export default function DownloadsView({ errorMessage }: Props) {
                                 size="sm"
                                 variant="primary"
                                 disabled={busy}
-                                onClick={() => void run(() => installModTask(job.id))}
+                                aria-busy={pendingAction === 'install:' + job.id}
+                                onClick={() =>
+                                  void run(() => installModTask(job.id), 'install:' + job.id)
+                                }
                               >
-                                {t('downloads.install')}
+                                <ActionLabel
+                                  state={pendingAction === 'install:' + job.id ? 'busy' : 'idle'}
+                                  busy={pendingAction === 'install:' + job.id}
+                                >
+                                  {t('downloads.install')}
+                                </ActionLabel>
                               </Btn>
                             )}
                             {job.source === 'direct' &&
@@ -375,9 +389,17 @@ export default function DownloadsView({ errorMessage }: Props) {
                                 <Btn
                                   size="sm"
                                   disabled={busy || downloadError !== null}
-                                  onClick={() => void run(() => retryModTask(job.id))}
+                                  aria-busy={pendingAction === 'retry:' + job.id}
+                                  onClick={() =>
+                                    void run(() => retryModTask(job.id), 'retry:' + job.id)
+                                  }
                                 >
-                                  {t('downloads.restart')}
+                                  <ActionLabel
+                                    state={pendingAction === 'retry:' + job.id ? 'busy' : 'idle'}
+                                    busy={pendingAction === 'retry:' + job.id}
+                                  >
+                                    {t('downloads.restart')}
+                                  </ActionLabel>
                                 </Btn>
                               )}
                             <Btn

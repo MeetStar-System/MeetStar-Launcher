@@ -49,7 +49,7 @@ import {
 } from '../../api/mods'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
-import { useEnter, useForceMountPresence, useLayoutMotion } from '../../motion'
+import { revealEmpty, useEnter, useForceMountPresence, useLayoutMotion } from '../../motion'
 import type {
   InstalledMod,
   ModAnalysis,
@@ -151,7 +151,9 @@ export default function ModsView({
   const panel = useEnter<HTMLElement>('page')
   const listRef = useLayoutMotion(
     !!data && !sourcesOnly,
-    '.mods-enabled .mods-item, .mods-installed .mods-item',
+    '.mods-item[data-layout-key]',
+    Infinity,
+    true,
   )
   const queue = useInstallQueue(game)
   const [query, setQuery] = useModFilter(game, 'editor')
@@ -1846,7 +1848,7 @@ export default function ModsView({
                   <span>{visibleIds.length}</span>
                 </h2>
                 {!visibleIds.length && (
-                  <p className="mods-empty">
+                  <p ref={revealEmpty} className="mods-empty">
                     {t(
                       query
                         ? 'mods.noMatches'
@@ -1861,7 +1863,7 @@ export default function ModsView({
                     const mod = modById.get(id)
                     const name = mod?.name ?? modDisplayName(id, id, locale)
                     return (
-                      <li className="mods-row mods-item" key={id}>
+                      <li className="mods-row mods-item" key={id} data-layout-key={id}>
                         {modLabel(mod, id)}
                         <div className="mods-item-actions">
                           {sourceButton(id, false, 'menu')}
@@ -1900,25 +1902,39 @@ export default function ModsView({
                   )}
                 </h2>
                 {draft.modIds.length === 0 && (
-                  <p className="mods-empty">{t(cities ? 'mods.citiesEmpty' : 'mods.noEnabled')}</p>
+                  <p ref={revealEmpty} className="mods-empty">
+                    {t(cities ? 'mods.citiesEmpty' : 'mods.noEnabled')}
+                  </p>
                 )}
                 <ol className="mods-list" role="list">
                   {draft.modIds.map((id, index) => (
                     <li
                       className="mods-row mods-item"
                       key={id}
+                      data-layout-key={id}
+                      data-moving={draggedId === id || undefined}
                       draggable={!cities && !locked}
                       onDragStart={(event) => {
                         setDraggedId(id)
                         event.dataTransfer.effectAllowed = 'move'
                         event.dataTransfer.setData('text/plain', id)
                       }}
-                      onDragEnd={() => setDraggedId(null)}
+                      onDragEnd={() => {
+                        listRef.current?.querySelector('.mods-drop')?.classList.remove('mods-drop')
+                        setDraggedId(null)
+                      }}
+                      onDragLeave={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                          event.currentTarget.classList.remove('mods-drop')
+                      }}
                       onDragOver={(event) => {
-                        if (draggedId) event.preventDefault()
+                        if (!draggedId || locked) return
+                        event.preventDefault()
+                        if (draggedId !== id) event.currentTarget.classList.add('mods-drop')
                       }}
                       onDrop={(event) => {
                         event.preventDefault()
+                        event.currentTarget.classList.remove('mods-drop')
                         if (draggedId && !locked) move(draggedId, index)
                         setDraggedId(null)
                       }}

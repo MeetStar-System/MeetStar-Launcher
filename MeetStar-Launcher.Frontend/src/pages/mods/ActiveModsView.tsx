@@ -13,6 +13,7 @@ import * as Menu from '@radix-ui/react-dropdown-menu'
 import DropdownContent from '../../components/ui/DropdownContent'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
+  revealEmpty,
   useLayoutMotion,
   useGameTabMotion,
   useChangeTween,
@@ -40,6 +41,7 @@ import {
   type WorkshopItem,
 } from '../../api/mods'
 import Btn from '../../components/ui/Btn'
+import ActionLabel from '../../components/ui/ActionLabel'
 import Icon from '../../components/ui/Icon'
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
@@ -131,7 +133,12 @@ function CurrentMods({
     active ? ['mods', 'enabled', 'packs', 'workshop'].indexOf(tab) : null,
   )
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
-  const layout = useLayoutMotion(!!active && browsing, '.mods-item')
+  const layout = useLayoutMotion(
+    !!active && browsing,
+    '.mods-item[data-layout-key]',
+    Infinity,
+    true,
+  )
   const [error, setError] = useState<unknown>(null)
   const [applyError, setApplyError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -527,23 +534,30 @@ function CurrentMods({
         <li
           className="mods-row mods-item"
           key={key}
+          data-layout-key={key}
           draggable={draggable}
           onDragStart={(event) => {
             if (!draggable) return
+            event.currentTarget.dataset.moving = 'true'
             drag.current = { index, known }
             event.dataTransfer.effectAllowed = 'move'
             event.dataTransfer.setData('text/plain', reference)
           }}
-          onDragEnd={() => {
+          onDragEnd={(event) => {
+            delete event.currentTarget.dataset.moving
+            layout.current?.querySelector('.mods-drop')?.classList.remove('mods-drop')
             drag.current = null
           }}
           onDragOver={(event) => {
             if (draggable && drag.current) {
               event.preventDefault()
-              event.currentTarget.classList.add('mods-drop')
+              if (index !== drag.current.index) event.currentTarget.classList.add('mods-drop')
             }
           }}
-          onDragLeave={(event) => event.currentTarget.classList.remove('mods-drop')}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+              event.currentTarget.classList.remove('mods-drop')
+          }}
           onDrop={(event) => {
             event.preventDefault()
             event.currentTarget.classList.remove('mods-drop')
@@ -836,9 +850,13 @@ function CurrentMods({
             <div className="mods-catalog" ref={page}>
               {packsOpen ? (
                 <div className="mods-cards">
-                  {!active.packs.length && <p className="mods-empty">{t('mods.emptyPacks')}</p>}
+                  {!active.packs.length && (
+                    <p ref={revealEmpty} className="mods-empty">
+                      {t('mods.emptyPacks')}
+                    </p>
+                  )}
                   {active.packs.map((pack) => (
-                    <article key={pack.name}>
+                    <article key={pack.name} data-current={pack.matches || undefined}>
                       <button
                         className="mods-cover"
                         disabled={locked}
@@ -879,16 +897,19 @@ function CurrentMods({
                           disabled={locked || pack.matches}
                           onClick={() => apply(pack.name)}
                         >
-                          {t(pack.matches ? 'mods.currentPack' : 'mods.applyPack')}
+                          <ActionLabel state={pack.matches ? 'current' : 'apply'}>
+                            {pack.matches && <Icon name="check" />}
+                            {t(pack.matches ? 'mods.currentPack' : 'mods.applyPack')}
+                          </ActionLabel>
                         </Btn>
                       </div>
                     </article>
                   ))}
                 </div>
               ) : (
-                <div ref={layout}>
+                <div className="mods-browse-list" ref={layout}>
                   {!rows.length && (
-                    <p className="mods-empty">
+                    <p ref={revealEmpty} className="mods-empty">
                       {t(
                         query || source
                           ? 'mods.noMatches'

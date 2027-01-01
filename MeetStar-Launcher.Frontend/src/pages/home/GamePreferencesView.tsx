@@ -130,7 +130,7 @@ export default function GamePreferencesView({
             {t('gamePreferences.reload')}
           </Btn>
         </div>
-        {data === undefined && !error && <SkeletonGroup shapes={5} aria-busy="true" />}
+        {data === undefined && !error && <SkeletonGroup handoff shapes={5} aria-busy="true" />}
         {data === null && <p>{t('home.missing')}</p>}
         {data && (
           <>

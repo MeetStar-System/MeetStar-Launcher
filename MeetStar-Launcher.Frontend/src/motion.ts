@@ -35,7 +35,8 @@ export function motionSpeed(): MotionSpeed {
   return speed
 }
 
-function applySpeed(next: MotionSpeed): void {
+/** 仅切换当前页面的倍速，开发预览不写入用户偏好。 */
+export function previewMotionSpeed(next: MotionSpeed): void {
   const root = document.documentElement
   const tokens = [
     '--stagger',
@@ -76,16 +77,16 @@ function applySpeed(next: MotionSpeed): void {
 export function restoreMotionSpeed(): void {
   try {
     const stored = localStorage.getItem(speedKey)
-    applySpeed(motionSpeeds.find((value) => value === stored) ?? '1')
+    previewMotionSpeed(motionSpeeds.find((value) => value === stored) ?? '1')
   } catch {
-    applySpeed('1')
+    previewMotionSpeed('1')
   }
 }
 
 /** 保存成功后立即应用，存储异常由设置页提示。 */
 export function setMotionSpeed(next: MotionSpeed): void {
   localStorage.setItem(speedKey, next)
-  applySpeed(next)
+  previewMotionSpeed(next)
 }
 
 /** tokens.css 的 --dur-*，按毫秒读取；CSS 未就绪时回退到与令牌表一致的字面值 */
@@ -790,6 +791,15 @@ export function playExit(
   })
 }
 
+/** 空态节点挂载时淡入。筛选文字变化时保留同一节点，避免重复触发。 */
+export function revealEmpty(element: HTMLElement | null): (() => void) | undefined {
+  if (!element || prefersReducedMotion()) return
+  const tween = playEnter(element, 'rise')
+  return () => {
+    tween.kill()
+  }
+}
+
 /** 入场 hook：元素挂载后播一次入场；依赖数组默认空（一次性） */
 export function useEnter<E extends HTMLElement>(
   variant: 'rise' | 'page' | 'homeAction' | 'deal' | 'pop' = 'rise',
@@ -1251,8 +1261,10 @@ export function useLayoutMotion(
       }
       // 只为可见行创建短暂副本。跨组复用同一业务键时只移动，不重复出入场。
       const bounds = container.getBoundingClientRect()
-      const visible = (row: HTMLElement, y: number) =>
-        bounds.top + y < innerHeight && bounds.top + y + (sizes.get(row)?.height ?? 0) >= 0
+      const visible = (row: HTMLElement, y: number) => {
+        const top = bounds.top + y - container.scrollTop
+        return top < innerHeight && top + (sizes.get(row)?.height ?? 0) >= Math.max(0, bounds.top)
+      }
       for (const [key, element] of removed) {
         if (exits.size >= 8) break
         const { x, y } = detached.get(key)!
@@ -1260,12 +1272,14 @@ export function useLayoutMotion(
         const layer = document.createElement('div')
         layer.className = 'item-exit'
         layer.inert = true
+        layer.setAttribute('aria-hidden', 'true')
         layer.style.left = x + 'px'
         layer.style.top = y + 'px'
         layer.style.width = sizes.get(element)!.width + 'px'
         const copy = element.cloneNode(true) as HTMLElement
         copy.removeAttribute('data-layout-key')
         copy.removeAttribute('id')
+        copy.removeAttribute('data-moving')
         copy.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'))
         copy.style.removeProperty('transform')
         layer.append(copy)
@@ -1496,8 +1510,55 @@ export function useLoadingBar(): React.RefObject<HTMLSpanElement | null> {
 }
 
 /** 骨架挂载时开呼吸、卸载时 kill 并清内联 opacity；enabled=false 用于组内子块 */
-export function useSkeletonPulse<E extends HTMLElement>(enabled = true): React.RefObject<E | null> {
+export function useSkeletonPulse<E extends HTMLElement>(
+  enabled = true,
+  handoff = false,
+): React.RefObject<E | null> {
   const ref = useRef<E | null>(null)
+  useLayoutEffect(() => {
+    const group = ref.current
+    if (!group || !handoff) return
+    return () => {
+      const panel = group.parentElement
+      if (!panel || prefersReducedMotion() || !group.offsetWidth) return
+      // React 卸载前记录占位几何；提交完成后只淡入本次替换的新节点。
+      const siblings = new Set(panel.children)
+      const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = group
+      queueMicrotask(() => {
+        if (!panel.isConnected || group.isConnected || prefersReducedMotion()) return
+        const next = Array.from(panel.children).filter(
+          (node): node is HTMLElement =>
+            node instanceof HTMLElement &&
+            !siblings.has(node) &&
+            !node.hidden &&
+            !node.classList.contains('item-exit'),
+        )
+        if (!next.length) return
+        const copy = group.cloneNode(true) as HTMLElement
+        copy.inert = true
+        copy.removeAttribute('aria-busy')
+        copy.setAttribute('aria-hidden', 'true')
+        copy.classList.add('skeleton-exit')
+        Object.assign(copy.style, {
+          left: offsetLeft + 'px',
+          top: offsetTop + 'px',
+          width: offsetWidth + 'px',
+          height: offsetHeight + 'px',
+        })
+        panel.append(copy)
+        playExit(copy, 'fade', { onDone: () => copy.remove() })
+        for (const element of next.slice(0, 12)) {
+          if (element.offsetTop > offsetTop + innerHeight) break
+          if (
+            !element.style.opacity &&
+            !element.matches('[data-layout-key]') &&
+            !gsap.isTweening(element)
+          )
+            playEnter(element, 'item')
+        }
+      })
+    }
+  }, [handoff])
   useEffect(() => {
     if (!enabled) return
     const el = ref.current

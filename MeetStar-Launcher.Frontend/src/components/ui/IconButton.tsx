@@ -43,7 +43,7 @@ export default function IconButton({
         disabled={disabled}
         onClick={onClick}
       >
-        {icon === 'refresh' ? (
+        {icon === 'refresh' || busy ? (
           <RefreshIcon busy={busy} size={18} />
         ) : (
           <Icon name={icon} size={18} />

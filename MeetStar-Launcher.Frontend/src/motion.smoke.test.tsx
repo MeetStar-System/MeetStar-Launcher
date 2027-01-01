@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 vi.stubGlobal('matchMedia', () => ({ matches: false }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 import gsap from 'gsap'
+import { SkeletonGroup } from './components/ui/Skeleton'
 import {
   easeOf,
   playEnter,
@@ -14,6 +15,8 @@ import {
   playSkeletonPulse,
   playStaggerEnter,
   useNewsTurn,
+  previewMotionSpeed,
+  motionSpeed,
   useLayoutMotion,
   useBackdropLayers,
   useGameActions,
@@ -67,6 +70,55 @@ describe('动效运行时冒烟', () => {
     root = null
     host = null
     gsap.globalTimeline.clear()
+  })
+
+  it('骨架交接不保留忙碌语义，补间完成后回收副本', async () => {
+    function Panel({ loading }: { loading: boolean }) {
+      return (
+        <section>
+          {loading ? <SkeletonGroup handoff shapes={2} /> : <article>内容</article>}
+        </section>
+      )
+    }
+    const panel = mount(<Panel loading />)
+    Object.defineProperty(panel.querySelector('.skeleton-group'), 'offsetWidth', { value: 220 })
+    await act(async () => {
+      root!.render(<Panel loading={false} />)
+    })
+    const outgoing = panel.querySelector<HTMLElement>('.skeleton-exit')!
+    expect(outgoing.inert).toBe(true)
+    expect(outgoing.hasAttribute('aria-busy')).toBe(false)
+    const article = panel.querySelector('article')!
+    expect(gsap.getTweensOf(article).length).toBe(1)
+    gsap.getTweensOf([outgoing, article]).forEach((tween) => tween.progress(1))
+    expect(panel.querySelector('.skeleton-exit')).toBeNull()
+    expect(article.style.opacity).toBe('')
+  })
+
+  it('预览倍速不写入偏好，动画关闭时骨架直接替换', async () => {
+    const saved = localStorage.getItem('msl.motion-speed')
+    const speed = motionSpeed()
+    try {
+      previewMotionSpeed('0')
+      expect(localStorage.getItem('msl.motion-speed')).toBe(saved)
+      const panel = mount(
+        <section>
+          <SkeletonGroup handoff shapes={2} />
+        </section>,
+      )
+      Object.defineProperty(panel.querySelector('.skeleton-group'), 'offsetWidth', { value: 220 })
+      await act(async () => {
+        root!.render(
+          <section>
+            <article>内容</article>
+          </section>,
+        )
+      })
+      expect(panel.querySelector('.skeleton-exit')).toBeNull()
+      expect(panel.querySelector('article')!.style.opacity).toBe('')
+    } finally {
+      previewMotionSpeed(speed)
+    }
   })
 
   it('卡片换组仅补位，移除后副本不可交互，同键回归时立即回收', async () => {

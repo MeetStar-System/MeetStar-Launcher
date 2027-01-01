@@ -9,3 +9,14 @@
 .btn.btn-danger-outline:enabled:active {
   background: color-mix(in srgb, var(--danger) 17%, transparent);
 }
+
+.action-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.action-label > svg {
+  flex: none;
+}
