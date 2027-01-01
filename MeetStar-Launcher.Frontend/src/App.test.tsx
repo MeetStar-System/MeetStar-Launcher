@@ -1231,7 +1231,7 @@ it.each([null, 'Hearts of Iron IV'])(
   },
 )
 
-it('游戏管理初始显示存档，可切换记录和 DLC 并返回首页', async () => {
+it('游戏管理初始显示信息，可切换存档和 DLC 并返回首页', async () => {
   installMockHost()
   writeSelectedGame('Stellaris')
   const container = document.createElement('div')
@@ -1245,11 +1245,16 @@ it('游戏管理初始显示存档，可切换记录和 DLC 并返回首页', as
       container.querySelector<HTMLButtonElement>('.game-management-btn')!.click(),
     )
     await act(() => vi.dynamicImportSettled())
-    expect(container.querySelector('.game-saves')).not.toBeNull()
-    await act(async () =>
-      container.querySelector<HTMLButtonElement>('[data-section="history"]')!.click(),
+    expect(container.querySelector('[data-section="info"]')?.getAttribute('aria-current')).toBe(
+      'page',
     )
+    expect(container.querySelector('.game-info-path')).not.toBeNull()
     expect(container.querySelector('.history-empty')).not.toBeNull()
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-section="saves"]')!.click(),
+    )
+    await act(() => vi.dynamicImportSettled())
+    expect(container.querySelector('.game-saves')).not.toBeNull()
     await act(async () =>
       container.querySelector<HTMLButtonElement>('[data-section="dlc"]')!.click(),
     )

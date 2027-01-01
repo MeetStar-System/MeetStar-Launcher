@@ -30,7 +30,7 @@ it('读取失败可重试，区分中断、成就和累计时长', async () => {
     await act(async () =>
       root.render(
         <LocaleProvider>
-          <PlayHistory name="test" onBack={() => {}} />
+          <PlayHistory name="test" executablePath="example.exe" version="v1" onBack={() => {}} />
         </LocaleProvider>,
       ),
     )
@@ -41,7 +41,7 @@ it('读取失败可重试，区分中断、成就和累计时长', async () => {
     )
     expect(container.textContent).toContain('Test award')
     expect(container.textContent).toContain(t('sessions.interrupted'))
-    const summary = container.querySelectorAll('.history-summary dd')
+    const summary = container.querySelectorAll('.history-summary:not(.game-info) dd')
     expect(summary[0].textContent).toBe(playTime(122000, t))
     expect(summary[1].textContent).toBe(
       new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(

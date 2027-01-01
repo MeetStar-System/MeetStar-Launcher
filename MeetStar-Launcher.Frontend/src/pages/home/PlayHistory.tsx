@@ -4,7 +4,7 @@ import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
 import IconButton from '../../components/ui/IconButton'
 import Icon from '../../components/ui/Icon'
-import { SkeletonGroup } from '../../components/ui/Skeleton'
+import { Skeleton, SkeletonGroup } from '../../components/ui/Skeleton'
 import './GamePreferencesView.css'
 
 /** 用整秒显示短会话，超过一小时保留到分钟。 */
@@ -19,7 +19,19 @@ export function playTime(ms: number, t: (key: string) => string): string {
 }
 
 /** 按游戏读取会话，读取失败保留重试，不用空状态覆盖错误。 */
-export default function PlayHistory({ name, onBack }: { name: string; onBack: () => void }) {
+export default function PlayHistory({
+  name,
+  executablePath,
+  version,
+  steamAppId,
+  onBack,
+}: {
+  name: string
+  executablePath: string
+  version: string | null | undefined
+  steamAppId?: number
+  onBack: () => void
+}) {
   const { t, locale } = useLocale()
   const [rows, setRows] = useState<GameSession[] | null>()
   const [revision, retry] = useState(0)
@@ -64,9 +76,32 @@ export default function PlayHistory({ name, onBack }: { name: string; onBack: ()
     <section className="game-preferences play-history">
       <header className="preferences-heading">
         <IconButton label={t('gamePreferences.back')} icon="chevron-left" onClick={onBack} />
-        <h1 className="page-title">{t('sessions.history')}</h1>
+        <h1 className="page-title">{t('sessions.title')}</h1>
         <span className="preferences-game">{name}</span>
       </header>
+      <dl className="preferences-panel history-summary game-info">
+        <div>
+          <dt>{t('sessions.version')}</dt>
+          <dd>
+            {version === undefined ? (
+              <Skeleton shape="text" />
+            ) : (
+              version || t('sessions.versionUnknown')
+            )}
+          </dd>
+        </div>
+        {!!steamAppId && (
+          <div>
+            <dt>{t('sessions.appId')}</dt>
+            <dd>{steamAppId}</dd>
+          </div>
+        )}
+        <div className="game-info-path">
+          <dt>{t('sessions.path')}</dt>
+          <dd className="selectable">{executablePath}</dd>
+        </div>
+      </dl>
+      <h2 className="settings-section-title">{t('sessions.history')}</h2>
       {rows === undefined ? (
         <SkeletonGroup shapes={['title', 'card', 'card']} />
       ) : rows === null ? (

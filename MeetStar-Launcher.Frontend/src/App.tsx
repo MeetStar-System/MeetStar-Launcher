@@ -410,7 +410,7 @@ function LauncherApp({
       disposed = true
     }
   }, [])
-  const [gamePage, setGamePage] = useState<'saves' | 'dlc' | 'settings' | 'mods' | 'history'>(
+  const [gamePage, setGamePage] = useState<'saves' | 'dlc' | 'settings' | 'mods' | 'info'>(
     'settings',
   )
   const showSaves = gamePage === 'saves'
@@ -1581,10 +1581,10 @@ function LauncherApp({
     </div>
   )
   const gameSections = [
+    { id: 'info' as const, label: 'sessions.info', icon: 'info-circle' },
     ...(hasSaves ? [{ id: 'saves' as const, label: 'sessions.saves', icon: 'device-floppy' }] : []),
     ...(hasDlc ? [{ id: 'dlc' as const, label: 'sessions.dlc', icon: 'folder' }] : []),
     ...(hasMods ? [{ id: 'mods' as const, label: 'sessions.mods', icon: 'blocks' }] : []),
-    { id: 'history' as const, label: 'sessions.history', icon: 'history' },
   ]
   const gamePanel = useRef<HTMLDivElement>(null)
   const previousGamePage = useRef(gamePage)
@@ -1611,7 +1611,7 @@ function LauncherApp({
     setSelectedName(name)
     writeSelectedGame(name)
     persistAppearance({ selectedGame: name })
-    setGamePage('history')
+    setGamePage('info')
     setPreferencesName(name)
   })
   const showSummary = useEffectEvent((name: string, startedAt: number) => {
@@ -2088,9 +2088,12 @@ function LauncherApp({
                     <Suspense
                       fallback={<SkeletonGroup shapes={STARTUP_SHAPES.settings} aria-busy="true" />}
                     >
-                      {gamePage === 'history' ? (
+                      {gamePage === 'info' ? (
                         <PlayHistory
                           key={preferencesName}
+                          executablePath={selected.executablePath}
+                          version={gameVersionLabel}
+                          steamAppId={adapter?.steamAppId}
                           name={preferencesName}
                           onBack={() => exitGamePage(() => setPreferencesName(null))}
                         />

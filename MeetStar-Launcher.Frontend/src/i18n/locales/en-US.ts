@@ -14,6 +14,12 @@ export default {
     loading: 'Loading…',
   },
   sessions: {
+    info: 'Info',
+    title: 'Game information',
+    version: 'Game version',
+    path: 'Executable',
+    versionUnknown: 'Unknown',
+    appId: 'Steam App ID',
     last: 'Last played',
     count: 'Sessions',
     saves: 'Saves',

@@ -1779,10 +1779,14 @@ html[data-material='acrylic']
 
 .home-launch {
   position: absolute;
-  inset-inline-end: 0;
-  inset-block-end: 0;
+  inset-inline-end: var(--sp-5);
+  inset-block-end: var(--sp-4);
   max-width: 100%;
   z-index: 3;
+}
+
+.home-launch > .home-save-row {
+  width: 100%;
 }
 
 .home-save-row {
@@ -1830,12 +1834,20 @@ html[data-material='acrylic']
 }
 
 .home-action-bar .home-launch-btn {
-  width: 148px;
+  width: 178px;
   min-width: 0;
   gap: var(--sp-2);
   color: var(--ink);
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
+}
+
+.home-mods-actions .btn {
+  height: 52px;
+}
+
+.home-mods-actions :is(.game-management-btn, .game-settings-btn) {
+  width: 40px;
 }
 
 .home-launch-divider {
@@ -2026,6 +2038,10 @@ html[data-material='acrylic']
   margin: 0;
   padding-block: var(--sp-4);
   gap: var(--sp-4);
+}
+.game-info .game-info-path {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 .history-summary dt {
   color: var(--ink-2);

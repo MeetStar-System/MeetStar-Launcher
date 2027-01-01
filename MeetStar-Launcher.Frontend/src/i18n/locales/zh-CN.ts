@@ -15,6 +15,12 @@ export default {
     loading: '读取中…',
   },
   sessions: {
+    info: '信息',
+    title: '游戏信息',
+    version: '游戏版本',
+    path: '可执行文件',
+    versionUnknown: '未知',
+    appId: 'Steam App ID',
     last: '上次游玩',
     count: '游玩次数',
     saves: '存档管理',
