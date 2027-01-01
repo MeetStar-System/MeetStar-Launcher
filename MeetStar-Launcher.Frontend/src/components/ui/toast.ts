@@ -13,6 +13,7 @@ export interface ToastItem {
   dismissible: boolean
   duration: number
   tone: 'success' | 'error' | 'info'
+  action?: { label: string; run: () => void }
   undo?: () => Promise<void>
   /** 出场补间进行中：Host 据此播放离场并禁点 */
   leaving?: boolean
@@ -46,7 +47,7 @@ export function useToasts(): ToastItem[] {
 /** 挂载后开始计时。撤销失败时回调抛出错误，界面保留失败提示。 */
 export function notify(
   message: string,
-  options: Partial<Pick<ToastItem, 'duration' | 'dismissible' | 'tone' | 'undo'>> = {},
+  options: Partial<Pick<ToastItem, 'duration' | 'dismissible' | 'tone' | 'undo' | 'action'>> = {},
 ): number {
   const id = (seq += 1)
   const item: ToastItem = {
@@ -55,6 +56,7 @@ export function notify(
     dismissible: options.dismissible ?? false,
     duration: options.duration ?? (options.dismissible ? 6000 : 4500),
     tone: options.tone ?? (options.dismissible ? 'error' : 'success'),
+    action: options.action,
     undo: options.undo,
   }
 

@@ -1,3 +1,4 @@
+import SectionNav from '../../components/ui/SectionNav'
 import Select from '../../components/ui/Select'
 import IconButton from '../../components/ui/IconButton'
 import GamepadIcon from '../../components/GamepadIcon'
@@ -75,6 +76,10 @@ interface SettingsViewProps {
   gameNames: string[]
   onConfigChange: (shared: boolean) => void
   scanOnStart: boolean
+  hideOnLaunch: boolean
+  toastPosition: 'center' | 'left'
+  onHideOnLaunch: (value: boolean) => void
+  onToastPosition: (value: 'center' | 'left') => void
   closeBehavior: NonNullable<AppearanceSettings['closeBehavior']>
   onCloseBehaviorChange: (value: NonNullable<AppearanceSettings['closeBehavior']>) => void
   logRetentionDays: number
@@ -496,33 +501,6 @@ export default function SettingsView(props: SettingsViewProps) {
   }
   const countRef = useCountUp(props.gameCount, formatCount)
 
-  const navRef = useRef<HTMLElement>(null)
-  const indicatorRef = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const nav = navRef.current
-    const indicator = indicatorRef.current
-    const activeButton = nav?.querySelector<HTMLButtonElement>('button[aria-current="page"]')
-    if (!nav || !indicator || !activeButton) return
-
-    const positionIndicator = () => {
-      indicator.style.transform = `translateY(${activeButton.offsetTop}px)`
-      indicator.style.height = `${activeButton.offsetHeight}px`
-    }
-
-    positionIndicator()
-    if (!indicator.dataset.ready) {
-      // 首次显示时先定位，之后的分区切换才播放过渡。
-      void indicator.offsetHeight
-      indicator.dataset.ready = 'true'
-    }
-
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(positionIndicator)
-    observer.observe(nav)
-    for (const button of nav.querySelectorAll('button')) observer.observe(button)
-    return () => observer.disconnect()
-  }, [section])
-
   const widePanel = section === 'plugins' || section === 'logs'
   const panelRef = useLayoutMotion(true, settingsLayoutBlocks)
   const previousSection = useRef(section)
@@ -555,8 +533,7 @@ export default function SettingsView(props: SettingsViewProps) {
       </header>
 
       <div className="settings-layout">
-        <nav className="settings-nav" aria-label={t('settings.title')} ref={navRef}>
-          <span className="settings-nav-indicator" aria-hidden="true" ref={indicatorRef} />
+        <SectionNav section={section} label={t('settings.title')}>
           {sections.map((item) => (
             <button
               key={item.id}
@@ -576,7 +553,7 @@ export default function SettingsView(props: SettingsViewProps) {
               <span>{t(item.label)}</span>
             </button>
           ))}
-        </nav>
+        </SectionNav>
 
         <div className="settings-content" ref={scrollRef} id="settings-panel">
           <div
@@ -887,6 +864,30 @@ export default function SettingsView(props: SettingsViewProps) {
                       label: t(`settings.closeBehavior.${value}`),
                     }))}
                     onChange={props.onCloseBehaviorChange}
+                  />
+                </div>
+                <div className="set-row">
+                  <div className="set-copy">
+                    <h3>{t('sessions.hide')}</h3>
+                  </div>
+                  <Switch
+                    checked={props.hideOnLaunch}
+                    onCheckedChange={props.onHideOnLaunch}
+                    label={t('sessions.hide')}
+                  />
+                </div>
+                <div className="set-row">
+                  <div className="set-copy">
+                    <h3>{t('sessions.position')}</h3>
+                  </div>
+                  <Select
+                    value={props.toastPosition}
+                    label={t('sessions.position')}
+                    options={(['center', 'left'] as const).map((value) => ({
+                      value,
+                      label: t(`sessions.${value}`),
+                    }))}
+                    onChange={props.onToastPosition}
                   />
                 </div>
                 <div className="set-row">

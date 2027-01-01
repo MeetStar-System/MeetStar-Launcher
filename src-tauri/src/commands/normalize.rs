@@ -14,6 +14,9 @@ pub fn window(settings: &mut crate::models::AppearanceSettings, fallback: &str) 
     if !matches!(settings.close_behavior.as_str(), "ask" | "tray" | "exit") {
         settings.close_behavior = "ask".into();
     }
+    if settings.toast_position != "left" {
+        settings.toast_position = "center".into();
+    }
     settings.window_radius = settings.window_radius.clamp(0, 32);
 }
 
@@ -21,6 +24,11 @@ pub fn window(settings: &mut crate::models::AppearanceSettings, fallback: &str) 
 fn window_settings_preserve_defaults_and_bound_radius() {
     use crate::models::AppearanceSettings;
     let mut settings: AppearanceSettings = serde_json::from_str("{}").unwrap();
+    assert!(settings.hide_on_launch);
+    assert_eq!(settings.toast_position, "center");
+    settings.toast_position = "invalid".into();
+    window(&mut settings, "system");
+    assert_eq!(settings.toast_position, "center");
     assert_eq!(settings.close_behavior, "ask");
     for (input, expected) in [("invalid", "ask"), ("tray", "tray"), ("exit", "exit")] {
         settings.close_behavior = input.into();

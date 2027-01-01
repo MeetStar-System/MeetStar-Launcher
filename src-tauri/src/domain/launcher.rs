@@ -235,7 +235,7 @@ pub fn launch(
     if should_resume {
         plan.arguments.push("--continuelastsave".into());
     }
-    start(plan)
+    start(plan, &app.name)
 }
 
 /// 参数构造：默认参数取 launcher-settings.json 的 exeArgs，用户配置的 arguments
@@ -318,7 +318,7 @@ fn resolve_steam_app_id(exe_path: &Path, exe_dir: &Path, dist_platform: Option<&
 }
 
 /// 拉起子进程并立即返回，不等待游戏退出。
-fn start(plan: LaunchPlan) -> Result<LaunchOutcome, String> {
+fn start(plan: LaunchPlan, name: &str) -> Result<LaunchOutcome, String> {
     let stdout_path = temp_log_path("game-out");
     let stderr_path = temp_log_path("game-err");
 
@@ -365,6 +365,7 @@ fn start(plan: LaunchPlan) -> Result<LaunchOutcome, String> {
     );
 
     // 拉起后立即放手：后台线程等待退出并记录退出码与 stderr 尾部
+    let session = super::sessions::begin(name, plan.steam_app_id, &plan.file_path);
     let stderr_path_for_monitor = stderr_path.clone();
     thread::spawn(move || {
         let result = child.wait();
@@ -373,6 +374,9 @@ fn start(plan: LaunchPlan) -> Result<LaunchOutcome, String> {
             if processes.get(&key) == Some(&pid) {
                 processes.remove(&key);
             }
+        }
+        if let Some(session) = session {
+            session.finish(result.as_ref().ok().map(|s| s.code().unwrap_or(-1)));
         }
         match result {
             Ok(status) => {
@@ -519,10 +523,10 @@ mod tests {
         };
         let mut invalid = plan();
         invalid.working_directory = exe_path.clone();
-        assert!(start(invalid).is_err());
+        assert!(start(invalid, "fixture").is_err());
         for _ in 0..2 {
-            start(plan()).unwrap();
-            assert!(start(plan())
+            start(plan(), "fixture").unwrap();
+            assert!(start(plan(), "fixture")
                 .unwrap_err()
                 .starts_with("APP_ALREADY_RUNNING:"));
             assert!(ensure_stopped(&exe_path).is_err());

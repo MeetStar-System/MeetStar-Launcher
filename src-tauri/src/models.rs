@@ -47,6 +47,11 @@ pub struct AppearanceSettings {
     /// 未配置时先询问，防止意外结束后台任务。
     #[serde(default = "default_close_behavior")]
     pub close_behavior: String,
+    /// 默认随游戏进入后台，旧配置仍可在启动器设置中关闭。
+    #[serde(default = "default_hide_on_launch")]
+    pub hide_on_launch: bool,
+    #[serde(default = "default_toast_position")]
+    pub toast_position: String,
     /// 纯自绘窗口半径，单位为逻辑像素。
     #[serde(default = "default_window_radius")]
     pub window_radius: i32,
@@ -107,6 +112,13 @@ pub struct AppearanceSettings {
     pub launches: Vec<LaunchRecord>,
 }
 
+fn default_hide_on_launch() -> bool {
+    true
+}
+fn default_toast_position() -> String {
+    "center".into()
+}
+
 fn default_close_behavior() -> String {
     "ask".into()
 }
@@ -132,6 +144,8 @@ impl Default for AppearanceSettings {
         Self {
             window_frame: default_window_frame(),
             close_behavior: default_close_behavior(),
+            hide_on_launch: true,
+            toast_position: default_toast_position(),
             window_radius: default_window_radius(),
             theme: "light".into(),
             material: "acrylic".into(),

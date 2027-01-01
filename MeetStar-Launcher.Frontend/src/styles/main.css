@@ -588,7 +588,6 @@ html[data-motion-off] *::after {
    主区
    ───────────────────────────────────────────────────────────── */
 .main {
-  /* mods 全屏弹窗层（.mods-overlay）以主区定位；overflow 裁掉越界内容 */
   position: relative;
   flex: 1;
   min-width: 0;
@@ -1800,12 +1799,6 @@ html[data-material='acrylic']
   text-align: start;
   font-weight: 600;
 }
-.home-mods-actions .home-dlc-btn {
-  width: 42px;
-  padding: 0;
-  font-weight: 600;
-  color: var(--ink-2);
-}
 
 .home-resume-btn > span {
   display: grid;
@@ -1834,13 +1827,6 @@ html[data-material='acrylic']
     color var(--dur-base) var(--ease),
     background-color var(--dur-base) var(--ease),
     scale var(--dur-enter) var(--ease-spring);
-}
-
-.home-action-bar :is(.home-mods-btn, .home-saves-btn) {
-  width: 42px;
-  flex: none;
-  padding: 0;
-  color: var(--ink-2);
 }
 
 .home-action-bar .home-launch-btn {
@@ -1894,11 +1880,11 @@ html[data-material='acrylic']
       scale: 0.94;
       transition-duration: var(--dur-press);
     }
-    :is(.home-mods-btn, .home-saves-btn) svg,
+    :is(.game-management-btn, .game-settings-btn) svg,
     .home-launch-text {
       transition: transform var(--dur-layout) var(--ease-spring);
     }
-    :is(.home-mods-btn, .home-saves-btn):enabled:is(:hover, :focus-visible) svg {
+    :is(.game-management-btn, .game-settings-btn):enabled:is(:hover, :focus-visible) svg {
       transform: rotate(-12deg) scale(1.1);
     }
     .home-play-track {
@@ -2003,4 +1989,54 @@ html[data-material='acrylic']
   gap: 6px 14px;
   font-size: var(--fs-meta);
   color: var(--ink-3);
+}
+
+.game-management {
+  max-width: none;
+}
+.game-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: var(--sp-4);
+}
+.game-panel > .mods-view {
+  height: 100%;
+}
+.game-management .settings-nav button {
+  height: auto;
+  white-space: normal;
+  justify-content: flex-start;
+}
+.game-management .settings-nav svg {
+  flex: none;
+  transition: transform var(--dur-fast) var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-management .settings-nav button:hover svg {
+    transform: scale(1.1);
+  }
+}
+.play-history {
+  display: grid;
+  gap: var(--sp-3);
+}
+.history-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+.history-total small,
+.history-empty {
+  color: var(--ink-2);
+}
+.history-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding: var(--sp-6);
+  gap: var(--sp-3);
 }

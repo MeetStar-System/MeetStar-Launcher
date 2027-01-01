@@ -60,10 +60,16 @@ pub fn window_finish_close(window: tauri::WebviewWindow, hide: bool) -> Result<(
     if window.label() != "main" {
         return Err("非主窗口".into());
     }
+    clear_auto_hide();
     if !hide {
         app.exit(0);
         return Ok(());
     }
+    hide_window(&window)
+}
+
+fn hide_window(window: &tauri::WebviewWindow) -> Result<(), String> {
+    let app = window.app_handle();
     if app.tray_by_id("main").is_none() {
         return Err("托盘不可用".into());
     }
@@ -78,4 +84,49 @@ pub fn window_finish_close(window: tauri::WebviewWindow, hide: bool) -> Result<(
     #[cfg(windows)]
     crate::domain::window_effects::set_memory_target(&window, true);
     Ok(())
+}
+
+static AUTO_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 手动恢复后不再抢回焦点。
+pub(crate) fn clear_auto_hide() {
+    AUTO_HIDDEN.store(false, std::sync::atomic::Ordering::Release);
+}
+
+/// 窗口变化在主线程串行执行。只恢复由本次游戏启动隐藏的窗口。
+pub(crate) fn track_games(app: AppHandle) {
+    use crate::domain::{library::SharedLibrary, sessions};
+    sessions::install(Box::new(move |hide| {
+        let handle = app.clone();
+        if let Err(e) = app.run_on_main_thread(move || {
+            if sessions::running() != hide {
+                return;
+            }
+            if !hide {
+                if AUTO_HIDDEN.swap(false, std::sync::atomic::Ordering::AcqRel) {
+                    crate::second_instance::focus_main_window(&handle);
+                }
+                return;
+            }
+            let Some(window) = handle.get_webview_window("main") else {
+                return;
+            };
+            if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(true) {
+                return;
+            }
+            if !handle
+                .state::<SharedLibrary>()
+                .try_lock()
+                .is_ok_and(|lib| lib.appearance.hide_on_launch)
+            {
+                return;
+            }
+            match hide_window(&window) {
+                Ok(()) => AUTO_HIDDEN.store(true, std::sync::atomic::Ordering::Release),
+                Err(e) => crate::logging::warn("tray", &e),
+            }
+        }) {
+            crate::logging::warn("tray", &e.to_string());
+        }
+    }));
 }

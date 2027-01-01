@@ -244,6 +244,17 @@ function ToastCard({ item, paused }: { item: ToastItem; paused: boolean }) {
         <span className="toast-copy" role="status" aria-atomic="true" title={message}>
           {message}
         </span>
+        {item.action && (
+          <Btn
+            size="sm"
+            onClick={() => {
+              dismiss(item.id)
+              item.action?.run()
+            }}
+          >
+            {item.action.label}
+          </Btn>
+        )}
         {item.undo && !result && (
           <Btn
             size="sm"

@@ -157,6 +157,8 @@ export interface AppearanceSettings {
   settingsSection: string
   /** 日志落盘阈值："debug" / "info" / "warn" / "error" */
   logRetentionDays?: number
+  hideOnLaunch?: boolean
+  toastPosition?: 'center' | 'left'
   closeBehavior?: 'ask' | 'tray' | 'exit'
   logLevel: string
   /** 最近一次启动记录，最新的在前 */

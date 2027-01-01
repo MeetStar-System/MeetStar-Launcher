@@ -1,3 +1,6 @@
+import SectionNav from './components/ui/SectionNav'
+import PlayHistory, { playTime } from './pages/home/PlayHistory'
+import { gameSessions, onSessionsChanged, steamRunning } from './api/sessions'
 import { hasConsent, rememberConsent } from './app/consent'
 import ConsentDialog from './app/ConsentDialog'
 import {
@@ -53,7 +56,6 @@ import DeleteMark from './components/ui/DeleteMark'
 import AccountView from './pages/account/AccountView'
 import AppEditDialog from './components/AppEditDialog'
 import Btn from './components/ui/Btn'
-import { Tooltip } from './components/ui/Tooltip'
 import { gameResumeTarget, supportsSaves, type ResumeSave } from './api/gameSaves'
 import type { PreferencesHandle } from './pages/home/GamePreferencesView'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
@@ -407,16 +409,17 @@ function LauncherApp({
       disposed = true
     }
   }, [])
-  const [gamePage, setGamePage] = useState<'saves' | 'dlc' | 'settings'>('settings')
+  const [gamePage, setGamePage] = useState<'saves' | 'dlc' | 'settings' | 'mods' | 'history'>(
+    'settings',
+  )
   const showSaves = gamePage === 'saves'
   const [preferencesName, setPreferencesName] = useState<string | null>(null)
-  const [modsGameName, setModsGameName] = useState<string | null>(null)
+  const modsGameName = gamePage === 'mods' ? preferencesName : null
   const requestView = useCallback(
     (next: View) => {
       if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
       if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
       setPreferencesName(null)
-      if (next !== 'library') setModsGameName(null)
       setView(next)
     },
     [modsGameName, setView],
@@ -552,6 +555,24 @@ function LauncherApp({
   const [sharedConfig, setSharedConfig] = useState(true)
   const [switchingConfig, setSwitchingConfig] = useState(false)
   const [scanOnStart, setScanOnStartState] = useState<boolean>(readScanOnStart)
+  const [hideOnLaunch, setHideOnLaunch] = useState(true)
+  const [toastPosition, setToastPosition] = useState<'center' | 'left'>('center')
+  useEffect(() => {
+    document.documentElement.dataset.toastPosition = toastPosition
+  }, [toastPosition])
+  const steamChecked = useRef(false)
+  useEffect(() => {
+    if (!desktop || startupBlocking || startupNoticeOpen || steamChecked.current) return
+    steamChecked.current = true
+    void steamRunning()
+      .then((running) => {
+        if (!running) notify(t('sessions.offline'), { tone: 'info', duration: 6500 })
+      })
+      .catch((error) => {
+        console.warn('Steam 进程检测失败', error)
+        notify(t('sessions.unknown'), { tone: 'info' })
+      })
+  }, [desktop, startupBlocking, startupNoticeOpen, t])
   const [closeBehavior, setCloseBehavior] =
     useState<NonNullable<AppearanceSettings['closeBehavior']>>('ask')
   const [closeOpen, setCloseOpen] = useState(false)
@@ -959,6 +980,8 @@ function LauncherApp({
     setSharedConfig(!appearance.independentGameConfig)
     setWindowFrame(appearance.windowFrame)
     setWindowRadius(appearance.windowRadius)
+    setHideOnLaunch(appearance.hideOnLaunch ?? true)
+    setToastPosition(appearance.toastPosition ?? 'center')
     setCloseBehavior(appearance.closeBehavior ?? 'ask')
     setLogRetentionDays(appearance.logRetentionDays ?? 30)
     const events = latestLaunches(appearance.launches.filter(isLaunchEvent))
@@ -1005,12 +1028,16 @@ function LauncherApp({
           }
           if (
             hostAppearanceRef.current === next &&
-            ('closeBehavior' in patch ||
+            ('hideOnLaunch' in patch ||
+              'toastPosition' in patch ||
+              'closeBehavior' in patch ||
               'windowFrame' in patch ||
               'windowRadius' in patch ||
               'logRetentionDays' in patch)
           ) {
             hostAppearanceRef.current = base
+            setHideOnLaunch(base.hideOnLaunch ?? true)
+            setToastPosition(base.toastPosition ?? 'center')
             setCloseBehavior(base.closeBehavior ?? 'ask')
             setWindowFrame(base.windowFrame)
             setWindowRadius(base.windowRadius)
@@ -1250,7 +1277,7 @@ function LauncherApp({
     if (menu || dialogVisible || pendingDelete || accountOpen) return
     if (document.querySelector('.dialog:not([hidden])')) return
 
-    if (preferencesName) {
+    if (preferencesName && !modsGameName) {
       if (
         event.key === 'Escape' &&
         !event.isComposing &&
@@ -1258,7 +1285,8 @@ function LauncherApp({
       ) {
         event.preventDefault()
         if (event.target instanceof HTMLInputElement) event.target.blur()
-        if (preferencesRef.current?.confirmLeave()) exitGamePage(() => setPreferencesName(null))
+        if (!preferencesRef.current || preferencesRef.current.confirmLeave())
+          exitGamePage(() => setPreferencesName(null))
       }
       return
     }
@@ -1336,7 +1364,6 @@ function LauncherApp({
   function onSelect(name: string | null) {
     if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
     if (modsGameName !== null && modsRef.current && !modsRef.current.confirmLeave()) return
-    setModsGameName(null)
     setPreferencesName(null)
     setSelectedName(name)
     writeSelectedGame(name)
@@ -1552,18 +1579,76 @@ function LauncherApp({
       </Btn>
     </div>
   )
-  const saveButton = (
-    <Tooltip side="top" content={t('saves.title')}>
-      <Btn
-        variant="ghost"
-        className="home-saves-btn"
-        aria-label={t('saves.title')}
-        onClick={() => openGamePage('saves')}
-      >
-        <Icon name="device-floppy" size={22} />
-      </Btn>
-    </Tooltip>
-  )
+  const gameSections = [
+    ...(hasSaves ? [{ id: 'saves' as const, label: 'sessions.saves', icon: 'device-floppy' }] : []),
+    ...(hasDlc ? [{ id: 'dlc' as const, label: 'sessions.dlc', icon: 'folder' }] : []),
+    ...(hasMods ? [{ id: 'mods' as const, label: 'sessions.mods', icon: 'blocks' }] : []),
+    { id: 'history' as const, label: 'sessions.history', icon: 'history' },
+  ]
+  const gamePanel = useRef<HTMLDivElement>(null)
+  const previousGamePage = useRef(gamePage)
+  const sectionIndex = gameSections.findIndex((item) => item.id === gamePage)
+  const previousIndex = useRef(sectionIndex)
+  useLayoutEffect(() => {
+    const prior = previousIndex.current
+    previousIndex.current = sectionIndex
+    const changed = previousGamePage.current !== gamePage
+    previousGamePage.current = gamePage
+    if (!changed || !gamePanel.current || prior < 0 || sectionIndex < 0) return
+    const tween = playEnter(gamePanel.current, 'settingsSlide', {
+      offsetY: sectionIndex > prior ? 10 : -10,
+    })
+    return () => {
+      tween.progress(1).kill()
+    }
+  }, [sectionIndex, gamePage])
+  const openHistory = useEffectEvent((name: string) => {
+    if (!apps.some((item) => item.name === name)) return
+    if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
+    if (modsRef.current && !modsRef.current.confirmLeave()) return
+    setView('library')
+    setSelectedName(name)
+    writeSelectedGame(name)
+    persistAppearance({ selectedGame: name })
+    setGamePage('history')
+    setPreferencesName(name)
+  })
+  const showSummary = useEffectEvent((name: string, startedAt: number) => {
+    void gameSessions(name)
+      .then((rows) => {
+        const row = rows.find((r) => r.startedAt === startedAt)
+        if (!row) return
+        notify(
+          `${name} · ${playTime(row.durationMs, t)}${row.achievements.length ? ' · ' + t('sessions.earned') + ' ' + row.achievements.length : ''}`,
+          {
+            tone: 'info',
+            duration: 9000,
+            action: { label: t('sessions.view'), run: () => openHistory(name) },
+          },
+        )
+      })
+      .catch(console.warn)
+  })
+  useEffect(() => {
+    if (!desktop) return
+    const pending = new Map<string, number>()
+    const flush = () => {
+      if (document.hidden) return
+      for (const [name, time] of pending) showSummary(name, time)
+      pending.clear()
+    }
+    const listener = onSessionsChanged(({ name, startedAt, finished }) => {
+      if (finished) {
+        pending.set(name, startedAt)
+        flush()
+      }
+    })
+    document.addEventListener('visibilitychange', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', flush)
+      void listener.then((stop) => stop()).catch(console.warn)
+    }
+  }, [desktop])
 
   async function onLaunch(app: LauncherApp, modpack?: string, resume?: ResumeSave) {
     if (launchPending.current || running.includes(app.name)) return
@@ -1896,6 +1981,17 @@ function LauncherApp({
                 onConfigChange={changeConfigSource}
                 gameNames={apps.map((app) => app.name)}
                 scanOnStart={scanOnStart}
+                hideOnLaunch={hideOnLaunch}
+                toastPosition={toastPosition}
+                onHideOnLaunch={(value) => {
+                  setHideOnLaunch(value)
+                  persistAppearance({ hideOnLaunch: value })
+                }}
+                onToastPosition={(value) => {
+                  setToastPosition(value)
+                  persistAppearance({ toastPosition: value })
+                  notify(t('sessions.preview'), { tone: 'info' })
+                }}
                 closeBehavior={closeBehavior}
                 onCloseBehaviorChange={(value) => {
                   setCloseBehavior(value)
@@ -1946,45 +2042,125 @@ function LauncherApp({
             )}
 
             {startupReady && displayedView === 'library' && preferencesName && selected && (
-              <Suspense
-                fallback={<SkeletonGroup shapes={STARTUP_SHAPES.settings} aria-busy="true" />}
+              <div
+                className={
+                  gamePage === 'settings' ? 'game-settings-page' : 'settings game-management'
+                }
               >
-                {showSaves ? (
-                  <GameSavesView
-                    key={JSON.stringify([preferencesName, selected.executablePath])}
-                    ref={preferencesRef}
-                    name={preferencesName}
-                    running={running.includes(preferencesName)}
-                    resume={canQueryResume && resume?.game === selected ? resume.save : undefined}
-                    onResume={
-                      sharedConfig && !switchingConfig && !launching
-                        ? (save) => void onLaunch(selected, undefined, save)
-                        : undefined
-                    }
-                    onBack={() => exitGamePage(() => setPreferencesName(null))}
-                  />
-                ) : gamePage === 'dlc' || cities ? (
-                  <GameOptionsView
-                    key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
-                    ref={preferencesRef}
-                    name={preferencesName}
-                    cities={cities}
-                    shared={sharedConfig}
-                    running={running.includes(preferencesName)}
-                    onBack={() => exitGamePage(() => setPreferencesName(null))}
-                  />
-                ) : (
-                  <GamePreferencesView
-                    key={JSON.stringify([preferencesName, selected.executablePath, sharedConfig])}
-                    ref={preferencesRef}
-                    name={preferencesName}
-                    developerMode={developerMode}
-                    shared={sharedConfig}
-                    running={running.includes(preferencesName)}
-                    onBack={() => exitGamePage(() => setPreferencesName(null))}
-                  />
+                {gamePage !== 'settings' && (
+                  <header className="settings-head">
+                    <h1 className="page-title">{t('sessions.game')}</h1>
+                  </header>
                 )}
-              </Suspense>
+                <div className={gamePage === 'settings' ? undefined : 'settings-layout'}>
+                  {gamePage !== 'settings' && (
+                    <SectionNav section={gamePage} label={t('sessions.game')}>
+                      {gameSections.map((item) => (
+                        <Btn
+                          variant="ghost"
+                          data-section={item.id}
+                          aria-controls="game-panel"
+                          key={item.id}
+                          aria-current={gamePage === item.id ? 'page' : undefined}
+                          onClick={() => {
+                            if (
+                              gamePage === item.id ||
+                              (preferencesRef.current && !preferencesRef.current.confirmLeave()) ||
+                              (modsRef.current && !modsRef.current.confirmLeave())
+                            )
+                              return
+                            setGamePage(item.id)
+                          }}
+                        >
+                          <Icon name={item.icon} size={17} />
+                          <span>{t(item.label)}</span>
+                        </Btn>
+                      ))}
+                    </SectionNav>
+                  )}
+                  <div
+                    ref={gamePanel}
+                    id="game-panel"
+                    key={gamePage}
+                    className={gamePage === 'settings' ? undefined : 'game-panel'}
+                  >
+                    <Suspense
+                      fallback={<SkeletonGroup shapes={STARTUP_SHAPES.settings} aria-busy="true" />}
+                    >
+                      {gamePage === 'history' ? (
+                        <PlayHistory
+                          key={preferencesName}
+                          name={preferencesName}
+                          onBack={() => exitGamePage(() => setPreferencesName(null))}
+                        />
+                      ) : modsGame ? (
+                        <ActiveModsView
+                          deepAnalysis={activeAdapter?.deepAnalysis === true}
+                          missions={activeAdapter?.gameId === 'eu4'}
+                          stellaris={activeAdapter?.gameId === 'stellaris'}
+                          cities={activeAdapter?.gameId === 'cities_skylines'}
+                          ref={modsRef}
+                          onLaunchCurrent={() => void onLaunch(modsGame)}
+                          onTasks={() => {
+                            requestView('downloads')
+                          }}
+                          key={modsGame.name}
+                          game={modsGame.name}
+                          running={running.includes(modsGame.name)}
+                          launching={launching !== null}
+                          onBack={() => exitGamePage(() => setPreferencesName(null))}
+                          onLaunch={(pack) => void onLaunch(modsGame, pack)}
+                          errorMessage={(error) => errorMessage(error, { name: modsGame.name })}
+                        />
+                      ) : showSaves ? (
+                        <GameSavesView
+                          key={JSON.stringify([preferencesName, selected.executablePath])}
+                          ref={preferencesRef}
+                          name={preferencesName}
+                          running={running.includes(preferencesName)}
+                          resume={
+                            canQueryResume && resume?.game === selected ? resume.save : undefined
+                          }
+                          onResume={
+                            sharedConfig && !switchingConfig && !launching
+                              ? (save) => void onLaunch(selected, undefined, save)
+                              : undefined
+                          }
+                          onBack={() => exitGamePage(() => setPreferencesName(null))}
+                        />
+                      ) : gamePage === 'dlc' || cities ? (
+                        <GameOptionsView
+                          key={JSON.stringify([
+                            preferencesName,
+                            selected.executablePath,
+                            sharedConfig,
+                          ])}
+                          ref={preferencesRef}
+                          name={preferencesName}
+                          cities={cities}
+                          shared={sharedConfig}
+                          running={running.includes(preferencesName)}
+                          onBack={() => exitGamePage(() => setPreferencesName(null))}
+                        />
+                      ) : (
+                        <GamePreferencesView
+                          key={JSON.stringify([
+                            preferencesName,
+                            selected.executablePath,
+                            sharedConfig,
+                          ])}
+                          ref={preferencesRef}
+                          name={preferencesName}
+                          developerMode={developerMode}
+                          shared={sharedConfig}
+                          running={running.includes(preferencesName)}
+                          onBack={() => exitGamePage(() => setPreferencesName(null))}
+                        />
+                      )}
+                    </Suspense>
+                  </div>
+                </div>
+              </div>
             )}
 
             {startupReady && displayedView === 'library' && !preferencesName && (
@@ -2075,50 +2251,26 @@ function LauncherApp({
                       >
                         {selectedBusy || selectedRunning ? launchText : t('menu.launch')}
                       </LaunchButton>
-                      {(hasSaves || hasMods || hasPreferences) && (
-                        <span className="home-launch-divider" aria-hidden="true" />
-                      )}
-                      {hasSaves && saveButton}
-                      {hasDlc && (
-                        <Tooltip side="top" content={t('gameOptions.dlc')}>
-                          <Btn
-                            variant="ghost"
-                            className="home-dlc-btn"
-                            aria-label={t('gameOptions.dlc')}
-                            disabled={launching !== null}
-                            onClick={() => openGamePage('dlc')}
-                          >
-                            {t('gameOptions.short')}
-                          </Btn>
-                        </Tooltip>
-                      )}
-                      {hasMods && (
-                        <Tooltip side="top" content={t('mods.title')}>
-                          <Btn
-                            variant="ghost"
-                            className="home-mods-btn"
-                            aria-label={t('mods.title')}
-                            disabled={launching !== null}
-                            onClick={() => {
-                              enterGamePage(() => setModsGameName(selected.name))
-                            }}
-                          >
-                            <Icon name="blocks" size={22} />
-                          </Btn>
-                        </Tooltip>
-                      )}
+                      <span className="home-launch-divider" aria-hidden="true" />
+                      <Btn
+                        variant="ghost"
+                        className="game-management-btn"
+                        disabled={launching !== null}
+                        onClick={() => openGamePage(gameSections[0].id)}
+                      >
+                        <Icon name="device-gamepad-2" size={19} />
+                        {t('sessions.game')}
+                      </Btn>
                       {hasPreferences && (
-                        <Tooltip side="top" content={t('home.preferences')}>
-                          <Btn
-                            variant="ghost"
-                            className="home-mods-btn game-settings-btn"
-                            disabled={launching !== null || selectedRunning}
-                            aria-label={t('home.preferences')}
-                            onClick={() => openGamePage('settings')}
-                          >
-                            <Icon name="adjustments-horizontal" size={21} />
-                          </Btn>
-                        </Tooltip>
+                        <Btn
+                          variant="ghost"
+                          className="game-settings-btn"
+                          disabled={launching !== null || selectedRunning}
+                          onClick={() => openGamePage('settings')}
+                        >
+                          <Icon name="adjustments-horizontal" size={19} />
+                          {t('sessions.settings')}
+                        </Btn>
                       )}
                     </div>
                   </div>
@@ -2126,34 +2278,6 @@ function LauncherApp({
               </div>
             )}
           </div>
-
-          {modsGameName !== null && modsGame && (
-            <div className="mods-overlay">
-              <Suspense
-                fallback={<SkeletonGroup shapes={STARTUP_SHAPES.downloads} aria-busy="true" />}
-              >
-                <ActiveModsView
-                  deepAnalysis={activeAdapter?.deepAnalysis === true}
-                  missions={activeAdapter?.gameId === 'eu4'}
-                  stellaris={activeAdapter?.gameId === 'stellaris'}
-                  cities={activeAdapter?.gameId === 'cities_skylines'}
-                  ref={modsRef}
-                  onLaunchCurrent={() => void onLaunch(modsGame)}
-                  onTasks={() => {
-                    setModsGameName(null)
-                    requestView('downloads')
-                  }}
-                  key={modsGame.name}
-                  game={modsGame.name}
-                  running={running.includes(modsGame.name)}
-                  launching={launching !== null}
-                  onBack={() => exitGamePage(() => setModsGameName(null))}
-                  onLaunch={(pack) => void onLaunch(modsGame, pack)}
-                  errorMessage={(error) => errorMessage(error, { name: modsGame.name })}
-                />
-              </Suspense>
-            </div>
-          )}
         </main>
 
         {/* 侧栏展开时压在主区上的遮罩层：点它收起侧栏。

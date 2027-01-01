@@ -17,5 +17,6 @@ pub mod mods;
 pub mod news;
 pub mod preferences;
 pub(crate) mod saves;
+pub(crate) mod sessions;
 pub mod steam;
 pub mod window_effects;

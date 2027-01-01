@@ -170,6 +170,7 @@ pub(crate) fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
             }
             window.as_ref().show()?;
             window.show()?;
+            crate::tray::clear_auto_hide();
             #[cfg(windows)]
             crate::domain::window_effects::set_memory_target(&window, false);
             window.set_focus()

@@ -87,13 +87,10 @@ it('游戏设置独占主区，返回、切换游戏和移除条目均退出设�
     expect(document.querySelector('.dialog .game-preferences')).toBeNull()
     await click('.preferences-heading button')
     const actions = container.querySelectorAll('.home-mods-actions button')
-    expect(actions).toHaveLength(5)
-    expect(actions[2].matches('.home-dlc-btn')).toBe(true)
-    expect(actions[1].matches('.home-saves-btn')).toBe(true)
-    expect(container.querySelector('.home-save-row .home-saves-btn')).toBeNull()
+    expect(actions).toHaveLength(3)
     expect(actions[0].matches('.home-launch-btn')).toBe(true)
-    expect(actions[3].matches('.home-mods-btn:not(.game-settings-btn)')).toBe(true)
-    expect(actions[4].matches('.game-settings-btn')).toBe(true)
+    expect(actions[1].matches('.game-management-btn')).toBe(true)
+    expect(actions[2].matches('.game-settings-btn')).toBe(true)
     await click('.game-settings-btn')
     await click('.sb-recent-game')
     expect(container.querySelector('.game-preferences')).toBeNull()
@@ -209,7 +206,8 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     expect(tagline).toBe(introFor('Hearts of Iron IV', toContentLocale(currentLocale())))
     expect(container.querySelector('.backdrop-image')).not.toBeNull()
     expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('false')
-    await click('.home-mods-actions .home-mods-btn:not(.game-settings-btn)')
+    await click('.game-management-btn')
+    await click('.game-management [data-section="mods"]')
     await act(() => vi.dynamicImportSettled())
     expect(container.querySelector('.mods-current')).not.toBeNull()
     expect(container.querySelector('.mods-editor')).toBeNull()
@@ -251,9 +249,9 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
     // 回到先前的库视图条目，滚动位置随条目恢复（弹窗时代弹窗不再随之重开）
     expect(main.scrollTop).toBe(240)
 
-    await click('.home-mods-actions .home-mods-btn:not(.game-settings-btn)')
+    await click('.game-management-btn')
+    await click('.game-management [data-section="mods"]')
     expect(container.querySelector('.mods-current')).not.toBeNull()
-    // 弹窗时代打开弹窗不切换视图，主区滚动原位保留
     expect(main.scrollTop).toBe(240)
     await click('.sb-toggle-row')
     expect(container.querySelector('.sidebar:not(.collapsed)')).not.toBeNull()
@@ -263,10 +261,9 @@ it('「无」档只在游戏页显示游戏背景，导航返回与整合包离�
         .dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 120 }))
     })
     expect(container.querySelector('.sidebar.collapsed')).not.toBeNull()
-    // 弹窗开着时主区滚动停留在 240，遮罩滚轮在其上叠加 120
     expect(main.scrollTop).toBe(360)
     await click('.sb-recent-game')
-    expect(container.querySelector('.mods-overlay')).toBeNull()
+    expect(container.querySelector('.game-management')).toBeNull()
     expect(container.querySelector('.home-mark h1')?.textContent).toBe('Stellaris')
     expect(container.querySelector('.home-tagline')?.textContent).toBe(
       introFor('Stellaris', toContentLocale(currentLocale())),
@@ -555,7 +552,12 @@ it('模组管理中点击首页，确认放弃修改后关闭面板并显示欢�
   const confirmLeave = vi.spyOn(window, 'confirm').mockReturnValue(true)
   try {
     await act(async () => root.render(<App />))
-    await act(async () => container.querySelector<HTMLButtonElement>('.home-mods-btn')!.click())
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.game-management-btn')!.click(),
+    )
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.game-management [data-section="mods"]')!.click(),
+    )
     await act(async () => container.querySelector<HTMLButtonElement>('.mods-manage')!.click())
     await act(async () => container.querySelector<HTMLButtonElement>('.mods-cover')!.click())
     await act(async () =>
@@ -565,7 +567,7 @@ it('模组管理中点击首页，确认放弃修改后关闭面板并显示欢�
     )
     await act(async () => container.querySelector<HTMLButtonElement>('.sb-home')!.click())
     expect(confirmLeave).toHaveBeenCalledTimes(1)
-    expect(container.querySelector('.mods-overlay')).toBeNull()
+    expect(container.querySelector('.game-management')).toBeNull()
     expect(container.querySelector('.sb-home')?.getAttribute('aria-selected')).toBe('true')
     expect(container.querySelector('.home-mark h1')?.textContent).toBe('MeetStar Launcher')
   } finally {
@@ -1020,7 +1022,12 @@ it.each([0, 47, 100])('模组管理与游戏库共用透明档底色浓度 %i', 
   const root = createRoot(container)
   try {
     await act(async () => root.render(<App />))
-    await act(async () => container.querySelector<HTMLButtonElement>('.home-mods-btn')!.click())
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.game-management-btn')!.click(),
+    )
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.game-management [data-section="mods"]')!.click(),
+    )
     expect(container.querySelector('.mods-current')).not.toBeNull()
     const veil = container.querySelector<HTMLElement>('.surface-veil')!
     expect(veil.style.opacity).toBe(String(opacity / 100))
@@ -1201,9 +1208,7 @@ it.each([null, 'Hearts of Iron IV'])(
       expect(resume()).toBeNull()
       expect(container.querySelector('.home-save-row')).toBeNull()
       if (selected)
-        expect(
-          container.querySelector('.home-mods-actions .home-saves-btn + .home-dlc-btn'),
-        ).not.toBeNull()
+        expect(container.querySelector('.home-mods-actions .game-management-btn')).not.toBeNull()
       expect(container.querySelector<HTMLButtonElement>('.home-launch-btn')?.disabled).toBe(false)
     } finally {
       await act(async () => root.unmount())
@@ -1215,7 +1220,7 @@ it.each([null, 'Hearts of Iron IV'])(
   },
 )
 
-it('空存档库在启动栏显示存档管理，DLC 可直接打开并返回首页', async () => {
+it('游戏管理初始显示存档，可切换记录和 DLC 并返回首页', async () => {
   installMockHost()
   writeSelectedGame('Stellaris')
   const container = document.createElement('div')
@@ -1224,19 +1229,66 @@ it('空存档库在启动栏显示存档管理，DLC 可直接打开并返回首
   try {
     await act(async () => root.render(<App />))
     expect(container.querySelector('.home-save-row')).toBeNull()
-    expect(
-      container.querySelector('.home-mods-actions .home-saves-btn + .home-dlc-btn'),
-    ).not.toBeNull()
-    await act(async () => container.querySelector<HTMLButtonElement>('.home-dlc-btn')!.click())
+    expect(container.querySelector('.home-mods-actions .game-management-btn')).not.toBeNull()
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.game-management-btn')!.click(),
+    )
+    await act(() => vi.dynamicImportSettled())
+    expect(container.querySelector('.game-saves')).not.toBeNull()
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-section="history"]')!.click(),
+    )
+    expect(container.querySelector('.history-empty')).not.toBeNull()
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-section="dlc"]')!.click(),
+    )
     await act(() => vi.dynamicImportSettled())
     expect(container.querySelector('.options-panel')).not.toBeNull()
     await act(async () =>
       container.querySelector<HTMLButtonElement>('.preferences-heading button')!.click(),
     )
-    expect(container.querySelector('.home-dlc-btn')).not.toBeNull()
+    expect(container.querySelector('.game-management-btn')).not.toBeNull()
   } finally {
     await act(async () => root.unmount())
     container.remove()
     localStorage.clear()
   }
 })
+
+it.each(['offline', 'unknown', 'online'] as const)(
+  '启动器只检查一次 Steam，状态 %s',
+  async (status) => {
+    installMockHost()
+    const desktop = vi.spyOn(await import('./api/bridge'), 'isDesktop').mockReturnValue(true)
+    const check = vi
+      .spyOn(await import('./api/sessions'), 'steamRunning')
+      .mockImplementation(async () => {
+        if (status === 'unknown') throw new Error('process enumeration')
+        return status === 'online'
+      })
+    const toast = vi.spyOn(await import('./components/ui/toast'), 'notify')
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      await act(async () => root.render(<App />))
+      await act(async () => container.querySelector<HTMLButtonElement>('.sb-settings')!.click())
+      await act(async () => container.querySelector<HTMLButtonElement>('.sb-home')!.click())
+      expect(check).toHaveBeenCalledTimes(1)
+      for (const key of ['offline', 'unknown']) {
+        expect(
+          toast.mock.calls.some(
+            ([message]) => message === translate(currentLocale(), 'sessions.' + key),
+          ),
+        ).toBe(status === key)
+      }
+    } finally {
+      await act(async () => root.unmount())
+      desktop.mockRestore()
+      check.mockRestore()
+      toast.mockRestore()
+      container.remove()
+      localStorage.clear()
+    }
+  },
+)

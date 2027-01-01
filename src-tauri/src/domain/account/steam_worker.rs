@@ -24,6 +24,7 @@ enum Request {
     Subscriptions(u32, Option<WorkshopChange>),
     Search(u32, String, WorkshopSort, u32, String),
     Ticket(u32),
+    Achievements(u32, u32),
 }
 
 /// 内部工作模式下，无论请求是否有效都返回 true，防止误启动第二个窗口。
@@ -53,6 +54,9 @@ pub(crate) fn run_if_requested() -> bool {
         }
         Request::Search(id, query, sort, page, tag) => {
             serde_json::to_writer(output, &workshop::search(id, &query, sort, page, &tag))
+        }
+        Request::Achievements(id, user) => {
+            serde_json::to_writer(output, &read_achievements(id, user))
         }
         Request::Ticket(id) => {
             let ticket = steam::acquire_ticket(id).map_err(|error| error.message);
@@ -195,4 +199,121 @@ mod tests {
         assert!(exchange(&mut child, vec![], Duration::from_millis(100)).is_err());
         assert!(!child.try_wait().unwrap().unwrap().success());
     }
+}
+
+/// 只在游戏启动时捕获当前用户编号，读取失败时跳过该局同步。
+pub(crate) fn active_user() -> Option<u32> {
+    let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Valve\Steam\ActiveProcess")
+        .ok()?;
+    key.get_value::<u32, _>("ActiveUser")
+        .ok()
+        .filter(|id| *id != 0)
+}
+
+/// 登录账号变化时拒绝归档，避免将其他用户的成就计入本局。
+pub(crate) fn achievements(
+    id: u32,
+    user: u32,
+) -> Result<Vec<crate::domain::sessions::Achievement>, String> {
+    if active_user() != Some(user) {
+        return Err("Steam 账号已变化".into());
+    }
+    let result = invoke(Request::Achievements(id, user))?;
+    if active_user() != Some(user) {
+        return Err("Steam 账号已变化".into());
+    }
+    Ok(result)
+}
+
+fn read_achievements(
+    id: u32,
+    user: u32,
+) -> Result<Vec<crate::domain::sessions::Achievement>, String> {
+    use std::ffi::{c_char, c_void, CStr};
+    type Ptr = *mut c_void;
+    type Text = *const c_char;
+    const ERROR: &str = "Steam 成就数据不可用";
+    // SDK 的 UserStatsReceived_t 在 Windows 使用 8 字节对齐，CSteamID 内部按字节打包。
+    #[repr(C)]
+    #[derive(Default)]
+    struct Received {
+        game: u64,
+        result: i32,
+        account: [u8; 8],
+    }
+    steam::with_workshop(id, |lib, _, utils| unsafe {
+        macro_rules! api {
+            ($key:literal,$ty:ty) => {
+                lib.get::<$ty>($key).map_err(|_| ERROR)?
+            };
+        }
+        let stats = api!(
+            b"SteamAPI_SteamUserStats_v012",
+            unsafe extern "C" fn() -> Ptr
+        )();
+        let current = api!(b"SteamAPI_SteamUser_v021", unsafe extern "C" fn() -> Ptr)();
+        if stats.is_null() || current.is_null() {
+            return Err(ERROR.into());
+        }
+        let steam_id = api!(
+            b"SteamAPI_ISteamUser_GetSteamID",
+            unsafe extern "C" fn(Ptr) -> u64
+        )(current);
+        if steam_id as u32 != user {
+            return Err(ERROR.into());
+        }
+        let call = api!(
+            b"SteamAPI_ISteamUserStats_RequestUserStats",
+            unsafe extern "C" fn(Ptr, u64) -> u64
+        )(stats, steam_id);
+        let mut received = Received::default();
+        steam::wait_workshop_result(lib, utils, call, 1101, &mut received, ERROR)?;
+        if received.result != 1
+            || received.game != u64::from(id)
+            || u64::from_le_bytes(received.account) != steam_id
+        {
+            return Err(ERROR.into());
+        }
+        let count = api!(
+            b"SteamAPI_ISteamUserStats_GetNumAchievements",
+            unsafe extern "C" fn(Ptr) -> u32
+        )(stats);
+        let name = api!(
+            b"SteamAPI_ISteamUserStats_GetAchievementName",
+            unsafe extern "C" fn(Ptr, u32) -> Text
+        );
+        let read = api!(
+            b"SteamAPI_ISteamUserStats_GetUserAchievementAndUnlockTime",
+            unsafe extern "C" fn(Ptr, u64, Text, *mut bool, *mut u32) -> bool
+        );
+        let label = api!(
+            b"SteamAPI_ISteamUserStats_GetAchievementDisplayAttribute",
+            unsafe extern "C" fn(Ptr, Text, Text) -> Text
+        );
+        let mut items = vec![];
+        for index in 0..count {
+            let key = name(stats, index);
+            let (mut earned, mut time) = (false, 0);
+            if key.is_null() || !read(stats, steam_id, key, &mut earned, &mut time) {
+                return Err(ERROR.into());
+            }
+            if !earned {
+                continue;
+            }
+            let id = CStr::from_ptr(key).to_string_lossy().into_owned();
+            let text = label(stats, key, c"name".as_ptr());
+            let title = if text.is_null() {
+                id.clone()
+            } else {
+                CStr::from_ptr(text).to_string_lossy().into_owned()
+            };
+            items.push(crate::domain::sessions::Achievement {
+                id,
+                title,
+                unlocked_at: i64::from(time) * 1000,
+            });
+        }
+        Ok(items)
+    })
 }

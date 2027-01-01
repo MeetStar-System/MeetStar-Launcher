@@ -44,6 +44,8 @@ pub fn run() {
             startup::startup_stage,
             startup::startup_ready,
             commands::app::list_apps,
+            commands::app::game_sessions,
+            commands::app::steam_running,
             commands::app::running_apps,
             commands::app::save_app,
             commands::app::remove_app,
@@ -133,6 +135,7 @@ pub fn run() {
         ])
         .setup(|app| {
             startup::prepare(app.handle());
+            tray::track_games(app.handle().clone());
             // 冷启动的双击路径：本进程就是第一个实例，argv 由自己消费。
             // 放在 setup 里而非 main 之前：队列状态要先 manage 好。
             second_instance::seed_from_env(app.handle());
@@ -161,6 +164,7 @@ pub fn run() {
             startup::start(handle);
         }
         if let tauri::RunEvent::Exit = event {
+            domain::sessions::checkpoint();
             crate::logging::flush();
         }
     });

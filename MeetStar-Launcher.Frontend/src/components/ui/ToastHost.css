@@ -131,3 +131,8 @@ html[data-motion-off] .toast-time {
     display: none;
   }
 }
+
+:root[data-toast-position='left'] .toast-stack {
+  margin-inline: var(--sp-4) auto;
+  transform-origin: left bottom;
+}

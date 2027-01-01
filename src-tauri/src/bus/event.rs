@@ -8,6 +8,7 @@ use serde::Serialize;
 /// 事件主题：`&'static str` 让订阅表与 `emit` 共用同一份常量。
 pub type Topic = &'static str;
 
+pub const SESSIONS_CHANGED: Topic = "sessions.changed";
 pub const APPS_CHANGED: Topic = "apps.changed";
 pub const APPEARANCE_CHANGED: Topic = "appearance.changed";
 pub const MODPACKS_CHANGED: Topic = "modpacks.changed";
@@ -19,6 +20,7 @@ pub const PLUGIN_FAILED: Topic = "plugin.failed";
 /// 全部主题：事件审计订阅者按此订阅所有事件；新增主题时同步补这里。
 /// 插件 `host_bus_publish` 与清单 `subscribes` 都按这份白名单校验。
 pub const ALL_TOPICS: &[Topic] = &[
+    SESSIONS_CHANGED,
     APPS_CHANGED,
     APPEARANCE_CHANGED,
     MODPACKS_CHANGED,

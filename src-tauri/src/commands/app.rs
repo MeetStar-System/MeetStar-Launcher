@@ -164,3 +164,25 @@ pub async fn game_preferences(
     .await
     .map_err(|e| format!("GAME_SETTINGS_IO: {e}"))?
 }
+
+/// 启动后检查客户端进程，枚举失败时由界面提示。
+#[tauri::command]
+pub(crate) async fn steam_running() -> Result<bool, String> {
+    #[cfg(windows)]
+    let process = "steam";
+    #[cfg(target_os = "macos")]
+    let process = "steam_osx";
+    tauri::async_runtime::spawn_blocking(move || launcher::process_exists(process))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// 只按条目名称筛选本机记录，损坏时返回错误供页面重试。
+#[tauri::command]
+pub(crate) async fn game_sessions(
+    name: String,
+) -> Result<Vec<crate::domain::sessions::Record>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::domain::sessions::list(&name))
+        .await
+        .map_err(|e| e.to_string())?
+}
