@@ -1,0 +1,11 @@
+.btn.btn-danger-outline {
+  background: transparent;
+  color: var(--danger);
+  border-color: currentColor;
+}
+.btn.btn-danger-outline:enabled:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+.btn.btn-danger-outline:enabled:active {
+  background: color-mix(in srgb, var(--danger) 17%, transparent);
+}

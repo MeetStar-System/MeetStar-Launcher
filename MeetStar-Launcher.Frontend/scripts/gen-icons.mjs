@@ -66,7 +66,7 @@ const ICONS = [
   'puzzle',
   'blocks',
   'device-floppy',
-  'inbox',
+  'power',
 ]
 
 const src = JSON.parse(

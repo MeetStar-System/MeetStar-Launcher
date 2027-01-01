@@ -909,13 +909,15 @@ it.each([true, false])('关闭请求共用弹窗，托盘可用状态 %s', async
     )
     expect(dialogs).toHaveLength(1)
     const buttons = Array.from(dialogs[0]!.querySelectorAll('button'))
-    const find = (key: 'tray' | 'exit') =>
+    const find = (key: 'tray' | 'quit') =>
       buttons.find(
         (button) =>
           button.textContent === translate(currentLocale(), `settings.closeBehavior.${key}`),
       )
     expect(Boolean(find('tray'))).toBe(available)
-    await act(async () => find(available ? 'tray' : 'exit')!.click())
+    expect(dialogs[0]!.getAttribute('data-tone')).toBe('danger')
+    expect(find('quit')?.classList.contains('btn-danger-outline')).toBe(true)
+    await act(async () => find(available ? 'tray' : 'quit')!.click())
     expect(finish).toHaveBeenCalledExactlyOnceWith(available)
   } finally {
     await act(async () => root.unmount())

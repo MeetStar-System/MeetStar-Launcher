@@ -2296,7 +2296,8 @@ function LauncherApp({
       <ModalDialog
         open={closeOpen}
         compact
-        icon="inbox"
+        tone="danger"
+        icon="power"
         title={t('settings.closeBehavior.title')}
         onClose={() => {
           if (!closing) {
@@ -2318,8 +2319,12 @@ function LauncherApp({
                 {t('common.cancel')}
               </Btn>
             )}
-            <Btn disabled={closing} onClick={() => void completeClose('exit', rememberClose)}>
-              {exitLabel}
+            <Btn
+              variant="danger-outline"
+              disabled={closing}
+              onClick={() => void completeClose('exit', rememberClose)}
+            >
+              {t('settings.closeBehavior.quit')}
             </Btn>
             {trayReady && (
               <Btn

@@ -1,13 +1,14 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import './Btn.css'
 
 interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'default' | 'primary' | 'ghost' | 'danger'
+  variant?: 'default' | 'primary' | 'ghost' | 'danger' | 'danger-outline'
   size?: 'sm' | 'md' | 'lg'
   children?: ReactNode
 }
 
 /**
- * 按钮：样式全部来自 ui.css 的 .btn，这里只负责把 variant/size 映射成类名。
+ * 按钮将 variant 和 size 映射为公共样式类。
  * 其余属性（title、onClick、disabled、aria-*）原样落到 <button> 上。
  */
 export default function Btn({
