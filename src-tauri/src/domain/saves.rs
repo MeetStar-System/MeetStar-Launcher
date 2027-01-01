@@ -1,8 +1,8 @@
-//! 从 Paradox 游戏存档目录读取文件。所有复制均先写临时文件，再以新名称发布。
+//! 按游戏定位本地存档和备份。所有复制均先写临时文件，再以新名称发布。
 
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, Read, Seek};
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -58,7 +58,7 @@ impl SaveFolders {
         executable_path: &str,
         documents_dir: &Path,
     ) -> Result<Option<Self>, String> {
-        let Some(kind @ mods::Kind::Paradox(profile)) = mods::game_kind(executable_path) else {
+        let Some(kind) = mods::game_kind(executable_path) else {
             return Ok(None);
         };
         let game = kind.storage_id();
@@ -66,8 +66,20 @@ impl SaveFolders {
             "hoi4" => "hoi4",
             "eu4" => "eu4",
             "stellaris" => "sav",
+            "cities_skylines" => "crp",
             _ => return Ok(None),
         };
+        let default_dir = match kind {
+            mods::Kind::Cities => mods::cities_data_dir().join("Saves"),
+            mods::Kind::Paradox(profile) => GameInstallation::read(executable_path)
+                .filter(|install| install.game_id == game)
+                .and_then(|install| install.user_directory(documents_dir))
+                .unwrap_or_else(|| profile.data_dir(documents_dir))
+                .join("save games"),
+        };
+        if matches!(kind, mods::Kind::Cities) && !default_dir.is_absolute() {
+            return Err(save_io("无法定位游戏存档目录"));
+        }
         let root_dir = config::default_directory().join("saves").join(game);
         let settings_path = root_dir.join("library.json");
         let settings: Settings = match fs::read(&settings_path) {
@@ -75,11 +87,6 @@ impl SaveFolders {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Settings::default(),
             Err(error) => return Err(save_io(error)),
         };
-        let default_dir = GameInstallation::read(executable_path)
-            .filter(|install| install.game_id == game)
-            .and_then(|install| install.user_directory(documents_dir))
-            .unwrap_or_else(|| profile.data_dir(documents_dir))
-            .join("save games");
         Ok(Some(Self {
             directory: settings.directory.unwrap_or_else(|| default_dir.clone()),
             default_dir,
@@ -124,13 +131,18 @@ impl SaveFolders {
         let Some(user_dir) = mods::online::active_user_dir().map_err(save_io)? else {
             return Ok(None);
         };
-        let id = match self.extension {
-            "hoi4" => "394360",
-            "eu4" => "236850",
-            "sav" => "281990",
+        self.cloud_folders_in(&user_dir)
+    }
+
+    fn cloud_folders_in(&self, user_dir: &Path) -> Result<Option<Self>, String> {
+        let relative_dir = match self.extension {
+            "hoi4" => "394360/remote/save games",
+            "eu4" => "236850/remote/save games",
+            "sav" => "281990/remote/save games",
+            "crp" => "255710/remote",
             _ => return Ok(None),
         };
-        let directory = user_dir.join(id).join("remote").join("save games");
+        let directory = user_dir.join(relative_dir);
         if directory.try_exists().map_err(save_io)?
             && !directory
                 .canonicalize()
@@ -228,7 +240,7 @@ impl SaveFolders {
         let mut files = Vec::new();
         self.scan_dir(dir, None, &mut files)?;
         files.sort_unstable_by(|a, b| b.modified_at.cmp(&a.modified_at).then(a.name.cmp(&b.name)));
-        if include_metadata {
+        if include_metadata && self.extension != "crp" {
             for file in &mut files {
                 if let Ok(path) = self.checked(false, &file.name, &file.revision) {
                     read_header(&path, self.extension, file);
@@ -272,6 +284,14 @@ impl SaveFolders {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
                 Err(error) => return Err(save_io(error)),
             };
+            if self.extension == "crp" {
+                match File::open(&path).and_then(|file| is_cities_save(file, info.len())) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                    Err(error) => return Err(save_io(error)),
+                }
+            }
             let modified = modified(&info);
             files.push(SaveFile {
                 save_type: save_type(&name),
@@ -320,6 +340,11 @@ impl SaveFolders {
         .ok_or(CHANGED)?;
         let info = fs::symlink_metadata(&path).map_err(|_| CHANGED)?;
         if !info.is_file() || file_revision(&path, &info) != expected {
+            return Err(CHANGED.into());
+        }
+        if self.extension == "crp"
+            && !is_cities_save(File::open(&path).map_err(save_io)?, info.len()).map_err(save_io)?
+        {
             return Err(CHANGED.into());
         }
         Ok(path)
@@ -400,6 +425,13 @@ impl SaveFolders {
         let after = fs::symlink_metadata(source_path).map_err(save_io)?;
         if !after.is_file() || revision(&after) != revision(&before) || bytes != before.len() {
             return Err(CHANGED.into());
+        }
+        if self.extension == "crp" {
+            let file = staged.as_file_mut();
+            file.rewind().map_err(save_io)?;
+            if !is_cities_save(file, bytes).map_err(save_io)? {
+                return Err(save_io("文件不含都市天际线存档条目"));
+            }
         }
         staged.as_file().sync_all().map_err(save_io)?;
         let stem = target_path
@@ -534,6 +566,59 @@ fn campaign_dir(root: &Path, name: &str, create: bool) -> Option<PathBuf> {
         return None;
     }
     meta.is_dir().then_some(path)
+}
+
+fn is_cities_save(file: impl Read, file_size: u64) -> io::Result<bool> {
+    // 地图和资产也使用 .crp。只读包目录的类型与范围，不解包存档数据。
+    let mut header = Vec::new();
+    file.take(64 * 1024).read_to_end(&mut header)?;
+    Ok(cities_save_entry(&header, file_size).unwrap_or(false))
+}
+
+fn cities_save_entry(header: &[u8], file_size: u64) -> Option<bool> {
+    let mut fields = header.strip_prefix(b"CRAP")?.get(2..)?;
+    skip_crp_string(&mut fields)?; // 包名
+    skip_crp_string(&mut fields)?; // 作者
+    fields = fields.get(4..)?;
+    skip_crp_string(&mut fields)?; // 主条目名
+    let count = u32::from_le_bytes(read_crp_field(&mut fields)?);
+    let data_offset = u64::from_le_bytes(read_crp_field(&mut fields)?);
+    let table_size = data_offset.checked_sub((header.len() - fields.len()) as u64)?;
+    let data_size = file_size.checked_sub(data_offset)?;
+    fields = &fields[..fields.len().min(usize::try_from(table_size).ok()?)];
+    let mut has_save = false;
+    for _ in 0..count {
+        skip_crp_string(&mut fields)?;
+        skip_crp_string(&mut fields)?;
+        let kind = u32::from_le_bytes(read_crp_field(&mut fields)?);
+        let offset = u64::from_le_bytes(read_crp_field(&mut fields)?);
+        let size = u64::from_le_bytes(read_crp_field(&mut fields)?);
+        if offset.checked_add(size)? > data_size {
+            return None;
+        }
+        has_save |= kind == 101 && size > 0;
+    }
+    Some(has_save)
+}
+
+fn read_crp_field<const N: usize>(fields: &mut &[u8]) -> Option<[u8; N]> {
+    let mut bytes = [0; N];
+    fields.read_exact(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+fn skip_crp_string(fields: &mut &[u8]) -> Option<()> {
+    // .NET BinaryWriter 用 7 位变长整数记录 UTF-8 的字节数。
+    let mut length = 0usize;
+    for shift in (0..35).step_by(7) {
+        let [byte] = read_crp_field(fields)?;
+        length |= usize::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            *fields = fields.get(length..)?;
+            return Some(());
+        }
+    }
+    None
 }
 
 fn read_header(path: &Path, extension: &str, entry: &mut SaveFile) {
@@ -695,6 +780,114 @@ pub(crate) fn resume_target(
         title: record.title.chars().take(160).collect(),
         modified_at: modified(&meta).as_millis() as u64,
     })
+}
+
+#[test]
+fn cities_saves_filter_packages_and_preserve_backups() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("Saves");
+    fs::create_dir(&directory).unwrap();
+    let msl_dir = root.path().join("msl/saves/cities_skylines");
+    let mut folders = SaveFolders {
+        settings_path: msl_dir.join("library.json"),
+        default_dir: directory.clone(),
+        directory: directory.clone(),
+        backups_dir: msl_dir.join("backups"),
+        extension: "crp",
+    };
+    let package = |kind: u32| {
+        let mut bytes = b"CRAP\x0d\0\x01a\0\0\0\0\0\x01a".to_vec();
+        bytes.extend(1u32.to_le_bytes());
+        let data_offset = bytes.len() as u64 + 8 + 3 + 4 + 8 + 8;
+        bytes.extend(data_offset.to_le_bytes());
+        bytes.extend(b"\x01a\0");
+        bytes.extend(kind.to_le_bytes());
+        bytes.extend(0u64.to_le_bytes());
+        bytes.extend(3u64.to_le_bytes());
+        bytes.extend(b"abc");
+        bytes
+    };
+    let save = package(101);
+    let source = root.path().join("港湾.CRP");
+    let asset = root.path().join("asset.crp");
+    fs::write(&source, &save).unwrap();
+    fs::write(&asset, package(103)).unwrap();
+    assert!(folders.copy(&asset, Destination::Library).is_err());
+    assert!(!directory.join("asset.crp").exists());
+    fs::copy(&asset, directory.join("asset.crp")).unwrap();
+    fs::write(directory.join("truncated.crp"), &save[..save.len() - 1]).unwrap();
+    folders.copy(&source, Destination::Library).unwrap();
+
+    let library = folders.list(true).unwrap();
+    assert_eq!(library.files.len(), 1);
+    let file = &library.files[0];
+    assert_eq!(file.name, "港湾.CRP");
+    assert_eq!(file.bytes, save.len() as u64);
+    assert!(file.date.is_none());
+    assert!(folders
+        .checked(false, "../港湾.CRP", &file.revision)
+        .is_err());
+    folders
+        .edit_local(&file.name, &file.revision, "海滨", true)
+        .unwrap();
+    assert!(folders.checked(false, &file.name, &file.revision).is_err());
+    let renamed = folders.list(false).unwrap().files.remove(0);
+    assert_eq!(renamed.name, "海滨.crp");
+    folders
+        .delete_local(&renamed.name, &renamed.revision)
+        .unwrap();
+    assert!(folders.list(false).unwrap().files.is_empty());
+    let backup = folders.list(false).unwrap().backups.remove(0);
+    let backup_path = folders
+        .checked(true, &backup.name, &backup.revision)
+        .unwrap();
+    folders.copy(&backup_path, Destination::Library).unwrap();
+    folders.copy(&backup_path, Destination::Library).unwrap();
+    assert_eq!(fs::read(directory.join("海滨 (1).crp")).unwrap(), save);
+    assert_eq!(fs::read(&backup_path).unwrap(), save);
+
+    let user_dir = root.path().join("userdata/123");
+    let cloud_dir = user_dir.join("255710/remote");
+    fs::create_dir_all(&cloud_dir).unwrap();
+    fs::write(cloud_dir.join("海滨.crp"), &save).unwrap();
+    fs::copy(&asset, cloud_dir.join("asset.crp")).unwrap();
+    let cloud = folders.cloud_folders_in(&user_dir).unwrap().unwrap();
+    assert_eq!(cloud.directory, cloud_dir);
+    let files = cloud.scan(&cloud.directory, true).unwrap();
+    assert_eq!(files.len(), 1);
+    let file = &files[0];
+    let path = cloud.checked(false, &file.name, &file.revision).unwrap();
+    folders
+        .copy(&path, Destination::Cloud(&cloud.directory))
+        .unwrap();
+    assert_eq!(fs::read(directory.join("海滨 (2).crp")).unwrap(), save);
+    let export_dir = root.path().join("export");
+    fs::create_dir(&export_dir).unwrap();
+    folders
+        .copy(&path, Destination::ExportDirectory(&export_dir))
+        .unwrap();
+    assert_eq!(fs::read(export_dir.join("海滨.crp")).unwrap(), save);
+    assert_eq!(fs::read(path).unwrap(), save);
+
+    let detected = SaveFolders::for_app("Cities.exe", root.path())
+        .unwrap()
+        .unwrap();
+    assert_eq!(detected.extension(), "crp");
+    assert!(detected
+        .default_dir
+        .ends_with("Colossal Order/Cities_Skylines/Saves"));
+    assert!(detected
+        .backups_dir
+        .ends_with("saves/cities_skylines/backups"));
+    assert!(SaveFolders::for_app("Cities2.exe", root.path())
+        .unwrap()
+        .is_none());
+    let custom = root.path().join("custom");
+    fs::create_dir(&custom).unwrap();
+    folders.set_directory(Some(custom.clone())).unwrap();
+    assert_eq!(folders.directory, custom.canonicalize().unwrap());
+    folders.set_directory(None).unwrap();
+    assert_eq!(folders.directory, directory);
 }
 
 #[test]

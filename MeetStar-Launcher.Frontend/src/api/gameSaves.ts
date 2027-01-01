@@ -45,7 +45,7 @@ export function gameSaves(name: string, action: Action): Promise<SaveLibrary | n
 
 /** 判断当前游戏是否展示本地存档入口，宿主仍会复核可执行文件。 */
 export function supportsSaves(executablePath: string): boolean {
-  return /(?:^|[/\\])(?:hoi4|eu4|stellaris)(?:\.exe)?$/i.test(executablePath)
+  return /(?:^|[/\\])(?:hoi4|eu4|stellaris|cities)(?:\.exe)?$/i.test(executablePath)
 }
 
 /** 操作名同时限定存档来源，云缓存只允许读取。 */

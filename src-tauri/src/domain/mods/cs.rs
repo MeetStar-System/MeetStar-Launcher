@@ -27,7 +27,7 @@ const BUILTIN_PREFIX: &str = "builtin:";
 /// 游戏用户目录：`%LOCALAPPDATA%\Colossal Order\Cities_Skylines`（macOS 为
 /// `~/Library/Application Support/Colossal Order/Cities_Skylines`，与本机实测
 /// 的 Unity 持久化路径一致）。
-pub(super) fn data_dir() -> PathBuf {
+pub(crate) fn data_dir() -> PathBuf {
     #[cfg(target_os = "windows")]
     {
         let base = std::env::var("LOCALAPPDATA")

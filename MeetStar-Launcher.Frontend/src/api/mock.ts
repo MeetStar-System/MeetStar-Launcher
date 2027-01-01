@@ -572,8 +572,9 @@ const saveLibraries = new Map<string, import('./gameSaves').SaveLibrary>()
 function mockSaveLibrary(name: string): import('./gameSaves').SaveLibrary {
   const cached = saveLibraries.get(name)
   if (cached) return cached
+  const isCities = name === 'Cities: Skylines'
   const library: import('./gameSaves').SaveLibrary = {
-    directory: 'Documents / save games',
+    directory: isCities ? 'Colossal Order / Cities_Skylines / Saves' : 'Documents / save games',
     isCustom: false,
     files:
       name === 'Hearts of Iron IV'
@@ -586,7 +587,9 @@ function mockSaveLibrary(name: string): import('./gameSaves').SaveLibrary {
               bytes: 34720000,
             },
           ]
-        : [],
+        : isCities
+          ? [{ name: 'Harbor.crp', revision: 'cities-1', modifiedAt: Date.now(), bytes: 6555258 }]
+          : [],
     backups: [],
     cloudStatus: 'ready',
     cloud:
@@ -600,7 +603,16 @@ function mockSaveLibrary(name: string): import('./gameSaves').SaveLibrary {
               saveType: 'auto',
             },
           ]
-        : [],
+        : isCities
+          ? [
+              {
+                name: 'Riverfront.crp',
+                revision: 'cities-cloud-1',
+                modifiedAt: Date.now(),
+                bytes: 7840000,
+              },
+            ]
+          : [],
   }
   saveLibraries.set(name, library)
   return library

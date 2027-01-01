@@ -1,5 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { notify } from '../../components/ui/toast'
 import { batchSaves, gameSaves } from '../../api/gameSaves'
@@ -8,6 +10,39 @@ import GameSavesView from './GameSavesView'
 
 vi.mock('../../api/gameSaves', () => ({ gameSaves: vi.fn(), batchSaves: vi.fn() }))
 vi.mock('../../components/ui/toast', () => ({ notify: vi.fn() }))
+
+it('copies a Cities cloud save using its cached revision', async () => {
+  const user = userEvent.setup()
+  const cloudSave = { name: 'Riverfront.crp', revision: 'cloud-1', bytes: 1024, modifiedAt: 0 }
+  const library = {
+    directory: 'Cities_Skylines/Saves',
+    isCustom: false,
+    files: [{ name: 'Harbor.crp', revision: '1', bytes: 1024, modifiedAt: 0 }],
+    backups: [],
+    cloud: [cloudSave],
+    cloudStatus: 'ready' as const,
+  }
+  vi.mocked(gameSaves).mockResolvedValue(library)
+  const view = render(
+    <LocaleProvider>
+      <GameSavesView name="Cities: Skylines" running={false} onBack={() => {}} />
+    </LocaleProvider>,
+  )
+  try {
+    await screen.findByRole('button', { name: /Harbor/ })
+    await user.click(view.container.querySelector('[value="cloud"]')!)
+    const cloudRow = (await screen.findByRole('button', { name: /Riverfront/ })).closest('li')!
+    await user.click(within(cloudRow).getByRole('button', { name: /^(Copy to local|复制到本地)$/ }))
+    expect(gameSaves).toHaveBeenCalledWith('Cities: Skylines', {
+      kind: 'copyCloud',
+      file: cloudSave.name,
+      revision: cloudSave.revision,
+    })
+  } finally {
+    view.unmount()
+    vi.mocked(notify).mockClear()
+  }
+})
 
 it('uses the visible file revision for backup and restore and respects a running game', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
