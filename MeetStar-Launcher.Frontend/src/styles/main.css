@@ -2015,19 +2015,21 @@ html[data-material='acrylic']
 .game-panel > .mods-view {
   height: 100%;
 }
+/* 页签的水平位移留在各自的滚动视口内，避免中途挤出横向滚动条。 */
+.game-panel:has(> .game-saves),
+.game-panel > .mods-current {
+  overflow-x: hidden;
+}
 .game-management .settings-nav button {
   height: auto;
   white-space: normal;
   justify-content: flex-start;
 }
-.game-management .settings-nav svg {
-  flex: none;
-  transition: transform var(--dur-fast) var(--ease);
+.game-management .settings-nav-icon {
+  --dur-settings-icon: var(--dur-drawer);
 }
-@media (prefers-reduced-motion: no-preference) {
-  .game-management .settings-nav button:hover svg {
-    transform: scale(1.1);
-  }
+.game-management .settings-nav-icon [data-part='flap'] {
+  transform-origin: bottom;
 }
 .play-history {
   display: grid;
@@ -2087,9 +2089,25 @@ html[data-material='acrylic']
   padding-top: var(--sp-3);
 }
 .game-records summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  list-style: none;
   cursor: pointer;
   color: var(--ink-2);
   font-weight: 600;
+}
+.game-records summary::-webkit-details-marker {
+  display: none;
+}
+.game-records summary svg {
+  transition: transform var(--dur-layout) var(--ease-swift);
+}
+.game-records summary[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.game-records > div {
+  overflow: hidden;
 }
 .game-records article {
   margin-top: var(--sp-3);

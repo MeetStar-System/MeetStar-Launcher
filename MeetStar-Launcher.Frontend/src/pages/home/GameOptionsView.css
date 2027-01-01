@@ -48,6 +48,9 @@
   border: 1px solid var(--line);
   background: var(--pane-fill-strong);
 }
+.dlc-card {
+  transition: border-color var(--dur-base) var(--ease);
+}
 .dlc-card[data-pending] {
   border-color: var(--accent);
 }
@@ -62,6 +65,7 @@
   font-size: var(--fs-sm);
   font-weight: 400;
   color: var(--ink-2);
+  transition: color var(--dur-base) var(--ease);
 }
 .dlc-card[data-pending] small {
   color: var(--accent-text);

@@ -14,7 +14,7 @@ import IconButton from '../../components/ui/IconButton'
 import Btn from '../../components/ui/Btn'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
-import { playEnter, useChangeTween, useEnter, useLayoutMotion } from '../../motion'
+import { playEnter, useChangeTween, useGameTabMotion, useLayoutMotion } from '../../motion'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -226,8 +226,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
   const primary = cloud ? 'copyCloud' : showBackups ? 'restore' : 'backup'
   const exportOperation = cloud ? 'exportCloud' : showBackups ? 'exportBackup' : 'exportLocal'
   const selected = visible.find((file) => file.name === selectedName) ?? visible[0]
-  const panel = useEnter<HTMLElement>('page')
-  const content = useChangeTween<HTMLDivElement>(source, (el) => playEnter(el, 'page'))
+  const content = useGameTabMotion(data ? ['local', 'cloud', 'backups'].indexOf(source) : null)
   const detail = useChangeTween<HTMLElement>(selectedName, (el) =>
     selectedName ? playEnter(el, 'rise') : null,
   )
@@ -244,7 +243,7 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
   }
 
   return (
-    <section ref={panel} className="game-preferences game-saves">
+    <section className="game-preferences game-saves">
       <div className="preferences-heading">
         <IconButton
           label={t('gamePreferences.back')}

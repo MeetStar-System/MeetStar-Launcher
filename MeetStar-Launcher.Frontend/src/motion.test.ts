@@ -55,11 +55,13 @@ import {
   restoreMotionSpeed,
   prefersReducedMotion,
   playSettingsIcon,
+  playEnter,
   playSkeletonPulse,
   playWorkshopRows,
   transitionModsTab,
   transitionWorkshop,
 } from './motion'
+import gsap from 'gsap'
 import { JELLY_MS, PHASES, PHASE_SCALE } from './app/resize-jelly'
 
 describe('动效时长单位', () => {
@@ -107,6 +109,45 @@ describe('动效时长单位', () => {
       expect.any(Array),
       expect.objectContaining({ duration: 900 }),
     )
+  })
+
+  it.each([
+    ['info', 'stem'],
+    ['saves', 'disk'],
+    ['dlc', 'flap'],
+    ['mods', 'block'],
+  ])('游戏导航 %s 点击时接续悬停中的图标动作', (section, part) => {
+    const button = document.createElement('button')
+    button.dataset.section = section
+    button.innerHTML = `<svg class="settings-nav-icon"><g data-part="${part}"/></svg>`
+    const icon = button.querySelector('svg')!
+    icon.animate = vi.fn()
+    icon.getAnimations = () => []
+    const animate = vi.fn()
+    icon.querySelector('g')!.animate = animate
+    playSettingsIcon(button)
+    const cancel = vi.fn()
+    icon.getAnimations = () => [{ playState: 'running', cancel } as unknown as Animation]
+    playSettingsIcon(button, true)
+    expect(animate).toHaveBeenCalledOnce()
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
+  it.each([-1, 1])('游戏页签从对应方向滑入并清理位移（%i）', (direction) => {
+    const el = document.createElement('div')
+    const set = vi.spyOn(gsap, 'set')
+    try {
+      playEnter(el, 'gameTab', { direction })
+      expect(set).toHaveBeenCalledWith(el, expect.objectContaining({ x: 14 * direction }))
+      expect(state.toCalls.at(-1)?.vars).toMatchObject({
+        x: 0,
+        opacity: 1,
+        duration: durations().enter / 1000,
+        clearProps: 'opacity,transform',
+      })
+    } finally {
+      set.mockRestore()
+    }
   })
 
   it('骨架屏将压缩后的秒值传给 GSAP', () => {

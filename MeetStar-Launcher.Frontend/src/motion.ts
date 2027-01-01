@@ -352,6 +352,30 @@ export function playSettingsIcon(button: HTMLButtonElement, keepPlaying = false)
         0.3,
       )
       break
+    case 'saves':
+      play('disk', [
+        { transform: 'none' },
+        { transform: 'translateY(-4px)', offset: 0.35 },
+        { transform: 'translateY(1px)', offset: 0.7 },
+        { transform: 'none' },
+      ])
+      break
+    case 'dlc':
+      play('flap', [
+        { transform: 'none' },
+        { transform: 'skewX(-14deg) scaleY(0.7)' },
+        { transform: 'none' },
+      ])
+      break
+    case 'mods':
+      play('block', [
+        { transform: 'none' },
+        { transform: 'translate(2px, -2px) rotate(18deg)', offset: 0.4 },
+        { transform: 'translate(-1px, 1px)', offset: 0.78 },
+        { transform: 'none' },
+      ])
+      break
+    case 'info':
     case 'about':
       play('stem', [{ transform: 'scaleY(0)' }, { transform: 'none' }], 0, 0.48)
       play(
@@ -421,6 +445,7 @@ type EnterVariant =
   | 'rise'
   | 'page'
   | 'homeAction'
+  | 'gameTab'
   | 'settingsSlide'
   | 'view'
   | 'deal'
@@ -446,6 +471,7 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
   const table: Record<EnterVariant, MotionPreset> = {
     rise: { ...slideUp, from: { opacity: 0, y: 6 } },
     page: slideUp,
+    gameTab: { ...slideUp, from: { x: 14, opacity: 0 } },
     settingsSlide: { ...slideUp, from: { y: 10 } },
     homeAction: {
       from: { opacity: 0, y: 14, scale: 0.96 },
@@ -492,6 +518,7 @@ function enterPreset(variant: EnterVariant, duration: Record<string, number>): M
 /** 把 preset.from 里的键逐个补到终态（0 / 1），其余属性不碰 */
 function settleVars(from: gsap.TweenVars): gsap.TweenVars {
   const to: gsap.TweenVars = { opacity: 1 }
+  if (from.x !== undefined) to.x = 0
   if (from.xPercent !== undefined) to.xPercent = 0
   if (from.y !== undefined) to.y = 0
   if (from.scale !== undefined) to.scale = 1
@@ -628,6 +655,7 @@ export function playEnter(
   }
   const preset = enterPreset(variant, durations())
   const from = options.offsetY === undefined ? preset.from : { ...preset.from, y: options.offsetY }
+  if (typeof from.x === 'number') from.x *= options.direction ?? 1
   gsap.set(el, { ...from })
   return gsap.to(el, {
     ...settleVars(from),
@@ -1069,10 +1097,11 @@ function moveWorkshopCover(
   workshopFlights.set(panel, { frame, tween })
 }
 
-/** 让匹配的元素滑到新位置，首次布局直接落位。 */
+/** 首次布局直接落位。密集网格可限制位移，避免筛选时卡片跨过其他列。 */
 export function useLayoutMotion(
   enabled: boolean,
   selector = ':scope > [data-layout-motion]',
+  maxTravel = Infinity,
 ): React.RefObject<HTMLDivElement | null> {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -1127,11 +1156,12 @@ export function useLayoutMotion(
         const timing = durations()
         // 小位移紧跟窗口，跨列位移预留减速时间。
         const distance = Math.hypot(offsetX, offsetY)
-        const duration = Math.min(timing.layout, timing.fast + distance / 2)
+        const scale = distance > maxTravel ? maxTravel / distance : 1
+        const duration = Math.min(timing.layout, timing.fast + (distance * scale) / 2)
         previous.tween?.kill()
         const tween = gsap.fromTo(
           element,
-          { x: offsetX, y: offsetY },
+          { x: offsetX * scale, y: offsetY * scale },
           {
             x: 0,
             y: 0,
@@ -1195,7 +1225,7 @@ export function useLayoutMotion(
         gsap.set(element, { clearProps: 'transform' })
       }
     }
-  }, [enabled, selector])
+  }, [enabled, selector, maxTravel])
 
   return ref
 }
@@ -1505,6 +1535,58 @@ export function useGameActions(
     }, group)
     return () => context.revert()
   }, [game, hasMods])
+  return ref
+}
+
+/** 分区按左侧菜单顺序入场。首次打开信息页时，统计与详情跟随标题出现。 */
+export function useGamePanel(
+  game: string | null,
+  index: number,
+): React.RefObject<HTMLDivElement | null> {
+  const panel = useRef<HTMLDivElement>(null)
+  const previous = useRef({ game, index })
+  useLayoutEffect(() => {
+    const prior = previous.current
+    previous.current = { game, index }
+    const el = panel.current
+    if (!el || !game || index < 0 || prefersReducedMotion()) return
+
+    const sameGame = prior.game === game && prior.index >= 0
+    const steps = el.querySelectorAll<HTMLElement>(
+      '.play-history > .preferences-heading, .game-metrics, .play-history > .game-info',
+    )
+    const tweens =
+      !sameGame && steps.length
+        ? Array.from(steps, (part, i) =>
+            playEnter(part, 'rise', { delay: [0, 2, 3][i] * durations().stagger }),
+          )
+        : [playEnter(el, 'page', { offsetY: sameGame && index < prior.index ? -16 : 16 })]
+    return () => {
+      for (const tween of tweens) tween.progress(1).kill()
+    }
+  }, [game, index])
+  return panel
+}
+
+/** 页签切换只移动内容区。数据晚于分区入场到达时，单独淡入一次。 */
+export function useGameTabMotion(index: number | null): React.RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null)
+  const previous = useRef(index)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const prior = previous.current
+    previous.current = index
+    if (!el || index === null || prior === index || prefersReducedMotion()) return
+    const panel = el.closest('.game-panel')
+    if (prior === null && panel && gsap.isTweening(panel)) return
+    const tween =
+      prior === null
+        ? playFadeIn(el)
+        : playEnter(el, 'gameTab', { direction: index > prior ? 1 : -1 })
+    return () => {
+      tween.progress(1).kill()
+    }
+  }, [index])
   return ref
 }
 

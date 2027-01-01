@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { gameSessions, onSessionsChanged, type GameSession } from '../../api/sessions'
 import { readActiveMods } from '../../api/mods'
+import { useForceMountPresence } from '../../motion'
 import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
 import IconButton from '../../components/ui/IconButton'
@@ -35,6 +36,8 @@ export default function PlayHistory({
 }) {
   const { t, locale } = useLocale()
   const [rows, setRows] = useState<GameSession[] | null>()
+  const [expanded, setExpanded] = useState(false)
+  const [hidden, records] = useForceMountPresence(expanded, 'disclosure')
   const [revision, retry] = useState(0)
   useEffect(() => {
     let active = true
@@ -206,44 +209,54 @@ export default function PlayHistory({
           (!rows.length ? (
             <p className="history-empty">{t('sessions.empty')}</p>
           ) : (
-            <details className="game-records">
-              <summary>
+            <details className="game-records" open={!hidden}>
+              <summary
+                aria-expanded={expanded}
+                onClick={(event) => {
+                  // 收起补间完成后再移除 open，避免浏览器先隐藏内容。
+                  event.preventDefault()
+                  setExpanded((value) => !value)
+                }}
+              >
+                <Icon name="chevron-right" />
                 {t('sessions.history')} ({rows.length})
               </summary>
-              {rows.map((row) => (
-                <article key={row.startedAt} className="preferences-panel">
-                  <div className="history-total">
-                    <strong>{date.format(row.startedAt)}</strong>
-                    <span>{playTime(row.durationMs, t)}</span>
-                  </div>
-                  {row.running ? (
-                    <p>{t('sessions.running')}</p>
-                  ) : !row.endedAt ? (
-                    <p>{t('sessions.interrupted')}</p>
-                  ) : (
-                    <>
-                      {row.exitCode !== 0 && (
+              <div ref={records} inert={!expanded}>
+                {rows.map((row) => (
+                  <article key={row.startedAt} className="preferences-panel">
+                    <div className="history-total">
+                      <strong>{date.format(row.startedAt)}</strong>
+                      <span>{playTime(row.durationMs, t)}</span>
+                    </div>
+                    {row.running ? (
+                      <p>{t('sessions.running')}</p>
+                    ) : !row.endedAt ? (
+                      <p>{t('sessions.interrupted')}</p>
+                    ) : (
+                      <>
+                        {row.exitCode !== 0 && (
+                          <p>
+                            {t('sessions.code')} {row.exitCode}
+                          </p>
+                        )}
                         <p>
-                          {t('sessions.code')} {row.exitCode}
+                          {row.sync === 'synced'
+                            ? row.achievements.length
+                              ? t('sessions.earned')
+                              : t('sessions.none')
+                            : t(`sessions.${row.sync}`)}
                         </p>
-                      )}
-                      <p>
-                        {row.sync === 'synced'
-                          ? row.achievements.length
-                            ? t('sessions.earned')
-                            : t('sessions.none')
-                          : t(`sessions.${row.sync}`)}
-                      </p>
-                      {row.achievements.map((item) => (
-                        <div className="history-total" key={item.id}>
-                          <span>{item.title || item.id}</span>
-                          <small>{date.format(item.unlockedAt)}</small>
-                        </div>
-                      ))}
-                    </>
-                  )}
-                </article>
-              ))}
+                        {row.achievements.map((item) => (
+                          <div className="history-total" key={item.id}>
+                            <span>{item.title || item.id}</span>
+                            <small>{date.format(item.unlockedAt)}</small>
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </article>
+                ))}
+              </div>
             </details>
           ))}
       </section>

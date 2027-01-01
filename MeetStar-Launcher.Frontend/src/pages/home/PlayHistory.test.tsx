@@ -44,7 +44,18 @@ it('读取失败可重试，区分中断、成就和累计时长', async () => {
     expect(container.textContent).toContain(t('sessions.interrupted'))
     const summary = container.querySelectorAll('.game-metrics dd')
     expect(summary[0].textContent).toBe(playTime(122000, t))
-    expect(container.querySelector('.game-records')?.hasAttribute('open')).toBe(false)
+    const records = container.querySelector('details')!
+    const toggle = records.querySelector('summary')!
+    expect(records.open).toBe(false)
+    await act(async () => toggle.click())
+    expect(records.open).toBe(true)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    await act(async () => toggle.click())
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(records.querySelector('[inert]')).not.toBeNull()
+    await act(async () => toggle.click())
+    expect(records.open).toBe(true)
+    expect(records.querySelector('[inert]')).toBeNull()
     expect(container.querySelector('.history-summary dd')?.textContent).toBe(
       new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(
         base.endedAt,

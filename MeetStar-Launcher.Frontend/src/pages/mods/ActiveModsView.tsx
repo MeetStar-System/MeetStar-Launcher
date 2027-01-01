@@ -14,7 +14,7 @@ import DropdownContent from '../../components/ui/DropdownContent'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   useLayoutMotion,
-  useEnter,
+  useGameTabMotion,
   useChangeTween,
   playEnter,
   playDeleteMark,
@@ -110,7 +110,7 @@ function CurrentMods({
   const [detail, setDetail] = useState<string | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const drag = useRef<{ index: number; known: string[] } | null>(null)
-  const panel = useEnter<HTMLElement>('page')
+  const panel = useRef<HTMLElement>(null)
   const onTab = useCallback(
     (next: Tab) => {
       const sameTools = browsing && (next === 'mods' || next === 'enabled')
@@ -127,7 +127,9 @@ function CurrentMods({
   const [query, setQuery] = useModFilter(game, 'query')
   const [synced, setSynced] = useState<{ cache: string; ids: string[] } | null>(null)
   const [active, setActive] = useState<ActiveMods | null>(null)
-  const page = useChangeTween<HTMLDivElement>(active ? tab : null, (el) => playEnter(el, 'page'))
+  const page = useGameTabMotion(
+    active ? ['mods', 'enabled', 'packs', 'workshop'].indexOf(tab) : null,
+  )
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
   const layout = useLayoutMotion(!!active && browsing, '.mods-item')
   const [error, setError] = useState<unknown>(null)

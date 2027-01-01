@@ -23,6 +23,7 @@ vi.mock('../../motion', () => ({
   transitionWorkshop: (_row: HTMLElement, update: () => void) => update(),
   transitionDetail: (_row: HTMLElement, update: () => void) => update(),
   useLayoutMotion: () => ({ current: null }),
+  useGameTabMotion: () => ({ current: null }),
   useChangeTween: () => ({ current: null }),
   useForceMountPresence: (open: boolean) => [!open, () => {}],
   playDeleteMark: () => Promise.resolve(),

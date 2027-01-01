@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useState } from 'react'
+import { useLayoutMotion } from '../../motion'
 import { gameOptions, type GameOptions } from '../../api/gameOptions'
 import { IpcError } from '../../api/ipc'
 import { errorCodeToKey } from '../../i18n/errorKeys'
@@ -61,6 +62,7 @@ export default function GameOptionsView({
 }: Props) {
   const { locale, t } = useLocale()
   const [data, setData] = useState<GameOptions>()
+  const panel = useLayoutMotion(!!data && !cities, '.dlc-card', 12)
   const [changed, setChanged] = useState(new Set<string>())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -180,7 +182,10 @@ export default function GameOptionsView({
         <span className="preferences-game">{name}</span>
         {!cities && actions}
       </header>
-      <div className={cities ? 'preferences-panel options-panel' : 'options-panel dlc-panel'}>
+      <div
+        ref={panel}
+        className={cities ? 'preferences-panel options-panel' : 'options-panel dlc-panel'}
+      >
         <div className={cities ? 'preference-actions' : 'dlc-intro'}>
           <p>{t(cities ? 'gameOptions.citiesHint' : 'gameOptions.dlcHint')}</p>
           {cities && actions}

@@ -1,3 +1,4 @@
+import GameSectionIcon from './pages/home/GameSectionIcon'
 import SectionNav from './components/ui/SectionNav'
 import PlayHistory, { playTime } from './pages/home/PlayHistory'
 import { gameSessions, onSessionsChanged, steamRunning } from './api/sessions'
@@ -27,6 +28,8 @@ import {
   useBackdropLayers,
   useHomeEntrance,
   useGameActions,
+  playSettingsIcon,
+  useGamePanel,
   enterGamePage,
   exitGamePage,
   useLayoutMotion,
@@ -1581,33 +1584,20 @@ function LauncherApp({
     </div>
   )
   const gameSections = [
-    { id: 'info' as const, label: 'sessions.title', icon: 'info-circle' },
-    ...(hasSaves ? [{ id: 'saves' as const, label: 'sessions.saves', icon: 'device-floppy' }] : []),
-    ...(hasDlc ? [{ id: 'dlc' as const, label: 'sessions.dlc', icon: 'folder' }] : []),
-    ...(hasMods ? [{ id: 'mods' as const, label: 'sessions.mods', icon: 'blocks' }] : []),
+    { id: 'info' as const, label: 'sessions.title' },
+    ...(hasSaves ? [{ id: 'saves' as const, label: 'sessions.saves' }] : []),
+    ...(hasDlc ? [{ id: 'dlc' as const, label: 'sessions.dlc' }] : []),
+    ...(hasMods ? [{ id: 'mods' as const, label: 'sessions.mods' }] : []),
   ]
   if (
     preferencesName &&
     (gamePage === 'settings' ? !hasPreferences : !gameSections.some((item) => item.id === gamePage))
   )
     setGamePage('info')
-  const gamePanel = useRef<HTMLDivElement>(null)
-  const previousGamePage = useRef(gamePage)
-  const sectionIndex = gameSections.findIndex((item) => item.id === gamePage)
-  const previousIndex = useRef(sectionIndex)
-  useLayoutEffect(() => {
-    const prior = previousIndex.current
-    previousIndex.current = sectionIndex
-    const changed = previousGamePage.current !== gamePage
-    previousGamePage.current = gamePage
-    if (!changed || !gamePanel.current || prior < 0 || sectionIndex < 0) return
-    const tween = playEnter(gamePanel.current, 'settingsSlide', {
-      offsetY: sectionIndex > prior ? 10 : -10,
-    })
-    return () => {
-      tween.progress(1).kill()
-    }
-  }, [sectionIndex, gamePage])
+  const gamePanel = useGamePanel(
+    preferencesName,
+    gameSections.findIndex((item) => item.id === gamePage),
+  )
   const openHistory = useEffectEvent((name: string) => {
     if (!apps.some((item) => item.name === name)) return
     if (preferencesRef.current && !preferencesRef.current.confirmLeave()) return
@@ -2070,7 +2060,11 @@ function LauncherApp({
                           aria-controls="game-panel"
                           key={item.id}
                           aria-current={gamePage === item.id ? 'page' : undefined}
-                          onClick={() => {
+                          onPointerEnter={(event) => {
+                            if (event.pointerType === 'mouse') playSettingsIcon(event.currentTarget)
+                          }}
+                          onClick={(event) => {
+                            playSettingsIcon(event.currentTarget, event.detail > 0)
                             if (
                               gamePage === item.id ||
                               (preferencesRef.current && !preferencesRef.current.confirmLeave()) ||
@@ -2080,7 +2074,7 @@ function LauncherApp({
                             setGamePage(item.id)
                           }}
                         >
-                          <Icon name={item.icon} size={17} />
+                          <GameSectionIcon section={item.id} />
                           <span>{t(item.label)}</span>
                         </Btn>
                       ))}
