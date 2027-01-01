@@ -184,6 +184,7 @@ export default {
     description: 'Description',
     detailFailed: 'Some details could not be loaded',
     community: 'View change notes, discussions and comments on Steam',
+    review: 'Review list',
     queue: 'Install list · {count}',
     clear: 'Clear list',
     remove: 'Remove {name}',

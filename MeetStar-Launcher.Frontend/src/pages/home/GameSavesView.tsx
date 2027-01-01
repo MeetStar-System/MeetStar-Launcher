@@ -14,6 +14,7 @@ import IconButton from '../../components/ui/IconButton'
 import Btn from '../../components/ui/Btn'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
+import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import DeleteMark from '../../components/ui/DeleteMark'
 import { playDeleteMark, useGameTabMotion } from '../../motion'
 import Input from '../../components/ui/Input'
@@ -563,52 +564,6 @@ export default function GameSavesView({
                       })}
                     </ul>
                   </div>
-                  {batch && (
-                    <article className="saves-detail">
-                      <header className="save-heading">
-                        <strong aria-live="polite">
-                          {t('saves.selected', { count: checked.length })}
-                        </strong>
-                        <Btn
-                          size="sm"
-                          disabled={busy}
-                          onClick={() =>
-                            setMarked(
-                              checked.length === visible.length
-                                ? new Set()
-                                : new Set(visible.map((file) => file.revision)),
-                            )
-                          }
-                        >
-                          {t(checked.length === visible.length ? 'saves.clear' : 'saves.selectAll')}
-                        </Btn>
-                      </header>{' '}
-                      <div className="saves-filter">
-                        <Btn
-                          variant="primary"
-                          disabled={busy || !checked.length || (running && source !== 'local')}
-                          onClick={() => void runBatch(primary, checked)}
-                        >
-                          {t('saves.' + primary)}
-                        </Btn>
-                        <Btn
-                          disabled={busy || !checked.length}
-                          onClick={() => void runBatch(exportOperation, checked)}
-                        >
-                          {t('saves.export')}
-                        </Btn>
-                        {!cloud && (
-                          <Btn
-                            variant="danger"
-                            disabled={busy || !checked.length || (running && !showBackups)}
-                            onClick={() => setPending(checked)}
-                          >
-                            {t(showBackups ? 'saves.recycle' : 'saves.delete')}
-                          </Btn>
-                        )}
-                      </div>
-                    </article>
-                  )}
                 </div>
               ) : (
                 <div className="saves-empty" role="status">
@@ -643,6 +598,55 @@ export default function GameSavesView({
           </div>
         )}
       </div>
+      {batch && selected && (
+        <FloatingActionBar
+          summary={
+            <>
+              <strong aria-live="polite">{t('saves.selected', { count: checked.length })}</strong>
+              <Btn
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  setMarked(
+                    checked.length === visible.length
+                      ? new Set()
+                      : new Set(visible.map((file) => file.revision)),
+                  )
+                }
+              >
+                {t(checked.length === visible.length ? 'saves.clear' : 'saves.selectAll')}
+              </Btn>
+            </>
+          }
+        >
+          <Btn
+            variant="primary"
+            disabled={busy || !checked.length || (running && source !== 'local')}
+            onClick={() => void runBatch(primary, checked)}
+          >
+            <Icon name={cloud ? 'download' : showBackups ? 'history' : 'copy'} />
+            {t('saves.' + primary)}
+          </Btn>
+          <Btn
+            disabled={busy || !checked.length}
+            onClick={() => void runBatch(exportOperation, checked)}
+          >
+            <Icon name="file-export" />
+            {t('saves.export')}
+          </Btn>
+          {!cloud && (
+            <Btn
+              variant="danger-outline"
+              disabled={busy || !checked.length || (running && !showBackups)}
+              onClick={() => setPending(checked)}
+            >
+              <Icon name="trash" />
+              {t(showBackups ? 'saves.recycle' : 'saves.delete')}
+            </Btn>
+          )}
+        </FloatingActionBar>
+      )}
       {/* 行点击展开的存档详情：右侧滑出面板，含完整路径与目录切换 */}
       <div
         className={`drawer-root saves-drawer${detailOpen && selected && target ? ' open' : ''}`}

@@ -1,3 +1,4 @@
+import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import IconButton from '../../components/ui/IconButton'
 import { useEffect, useRef, useState } from 'react'
 import Btn from '../../components/ui/Btn'
@@ -84,10 +85,17 @@ export default function InstallList({
   return (
     <>
       {!hidden && (
-        <div ref={ref} className="install-float">
-          <Btn variant="ghost" onClick={() => setOpen(true)}>
-            <Icon name="download" />
-            {t('workshop.queue', { count: items.length })}
+        <FloatingActionBar
+          ref={ref}
+          summary={
+            <>
+              <Icon name="download" size={18} />
+              <strong aria-live="polite">{t('workshop.queue', { count: items.length })}</strong>
+            </>
+          }
+        >
+          <Btn variant="primary" onClick={() => setOpen(true)}>
+            {t('workshop.review')}
             <Icon name="chevron-right" />
           </Btn>
           <IconButton
@@ -97,7 +105,7 @@ export default function InstallList({
             disabled={running}
             onClick={() => replace([])}
           />
-        </div>
+        </FloatingActionBar>
       )}
       <ModalDialog
         open={open}

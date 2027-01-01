@@ -119,15 +119,15 @@ it('uses the visible file revision for backup and restore and respects a running
     })
     await click('.saves-toolbar [value="local"]')
     await click('.saves-actions button[aria-pressed]')
-    await click('.save-heading button')
+    await click('.floating-action-summary button')
     vi.mocked(batchSaves).mockResolvedValue({
       succeeded: 1,
       failures: [{ file: second.name, code: 'SAVE_IO' }],
     })
-    await click('.saves-detail .saves-filter button:first-child')
+    await click('.floating-action-buttons button:first-child')
     expect(batchSaves).toHaveBeenCalledWith('HOI4', 'backup', [first, second])
     expect(host.querySelectorAll('li input:checked')).toHaveLength(1)
-    await click('.saves-detail .saves-filter button:first-child')
+    await click('.floating-action-buttons button:first-child')
     expect(batchSaves).toHaveBeenLastCalledWith('HOI4', 'backup', [second])
     await click('.saves-toolbar [value="backups"]')
     expect(host.querySelectorAll('li input:checked')).toHaveLength(0)

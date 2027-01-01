@@ -809,20 +809,6 @@ button.mods-item-heading:hover .mods-icon {
   cursor: default;
 }
 
-.install-float {
-  position: sticky;
-  bottom: var(--sp-2);
-  align-self: center;
-  display: flex;
-  align-items: center;
-  z-index: 2;
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  box-shadow: var(--shadow-pop);
-  background: var(--pane-solid);
-  padding: var(--sp-1);
-  margin-top: var(--sp-2);
-}
 .install-row {
   display: flex;
   align-items: center;

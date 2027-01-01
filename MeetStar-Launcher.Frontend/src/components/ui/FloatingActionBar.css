@@ -1,0 +1,34 @@
+.floating-action-bar,
+.floating-action-summary,
+.floating-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+.floating-action-bar {
+  position: sticky;
+  bottom: var(--sp-3);
+  align-self: center;
+  flex: none;
+  z-index: 1;
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--sp-3) auto;
+  padding: var(--sp-2);
+  gap: var(--sp-3);
+  background: var(--pane-solid);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-panel);
+  box-shadow: var(--shadow-pop);
+}
+.floating-action-summary {
+  padding-inline-start: var(--sp-2);
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.floating-action-summary strong {
+  font-weight: 600;
+}

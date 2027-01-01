@@ -185,6 +185,7 @@ export default {
     description: '描述',
     detailFailed: '部分详情未能加载',
     community: '在 Steam 查看改动说明、讨论和评论',
+    review: '查看清单',
     queue: '待安装清单 · {count}',
     clear: '清空清单',
     remove: '移除 {name}',
