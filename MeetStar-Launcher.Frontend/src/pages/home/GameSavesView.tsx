@@ -288,19 +288,27 @@ export default function GameSavesView({ ref, name, running, resume, onResume, on
           <>
             <div className="saves-toolbar">
               <Segmented<typeof source>
+                variant="tabs"
                 label={t('saves.title')}
                 value={source}
                 options={[
-                  { value: 'local', label: t('saves.local') + ' (' + data.files.length + ')' },
+                  {
+                    value: 'local',
+                    label: t('saves.local'),
+                    count: data.files.length,
+                    disabled: busy,
+                  },
                   {
                     value: 'cloud',
-                    label:
-                      t('saves.cloud') +
-                      (data.cloudStatus === 'ready' ? ' (' + (data.cloud?.length ?? 0) + ')' : ''),
+                    label: t('saves.cloud'),
+                    count: data.cloudStatus === 'ready' ? (data.cloud?.length ?? 0) : undefined,
+                    disabled: busy,
                   },
                   {
                     value: 'backups',
-                    label: t('saves.backups') + ' (' + data.backups.length + ')',
+                    label: t('saves.backups'),
+                    count: data.backups.length,
+                    disabled: busy,
                   },
                 ]}
                 onChange={(value) => {
