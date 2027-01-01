@@ -10,6 +10,7 @@ import {
 import Btn from '../../components/ui/Btn'
 import ActionLabel from '../../components/ui/ActionLabel'
 import Icon from '../../components/ui/Icon'
+import Input from '../../components/ui/Input'
 import IconButton from '../../components/ui/IconButton'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
@@ -19,7 +20,13 @@ import './MotionPreview.css'
 
 function Samples() {
   const { t } = useLocale()
-  const [items, setItems] = useState([1, 2, 3])
+  const sample = (id: number) => ({ id, title: t('settings.motion.item', { index: id }) })
+  const [items, setItems] = useState(() => [1, 2, 3].map(sample))
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const visible = items.filter((item) =>
+    item.title.toLowerCase().includes(query.trim().toLowerCase()),
+  )
   const next = useRef(4)
   const [loading, setLoading] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -58,6 +65,7 @@ function Samples() {
             onClick={() => setLoading(true)}
           >
             <ActionLabel state={loading ? 'loading' : 'ready'} busy={loading}>
+              {!loading && <Icon name="download" />}
               {t(loading ? 'common.loading' : 'gamePreferences.reload')}
             </ActionLabel>
           </Btn>
@@ -88,11 +96,20 @@ function Samples() {
       <section>
         <div className="sample-actions">
           <h2>{t('settings.motion.list')}</h2>
+          <IconButton
+            icon="search"
+            label={t('workshop.search')}
+            onClick={() => {
+              setSearching(!searching)
+              setQuery('')
+            }}
+          />
           <Btn
             disabled={loading}
             onClick={() => {
               const id = next.current++
-              setItems((current) => [id, ...current])
+              setQuery('')
+              setItems((current) => [sample(id), ...current])
             }}
           >
             <Icon name="plus" />
@@ -105,18 +122,40 @@ function Samples() {
             {t('settings.motion.reorder')}
           </Btn>
         </div>
+        {searching && (
+          <Input
+            type="search"
+            className="sample-search"
+            aria-label={t('gameOptions.search')}
+            placeholder={t('gameOptions.search')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        )}
         <div className="sample-list" ref={list}>
           {loading ? (
             <SkeletonGroup handoff shapes={3} />
+          ) : !visible.length ? (
+            <p>{t('gameOptions.noResults')}</p>
           ) : (
-            items.map((id) => (
+            visible.map(({ id, title }) => (
               <div key={id} data-layout-key={id} className="sample-row">
                 <Icon name="device-gamepad-2" size={22} />
-                <strong>{t('settings.motion.item', { index: id })}</strong>
+                <strong>{title}</strong>
+                <IconButton
+                  icon="copy"
+                  label={t('mods.copy') + ' ' + id}
+                  onClick={() => {
+                    const copy = { id: next.current++, title: t('mods.copyName', { name: title }) }
+                    setItems((current) =>
+                      current.flatMap((item) => (item.id === id ? [item, copy] : [item])),
+                    )
+                  }}
+                />
                 <IconButton
                   icon="trash"
                   label={t('common.delete') + ' ' + id}
-                  onClick={() => setItems((current) => current.filter((n) => n !== id))}
+                  onClick={() => setItems((current) => current.filter((item) => item.id !== id))}
                 />
               </div>
             ))

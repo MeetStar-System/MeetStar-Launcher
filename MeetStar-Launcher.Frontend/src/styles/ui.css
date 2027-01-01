@@ -855,7 +855,8 @@ button.switch {
       scale: 0.97;
       transition-duration: var(--dur-press);
     }
-    :is(.btn, .icon-action, .menu-item) > svg[data-icon] {
+    :is(.btn, .icon-action, .menu-item) > svg[data-icon],
+    :is(.btn, .icon-action, .menu-item) [data-piece] {
       transition:
         rotate var(--dur-enter) var(--ease-spring),
         translate var(--dur-enter) var(--ease-spring),
@@ -869,22 +870,27 @@ button.switch {
       &:not([aria-expanded='true']) > [data-icon='plus'] {
         rotate: 90deg;
       }
-      > [data-icon='trash'] {
-        rotate: -10deg;
+      [data-piece='lid'] {
+        rotate: -14deg;
+        translate: 0 -1px;
       }
-      > [data-icon='search'] {
-        scale: 1.12;
-        rotate: -8deg;
+      [data-piece='lens'] {
+        scale: 1.13;
       }
-      > [data-icon='download'],
+      [data-piece='arrow'] {
+        translate: 0 1.5px;
+      }
       > [data-icon='arrow-down'] {
         translate: 0 2px;
       }
       > [data-icon='arrow-up'] {
         translate: 0 -2px;
       }
-      > [data-icon='copy'] {
-        translate: 1px -1px;
+      [data-piece='page'] {
+        translate: 1px 1px;
+      }
+      [data-piece='back'] {
+        translate: -1px -1px;
       }
       > [data-icon='arrow-left'] {
         translate: -2px 0;
@@ -893,6 +899,12 @@ button.switch {
       > [data-icon='player-play'] {
         translate: 2px 0;
       }
+    }
+    [data-piece='lid'] {
+      transform-origin: 18% 29%;
+    }
+    [data-piece='lens'] {
+      transform-origin: 42% 42%;
     }
     .btn[aria-expanded='true'] > [data-icon='plus'] {
       rotate: 135deg;
@@ -904,4 +916,16 @@ button.switch {
   position: absolute;
   pointer-events: none;
   overflow: clip;
+}
+
+.moving-title {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 10;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: top left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

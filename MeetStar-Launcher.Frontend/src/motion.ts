@@ -936,6 +936,95 @@ export function useInnerDialog(visible: boolean): {
 
 // ---------- 布局补间 ----------
 
+// 标题所在的容器可能正在裁剪或滚动。仅保留一行纯文本，按每帧实际位置跟随目标。
+const movingTitles = new WeakMap<HTMLElement, { node: HTMLElement; tween: gsap.core.Tween }>()
+
+function transferTitle(
+  panel: HTMLElement,
+  source: HTMLElement | null,
+  swap: () => void,
+  destination: () => HTMLElement | null,
+): void {
+  const previous = movingTitles.get(panel)
+  const start = previous?.node ?? source
+  const from = start?.getBoundingClientRect()
+  const startSize =
+    start &&
+    parseFloat(getComputedStyle(start).fontSize) *
+      (previous ? from!.width / (start.offsetWidth || from!.width || 1) : 1)
+  previous?.tween.kill()
+  swap()
+  const target = destination()
+  if (
+    !target ||
+    !source ||
+    !from?.width ||
+    !startSize ||
+    !target.offsetWidth ||
+    from.bottom <= 0 ||
+    from.top >= innerHeight ||
+    source.textContent !== target.textContent ||
+    prefersReducedMotion()
+  )
+    return
+
+  const style = getComputedStyle(target)
+  const size = parseFloat(style.fontSize)
+  if (!size) return
+  const node = document.createElement('span')
+  node.className = 'moving-title'
+  node.textContent = target.textContent
+  node.setAttribute('aria-hidden', 'true')
+  Object.assign(node.style, {
+    fontFamily: style.fontFamily,
+    fontSize: style.fontSize,
+    fontWeight: style.fontWeight,
+    lineHeight: style.lineHeight,
+    color: style.color,
+  })
+  document.body.append(node)
+  const opacity = [source.style.opacity, target.style.opacity]
+  source.style.opacity = target.style.opacity = '0'
+  const progress = { value: 0 }
+  const mix = (a: number, b: number) => a + (b - a) * progress.value
+  const draw = () => {
+    const to = target.getBoundingClientRect()
+    const scale = mix(startSize / size, 1)
+    node.style.transform = `translate3d(${mix(from.left, to.left)}px,${mix(from.top, to.top)}px,0) scale(${scale})`
+    node.style.width = mix(from.width, to.width) / scale + 'px'
+    // 终点允许多行排版，最后一段交还真实标题。
+    const reveal = Math.max(0, (progress.value - 0.75) * 4)
+    node.style.opacity = String(1 - reveal)
+    target.style.opacity = String(reveal)
+  }
+  const finish = () => {
+    node.remove()
+    source.style.opacity = opacity[0]
+    target.style.opacity = opacity[1]
+    movingTitles.delete(panel)
+  }
+  draw()
+  const tween = gsap.to(progress, {
+    value: 1,
+    duration: seconds(durations().layout),
+    ease: easeOf('--ease-swift'),
+    onUpdate: () => {
+      if (
+        !panel.isConnected ||
+        !target.isConnected ||
+        target.textContent !== node.textContent ||
+        target.closest('[hidden], [inert]') ||
+        prefersReducedMotion()
+      )
+        tween.kill()
+      else draw()
+    },
+    onComplete: finish,
+    onInterrupt: finish,
+  })
+  movingTitles.set(panel, { node, tween })
+}
+
 /** 仅在快照期间标出详情来源。旧版 WebView 和减少动态效果模式直接切换。 */
 export function transitionDetail(origin: HTMLElement, update: () => void): void {
   if (!document.startViewTransition || prefersReducedMotion()) {
@@ -944,9 +1033,25 @@ export function transitionDetail(origin: HTMLElement, update: () => void): void 
   }
   document.querySelector('[data-detail-origin]')?.removeAttribute('data-detail-origin')
   origin.dataset.detailOrigin = ''
+  const closing = !!document.querySelector('.mods-detail')
   const transition = document.startViewTransition(() => flushSync(update))
   const cleanup = () => delete origin.dataset.detailOrigin
-  void transition.ready.then(cleanup, cleanup)
+  void transition.ready.then(() => {
+    cleanup()
+    const root = document.documentElement
+    if (!root.animate || prefersReducedMotion()) return
+    const distance = closing ? [0, 32] : [32, 0]
+    root.animate(
+      distance.map((x) => ({ translate: x + 'px 0' })),
+      {
+        pseudoElement: closing
+          ? '::view-transition-old(mod-panel)'
+          : '::view-transition-new(mod-panel)',
+        duration: closing ? durations().enter : durations().layout,
+        easing: getComputedStyle(root).getPropertyValue('--ease-out').trim() || 'ease-out',
+      },
+    )
+  }, cleanup)
 }
 
 const pendingModsExits = new WeakMap<HTMLElement, () => void>()
@@ -1041,14 +1146,21 @@ export function transitionWorkshop(
   const detail = panel.querySelector<HTMLElement>('.workshop-detail')
   const title = '.mods-heading-copy .page-title'
   const outgoing = detail
-    ? '.workshop-detail-title, .workshop-thumbnails, .workshop-acquire, .workshop-info, .workshop-copy, .workshop-community'
+    ? '.workshop-path, .workshop-rating, .workshop-thumbnails, .workshop-acquire, .workshop-info, .workshop-copy, .workshop-community'
     : '.mods-toolbar'
   const swap = () => {
-    moveWorkshopCover(panel, card, detail, update)
+    const label = () => trigger?.querySelector<HTMLElement>('strong') ?? null
+    const headingTitle = () => panel.querySelector<HTMLElement>('.workshop-detail-title h2')
+    transferTitle(
+      panel,
+      detail ? headingTitle() : label(),
+      () => moveWorkshopCover(panel, card, detail, update),
+      detail ? label : headingTitle,
+    )
     const heading = panel.querySelector<HTMLElement>(title)
     if (heading) playFadeIn(heading)
   }
-  if (workshopFlights.has(panel)) swap()
+  if (workshopFlights.has(panel) || movingTitles.has(panel)) swap()
   else exitModsContent(panel, title + ', ' + outgoing, swap)
 }
 
@@ -2169,6 +2281,7 @@ export function useNewsTurn(expanded: boolean, page: number, ready = false, hasA
   }, [ready])
   const [turn, setTurn] = useState<{ name: string; direction: number; height: number } | null>(null)
   function begin(name: string, step: number): void {
+    if (cardRef.current) movingTitles.get(cardRef.current)?.tween.kill()
     if (prefersReducedMotion()) return
     const content = cardRef.current?.querySelector<HTMLElement>('.news-content')
     setTurn({
@@ -2262,7 +2375,26 @@ export function useNewsTurn(expanded: boolean, page: number, ready = false, hasA
     }
   }, [turn, expanded])
 
-  return { cardRef, previous: turn?.name, begin, cancel: () => setTurn(null) }
+  function toggle(update: () => void): void {
+    const card = cardRef.current
+    const swap = () => {
+      setTurn(null)
+      update()
+    }
+    if (!card || prefersReducedMotion()) return swap()
+    const summary = () => card.querySelector<HTMLElement>('.news-headline > :not([inert]) > span')
+    const first = () =>
+      card.querySelector<HTMLElement>(
+        '.news-stage > :not([inert]) .news-line:first-child .news-details > span',
+      )
+    transferTitle(
+      card,
+      expanded ? first() : summary(),
+      () => flushSync(swap),
+      expanded ? summary : first,
+    )
+  }
+  return { cardRef, previous: turn?.name, begin, toggle }
 }
 
 // ---------- 首页标题与副标题切换 ----------

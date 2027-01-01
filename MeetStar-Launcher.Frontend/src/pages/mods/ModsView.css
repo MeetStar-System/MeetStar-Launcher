@@ -354,8 +354,15 @@ body:not(:has(.mods-detail)) [data-detail-origin] .mods-row-label strong {
   display: block;
   view-transition-name: mod-name;
 }
+body:has([data-detail-origin]) .mods-detail {
+  view-transition-name: mod-panel;
+}
+::view-transition-group(mod-panel) {
+  animation-duration: var(--dur-enter);
+}
 ::view-transition-group(mod-cover),
 ::view-transition-group(mod-name) {
+  z-index: 1;
   animation-duration: var(--dur-layout);
   animation-timing-function: var(--ease-swift);
 }

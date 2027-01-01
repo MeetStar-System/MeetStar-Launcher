@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, StrictMode } from 'react'
+import { act, StrictMode, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 
 // jsdom 不实现 matchMedia；prefersReducedMotion 的 try/catch 会按 false 处理，
@@ -70,6 +70,50 @@ describe('动效运行时冒烟', () => {
     root = null
     host = null
     gsap.globalTimeline.clear()
+  })
+
+  it('新闻摘要快速反向时只保留一个标题，离开页面后清理副本', () => {
+    function News() {
+      const [expanded, setExpanded] = useState(false)
+      const { cardRef, toggle } = useNewsTurn(expanded, 0)
+      return (
+        <section ref={cardRef}>
+          <div className="news-headline">
+            <div>
+              <span style={{ fontSize: 14 }}>标题</span>
+            </div>
+          </div>
+          <div className="news-stage">
+            <div>
+              <button className="news-line" onClick={() => toggle(() => setExpanded(!expanded))}>
+                <span className="news-details">
+                  <span style={{ fontSize: 16 }}>标题</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </section>
+      )
+    }
+    const panel = mount(<News />)
+    const source = panel.querySelector<HTMLElement>('.news-headline span')!
+    const target = panel.querySelector<HTMLElement>('.news-details span')!
+    for (const el of [source, target]) {
+      Object.defineProperty(el, 'offsetWidth', { value: 100 })
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 30, 100, 22))
+    }
+    const click = () => act(() => panel.querySelector('button')!.click())
+    click()
+    const first = document.querySelector<HTMLElement>('.moving-title')!
+    expect(first.getAttribute('aria-hidden')).toBe('true')
+    vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 32, 100, 22))
+    click()
+    expect(first.isConnected).toBe(false)
+    expect(document.querySelectorAll('.moving-title')).toHaveLength(1)
+    act(() => root!.render(null))
+    gsap.globalTimeline.getChildren().forEach((tween) => tween.progress(0.6))
+    expect(document.querySelector('.moving-title')).toBeNull()
+    expect([source.style.opacity, target.style.opacity]).toEqual(['', ''])
   })
 
   it('骨架交接不保留忙碌语义，补间完成后回收副本', async () => {

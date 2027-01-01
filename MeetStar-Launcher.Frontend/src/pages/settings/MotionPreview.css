@@ -57,3 +57,10 @@
 .sample-row strong {
   margin-right: auto;
 }
+
+.motion-preview .sample-search {
+  margin-top: var(--sp-3);
+}
+.sample-row strong {
+  overflow-wrap: anywhere;
+}

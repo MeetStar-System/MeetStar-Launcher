@@ -131,7 +131,7 @@ export default function SteamNews({
   )
   const start = Math.max(0, Math.min(Math.floor(index / 7) * 7, groups.length - 7))
   const loading = pendingNews && apps.length > 0
-  const { cardRef, previous, begin, cancel } = useNewsTurn(
+  const { cardRef, previous, begin, toggle } = useNewsTurn(
     expanded,
     index - start,
     visible && apps.length > 0,
@@ -296,9 +296,8 @@ export default function SteamNews({
           aria-label={toggleLabel}
           title={toggleLabel}
           onClick={() => {
-            cancel()
             const next = !expanded
-            setExpanded(next)
+            toggle(() => setExpanded(next))
             try {
               localStorage.setItem(NEWS_EXPANDED_KEY, String(next))
             } catch (error) {
