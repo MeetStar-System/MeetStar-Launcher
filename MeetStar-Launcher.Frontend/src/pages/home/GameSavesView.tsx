@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useImperativeHandle, useState } from 'react'
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react'
 import Icon from '../../components/ui/Icon'
 import Checkbox from '../../components/ui/Checkbox'
 import {
@@ -14,7 +14,8 @@ import IconButton from '../../components/ui/IconButton'
 import Btn from '../../components/ui/Btn'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Segmented from '../../components/ui/Segmented'
-import { useGameTabMotion } from '../../motion'
+import DeleteMark from '../../components/ui/DeleteMark'
+import { playDeleteMark, useGameTabMotion } from '../../motion'
 import Input from '../../components/ui/Input'
 import Select from '../../components/ui/Select'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -74,6 +75,8 @@ export default function GameSavesView({
   const [batch, setBatch] = useState(false)
   const [marked, setMarked] = useState(new Set<string>())
   const [failures, setFailures] = useState<{ file: string; code: string }[]>([])
+  const deleteMark = useRef<SVGSVGElement>(null)
+  const batchDeleteMark = useRef<SVGSVGElement>(null)
   const [pending, setPending] = useState<SaveFile[]>([])
   function clearSelection() {
     setMarked(new Set())
@@ -153,6 +156,7 @@ export default function GameSavesView({
     try {
       const updated = await gameSaves(name, action)
       if (updated) {
+        if (action.kind === 'delete') await playDeleteMark(deleteMark.current)
         setData(updated)
         if (action.kind === 'rename' || action.kind === 'duplicate') {
           const folder = action.file.slice(0, action.file.lastIndexOf('/') + 1)
@@ -182,6 +186,13 @@ export default function GameSavesView({
     try {
       const result = await batchSaves(name, operation, targets)
       if (!result) return
+      if (
+        (operation === 'delete' || operation === 'recycle') &&
+        result.succeeded &&
+        !result.failures.length
+      ) {
+        await playDeleteMark(batchDeleteMark.current)
+      }
       setPending([])
       const failed = new Set(result.failures.map((item) => item.file))
       setMarked(
@@ -780,7 +791,7 @@ export default function GameSavesView({
         compact
         open={pending.length > 0}
         tone="danger"
-        icon="trash"
+        symbol={<DeleteMark ref={batchDeleteMark} />}
         title={t(showBackups ? 'saves.batchRecycle' : 'saves.batchDelete', {
           count: pending.length,
         })}
@@ -811,7 +822,8 @@ export default function GameSavesView({
       </ModalDialog>
       <ModalDialog
         compact={edit?.kind === 'delete'}
-        icon={edit?.kind === 'delete' ? 'trash' : 'pencil'}
+        icon="pencil"
+        symbol={edit?.kind === 'delete' ? <DeleteMark ref={deleteMark} /> : undefined}
         open={!!edit}
         title={edit ? t('saves.' + edit.kind) : ''}
         tone={edit?.kind === 'delete' ? 'danger' : 'default'}
