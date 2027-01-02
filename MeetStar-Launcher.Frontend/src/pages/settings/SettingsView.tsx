@@ -82,9 +82,9 @@ interface SettingsViewProps {
   onConfigChange: (shared: boolean) => void
   scanOnStart: boolean
   hideOnLaunch: boolean
-  toastPosition: 'center' | 'left'
+  toastPosition: 'center' | 'right'
   onHideOnLaunch: (value: boolean) => void
-  onToastPosition: (value: 'center' | 'left') => void
+  onToastPosition: (value: 'center' | 'right') => void
   closeBehavior: NonNullable<AppearanceSettings['closeBehavior']>
   onCloseBehaviorChange: (value: NonNullable<AppearanceSettings['closeBehavior']>) => void
   logRetentionDays: number
@@ -966,7 +966,7 @@ export default function SettingsView(props: SettingsViewProps) {
                   <Select
                     value={props.toastPosition}
                     label={t('sessions.position')}
-                    options={(['center', 'left'] as const).map((value) => ({
+                    options={(['center', 'right'] as const).map((value) => ({
                       value,
                       label: t(`sessions.${value}`),
                     }))}

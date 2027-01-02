@@ -53,7 +53,7 @@ export default {
     hide: 'Hide to tray when a game starts',
     position: 'Notification position',
     center: 'Bottom center',
-    left: 'Bottom left',
+    right: 'Bottom right',
     preview: 'Notifications will appear here',
     offline: 'Steam is not running. Some features may be unavailable.',
     unknown: 'Could not check Steam status',

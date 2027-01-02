@@ -558,7 +558,7 @@ function LauncherApp({
   const [switchingConfig, setSwitchingConfig] = useState(false)
   const [scanOnStart, setScanOnStartState] = useState<boolean>(readScanOnStart)
   const [hideOnLaunch, setHideOnLaunch] = useState(true)
-  const [toastPosition, setToastPosition] = useState<'center' | 'left'>('center')
+  const [toastPosition, setToastPosition] = useState<'center' | 'right'>('center')
   useEffect(() => {
     document.documentElement.dataset.toastPosition = toastPosition
   }, [toastPosition])

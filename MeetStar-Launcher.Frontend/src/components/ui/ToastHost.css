@@ -135,7 +135,8 @@ html[data-motion-off] .toast-time {
   }
 }
 
-:root[data-toast-position='left'] .toast-stack {
-  margin-inline: var(--sp-4) auto;
-  transform-origin: left bottom;
+:root[data-toast-position='right'] .toast-stack {
+  margin-inline: auto var(--sp-4);
+  bottom: 80px;
+  transform-origin: right bottom;
 }

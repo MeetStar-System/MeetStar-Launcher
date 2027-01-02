@@ -54,7 +54,7 @@ export default {
     hide: '游戏启动后隐藏到托盘',
     position: '通知位置',
     center: '底部居中',
-    left: '左下角',
+    right: '右下角',
     preview: '通知将在这里显示',
     offline: 'Steam 未运行，部分功能可能无法使用。',
     unknown: '未能读取 Steam 运行状态',
