@@ -10,9 +10,6 @@
   gap: var(--sp-5);
   padding-block: 0 var(--sp-4);
 }
-.dlc-intro p {
-  margin: 0;
-}
 .dlc-tools {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, auto);

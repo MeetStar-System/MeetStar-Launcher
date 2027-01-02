@@ -243,10 +243,12 @@ export default function GameOptionsView({
         ref={panel}
         className={cities ? 'preferences-panel options-panel' : 'options-panel dlc-panel'}
       >
-        <div className={cities ? 'preference-actions' : 'dlc-intro'}>
-          <p>{t(cities ? 'gameOptions.citiesHint' : 'gameOptions.dlcHint')}</p>
-          {cities && actions}
-        </div>
+        {cities && (
+          <div className="preference-actions">
+            <p>{t('gameOptions.citiesHint')}</p>
+            {actions}
+          </div>
+        )}
         {running && <p>{t('gameOptions.running')}</p>}
         {!shared && <p>{t('error.gameConfigUnverified')}</p>}
         {error && <p role="alert">{t(error)}</p>}

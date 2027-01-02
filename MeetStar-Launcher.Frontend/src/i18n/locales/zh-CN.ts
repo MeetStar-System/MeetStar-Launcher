@@ -79,7 +79,6 @@ export default {
     short: 'DLC',
     dlc: 'DLC 管理',
     cities: '内置游戏设置',
-    dlcHint: '切换后自动保存，下次启动游戏时生效。平台负责校验授权。',
     citiesHint: '这些设置独立于模组和模组包。',
     search: '搜索名称',
     all: '全部',
