@@ -1,4 +1,11 @@
-import { planWorkshop, enqueueWorkshop, cancelWorkshop, type WorkshopPlan } from '../../api/mods'
+import { hasHost } from '../../api/ipc'
+import {
+  steamSubscriptions,
+  planWorkshop,
+  enqueueWorkshop,
+  cancelWorkshop,
+  type WorkshopPlan,
+} from '../../api/mods'
 import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import IconButton from '../../components/ui/IconButton'
 import { useEffect, useRef, useState } from 'react'
@@ -78,13 +85,23 @@ export default function InstallList({
         }
       } else {
         setCurrent(plan.ids[0])
-        try {
-          const ids = await enqueueWorkshop(plan.planId)
+        function reconcile(ids: string[]) {
           if (!alive.current) return
           const left = items.filter((item) => !ids.includes(item.id))
           replace(left)
           setCompleted((n) => n + items.length - left.length)
           if (ids.length) onSubscribed(ids)
+        }
+        try {
+          reconcile(await enqueueWorkshop(plan.planId))
+        } catch (reason) {
+          // 平台可能已完成批次的前几项，失败时只保留尚未确认的目标。
+          try {
+            reconcile(await steamSubscriptions(game))
+          } catch (refreshError) {
+            console.warn('工坊订阅核对失败', refreshError)
+          }
+          throw reason
         } finally {
           setPlan(null)
         }
@@ -184,9 +201,11 @@ export default function InstallList({
                   >
                     {plan
                       ? t('workshop.confirm', { count: plan.ids.length })
-                      : failed.length
-                        ? t('workshop.retryCount', { count: failed.length })
-                        : t('workshop.confirm', { count: pending.length })}
+                      : hasHost()
+                        ? t('workshop.checkPlan')
+                        : failed.length
+                          ? t('workshop.retryCount', { count: failed.length })
+                          : t('workshop.confirm', { count: pending.length })}
                   </Btn>
                 )}
               </>
@@ -199,7 +218,14 @@ export default function InstallList({
         {plan && (
           <div className="install-hint">
             <p>
-              {t('workshop.order')} {plan.ids.join(' → ')}
+              {t('workshop.order')}
+              {plan.ids.map((id, index) => (
+                <span key={id}>
+                  {' '}
+                  {index > 0 ? ' → ' : ''}
+                  {items.find((item) => item.id === id)?.title || id}
+                </span>
+              ))}
             </p>
             {!!plan.unresolved.length && (
               <p role="alert">

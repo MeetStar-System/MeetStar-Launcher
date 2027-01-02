@@ -275,6 +275,7 @@ export default {
     detailsFailed: 'Save details could not be loaded. The file list is still available.',
   },
   workshop: {
+    checkPlan: 'Review dependencies',
     planning: 'Checking Workshop dependencies…',
     order: 'Subscription order including dependencies',
     unresolved: 'Review missing or circular dependencies',

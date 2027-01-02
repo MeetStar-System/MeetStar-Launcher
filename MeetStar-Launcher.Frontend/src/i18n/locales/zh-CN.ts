@@ -275,6 +275,7 @@ export default {
     detailsFailed: '存档详情读取失败，文件列表仍可用。',
   },
   workshop: {
+    checkPlan: '核对依赖',
     planning: '正在核对工坊依赖…',
     order: '订阅顺序（含依赖）',
     unresolved: '依赖缺失或循环，请核对',

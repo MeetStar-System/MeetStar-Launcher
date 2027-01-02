@@ -99,6 +99,7 @@ pub(crate) async fn mods_workshop_plan(
                 .into_iter()
                 .find(|i| i.id == id)
                 .and_then(|i| i.details)
+                .filter(|d| d.children_complete)
                 .map(|d| d.children)
                 .ok_or_else(|| "MOD_INVALID: 缺少工坊详情".into())
         })?;
@@ -271,24 +272,20 @@ pub(crate) async fn mods_workshop_enqueue(
                 }
                 Ok(kind)
             })?;
-            let mut subscriptions = account::workshop_subscriptions(p.app_id, None)?;
-            for (i, id) in p.ids.iter().enumerate() {
-                if !change(&plan_id, "running", i)? {
-                    return Ok(subscriptions);
-                }
-                if !subscriptions.contains(id) {
-                    if !change(&plan_id, "waiting", i)? {
-                        return Ok(subscriptions);
-                    }
-                    subscriptions =
-                        super::mods::subscribe(&app, &p.game, id, kind, Some(&p.instance_id))?;
-                    if !subscriptions.contains(id) {
-                        return Err("MOD_SUBSCRIBE_FAILED: 平台未确认".into());
-                    }
-                }
-            }
-            change(&plan_id, "done", p.ids.len())?;
-            Ok(subscriptions)
+            submit(
+                &p.ids,
+                account::workshop_subscriptions(p.app_id, None)?,
+                |state, n| change(&plan_id, state, n),
+                |id| {
+                    super::mods::subscribe(
+                        &app,
+                        &p.game,
+                        id,
+                        kind,
+                        Some((&p.instance_id, &plan_id)),
+                    )
+                },
+            )
         })();
         if result.is_err() {
             change(&plan_id, "failed", 0)?;
@@ -312,4 +309,88 @@ fn dependencies_precede_parents_and_cycles_block_submission() {
     assert_eq!(ids, ["2", "1"]);
     assert_eq!(issues, ["1"]);
     assert!(order(vec!["bad".into()], |_| Ok(vec![])).is_err());
+}
+
+/// 平台归属查询可能耗时，发出写请求前再次检查取消标志。
+pub(super) fn cancelled(id: &str) -> bool {
+    TASKS.lock().unwrap().as_ref().is_none_or(|tasks| {
+        !tasks
+            .iter()
+            .any(|t| t.task_id == id && t.state == "waiting")
+    })
+}
+
+fn submit(
+    ids: &[String],
+    mut subscriptions: Vec<String>,
+    mut advance: impl FnMut(&str, usize) -> Result<bool, String>,
+    mut send: impl FnMut(&str) -> Result<Vec<String>, String>,
+) -> Result<Vec<String>, String> {
+    for (i, id) in ids.iter().enumerate() {
+        if !advance("running", i)? {
+            return Ok(subscriptions);
+        }
+        if subscriptions.contains(id) {
+            continue;
+        }
+        if !advance("waiting", i)? {
+            return Ok(subscriptions);
+        }
+        let next = send(id)?;
+        if !next.contains(id) {
+            if !advance("waiting", i)? {
+                return Ok(subscriptions);
+            }
+            return Err("MOD_SUBSCRIBE_FAILED: 平台未确认".into());
+        }
+        subscriptions = next;
+    }
+    advance("done", ids.len())?;
+    Ok(subscriptions)
+}
+
+#[test]
+fn batch_preserves_completed_items_on_cancel_and_stops_at_error() {
+    let ids = vec!["1".to_owned(), "2".to_owned(), "3".to_owned()];
+    let mut sent = vec![];
+    let result = submit(
+        &ids,
+        vec![ids[0].clone()],
+        |_, n| Ok(n < 2),
+        |id| {
+            sent.push(id.to_owned());
+            Ok(ids[..2].to_vec())
+        },
+    )
+    .unwrap();
+    assert_eq!(result, ids[..2]);
+    assert_eq!(sent, ["2"]);
+    sent.clear();
+    let result = submit(
+        &ids,
+        vec![],
+        |_, _| Ok(true),
+        |id| {
+            sent.push(id.to_owned());
+            if id == "2" {
+                Err("offline".into())
+            } else {
+                Ok(vec![id.to_owned()])
+            }
+        },
+    );
+    assert!(result.is_err());
+    assert_eq!(sent, ["1", "2"]);
+}
+
+#[test]
+fn shared_dependencies_are_submitted_once_and_missing_details_block_enqueue() {
+    let (ids, issues) = order(vec!["1".into(), "2".into(), "4".into()], |id| match id {
+        "1" | "2" => Ok(vec!["3".into()]),
+        "4" => Err("missing".into()),
+        _ => Ok(vec![]),
+    })
+    .unwrap();
+    assert_eq!(ids, ["3", "1", "2"]);
+    assert_eq!(issues, ["4"]);
 }

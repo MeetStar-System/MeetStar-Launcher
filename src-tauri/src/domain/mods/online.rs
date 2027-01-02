@@ -50,6 +50,8 @@ pub(crate) struct WorkshopMetadata {
     pub(crate) favorites: Option<u64>,
     pub(crate) visitors: Option<u64>,
     pub(crate) previews: Vec<String>,
+    #[serde(default)]
+    pub(crate) children_complete: bool,
     pub(crate) children: Vec<String>,
 }
 

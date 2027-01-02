@@ -616,7 +616,7 @@ pub(super) fn subscribe(
     game: &str,
     id: &str,
     kind: mods::Kind,
-    instance: Option<&str>,
+    instance: Option<(&str, &str)>,
 ) -> Result<Vec<String>, String> {
     let state: LibState<'_> = app.state();
     if !mods::manifest::numeric_id(id) {
@@ -627,7 +627,7 @@ pub(super) fn subscribe(
         .map_err(|e| format!("MOD_SUBSCRIBE_FAILED: {e}"))?;
     with_library(&state, |lib| {
         if mods::require_game(lib, game)?.1 != kind
-            || instance.is_some_and(|id| {
+            || instance.is_some_and(|(id, _)| {
                 !lib.items
                     .iter()
                     .any(|i| i.name == game && i.instance.instance_id == id)
@@ -637,6 +637,9 @@ pub(super) fn subscribe(
         }
         Ok(())
     })?;
+    if instance.is_some_and(|(_, task)| super::workshop::cancelled(task)) {
+        return Ok(vec![]);
+    }
     let ids = crate::domain::account::workshop_subscriptions(
         kind.app_id(),
         Some(crate::domain::account::WorkshopChange::Subscribe(item)),

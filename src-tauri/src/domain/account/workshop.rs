@@ -153,6 +153,7 @@ fn metadata(
         favorites: stat(1),
         visitors: stat(6),
         previews,
+        children_complete: children.len() == item.children as usize,
         children,
     }
 }
@@ -224,6 +225,7 @@ pub(super) fn search(
                 return Err(FAILURE.into());
             }
         }
+        let mut requested_children = false;
         if direct.is_some() {
             for symbol in [
                 "SteamAPI_ISteamUGC_SetReturnLongDescription",
@@ -231,7 +233,10 @@ pub(super) fn search(
                 "SteamAPI_ISteamUGC_SetReturnChildren",
             ] {
                 if let Ok(set) = library.get::<RequestField>(symbol.as_bytes()) {
-                    set(ugc, handle, true);
+                    let accepted = set(ugc, handle, true);
+                    if symbol == "SteamAPI_ISteamUGC_SetReturnChildren" {
+                        requested_children = accepted;
+                    }
                 }
             }
         }
@@ -275,7 +280,11 @@ pub(super) fn search(
                 preview,
                 updated: item.updated,
                 subscribed: state(ugc, item.id) & 1 != 0,
-                details: direct.map(|_| metadata(library, &guard, index, &item)),
+                details: direct.map(|_| {
+                    let mut details = metadata(library, &guard, index, &item);
+                    details.children_complete &= requested_children;
+                    details
+                }),
             })
         }
         Ok(WorkshopPage {
