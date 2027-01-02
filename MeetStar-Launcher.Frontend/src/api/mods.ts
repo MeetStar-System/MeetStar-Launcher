@@ -393,3 +393,35 @@ export function modPaths(
   if (progress && onProgress) progress.onmessage = onProgress
   return invokeCommand('mods_paths', { game, action, progress })
 }
+
+/** 宿主确认的工坊批次，完成计数仅统计平台确认的订阅。 */
+export interface WorkshopBatch {
+  taskId: string
+  revision: number
+  game: string
+  ids: string[]
+  completed: number
+  state: 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled' | 'interrupted'
+}
+/** 未核对的依赖阻止批次提交。 */
+export interface WorkshopPlan {
+  planId: string
+  ids: string[]
+  unresolved: string[]
+}
+/** 浏览器预览沿用模拟订阅。 */
+export function planWorkshop(game: string, ids: string[]): Promise<WorkshopPlan | null> {
+  return hasHost() ? invokeCommand('mods_workshop_plan', { game, ids }) : Promise.resolve(null)
+}
+/** 仅提交用户已核对的一次性计划。 */
+export function enqueueWorkshop(planId: string): Promise<string[]> {
+  return invokeCommand('mods_workshop_enqueue', { planId })
+}
+/** 取消尚未提交的订阅。 */
+export function cancelWorkshop(taskId: string): Promise<boolean> {
+  return invokeCommand('mods_workshop_cancel', { taskId })
+}
+/** 读取工坊批次并核对中断记录。 */
+export function workshopTasks(): Promise<WorkshopBatch[]> {
+  return hasHost() ? invokeCommand('mods_workshop_tasks') : Promise.resolve([])
+}

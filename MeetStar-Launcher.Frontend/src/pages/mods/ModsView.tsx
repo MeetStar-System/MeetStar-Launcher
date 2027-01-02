@@ -1133,6 +1133,10 @@ export default function ModsView({
       >
         {preview && diff && (
           <div className="mods-comparison">
+            {preview.rollbackNumber !== undefined &&
+              (!preview.locks || preview.items.some((i) => i.status !== 'verified')) && (
+                <p role="status">{t('workshop.manifestOnly')}</p>
+              )}
             {preview.rollbackNumber !== undefined && (
               <p>
                 {t('mods.restoreHint', {

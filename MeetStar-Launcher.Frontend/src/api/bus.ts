@@ -56,6 +56,7 @@ export const BUS_TOPICS = {
   MODTASKS_CHANGED: 'modtasks.changed',
   MODS_FILES: 'mods.files',
   COLLECTIONS_PROGRESS: 'collections.progress',
+  WORKSHOP_CHANGED: 'mods.workshop.changed',
   DIAGNOSTICS_CHANGED: 'diagnostics.changed',
   LAUNCH_TASKS_CHANGED: 'launch.tasks.changed',
   RUNTIME_CHANGED: 'runtime.changed',

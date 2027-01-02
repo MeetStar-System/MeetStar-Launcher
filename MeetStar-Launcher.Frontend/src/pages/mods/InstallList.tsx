@@ -1,3 +1,4 @@
+import { planWorkshop, enqueueWorkshop, cancelWorkshop, type WorkshopPlan } from '../../api/mods'
 import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import IconButton from '../../components/ui/IconButton'
 import { useEffect, useRef, useState } from 'react'
@@ -18,7 +19,7 @@ interface Props {
   onSubscribed: (ids: string[]) => void
 }
 
-/** 浮栏只预览选择。确认后串行提交，关闭页面时停止发起下一项。 */
+/** 浮栏只预览选择。确认后由宿主提交，离开页面后可在下载管理取消剩余项。 */
 export default function InstallList({
   game,
   queue,
@@ -37,6 +38,8 @@ export default function InstallList({
   const [failure, setFailure] = useState('')
   const [completed, setCompleted] = useState(0)
   const review = useRef<HTMLButtonElement>(null)
+  const [plan, setPlan] = useState<WorkshopPlan | null>(null)
+  const [planning, setPlanning] = useState(false)
   const stop = useRef(false)
   const alive = useRef(true)
   useEffect(() => {
@@ -50,6 +53,7 @@ export default function InstallList({
   const failed = pending.filter((item) => errors[item.id])
   function close() {
     if (running) return
+    setPlan(null)
     setOpen(false)
     setFailure('')
     setCompleted(0)
@@ -62,6 +66,30 @@ export default function InstallList({
     setFailure('')
     let rest = items
     try {
+      if (!plan) {
+        setPlanning(true)
+        const preview = await planWorkshop(
+          game,
+          (retry ? failed : pending).map((item) => item.id),
+        )
+        if (preview) {
+          if (alive.current && !stop.current) setPlan(preview)
+          return
+        }
+      } else {
+        setCurrent(plan.ids[0])
+        try {
+          const ids = await enqueueWorkshop(plan.planId)
+          if (!alive.current) return
+          const left = items.filter((item) => !ids.includes(item.id))
+          replace(left)
+          setCompleted((n) => n + items.length - left.length)
+          if (ids.length) onSubscribed(ids)
+        } finally {
+          setPlan(null)
+        }
+        return
+      }
       await subscribeSelection(game, retry ? failed : pending, {
         stopped: () => stop.current,
         current: setCurrent,
@@ -79,6 +107,7 @@ export default function InstallList({
     } catch (error) {
       setFailure(errorMessage(error))
     } finally {
+      setPlanning(false)
       setStopping(false)
       setRunning(false)
       setCurrent('')
@@ -123,6 +152,10 @@ export default function InstallList({
                 onClick={() => {
                   setStopping(true)
                   stop.current = true
+                  if (plan)
+                    void cancelWorkshop(plan.planId).catch((error) =>
+                      setFailure(errorMessage(error)),
+                    )
                 }}
               >
                 <ActionLabel state={stopping ? 'stopping' : 'stop'} busy={stopping || !current}>
@@ -146,12 +179,14 @@ export default function InstallList({
                 {!!pending.length && (
                   <Btn
                     variant="primary"
-                    disabled={locked}
+                    disabled={locked || !!plan?.unresolved.length}
                     onClick={() => void submit(!!failed.length)}
                   >
-                    {failed.length
-                      ? t('workshop.retryCount', { count: failed.length })
-                      : t('workshop.confirm', { count: pending.length })}
+                    {plan
+                      ? t('workshop.confirm', { count: plan.ids.length })
+                      : failed.length
+                        ? t('workshop.retryCount', { count: failed.length })
+                        : t('workshop.confirm', { count: pending.length })}
                   </Btn>
                 )}
               </>
@@ -160,6 +195,19 @@ export default function InstallList({
         }
       >
         <p className="install-hint">{t('workshop.hint')}</p>
+        {planning && <p role="status">{t('workshop.planning')}</p>}
+        {plan && (
+          <div className="install-hint">
+            <p>
+              {t('workshop.order')} {plan.ids.join(' → ')}
+            </p>
+            {!!plan.unresolved.length && (
+              <p role="alert">
+                {t('workshop.unresolved')} {plan.unresolved.join(', ')}
+              </p>
+            )}
+          </div>
+        )}
         {completed > 0 && <p role="status">{t('workshop.completed', { count: completed })}</p>}
         {failure && <p role="alert">{failure}</p>}
         {items.map(({ id, title }) => (
@@ -176,7 +224,7 @@ export default function InstallList({
             <IconButton
               icon="x"
               tooltipSide="top"
-              disabled={running}
+              disabled={running || !!plan}
               label={t('workshop.remove', { name: title })}
               onClick={() => remove(id)}
             />

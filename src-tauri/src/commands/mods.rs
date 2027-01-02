@@ -602,38 +602,58 @@ pub async fn mods_subscribe(
         let kind = with_library(&state, |lib| {
             mods::require_game(lib, &game).map(|(_, kind)| kind)
         })?;
-        if !mods::manifest::numeric_id(&id) {
-            return Err("MOD_INVALID: 工坊编号无效".into());
-        }
-        let item = id.parse::<u64>().map_err(|_| "MOD_INVALID: 工坊编号无效")?;
-        let details = mods::online::lookup_in_game(&id, kind.app_id(), kind.storage_id())
-            .map_err(|e| format!("MOD_SUBSCRIBE_FAILED: {e}"))?;
-        with_library(&state, |lib| {
-            if mods::require_game(lib, &game)?.1 != kind {
-                return Err("MOD_INVALID: 游戏已切换".into());
-            }
-            Ok(())
-        })?;
-        let ids = crate::domain::account::workshop_subscriptions(
-            kind.app_id(),
-            Some(crate::domain::account::WorkshopChange::Subscribe(item)),
-        )
-        .map_err(|e| {
-            if e.starts_with("MOD_UNSUPPORTED:") {
-                e
-            } else {
-                format!("MOD_SUBSCRIBE_FAILED: {e}")
-            }
-        })?;
-        if let Err(e) = with_library(&state, |_| {
-            mods::online::remember(kind, &id, Some(&details.title))
-        }) {
-            log::warn!("工坊订阅记录写入失败：{e}");
-        }
-        Ok(ids)
+        let gate = super::workshop::gate(kind.app_id());
+        let _guard = gate.lock().unwrap();
+        subscribe(&app, &game, &id, kind, None)
     })
     .await
     .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
+/// 批次在提交每一项前重新核对实例，手动订阅复用同一平台校验。
+pub(super) fn subscribe(
+    app: &AppHandle,
+    game: &str,
+    id: &str,
+    kind: mods::Kind,
+    instance: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let state: LibState<'_> = app.state();
+    if !mods::manifest::numeric_id(id) {
+        return Err("MOD_INVALID: 工坊编号无效".into());
+    }
+    let item = id.parse::<u64>().map_err(|_| "MOD_INVALID: 工坊编号无效")?;
+    let details = mods::online::lookup_in_game(id, kind.app_id(), kind.storage_id())
+        .map_err(|e| format!("MOD_SUBSCRIBE_FAILED: {e}"))?;
+    with_library(&state, |lib| {
+        if mods::require_game(lib, game)?.1 != kind
+            || instance.is_some_and(|id| {
+                !lib.items
+                    .iter()
+                    .any(|i| i.name == game && i.instance.instance_id == id)
+            })
+        {
+            return Err("MOD_INVALID: 游戏已切换".into());
+        }
+        Ok(())
+    })?;
+    let ids = crate::domain::account::workshop_subscriptions(
+        kind.app_id(),
+        Some(crate::domain::account::WorkshopChange::Subscribe(item)),
+    )
+    .map_err(|e| {
+        if e.starts_with("MOD_UNSUPPORTED:") {
+            e
+        } else {
+            format!("MOD_SUBSCRIBE_FAILED: {e}")
+        }
+    })?;
+    if let Err(e) = with_library(&state, |_| {
+        mods::online::remember(kind, id, Some(&details.title))
+    }) {
+        log::warn!("工坊订阅记录写入失败：{e}");
+    }
+    Ok(ids)
 }
 
 /// 只查询当前登录的 Steam 用户，失败时保留本机扫描结果。
@@ -812,7 +832,16 @@ pub async fn modpack_update(
     tauri::async_runtime::spawn_blocking(move || {
         let state: LibState<'_> = app.state();
         with_library(&state, |lib| {
-            mods::update::apply(lib, &game, &token, unlock, copy_name)
+            mods::update::apply(
+                lib,
+                &game,
+                &token,
+                unlock,
+                copy_name,
+                &app.path()
+                    .document_dir()
+                    .map_err(|e| format!("MOD_IO: {e}"))?,
+            )
         })
     })
     .await

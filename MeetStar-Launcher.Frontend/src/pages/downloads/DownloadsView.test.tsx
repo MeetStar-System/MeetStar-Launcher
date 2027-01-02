@@ -12,6 +12,7 @@ vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
 vi.mock('../../components/ui/toast', () => ({ notify: vi.fn() }))
 vi.mock('../../api/mods', () => ({
+  workshopTasks: vi.fn(async () => []),
   forgetModTask: vi.fn(),
   installModTask: vi.fn(),
   retryModTask: vi.fn(),

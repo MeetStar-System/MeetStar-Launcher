@@ -575,6 +575,19 @@ pub fn rollback(
     }) {
         return Err("MOD_INVALID: 历史名称已被其他整合包使用".into());
     }
+    if let Some(locks) = &revision.locks {
+        let root = revisions::object_dir();
+        // 导入的清单可能只有锁定哈希；已存在的快照必须逐个通过校验。
+        for hash in locks.values() {
+            if root
+                .join(hash)
+                .try_exists()
+                .map_err(|e| format!("MOD_IO: {e}"))?
+            {
+                revisions::verified(&root, hash)?;
+            }
+        }
+    }
     records[index].append(revision.pack, revision.locks);
     persist_records(kind, &records)
 }

@@ -11,6 +11,8 @@ pub type Topic = &'static str;
 pub const MODTASKS_CHANGED: Topic = "modtasks.changed";
 pub const MODS_FILES: Topic = "mods.files";
 pub const COLLECTIONS_PROGRESS: Topic = "collections.progress";
+pub const WORKSHOP_CHANGED: Topic = "mods.workshop.changed";
+/// 实例诊断状态。
 pub const DIAGNOSTICS_CHANGED: Topic = "diagnostics.changed";
 pub const LAUNCH_TASKS_CHANGED: Topic = "launch.tasks.changed";
 pub const RUNTIME_CHANGED: Topic = "runtime.changed";
@@ -30,6 +32,7 @@ pub const ALL_TOPICS: &[Topic] = &[
     MODS_FILES,
     COLLECTIONS_PROGRESS,
     DIAGNOSTICS_CHANGED,
+    WORKSHOP_CHANGED,
     LAUNCH_TASKS_CHANGED,
     RUNTIME_CHANGED,
     SESSIONS_CHANGED,

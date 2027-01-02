@@ -122,7 +122,7 @@ pub(super) fn inspect(root: &Path, hash: &str) -> Result<(descriptor::Details, S
     Ok((details, content::digest(&files, &text)?))
 }
 
-fn verified(root: &Path, hash: &str) -> Result<descriptor::Details, String> {
+pub(super) fn verified(root: &Path, hash: &str) -> Result<descriptor::Details, String> {
     let (details, actual) = inspect(root, hash)?;
     if actual != hash {
         return Err(error("模组快照内容校验失败"));

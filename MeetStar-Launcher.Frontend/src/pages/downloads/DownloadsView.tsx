@@ -1,5 +1,7 @@
 import { notify } from '../../components/ui/toast'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { onBusEvent, BUS_TOPICS } from '../../api/bus'
+import { workshopTasks, cancelWorkshop, type WorkshopBatch } from '../../api/mods'
 import {
   forgetModTask,
   installModTask,
@@ -65,6 +67,32 @@ export default function DownloadsView({ errorMessage, launches }: Props) {
   const { t, locale } = useLocale()
   const { jobs, downloads, jobsError, downloadError, refresh } = useTaskLists()
   const [error, setError] = useState<unknown>(null)
+  const [batches, setBatches] = useState<WorkshopBatch[]>([])
+  useEffect(() => {
+    let disposed = false
+    function receive(task: WorkshopBatch) {
+      if (disposed) return
+      setBatches((prev) => {
+        const old = prev.find((row) => row.taskId === task.taskId)
+        if (old && old.revision >= task.revision) return prev
+        return [task, ...prev.filter((row) => row.taskId !== task.taskId)].slice(0, 50)
+      })
+    }
+    const off = onBusEvent<WorkshopBatch>(BUS_TOPICS.WORKSHOP_CHANGED, receive, true)
+    void off
+      .then(() => workshopTasks())
+      .then((rows) => rows.forEach(receive))
+      .catch((reason) => {
+        if (!disposed) setError(reason)
+      })
+    return () => {
+      disposed = true
+      void off.then(
+        (stop) => stop(),
+        () => {},
+      )
+    }
+  }, [])
   const [pendingAction, setPendingAction] = useState<string | null>(null)
   const busy = pendingAction !== null
   const [manualRefresh, setManualRefresh] = useState(false)
@@ -223,7 +251,10 @@ export default function DownloadsView({ errorMessage, launches }: Props) {
   const loading = jobs === null || downloads === null
   const layout = useLayoutMotion(!loading, '.task-card[data-layout-key]', Infinity, true)
   const launchRows = launches?.tasks.slice().reverse() ?? []
-  const hasTasks = launchRows.length > 0 || Object.values(groups).some((tasks) => tasks.length > 0)
+  const hasTasks =
+    batches.length > 0 ||
+    launchRows.length > 0 ||
+    Object.values(groups).some((tasks) => tasks.length > 0)
 
   return (
     <div className="task-center" ref={layout}>
@@ -272,6 +303,58 @@ export default function DownloadsView({ errorMessage, launches }: Props) {
         <p role="alert" className="task-center-error">
           {t('error.actionFailed')}
         </p>
+      )}
+      {batches.length > 0 && (
+        <section className="task-section">
+          <h2 className="task-section-heading">
+            {t('workshop.batchTitle')}
+            <Count value={batches.length} format={byteFormat.format} />
+          </h2>
+          <div className="task-list">
+            {batches.map((task) => (
+              <article className="task-card" key={task.taskId} data-layout-key={task.taskId}>
+                <div className="task-card-icon">
+                  <Icon name="brand-steam" size={21} />
+                </div>
+                <header className="task-card-heading">
+                  <div className="task-card-title">
+                    <h3>{task.game}</h3>
+                    <span>
+                      {task.completed} / {task.ids.length}
+                    </span>
+                  </div>
+                  <span className="task-state">
+                    <ActionLabel state={task.state}>
+                      {t(
+                        (
+                          {
+                            queued: 'workshop.batchQueued',
+                            running: 'workshop.batchRunning',
+                            waiting: 'workshop.batchWaiting',
+                            done: 'workshop.batchDone',
+                            failed: 'workshop.batchFailed',
+                            cancelled: 'workshop.batchCancelled',
+                            interrupted: 'workshop.batchInterrupted',
+                          } as const
+                        )[task.state],
+                      )}
+                    </ActionLabel>
+                  </span>
+                </header>
+                {['queued', 'running', 'waiting', 'interrupted'].includes(task.state) && (
+                  <div className="task-actions">
+                    <Btn
+                      disabled={busy}
+                      onClick={() => void run(() => cancelWorkshop(task.taskId))}
+                    >
+                      {t('common.cancel')}
+                    </Btn>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
       )}
       {launchRows.length > 0 && (
         <section className="task-section">

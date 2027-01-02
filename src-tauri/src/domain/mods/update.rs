@@ -189,6 +189,7 @@ pub(crate) fn apply(
     token: &str,
     unlock: bool,
     copy_name: Option<String>,
+    documents: &Path,
 ) -> Result<Modpack, String> {
     let (_, kind) = require_game(lib, game)?;
     let pending = PENDING
@@ -210,6 +211,21 @@ pub(crate) fn apply(
     }
     let (pack, changed) = pending.append(&mut records, unlock)?;
     if changed {
+        let record = records
+            .iter_mut()
+            .find(|record| record.id == pending.id)
+            .ok_or(STALE)?;
+        let previous = record.history.len() - 2;
+        let old = &record.history[previous];
+        if old.locks.is_none() && !old.pack.mod_ids.is_empty() {
+            match super::lock_content(lib, game, documents, &old.pack) {
+                Ok(locks) => record.history[previous].locks = Some(locks),
+                Err(reason) if reason.starts_with("MOD_MISSING:") => {
+                    crate::logging::warn("mods", "旧清单缺少模组，仅保留清单")
+                }
+                Err(reason) => return Err(reason),
+            }
+        }
         persist_records(kind, &records)?;
     }
     Ok(pack)
@@ -281,7 +297,15 @@ mod tests {
         assert_eq!(read_record(eu4, &pack.name).unwrap().pack, other);
         assert_eq!(read_record(kind, &pack.name).unwrap().pack, pack);
         let preview = collision(game, kind, &root, &path).unwrap().unwrap();
-        let copy = apply(&lib, game, &preview.token, false, Some("copy".into())).unwrap();
+        let copy = apply(
+            &lib,
+            game,
+            &preview.token,
+            false,
+            Some("copy".into()),
+            &root,
+        )
+        .unwrap();
         let first = read_record(kind, "copy").unwrap();
         assert_eq!(first.history.len(), 1);
         assert_eq!(first.current().locks.as_ref(), Some(&locks));
