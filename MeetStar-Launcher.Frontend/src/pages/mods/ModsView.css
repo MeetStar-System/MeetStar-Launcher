@@ -534,7 +534,17 @@ button.mods-item-heading:hover .mods-icon {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-5);
-  align-content: start;
+  /* 整个可见列都是投放区，短列表下方的空白也要命中。 */
+  align-content: stretch;
+}
+.mods-columns > [data-pack-zone] {
+  min-width: 0;
+  border-radius: var(--r-control);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.mods-columns > [data-pack-zone]:has([data-pack-drop]),
+.mods-columns > [data-pack-drop='zone'] {
+  background-color: var(--accent-soft);
 }
 .mods-columns .mods-item {
   padding: var(--sp-2);
@@ -561,7 +571,7 @@ button.mods-item-heading:hover .mods-icon {
 .mods-columns .mods-inline-provider {
   display: inline;
 }
-@container (max-width:740px) {
+@container (max-width:600px) {
   .mods-columns {
     grid-template-columns: minmax(0, 1fr);
   }
