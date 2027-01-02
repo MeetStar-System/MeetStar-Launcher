@@ -2,6 +2,14 @@ import { Icon as IconifyIcon } from '@iconify/react'
 
 // 独立路径供按钮局部反馈使用。其余图标沿用离线图标集。
 const parts = {
+  'window-minimize': <path d="M5 12h14" />,
+  'window-maximize': <rect x="5" y="5" width="14" height="14" rx="1" />,
+  'window-restore': (
+    <>
+      <rect x="4" y="8" width="12" height="12" rx="1" />
+      <path d="M8 8V4h12v12h-4" />
+    </>
+  ),
   folder: (
     <>
       <path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9" />

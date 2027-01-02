@@ -1,16 +1,37 @@
 .debug-launch.btn {
   border-radius: 50%;
   corner-shape: round;
-  width: 42px;
-  height: 42px;
+  --debug-size: 42px;
+  width: var(--debug-size);
+  height: var(--debug-size);
+  touch-action: none;
+  user-select: none;
   padding: 0;
   flex: none;
+}
+.sidebar .debug-launch {
   align-self: center;
+}
+.debug-launch[data-snap='true'] {
+  outline: 2px solid var(--accent);
+}
+.debug-drag-preview {
+  position: fixed;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--pane-solid);
+  box-shadow: var(--shadow-pop);
+  z-index: 9;
 }
 .body > .debug-launch {
   position: fixed;
-  right: var(--sp-5);
-  bottom: var(--sp-5);
+  left: calc(100vw - var(--debug-size) - var(--sp-5));
+  top: calc(100vh - var(--debug-size) - var(--sp-5));
   z-index: 8;
   box-shadow: var(--shadow-pop);
 }

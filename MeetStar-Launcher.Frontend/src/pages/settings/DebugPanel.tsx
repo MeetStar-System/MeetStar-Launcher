@@ -43,6 +43,18 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
   const [name, setName] = useState('')
   const game = games.includes(name) ? name : games[0]
   const [point, setPoint] = useState<{ left: number; top: number }>()
+  const [buttonPoint, setButtonPoint] = useState<{ left: number; top: number }>()
+  const [moving, setMoving] = useState<{ left: number; top: number }>()
+  const buttonDrag = useRef<{
+    id: number
+    x: number
+    y: number
+    left: number
+    top: number
+    edge: number
+  } | null>(null)
+  const moved = useRef(false)
+  const minimizedFull = useRef(false)
   const [slot, setSlot] = useState<Element | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const frame = useRef<HTMLDivElement>(null)
@@ -69,6 +81,10 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
       restoreFocus.current = false
     }
   }, [open, docked])
+  function minimize() {
+    minimizedFull.current = full
+    close()
+  }
   function close() {
     drag.current = null
     setSnap(false)
@@ -90,9 +106,70 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
       aria-label={label}
       aria-expanded={open}
       inert={open}
-      style={{ visibility: open ? 'hidden' : 'visible' }}
-      onClick={() => {
-        setFull(false)
+      data-snap={!!moving && snap}
+      style={{
+        visibility: open || (moving && docked) ? 'hidden' : 'visible',
+        ...(!docked && buttonPoint
+          ? {
+              left: 'clamp(0px,' + buttonPoint.left + 'px,100vw - var(--debug-size))',
+              top: 'clamp(44px,' + buttonPoint.top + 'px,100vh - var(--debug-size))',
+            }
+          : {}),
+        ...(!docked && moving ? moving : {}),
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || !e.isPrimary) return
+        const { left, top } = e.currentTarget.getBoundingClientRect()
+        moved.current = false
+        buttonDrag.current = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          left,
+          top,
+          edge: document.querySelector('.sidebar')?.getBoundingClientRect().right ?? 0,
+        }
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const d = buttonDrag.current
+        if (!d || d.id !== e.pointerId) return
+        const dx = e.clientX - d.x,
+          dy = e.clientY - d.y
+        if (!moved.current && Math.hypot(dx, dy) < 5) return
+        moved.current = true
+        setMoving({
+          left: Math.max(0, Math.min(innerWidth - e.currentTarget.offsetWidth, d.left + dx)),
+          top: Math.max(44, Math.min(innerHeight - e.currentTarget.offsetHeight, d.top + dy)),
+        })
+        setSnap(e.clientX <= d.edge + 16)
+      }}
+      onPointerUp={(e) => {
+        const d = buttonDrag.current
+        if (!d || d.id !== e.pointerId) return
+        if (moving) {
+          const target = document.querySelector('.sb-settings-slot')
+          const dock = !!target && e.clientX <= d.edge + 16
+          setSlot(target)
+          setDocked(dock)
+          if (!dock) setButtonPoint(moving)
+          if (dock !== docked) restoreFocus.current = true
+        }
+        buttonDrag.current = null
+        setMoving(undefined)
+        setSnap(false)
+      }}
+      onLostPointerCapture={(e) => {
+        if (buttonDrag.current?.id !== e.pointerId) return
+        buttonDrag.current = null
+        setMoving(undefined)
+        setSnap(false)
+      }}
+      onClick={(e) => {
+        // 指针捕获结束后浏览器仍会合成 click，键盘激活的 detail 为零。
+        if (e.detail && moved.current) return
+        setFull(minimizedFull.current)
+        minimizedFull.current = false
         setOpen(true)
       }}
     >
@@ -101,6 +178,11 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
   )
   return (
     <>
+      {moving && docked && (
+        <span aria-hidden="true" className="debug-drag-preview" style={moving}>
+          <Icon name="terminal-2" size={21} />
+        </span>
+      )}
       {slot && docked ? createPortal(launch, slot) : launch}
       {!hidden && (
         <div
@@ -179,11 +261,24 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
                 onClick={toggleDock}
               />
               <IconButton
-                icon={full ? 'copy' : 'external-link'}
+                icon="window-minimize"
+                label={t('titlebar.minimize')}
+                onClick={minimize}
+              />
+              <IconButton
+                icon={full ? 'window-restore' : 'window-maximize'}
                 label={t(full ? 'workspace.restore' : 'workspace.maximize')}
                 onClick={() => setFull(!full)}
               />
-              <IconButton icon="x" label={t('common.close')} onClick={close} />
+              <IconButton
+                icon="x"
+                label={t('common.close')}
+                onClick={() => {
+                  setPage('tools')
+                  setName('')
+                  close()
+                }}
+              />
             </header>
             <Segmented<Page>
               label={label}
