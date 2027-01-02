@@ -1,14 +1,14 @@
 import { notify } from '../../components/ui/toast'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   forgetModTask,
   installModTask,
   retryModTask,
-  listModTasks,
   openModPage,
   type ModTask,
 } from '../../api/mods'
-import { list, pause, resume, cancel, remove, type TaskSnapshot } from '../../api/downloader'
+import { useTaskLists } from './useTaskLists'
+import { pause, resume, cancel, remove, type TaskSnapshot } from '../../api/downloader'
 import { useLocale } from '../../i18n/react'
 import Count from '../../components/ui/Count'
 import Btn from '../../components/ui/Btn'
@@ -59,53 +59,11 @@ function taskGroup(state: TaskState): 'active' | 'pending' | 'completed' {
 /** 统一显示下载引擎快照与模组任务；平台任务没有进度时显示等待状态。 */
 export default function DownloadsView({ errorMessage }: Props) {
   const { t, locale } = useLocale()
-  const [jobs, setJobs] = useState<ModTask[] | null>(null)
-  const [downloads, setDownloads] = useState<TaskSnapshot[] | null>(null)
-  const [jobsError, setJobsError] = useState<unknown>(null)
-  const [downloadError, setDownloadError] = useState<unknown>(null)
+  const { jobs, downloads, jobsError, downloadError, refresh } = useTaskLists()
   const [error, setError] = useState<unknown>(null)
   const [pendingAction, setPendingAction] = useState<string | null>(null)
   const busy = pendingAction !== null
   const [manualRefresh, setManualRefresh] = useState(false)
-  const refreshing = useRef<Promise<boolean> | null>(null)
-
-  const refresh = useCallback(() => {
-    refreshing.current ??= Promise.allSettled([listModTasks(), list()])
-      .then(([modTasks, transfers]) => {
-        // 瞬时读取失败时保留上一份快照，以免正在进行的任务从列表消失。
-        if (modTasks.status === 'fulfilled') {
-          setJobs(modTasks.value)
-          setJobsError(null)
-        } else {
-          setJobs((current) => current ?? [])
-          setJobsError(modTasks.reason)
-        }
-        if (transfers.status === 'fulfilled') {
-          setDownloads(transfers.value)
-          setDownloadError(null)
-        } else {
-          setDownloads((current) => current ?? [])
-          setDownloadError(transfers.reason)
-        }
-        return modTasks.status === 'fulfilled' && transfers.status === 'fulfilled'
-      })
-      .finally(() => {
-        refreshing.current = null
-      })
-    return refreshing.current
-  }, [])
-  useEffect(() => {
-    const reload = () => {
-      if (!document.hidden) void refresh()
-    }
-    reload()
-    const timer = window.setInterval(reload, 1500)
-    document.addEventListener('visibilitychange', reload)
-    return () => {
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', reload)
-    }
-  }, [refresh])
 
   async function run(action: () => Promise<unknown>, key = 'other') {
     setPendingAction(key)
@@ -115,8 +73,6 @@ export default function DownloadsView({ errorMessage }: Props) {
     } catch (failure) {
       setError(failure)
     } finally {
-      // 操作可能与轮询并发，下一次快照必须在操作结束后发起。
-      await refreshing.current
       await refresh()
       setPendingAction(null)
     }

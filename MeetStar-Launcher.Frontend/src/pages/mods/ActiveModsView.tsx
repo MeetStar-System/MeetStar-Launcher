@@ -1,3 +1,4 @@
+import { watchModFiles } from '../../api/modFiles'
 import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import { batchMods } from './batchMods'
 import Checkbox from '../../components/ui/Checkbox'
@@ -178,19 +179,19 @@ function CurrentMods({
     if (busy || removal) return
     let disposed = false
     let pending = false
-    let known: string | undefined
-    let polls = 0
-    async function read(force = false) {
-      if (pending || document.hidden || applying.current) return
+    let queued = false
+    async function read() {
+      if (disposed || document.hidden || applying.current) return
+      if (pending) {
+        queued = true
+        return
+      }
       pending = true
       try {
-        // Steam 写入安装目录时，订阅 ID 和官启配置可能保持不变。
-        const refreshCatalog = force || ++polls >= 3
-        const result = await readActiveMods(game, refreshCatalog ? undefined : known)
+        // 工坊更新可沿用旧订阅 ID，目录事件必须重新读取安装内容。
+        const result = await readActiveMods(game, undefined)
         if (disposed || applying.current) return
         if (result) {
-          polls = 0
-          known = result.revision
           setSynced((previous) =>
             previous?.cache === JSON.stringify(result.subscriptions) ? previous : null,
           )
@@ -200,27 +201,28 @@ function CurrentMods({
         setError(null)
       } catch (reason) {
         if (!disposed && !applying.current) {
-          known = undefined
           completeRefresh(false)
           setActive(null)
           setError(reason)
         }
       } finally {
         pending = false
+        if (queued && !disposed) {
+          queued = false
+          void read()
+        }
       }
     }
-    const reload = () => {
-      if (!document.hidden) void read(true)
-    }
+    const reload = () => void read()
+    const unwatch = watchModFiles([game], (change) => {
+      if (change.active) reload()
+    })
     reload()
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void read()
-    }, 1500)
     window.addEventListener('focus', reload)
     document.addEventListener('visibilitychange', reload)
     return () => {
       disposed = true
-      window.clearInterval(timer)
+      unwatch()
       window.removeEventListener('focus', reload)
       document.removeEventListener('visibilitychange', reload)
     }

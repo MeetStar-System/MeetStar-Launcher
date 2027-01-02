@@ -1,3 +1,4 @@
+import * as files from '../../api/modFiles'
 import { useInstallQueue } from './installQueue'
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -225,7 +226,7 @@ it('通过 Steam 官方链接定位本地已有的条目，点击订阅后保留
 })
 
 it('Steam 下载完成后编辑器自动更新目录并保留未保存的引用', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const watch = vi.spyOn(files, 'watchModFiles')
   const catalog = vi.spyOn(api, 'loadMods')
   installMockHost()
   const host = document.createElement('div')
@@ -271,7 +272,7 @@ it('Steam 下载完成后编辑器自动更新目录并保留未保存的引用'
     const mod = { ...state.mods[0], id: 'steam:987654321', name: 'Installed Workshop item' }
     catalog.mockResolvedValueOnce({ ...state, mods: [...state.mods, mod] })
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(4500)
+      watch.mock.calls.at(-1)![1]({ game: 'Hearts of Iron IV', catalog: true, active: true })
     })
     expect(host.textContent).toContain('Installed Workshop item')
     expect(host.textContent).not.toContain('mods.missingCount')
@@ -287,7 +288,7 @@ it('Steam 下载完成后编辑器自动更新目录并保留未保存的引用'
     expect(button('mods.launch').disabled).toBe(false)
   } finally {
     catalog.mockRestore()
-    vi.useRealTimers()
+    watch.mockRestore()
     await act(async () => root.unmount())
     host.remove()
   }
@@ -505,7 +506,7 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
   document.body.appendChild(host)
   const root = createRoot(host)
   const game = 'Hearts of Iron IV'
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const watch = vi.spyOn(files, 'watchModFiles')
   const spy = vi.spyOn(api, 'readActiveMods')
   try {
     await act(async () =>
@@ -552,12 +553,9 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
     expect(switches()[2].disabled).toBe(true)
     const active = await api.readActiveMods(game)
     const installed = { ...active!.mods[0], id: 'steam:1002', name: 'New download' }
-    spy
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ ...active!, mods: [...active!.mods, installed] })
+    spy.mockResolvedValueOnce({ ...active!, mods: [...active!.mods, installed] })
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(4500)
+      watch.mock.calls.at(-1)![1]({ game: 'Hearts of Iron IV', catalog: true, active: true })
     })
     expect(spy).toHaveBeenLastCalledWith(game, undefined)
     expect(host.textContent).toContain('New download')
@@ -602,7 +600,7 @@ it('首页按配置刷新，编辑草稿不会改变启用列表', async () => {
   } finally {
     spy.mockRestore()
     await act(async () => root.unmount())
-    vi.useRealTimers()
+    watch.mockRestore()
     host.remove()
   }
 })

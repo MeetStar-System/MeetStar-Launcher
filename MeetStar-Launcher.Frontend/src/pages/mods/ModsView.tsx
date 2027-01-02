@@ -1,3 +1,4 @@
+import { watchModFiles } from '../../api/modFiles'
 import Input from '../../components/ui/Input'
 import IconButton from '../../components/ui/IconButton'
 import { notify } from '../../components/ui/toast'
@@ -363,8 +364,13 @@ export default function ModsView({
     if (!data || locked) return
     let disposed = false
     let pending = false
+    let queued = false
     async function refreshCatalog() {
-      if (document.hidden || pending) return
+      if (disposed || document.hidden) return
+      if (pending) {
+        queued = true
+        return
+      }
       pending = true
       try {
         const next = await loadMods(game)
@@ -384,17 +390,23 @@ export default function ModsView({
         if (!disposed) setCatalogError(reason)
       } finally {
         pending = false
+        if (queued && !disposed) {
+          queued = false
+          void refreshCatalog()
+        }
       }
     }
     const reload = () => {
       if (!document.hidden) void refreshCatalog()
     }
-    const timer = window.setInterval(reload, 4500)
+    const unwatch = watchModFiles([game], (change) => {
+      if (change.catalog) reload()
+    })
     window.addEventListener('focus', reload)
     document.addEventListener('visibilitychange', reload)
     return () => {
       disposed = true
-      window.clearInterval(timer)
+      unwatch()
       window.removeEventListener('focus', reload)
       document.removeEventListener('visibilitychange', reload)
     }

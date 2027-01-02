@@ -1,3 +1,4 @@
+import { BUS_TOPICS, onBusEvent } from '../../api/bus'
 import { createPortal } from 'react-dom'
 import IconButton from '../../components/ui/IconButton'
 import Icon from '../../components/ui/Icon'
@@ -82,6 +83,16 @@ export default function Collections({
   const [transfer, setTransfer] = useState<Release>()
   const [received, setReceived] = useState<number>()
   const stopped = useRef(false)
+  const progressGeneration = useRef(0)
+  const progressOff = useRef<(() => void) | undefined>(undefined)
+  useEffect(
+    () => () => {
+      progressGeneration.current++
+      progressOff.current?.()
+      progressOff.current = undefined
+    },
+    [game],
+  )
   const [stopping, setStopping] = useState(false)
   const [task, setTask] = useState('')
   const [detail, setDetail] = useState('')
@@ -152,24 +163,6 @@ export default function Collections({
     },
     [game, pending, task],
   )
-  useEffect(() => {
-    if (!transfer) return
-    let live = true
-    const timer = setInterval(() => {
-      void invokeCommand<number | null>('collections', {
-        game,
-        request: { action: 'transfer', hash: transfer.sha256, cancel: false },
-      })
-        .then((n) => {
-          if (live && n !== null) setReceived(n)
-        })
-        .catch(() => {})
-    }, 600)
-    return () => {
-      live = false
-      clearInterval(timer)
-    }
-  }, [game, transfer])
   function stopDownload() {
     if (!transfer) return
     setStopping(true)
@@ -205,7 +198,32 @@ export default function Collections({
     if (action === 'check' && !('download' in params)) setReleases(undefined)
     void perform(async () => {
       setFailed(false)
+      let unlisten: (() => void) | undefined
       try {
+        if (download) {
+          const generation = ++progressGeneration.current
+          unlisten = await onBusEvent<{ hash: string; received: number }>(
+            BUS_TOPICS.COLLECTIONS_PROGRESS,
+            (event) => {
+              if (
+                generation === progressGeneration.current &&
+                event.hash === download.sha256 &&
+                !stopped.current
+              )
+                setReceived((previous) => Math.max(previous ?? 0, event.received))
+            },
+            true,
+          ).catch((error) => {
+            console.warn('订阅整合包进度失败', error)
+            return undefined
+          })
+          if (generation !== progressGeneration.current) {
+            unlisten?.()
+            return
+          }
+          progressOff.current = unlisten
+          if (stopped.current) return
+        }
         const result = await invokeCommand<Catalog | Bundle | { releases: Release[] } | null>(
           'collections',
           {
@@ -247,6 +265,10 @@ export default function Collections({
       } catch {
         if (!download || !stopped.current) setFailed(true)
       } finally {
+        if (unlisten && progressOff.current === unlisten) {
+          unlisten()
+          progressOff.current = undefined
+        }
         if (download) setTransfer(undefined)
       }
     })

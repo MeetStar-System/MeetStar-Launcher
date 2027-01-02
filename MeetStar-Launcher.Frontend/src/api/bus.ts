@@ -53,6 +53,9 @@ export interface PluginEventPayload {
 
 /** 事件名常量：与 src-tauri/src/bus/event.rs 的 Topic 一一对应。 */
 export const BUS_TOPICS = {
+  MODTASKS_CHANGED: 'modtasks.changed',
+  MODS_FILES: 'mods.files',
+  COLLECTIONS_PROGRESS: 'collections.progress',
   RUNTIME_CHANGED: 'runtime.changed',
   SESSIONS_CHANGED: 'sessions.changed',
   APPS_CHANGED: 'apps.changed',
@@ -103,9 +106,11 @@ function unwrap<TPayload>(event: { payload: unknown }): TPayload | null {
 export async function onBusEvent<T>(
   topic: string,
   handler: (payload: T) => void,
+  hostOnly = false,
 ): Promise<UnlistenFn> {
   if (!hasHost()) return noopUnlisten
   return listen<BusEvent<T>>(wireName(topic), (event) => {
+    if (hostOnly && event.payload?.source !== 'host') return
     const payload = unwrap<T>(event)
     if (payload !== null) handler(payload)
   })

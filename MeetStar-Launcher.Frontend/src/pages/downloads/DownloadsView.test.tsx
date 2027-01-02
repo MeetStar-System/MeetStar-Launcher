@@ -1,3 +1,4 @@
+import * as downloads from '../../api/downloader'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -17,7 +18,8 @@ vi.mock('../../api/mods', () => ({
   listModTasks: vi.fn(),
   openModPage: vi.fn(),
 }))
-vi.mock('../../api/downloader', () => ({
+vi.mock('../../api/downloader', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/downloader')>()),
   list: vi.fn(),
   pause: vi.fn(),
   resume: vi.fn(),
@@ -256,4 +258,66 @@ it('手动刷新两份任务列表都成功才提示，初始读取和部分失�
     vi.mocked(listModTasks).mockReset()
     vi.mocked(list).mockReset()
   }
+})
+
+it('空闲不轮询，批量进度不拉取列表，完成后忽略迟到的进度并释放监听', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  const events = new Map<string, (event: unknown) => void>()
+  const subscribe = vi
+    .spyOn(downloads, 'onDownloaderEvent')
+    .mockImplementation(async (topic, handler) => {
+      events.set(topic, handler as (event: unknown) => void)
+      return () => events.delete(topic)
+    })
+  const row: TaskSnapshot = {
+    taskId: 'test',
+    url: 'https://example.invalid/file',
+    targetPath: 'fixture.zip',
+    state: 'running',
+    downloadedBytes: 1,
+    totalBytes: 100,
+    speedBps: 1,
+    percent: 1,
+    code: null,
+    message: null,
+  }
+  vi.mocked(list).mockReset().mockResolvedValue([row])
+  vi.mocked(listModTasks).mockReset().mockResolvedValue([])
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const progress = () => host.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')
+  try {
+    await act(async () => root.render(<DownloadsView errorMessage={String} />))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    const tick = events.get(downloads.DOWNLOADER_EVENT_PROGRESS)!
+    await act(async () => {
+      for (let n = 2; n <= 75; n++) tick({ ...row, downloadedBytes: n, percent: n })
+      await vi.advanceTimersByTimeAsync(249)
+    })
+    expect(progress()).toBe('1')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(progress()).toBe('75')
+    expect(list).toHaveBeenCalledOnce()
+    expect(listModTasks).toHaveBeenCalledOnce()
+    vi.mocked(list).mockResolvedValue([
+      { ...row, state: 'completed', percent: 100, downloadedBytes: 100 },
+    ])
+    await act(async () => events.get(downloads.DOWNLOADER_EVENT_COMPLETED)!({ taskId: row.taskId }))
+    await act(async () => {
+      tick({ ...row, percent: 90, downloadedBytes: 90 })
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(host.textContent).toContain('downloads.state.completed')
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(listModTasks).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+    subscribe.mockRestore()
+    vi.useRealTimers()
+  }
+  expect(events.size).toBe(0)
 })
