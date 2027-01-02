@@ -735,11 +735,14 @@ it('已安装模组保留工坊与目录入口，退订弹窗默认保留副本�
           .find((item) => item.textContent?.includes('Demo expansion'))!
           .click(),
       )
+    await click('mods.viewWorkshop')
+    expect(document.querySelector('.mods-detail')).toBeNull()
     await open()
-    await click('mods.viewWorkshop', document.body)
     expect(webpage).toHaveBeenCalledWith(game, 'steam', '1001')
     await act(async () =>
-      document.querySelector<HTMLButtonElement>('button[aria-label="mods.openFolder"]')!.click(),
+      document
+        .querySelector<HTMLButtonElement>('.mods-detail button[aria-label="mods.openFolder"]')!
+        .click(),
     )
     expect(folder).toHaveBeenCalledWith(game, 'steam:1001')
     await click('mods.unsubscribe', document.body)

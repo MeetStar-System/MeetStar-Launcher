@@ -86,7 +86,9 @@ export default function CollectionAuthor({
       const result = await request<Index>(game, { action: 'list' })
       const initial =
         seed && !reload && !drafts.has(game)
-          ? await request<Editor>(game, { action: 'fromInstalled', id: seed })
+          ? seed === '@new'
+            ? fresh(result.gameId)
+            : await request<Editor>(game, { action: 'fromInstalled', id: seed })
           : undefined
       if (live) {
         setIndex(result)

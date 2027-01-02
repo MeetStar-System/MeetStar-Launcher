@@ -1,3 +1,5 @@
+import { batchMods } from './batchMods'
+import Checkbox from '../../components/ui/Checkbox'
 import Collections from './Collections'
 import SearchInput from '../../components/ui/SearchInput'
 import IconButton from '../../components/ui/IconButton'
@@ -15,6 +17,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import {
   revealEmpty,
   useLayoutMotion,
+  useForceMountPresence,
   useGameTabMotion,
   useChangeTween,
   playEnter,
@@ -58,6 +61,7 @@ export default function ActiveModsView({ onLaunchCurrent, ...props }: Props) {
   if (editing) return <ModsView {...props} target={editing} onBack={() => setEditing(null)} />
   return (
     <CurrentMods
+      key={props.game}
       cities={props.cities}
       game={props.game}
       tab={tab}
@@ -94,11 +98,18 @@ function CurrentMods({
   onLaunch: () => void
 }) {
   const { t, locale } = useLocale()
+  const [collectionActions, setCollectionActions] = useState<HTMLDivElement | null>(null)
+  const [exportPack, setExportPack] = useState<string>()
+  const [batch, setBatch] = useState(false)
+  const [progress, setProgress] = useState<string>()
+  const [chosen, setChosen] = useState<string[]>([])
+  const [batchHidden, batchRef] = useForceMountPresence(batch, 'disclosure')
   const browsing = tab === 'mods' || tab === 'enabled'
   const packsOpen = tab === 'packs'
   const workshopOpen = tab === 'workshop'
   const [workshopDetail, setWorkshopDetail] = useState<WorkshopItem | null>(null)
   const [removal, setRemoval] = useState<{
+    targets?: string[]
     id: string
     name: string
     steam: boolean
@@ -114,6 +125,11 @@ function CurrentMods({
   const panel = useRef<HTMLElement>(null)
   const onTab = useCallback(
     (next: Tab) => {
+      if (next !== tab) {
+        setChosen([])
+        setBatch(false)
+        if (next !== 'collections') setExportPack(undefined)
+      }
       const sameTools = browsing && (next === 'mods' || next === 'enabled')
       const change = next === tab ? 'none' : sameTools ? 'content' : 'tools'
       transitionModsTab(panel.current, change, () => selectTab(next))
@@ -245,11 +261,38 @@ function CurrentMods({
     }
   }
 
+  async function runBatch(
+    targets: string[],
+    action: 'enable' | 'disable' | 'remove',
+    copy = false,
+  ) {
+    let count = 0
+    setProgress('0 / ' + targets.length)
+    try {
+      await batchMods(game, targets, known, action, copy, (id, ids) => {
+        count++
+        setProgress(count + ' / ' + targets.length)
+        setChosen((prev) => prev.filter((value) => value !== id))
+        if (ids) setSynced({ cache: JSON.stringify(active?.subscriptions), ids })
+      })
+    } catch (reason) {
+      setRemoval(null)
+      notify(t('workspace.remaining', { count }) + ' · ' + targets.slice(count).join(', '), {
+        tone: 'error',
+      })
+      throw reason
+    } finally {
+      setProgress(undefined)
+    }
+  }
   function confirmRemoval() {
-    if (!removal || busy) return
+    if (!removal || busy || launching || (removal.targets && running)) return
     void perform(async () => {
-      const ids = await removeMod(game, removal.id, removal.known, removal.steam && keepLocal)
-      if (ids) setSynced({ cache: removal.cache, ids })
+      if (removal.targets) await runBatch(removal.targets, 'remove', removal.steam && keepLocal)
+      else {
+        const ids = await removeMod(game, removal.id, removal.known, removal.steam && keepLocal)
+        if (ids) setSynced({ cache: removal.cache, ids })
+      }
       if (removal.steam) await playDialogAction(unlinkMark.current, 'unlink')
       else await playDeleteMark(deleteMark.current)
       setRemoval(null)
@@ -347,6 +390,36 @@ function CurrentMods({
   const match = active?.packs.find((pack) => pack.matches)
   const packLabel = active ? (match?.name ?? t('mods.customActive')) : null
   const packLabelRef = useChangeTween<HTMLSpanElement>(packLabel, (el) => playEnter(el, 'rise'))
+  const eligible = Array.from(
+    new Set(
+      rows.flatMap((row) =>
+        row.available && row.id && installed.get(row.id)?.isAvailable ? [row.id] : [],
+      ),
+    ),
+  )
+  const selectedIds = new Set(chosen)
+  const targets = eligible.filter((id) => selectedIds.has(id))
+  if (active && !busy && targets.length !== chosen.length) setChosen(targets)
+  const toEnable = targets.filter((id) => !enabled.has(id))
+  const counts = new Map<string, number>()
+  for (const id of selection) counts.set(id, (counts.get(id) ?? 0) + 1)
+  const toDisable = targets.filter((id) => counts.get(id) === 1)
+  const toDelete = targets.filter((id) => ['local', 'paradox'].includes(installed.get(id)!.source))
+  const toUnsubscribe = targets.filter((id) => active?.canUnsubscribe && subscribed.has(id))
+  function askRemoval(ids: string[], steam: boolean) {
+    if (!active || !ids.length) return
+    setKeepLocal(steam)
+    setRemoval({
+      id: ids[0],
+      name: t('workspace.selected', { count: ids.length }),
+      targets: ids,
+      steam,
+      available: true,
+      known,
+      cache: JSON.stringify(active.subscriptions),
+    })
+  }
+  const batchLocked = locked || running
   const items =
     active &&
     browsing &&
@@ -383,7 +456,7 @@ function CurrentMods({
         />
       )
       const sortable = checked && canSort && !locked
-      const draggable = sortable && tab === 'enabled'
+      const draggable = !batch && sortable && tab === 'enabled'
       const drawer = detail === key && (
         <Dialog.Root
           open
@@ -570,6 +643,17 @@ function CurrentMods({
             drag.current = null
           }}
         >
+          {batch && (
+            <Checkbox
+              aria-label={name}
+              checked={!!id && selectedIds.has(id)}
+              disabled={batchLocked || !id || !available || !mod?.isAvailable}
+              onChange={(e) => {
+                if (id)
+                  setChosen(e.target.checked ? [...chosen, id] : chosen.filter((key) => key !== id))
+              }}
+            />
+          )}
           {!cities && tab === 'enabled' && (
             <span className="mods-order" title={sortable ? t('mods.dragOrder') : undefined}>
               {checked && (
@@ -603,13 +687,32 @@ function CurrentMods({
               </span>
             </span>
           </button>
-          <IconButton
-            icon="dots"
-            tooltipSide="top"
-            label={t('mods.modDetails')}
-            aria-haspopup="dialog"
-            onClick={(event) => openDetail(event.currentTarget)}
-          />
+          {workshopId || (provider === 'paradox' && itemId) ? (
+            <IconButton
+              icon={workshopId ? 'brand-steam' : 'external-link'}
+              tooltipSide="top"
+              label={t(workshopId ? 'mods.viewWorkshop' : 'mods.openPage')}
+              disabled={locked}
+              onClick={() =>
+                void openModPage(
+                  game,
+                  workshopId ? 'steam' : 'paradox',
+                  workshopId ?? itemId!,
+                ).catch(setApplyError)
+              }
+            />
+          ) : (
+            id &&
+            mod?.isAvailable && (
+              <IconButton
+                icon="folder"
+                tooltipSide="top"
+                label={t('mods.openFolder')}
+                disabled={locked}
+                onClick={() => void openModFolder(game, id).catch(setApplyError)}
+              />
+            )
+          )}
           {drawer}
           <div className="mods-item-actions">{control}</div>
         </li>
@@ -681,7 +784,9 @@ function CurrentMods({
                 void openModPage(game, 'steam', workshopDetail?.id).catch(setApplyError)
               }
             />
-          ) : tab === 'collections' ? null : packsOpen ? (
+          ) : tab === 'collections' ? (
+            <div className="mods-pack-actions" ref={setCollectionActions} />
+          ) : packsOpen ? (
             <>
               <IconButton
                 icon="file-import"
@@ -700,10 +805,12 @@ function CurrentMods({
                   })
                 }
               />
-              <Btn variant="primary" disabled={locked} onClick={() => onEdit({})}>
-                <Icon name="plus" />
-                {t('mods.newPack')}
-              </Btn>
+              <IconButton
+                label={t('mods.newPack')}
+                icon="plus"
+                disabled={locked}
+                onClick={() => onEdit({})}
+              />
             </>
           ) : (
             <>
@@ -769,6 +876,18 @@ function CurrentMods({
               {workshopOpen && <div className="workshop-slot" ref={setToolbar} />}
               {browsing && (
                 <div className="mods-utilities">
+                  <Btn
+                    size="sm"
+                    disabled={locked}
+                    aria-pressed={batch}
+                    onClick={() => {
+                      setBatch(!batch)
+                      setChosen([])
+                    }}
+                  >
+                    <Icon name="checklist" />
+                    {t(batch ? 'common.cancel' : 'workspace.batch')}
+                  </Btn>
                   <SearchInput
                     label={t('mods.search')}
                     value={query}
@@ -824,6 +943,75 @@ function CurrentMods({
               )}
             </div>
           )}
+          {!batchHidden && browsing && (
+            <div className="mods-batch" ref={batchRef} inert={!batch}>
+              <strong role="status">
+                {progress ?? t('workspace.selected', { count: targets.length })}
+              </strong>
+              <Btn
+                size="sm"
+                disabled={batchLocked || !eligible.length}
+                onClick={() => setChosen(targets.length === eligible.length ? [] : eligible)}
+              >
+                {t(targets.length === eligible.length ? 'workspace.clear' : 'workspace.all')}
+              </Btn>
+              {(
+                [
+                  ['enable', toEnable],
+                  ['disable', toDisable],
+                ] as const
+              ).map(([action, ids]) => (
+                <Btn
+                  key={action}
+                  size="sm"
+                  disabled={batchLocked || !ids.length}
+                  onClick={() => void perform(() => runBatch(ids, action))}
+                >
+                  {t('workspace.' + action)} · {ids.length}
+                </Btn>
+              ))}
+              <Menu.Root>
+                <Menu.Trigger className="btn" disabled={batchLocked || !targets.length}>
+                  {t('mods.addToExisting')}
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <DropdownContent className="menu mods-menu" sideOffset={5}>
+                    {active.packs.map((pack) => (
+                      <Menu.Item
+                        key={pack.name}
+                        className="menu-item"
+                        disabled={pack.locked}
+                        onSelect={() => onEdit({ name: pack.name, appendIds: targets })}
+                      >
+                        {pack.name}
+                      </Menu.Item>
+                    ))}
+                    <Menu.Item className="menu-item" onSelect={() => onEdit({ ids: targets })}>
+                      {t('mods.newPack')}
+                    </Menu.Item>
+                  </DropdownContent>
+                </Menu.Portal>
+              </Menu.Root>
+              <Btn
+                size="sm"
+                variant="danger-outline"
+                disabled={batchLocked || !toDelete.length}
+                onClick={() => askRemoval(toDelete, false)}
+              >
+                {t('mods.deleteLocal')} · {toDelete.length}
+              </Btn>
+              {active.canUnsubscribe && (
+                <Btn
+                  size="sm"
+                  variant="danger-outline"
+                  disabled={batchLocked || !toUnsubscribe.length}
+                  onClick={() => askRemoval(toUnsubscribe, true)}
+                >
+                  {t('mods.unsubscribe')} · {toUnsubscribe.length}
+                </Btn>
+              )}
+            </div>
+          )}
           {!workshopDetail && active.warnings.length > 0 && (
             <details className="mods-notice">
               <summary>{t('mods.scanWarnings', { count: active.warnings.length })}</summary>
@@ -854,6 +1042,8 @@ function CurrentMods({
             <div className="mods-catalog" ref={page}>
               {tab === 'collections' ? (
                 <Collections
+                  actions={collectionActions}
+                  exportPack={exportPack}
                   key={game}
                   game={game}
                   locked={locked}
@@ -921,6 +1111,15 @@ function CurrentMods({
                           disabled={locked}
                           onClick={() => onEdit({ name: pack.name })}
                         />
+                        <IconButton
+                          icon="file-export"
+                          label={t('workspace.export') + ' · ' + pack.name}
+                          disabled={locked}
+                          onClick={() => {
+                            setExportPack(pack.name)
+                            onTab('collections')
+                          }}
+                        />
                         {pack.matches ? (
                           <span className="mods-pack-current">
                             <Icon name="check" size={15} />
@@ -981,7 +1180,7 @@ function CurrentMods({
               {t('common.cancel')}
             </Btn>
             <Btn
-              disabled={busy || launching}
+              disabled={busy || launching || (!!removal?.targets && running)}
               variant={keepLocal ? 'primary' : 'danger'}
               onClick={confirmRemoval}
             >
@@ -1001,7 +1200,16 @@ function CurrentMods({
         {removal && (
           <div className="mods-removal">
             {applyError != null && <p role="alert">{errorMessage(applyError)}</p>}
-            <strong>{removal.name}</strong>
+            <strong role="status">{progress ?? removal.name}</strong>
+            {removal.targets && (
+              <ul className="mods-batch-targets">
+                {removal.targets.map((id) => (
+                  <li key={id}>
+                    {installed.get(id)?.name} · {id}
+                  </li>
+                ))}
+              </ul>
+            )}
             {removal.steam ? (
               <>
                 <p>{t('mods.unsubscribePrompt')}</p>

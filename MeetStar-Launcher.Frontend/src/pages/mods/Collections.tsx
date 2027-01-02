@@ -1,10 +1,14 @@
+import { createPortal } from 'react-dom'
+import IconButton from '../../components/ui/IconButton'
+import Icon from '../../components/ui/Icon'
+import { useLayoutMotion } from '../../motion'
 import { ConfirmAction, Contents } from './CollectionDialogs'
 import ModalDialog from '../../components/ui/ModalDialog'
 import CollectionAuthor from './CollectionAuthor'
 import CollectionVersions, { type Versions, type Release } from './CollectionVersions'
 import type { LocalSettings } from './CollectionSettings'
 import CollectionRequirements, { type Requirements, validVersion } from './CollectionRequirements'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useEffectEvent } from 'react'
 import { invokeCommand } from '../../api/ipc'
 import { useLocale } from '../../i18n/react'
 import Btn from '../../components/ui/Btn'
@@ -40,6 +44,8 @@ type Bundle = {
   packs: { id: string; name: string; mods: string[]; locks: Record<string, string> | null }[]
 }
 type Props = {
+  actions?: HTMLDivElement | null
+  exportPack?: string
   game: string
   locked: boolean
   perform: (fn: () => Promise<void>) => Promise<void>
@@ -50,6 +56,8 @@ type Props = {
 }
 
 export default function Collections({
+  actions,
+  exportPack,
   game,
   locked,
   perform,
@@ -77,6 +85,12 @@ export default function Collections({
   const [stopping, setStopping] = useState(false)
   const [task, setTask] = useState('')
   const [detail, setDetail] = useState('')
+  const layout = useLayoutMotion(
+    !!catalog && !detail && author === undefined,
+    ':scope > [data-layout-key]',
+    Infinity,
+    true,
+  )
   const [cover, setCover] = useState<string>()
   const [requirements, setRequirements] = useState<Requirements>({
     gameVersion: '',
@@ -105,11 +119,19 @@ export default function Collections({
     author: '',
     description: '',
   })
+  const missingPack = useEffectEvent(() => notify(t('mods.packGone')))
   useEffect(() => {
     let alive = true
     invokeCommand<Catalog>('collections', { game, request: { action: 'list' } }).then(
       (result) => {
-        if (alive) setCatalog(result)
+        if (!alive) return
+        setCatalog(result)
+        const row = result.rows.find((row) => row.name === exportPack)
+        if (row) {
+          setIds([row.id])
+          setForm((prev) => ({ ...prev, name: row.name }))
+          setExporting(true)
+        } else if (exportPack) missingPack()
       },
       () => {
         if (alive) setFailed(true)
@@ -118,7 +140,7 @@ export default function Collections({
     return () => {
       alive = false
     }
-  }, [game, retry])
+  }, [game, retry, exportPack])
   const pending = preview?.offline?.token
   useEffect(
     () => () => {
@@ -311,6 +333,26 @@ export default function Collections({
           </Btn>
         </div>
       )}
+    </>
+  )
+  const toolbar = (
+    <>
+      <IconButton
+        label={t('author.title')}
+        icon="folder"
+        disabled={locked}
+        onClick={() => setAuthor('')}
+      />
+      <IconButton
+        label={t('workspace.create')}
+        icon="plus"
+        disabled={locked}
+        onClick={() => setAuthor('@new')}
+      />
+      <Btn variant="primary" disabled={locked} onClick={() => run('preview')}>
+        <Icon name="download" />
+        {t('collections.install')}
+      </Btn>
     </>
   )
   return (
@@ -509,25 +551,13 @@ export default function Collections({
                 {t('collections.back')}
               </Btn>
             </header>
+          ) : actions ? (
+            createPortal(toolbar, actions)
           ) : (
-            <footer>
-              <Btn disabled={locked} onClick={() => setAuthor('')}>
-                {t('author.title')}
-              </Btn>
-              <Btn
-                ref={exportTrigger}
-                disabled={locked || !catalog.rows.length}
-                onClick={() => setExporting(true)}
-              >
-                {t('collections.export')}
-              </Btn>
-              <Btn variant="primary" disabled={locked} onClick={() => run('preview')}>
-                {t('collections.install')}
-              </Btn>
-            </footer>
+            <footer>{toolbar}</footer>
           )}
           {!groups.size && <div className="mods-pack-empty">{t('collections.empty')}</div>}
-          <div className={detail ? 'collections-detail' : 'mods-cards'}>
+          <div ref={layout} className={detail ? 'collections-detail' : 'mods-cards'}>
             {Array.from(groups, ([id, rows]) => {
               if (detail && detail !== id) return null
               const info = rows[0].origin!.info
@@ -535,7 +565,8 @@ export default function Collections({
               const preset = rows.find((r) => r.origin?.preset === info.defaultPackId) ?? rows[0]
               if (!detail)
                 return (
-                  <article className="mods-pack-card" key={id}>
+                  <article className="mods-pack-card" key={id} data-layout-key={id}>
+                    {!art && <Icon name="package" size={32} />}
                     {art && (
                       <img
                         className="collection-cover"
@@ -555,6 +586,31 @@ export default function Collections({
                       </small>
                     </div>
                     <div className="mods-card-actions">
+                      <IconButton
+                        icon="file-export"
+                        label={t('collections.export') + ' · ' + info.name}
+                        disabled={locked}
+                        onClick={(e) => {
+                          exportTrigger.current = e.currentTarget
+                          setForm({
+                            id: info.id,
+                            name: info.name,
+                            version: info.version,
+                            author: info.author,
+                            description: info.description,
+                          })
+                          setCover(art || undefined)
+                          setRequirements({
+                            gameVersion: info.gameVersion ?? '',
+                            requiredDlc: info.requiredDlc ?? [],
+                          })
+                          setIds([
+                            preset.id,
+                            ...rows.filter((row) => row !== preset).map((row) => row.id),
+                          ])
+                          setExporting(true)
+                        }}
+                      />
                       <Btn disabled={locked} onClick={() => setDetail(id)}>
                         {t('collections.details')}
                       </Btn>

@@ -105,6 +105,7 @@ export interface EditorTarget {
   ids?: string[]
   preview?: PackPreview
   sources?: boolean
+  appendIds?: string[]
   appendId?: string
 }
 
@@ -216,6 +217,7 @@ export default function ModsView({
       : result.packs[0]
     edit(selected)
     if (target?.name && !selected) setStatus(t('mods.packGone'))
+    if (selected && target?.appendIds) for (const id of target.appendIds) addReference(id)
     if (selected && target?.appendId) addReference(target.appendId)
     if (target?.ids) {
       setDraft({ name: '', modIds: target.ids })

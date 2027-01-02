@@ -31,7 +31,11 @@ import { invokeCommand } from '../../api/ipc'
 vi.mock('../../api/ipc', () => ({ invokeCommand: vi.fn() }))
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
 vi.mock('../../components/ui/toast', () => ({ notify: vi.fn() }))
-vi.mock('../../motion', () => ({ playButtonRipple: vi.fn(), useLoadingBar: vi.fn() }))
+vi.mock('../../motion', () => ({
+  useLayoutMotion: () => ({ current: null }),
+  playButtonRipple: vi.fn(),
+  useLoadingBar: vi.fn(),
+}))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
 it.each([true, false])('先预览并确认安装，玩家选择预设后才应用，附带快照 %s', async (offline) => {

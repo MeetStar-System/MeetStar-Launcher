@@ -300,6 +300,9 @@
   padding-bottom: var(--sp-4);
 }
 .mods-tabs {
+  padding: var(--sp-1);
+  box-sizing: border-box;
+  min-width: 0;
   display: flex;
   max-width: 100%;
 }
@@ -367,6 +370,9 @@ body:has([data-detail-origin]) .mods-detail {
   animation-timing-function: var(--ease-swift);
 }
 .mods-utilities {
+  width: 100%;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   margin-inline-start: auto;
   min-width: 0;
 }
@@ -501,9 +507,9 @@ button.mods-item-heading:hover .mods-icon {
 .mods-cards {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 272px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
-  padding: var(--sp-2) var(--sp-2) var(--sp-5);
+  padding: var(--sp-2) 0 var(--sp-5);
 }
 .mods-cards:has(> .mods-pack-empty) {
   display: grid;
@@ -534,7 +540,8 @@ button.mods-item-heading:hover .mods-icon {
   box-shadow: var(--shadow-card);
   padding: var(--sp-2);
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--sp-3);
   container-type: inline-size;
 }
@@ -594,13 +601,13 @@ button.mods-item-heading:hover .mods-icon {
   margin-top: var(--sp-4);
 }
 .mods-cover {
-  aspect-ratio: 2.35;
+  height: 52px;
   align-items: center;
   justify-content: center;
   color: var(--accent-text);
   padding: 0;
   display: flex;
-  width: 100%;
+  width: 76px;
   gap: 2px;
   overflow: hidden;
   border-radius: var(--r-control);
@@ -1027,4 +1034,34 @@ button.mods-item-heading:hover .mods-icon {
       scale: 0.98;
     }
   }
+}
+
+.mods-pack-card > .mods-card-actions {
+  flex-wrap: wrap;
+  padding: 0;
+}
+.mods-pack-card:has(.mods-cover) > .mods-card-actions {
+  flex: 1 1 240px;
+}
+.mods-pack-card .mods-card-info {
+  flex: 1 1 130px;
+  overflow-wrap: anywhere;
+}
+.mods-batch {
+  margin-bottom: var(--sp-2);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  background: var(--pane-fill);
+  border-radius: var(--r-control);
+}
+.mods-batch-targets {
+  max-height: 30vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.mods-current .mods-item:has(.ui-checkbox:has(:checked)) {
+  background: var(--accent-soft);
 }
