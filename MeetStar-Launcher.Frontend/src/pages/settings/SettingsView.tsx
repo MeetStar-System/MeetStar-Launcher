@@ -89,7 +89,6 @@ interface SettingsViewProps {
   logRetentionDays: number
   onRetentionChange: (days: number) => void
   /** 日志落盘阈值：'debug' / 'info' / 'warn' / 'error' */
-  logLevel: string
   /** 首次拉取未结束：数量与配置路径显示骨架 */
   onUpdateTheme: (value: 'light' | 'dark', origin: HTMLButtonElement) => void
   onUpdateMaterial: (value: 'acrylic' | 'frosted' | 'solid', origin: HTMLElement) => void
@@ -101,11 +100,8 @@ interface SettingsViewProps {
   onUpdateHomeTagline: (value: string) => void
   onResetHomeCopy: () => void
   onUpdateScanOnStart: (value: boolean) => void
-  onUpdateLogLevel: (value: string) => void
   developerMode: boolean
   onUpdateDeveloperMode: (value: boolean) => void
-  onCopyBuildInfo: () => Promise<boolean>
-  onReplayEntrance: () => void
   onOpenFolder: () => void
   onScan: () => void
   onBackgroundFile: (file: File) => void
@@ -450,6 +446,40 @@ function ComponentPreviews() {
   )
 }
 
+/** 调试页沿用设置中的构建信息、日志等级和组件预览。 */
+export function DebugTools(props: {
+  logLevel: string
+  onUpdateLogLevel: (value: string) => void
+  onCopyBuildInfo: () => Promise<boolean>
+  onReplayEntrance: () => void
+}) {
+  const { t } = useLocale()
+  const logLevelOptions = [
+    { value: 'error', label: t('settings.logLevel.error') },
+    { value: 'warn', label: t('settings.logLevel.warn') },
+    { value: 'info', label: t('settings.logLevel.info') },
+    { value: 'debug', label: t('settings.logLevel.debug') },
+  ]
+
+  return (
+    <div className="set-group">
+      <div className="set-row">
+        <h3>{t('settings.logLevel.title')}</h3>
+        <Segmented
+          label={t('settings.logLevel.title')}
+          value={props.logLevel}
+          options={logLevelOptions}
+          onChange={props.onUpdateLogLevel}
+        />
+      </div>
+      <div className="set-row">
+        <CopyBuildButton copy={props.onCopyBuildInfo} />
+        <Btn onClick={props.onReplayEntrance}>{t('release.developer.replay')}</Btn>
+      </div>
+      <ComponentPreviews />
+    </div>
+  )
+}
 export default function SettingsView(props: SettingsViewProps) {
   const { t, locale } = useLocale()
   const [speed, updateSpeed] = useState(savedMotionSpeed)
@@ -470,13 +500,6 @@ export default function SettingsView(props: SettingsViewProps) {
     { value: 'light', label: t('settings.theme.light') },
     { value: 'dark', label: t('settings.theme.dark') },
   ] as const
-
-  const logLevelOptions = [
-    { value: 'error', label: t('settings.logLevel.error') },
-    { value: 'warn', label: t('settings.logLevel.warn') },
-    { value: 'info', label: t('settings.logLevel.info') },
-    { value: 'debug', label: t('settings.logLevel.debug') },
-  ]
 
   const materialOptions = [
     { value: 'acrylic', label: t('settings.material.acrylic') },
@@ -990,19 +1013,6 @@ export default function SettingsView(props: SettingsViewProps) {
                     />
                   </div>
                 </div>
-                <LinkedSettings open={props.developerMode}>
-                  <div className="set-row">
-                    <div className="set-copy">
-                      <h3>{t('settings.logLevel.title')}</h3>
-                    </div>
-                    <Segmented
-                      label={t('settings.logLevel.title')}
-                      value={props.logLevel}
-                      options={logLevelOptions}
-                      onChange={props.onUpdateLogLevel}
-                    />
-                  </div>
-                </LinkedSettings>
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('settings.config.title')}</h3>
@@ -1031,16 +1041,6 @@ export default function SettingsView(props: SettingsViewProps) {
                     />
                   </div>
                 </div>
-                <LinkedSettings open={props.developerMode}>
-                  <div className="set-row">
-                    <div className="set-control set-actions">
-                      <CopyBuildButton copy={props.onCopyBuildInfo} />
-                      <Btn onClick={() => selectSection('logs')}>{t('logView.title')}</Btn>
-                      <Btn onClick={props.onReplayEntrance}>{t('release.developer.replay')}</Btn>
-                    </div>
-                  </div>
-                  <ComponentPreviews />
-                </LinkedSettings>
               </div>
             )}
             {section === 'games' && (
@@ -1086,9 +1086,8 @@ export default function SettingsView(props: SettingsViewProps) {
 
             {section === 'logs' && (
               <LogManagement
-                key={String(props.developerMode)}
                 desktop={props.desktop}
-                developerMode={props.developerMode}
+                developerMode={false}
                 days={props.logRetentionDays}
                 onDays={props.onRetentionChange}
               />

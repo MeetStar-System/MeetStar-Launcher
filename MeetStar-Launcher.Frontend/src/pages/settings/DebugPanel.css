@@ -1,0 +1,83 @@
+.debug-launch.btn {
+  border-radius: 50%;
+  corner-shape: round;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  flex: none;
+  align-self: center;
+}
+.body > .debug-launch {
+  position: fixed;
+  right: var(--sp-5);
+  bottom: var(--sp-5);
+  z-index: 8;
+  box-shadow: var(--shadow-pop);
+}
+.debug-layer {
+  --debug-w: min(580px, 100vw);
+  --debug-h: min(540px, 100vh - 48px);
+  position: fixed;
+  z-index: 9;
+  width: var(--debug-w);
+  height: var(--debug-h);
+  left: max(0px, 100vw - var(--debug-w) - var(--sp-5));
+  top: max(44px, 100vh - var(--debug-h) - var(--sp-5));
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--pane-solid);
+  box-shadow: var(--shadow-pop);
+}
+.debug-layer[data-full='true'] {
+  top: 44px;
+  left: 0;
+  width: 100vw;
+  height: calc(100vh - 44px);
+  border-radius: 0;
+}
+.debug-layer[data-snap='true'] {
+  outline: 2px solid var(--accent);
+}
+.debug-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  height: 100%;
+  padding: var(--sp-4);
+  outline: none;
+}
+.debug-head,
+.debug-head strong {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.debug-head strong {
+  flex: 1;
+  cursor: grab;
+  touch-action: none;
+  min-height: 36px;
+}
+.debug-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+}
+.debug-content .set-row {
+  flex-wrap: wrap;
+}
+.debug-content .game-preferences {
+  height: auto;
+  padding: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion-off]) .debug-layer:not(:has(strong:active)) {
+    transition:
+      width var(--dur-layout) var(--ease),
+      height var(--dur-layout) var(--ease),
+      left var(--dur-layout) var(--ease),
+      top var(--dur-layout) var(--ease);
+  }
+}

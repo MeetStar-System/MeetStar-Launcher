@@ -5,6 +5,14 @@
  * 注释不进语言包（注释是写给维护者的，不面向用户）。
  */
 export default {
+  workspace: {
+    tools: '调试工具',
+    dock: '停靠到侧栏',
+    undock: '取消停靠',
+    maximize: '最大化',
+    restore: '还原',
+    game: '游戏调试',
+  },
   common: {
     cancel: '取消',
     confirm: '确定',

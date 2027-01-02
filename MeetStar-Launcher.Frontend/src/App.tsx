@@ -50,6 +50,7 @@ import {
 import TitleBar from './components/TitleBar'
 import { useStartupExperience } from './app/useStartupExperience'
 import { requiresStartupNotice } from './releaseChannel'
+import DebugPanel from './pages/settings/DebugPanel'
 import Sidebar from './components/Sidebar'
 import type { SidebarHandle } from './components/Sidebar'
 import LibraryView from './pages/library/LibraryView'
@@ -1887,7 +1888,6 @@ function LauncherApp({
                 }}
                 logRetentionDays={logRetentionDays}
                 onRetentionChange={(days) => persistAppearance({ logRetentionDays: days })}
-                logLevel={logLevel}
                 onUpdateTheme={setThemeFromControl}
                 onUpdateMaterial={setMaterialFromControl}
                 onPreviewAccent={setAccentState}
@@ -1898,11 +1898,8 @@ function LauncherApp({
                 onUpdateHomeTagline={(value) => setHomeCopy({ tagline: value })}
                 onResetHomeCopy={resetHomeCopy}
                 onUpdateScanOnStart={setScanOnStart}
-                onUpdateLogLevel={setLogLevel}
                 developerMode={developerMode}
                 onUpdateDeveloperMode={setDeveloperMode}
-                onCopyBuildInfo={copyBuildInfo}
-                onReplayEntrance={() => requestView('library')}
                 onOpenFolder={() => void openConfigFolder()}
                 onScan={() => void scanGames()}
                 onBackgroundFile={(file) => void onBackgroundFile(file)}
@@ -2200,6 +2197,16 @@ function LauncherApp({
             )}
           </div>
         </main>
+        {developerMode && startupReady && !startupBlocking && !startupNoticeOpen && (
+          <DebugPanel
+            games={apps.map((app) => app.name)}
+            running={running}
+            level={logLevel}
+            setLevel={setLogLevel}
+            copy={copyBuildInfo}
+            replay={() => requestView('library')}
+          />
+        )}
 
         {/* 侧栏展开时压在主区上的遮罩层：点它收起侧栏。
             显隐与能否接收点击由 main.css 的 :has() 规则决定，这里不判断展开状态 */}

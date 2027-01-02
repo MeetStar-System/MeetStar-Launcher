@@ -4,6 +4,14 @@
  * as a raw key only when the *English* side is missing.
  */
 export default {
+  workspace: {
+    tools: 'Debug tools',
+    dock: 'Dock in sidebar',
+    undock: 'Undock',
+    maximize: 'Maximize',
+    restore: 'Restore',
+    game: 'Game debugging',
+  },
   common: {
     cancel: 'Cancel',
     confirm: 'Confirm',

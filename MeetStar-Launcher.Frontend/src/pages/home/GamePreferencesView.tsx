@@ -27,6 +27,7 @@ interface Props {
   name: string
   ref?: React.Ref<PreferencesHandle>
   onBack: () => void
+  debugOnly?: boolean
   developerMode?: boolean
   shared?: boolean
   running?: boolean
@@ -38,6 +39,7 @@ export default function GamePreferencesView({
   ref,
   onBack,
   running,
+  debugOnly,
   developerMode,
   shared = true,
 }: Props) {
@@ -104,28 +106,35 @@ export default function GamePreferencesView({
   }
 
   return (
-    <section className="game-preferences" aria-labelledby="preferences-title">
-      <header className="preferences-heading">
-        <Btn
-          variant="ghost"
-          aria-label={t('gamePreferences.back')}
-          title={t('gamePreferences.back')}
-          disabled={saving || changingPaths}
-          onClick={() => {
-            if (!pending.current) onBack()
-          }}
-        >
-          <Icon name="chevron-right" size={17} className="preferences-back-icon" />
-        </Btn>
-        <Icon name="settings" size={22} />
-        <h1 className="page-title" id="preferences-title">
-          {t('home.preferences')}
-        </h1>
-        <span className="preferences-game">{name}</span>
-      </header>
+    <section
+      className="game-preferences"
+      aria-labelledby={debugOnly ? undefined : 'preferences-title'}
+    >
+      {!debugOnly && (
+        <header className="preferences-heading">
+          <Btn
+            variant="ghost"
+            aria-label={t('gamePreferences.back')}
+            title={t('gamePreferences.back')}
+            disabled={saving || changingPaths}
+            onClick={() => {
+              if (!pending.current) onBack()
+            }}
+          >
+            <Icon name="chevron-right" size={17} className="preferences-back-icon" />
+          </Btn>
+          <Icon name="settings" size={22} />
+          <h1 className="page-title" id="preferences-title">
+            {t('home.preferences')}
+          </h1>
+          <span className="preferences-game">{name}</span>
+        </header>
+      )}
       <div className="preferences-panel" inert={changingPaths} aria-busy={reading}>
         <div className="preference-actions">
-          <p>{t(shared ? 'gamePreferences.shared' : 'gamePreferences.independent')}</p>
+          {!debugOnly && (
+            <p>{t(shared ? 'gamePreferences.shared' : 'gamePreferences.independent')}</p>
+          )}
           {saving && <span role="status">{t('gamePreferences.saving')}</span>}
           <Btn variant="ghost" disabled={saving} aria-disabled={reading} onClick={refresh}>
             {t('gamePreferences.reload')}
@@ -135,97 +144,107 @@ export default function GamePreferencesView({
         {data === null && <p>{t('home.missing')}</p>}
         {data && (
           <>
-            <div className="preference-row" inert={reading}>
-              <span>{t('gamePreferences.debugMode')}</span>
-              {data.debugSupported ? (
-                <div className="preference-controls">
-                  <div className="preference-value">
-                    <Select
-                      label={t('gamePreferences.debugMode')}
-                      value={data.overrides.debugMode ?? 'follow'}
-                      disabled={saving || running || !shared}
-                      options={[
-                        {
-                          value: 'follow',
-                          label: t(
-                            developerMode
-                              ? 'gamePreferences.followOn'
-                              : 'gamePreferences.followOff',
-                          ),
-                        },
-                        { value: 'on', label: t('gamePreferences.alwaysOn') },
-                        { value: 'off', label: t('gamePreferences.alwaysOff') },
-                      ]}
-                      onChange={(value) => void save('debugMode', value)}
-                    />
-                  </div>
-                </div>
-              ) : (
-                <p>{t('gamePreferences.debugUnavailable')}</p>
-              )}
-            </div>
-            {['renderer', 'display_index']
-              .filter((key) => !data.fields.some((f) => f.key === key))
-              .map((key) => (
-                <div className="preference-row" key={key}>
-                  <span>{t('home.' + key)}</span>
-                  <p>{t('gamePreferences.unsupported')}</p>
-                </div>
-              ))}
-            {data.fields.map((field) => {
-              const { key, options, value } = field
-              const label = t('home.' + key)
-              const disabled = saving || running || !shared || data.overrides[key] !== undefined
-              return (
-                <div className="preference-row" key={key} inert={reading}>
-                  <span>{label}</span>
+            {debugOnly ? (
+              <div className="preference-row" inert={reading}>
+                <span>{t('gamePreferences.debugMode')}</span>
+                {data.debugSupported ? (
                   <div className="preference-controls">
                     <div className="preference-value">
-                      {options.length ? (
-                        <Select
-                          label={label}
-                          value={value}
-                          disabled={disabled || options.length === 1}
-                          options={options.map(([id, text]) => ({
-                            value: id,
-                            label:
-                              key === 'display_mode' || key === 'vsync' ? t('home.' + id) : text,
-                          }))}
-                          onChange={(next) => void save(key, next)}
-                        />
-                      ) : (
-                        <Input
-                          key={data.revision}
-                          aria-label={label}
-                          disabled={disabled}
-                          maxLength={12}
-                          defaultValue={value}
-                          onBlur={(event) => void save(key, event.currentTarget.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' && !event.nativeEvent.isComposing)
-                              event.currentTarget.blur()
-                          }}
-                        />
-                      )}
+                      <Select
+                        label={t('gamePreferences.debugMode')}
+                        value={data.overrides.debugMode ?? 'follow'}
+                        disabled={saving || running || !shared}
+                        options={[
+                          {
+                            value: 'follow',
+                            label: t(
+                              developerMode
+                                ? 'gamePreferences.followOn'
+                                : 'gamePreferences.followOff',
+                            ),
+                          },
+                          { value: 'on', label: t('gamePreferences.alwaysOn') },
+                          { value: 'off', label: t('gamePreferences.alwaysOff') },
+                        ]}
+                        onChange={(value) => void save('debugMode', value)}
+                      />
                     </div>
                   </div>
-                </div>
-              )
-            })}
-            {Object.keys(data.overrides).some((key) => key !== 'debugMode') && (
-              <p role="alert">{t('error.gameSettingsArgument')}</p>
-            )}
+                ) : (
+                  <p>{t('gamePreferences.debugUnavailable')}</p>
+                )}
+              </div>
+            ) : (
+              <>
+                {' '}
+                {['renderer', 'display_index']
+                  .filter((key) => !data.fields.some((f) => f.key === key))
+                  .map((key) => (
+                    <div className="preference-row" key={key}>
+                      <span>{t('home.' + key)}</span>
+                      <p>{t('gamePreferences.unsupported')}</p>
+                    </div>
+                  ))}
+                {data.fields.map((field) => {
+                  const { key, options, value } = field
+                  const label = t('home.' + key)
+                  const disabled = saving || running || !shared || data.overrides[key] !== undefined
+                  return (
+                    <div className="preference-row" key={key} inert={reading}>
+                      <span>{label}</span>
+                      <div className="preference-controls">
+                        <div className="preference-value">
+                          {options.length ? (
+                            <Select
+                              label={label}
+                              value={value}
+                              disabled={disabled || options.length === 1}
+                              options={options.map(([id, text]) => ({
+                                value: id,
+                                label:
+                                  key === 'display_mode' || key === 'vsync'
+                                    ? t('home.' + id)
+                                    : text,
+                              }))}
+                              onChange={(next) => void save(key, next)}
+                            />
+                          ) : (
+                            <Input
+                              key={data.revision}
+                              aria-label={label}
+                              disabled={disabled}
+                              maxLength={12}
+                              defaultValue={value}
+                              onBlur={(event) => void save(key, event.currentTarget.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+                                  event.currentTarget.blur()
+                              }}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+                {Object.keys(data.overrides).some((key) => key !== 'debugMode') && (
+                  <p role="alert">{t('error.gameSettingsArgument')}</p>
+                )}
+              </>
+            )}{' '}
           </>
         )}
         {running && <p>{t('home.busy')}</p>}
         {error && <p role="alert">{t(error)}</p>}
       </div>
-      <ModDirectories
-        game={name}
-        canMigrate={shared && !running}
-        saving={saving}
-        onBusy={setChangingPaths}
-      />
+      {!debugOnly && (
+        <ModDirectories
+          game={name}
+          canMigrate={shared && !running}
+          saving={saving}
+          onBusy={setChangingPaths}
+        />
+      )}
     </section>
   )
 }

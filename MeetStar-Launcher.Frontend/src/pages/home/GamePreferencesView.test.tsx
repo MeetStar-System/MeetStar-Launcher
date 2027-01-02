@@ -167,7 +167,7 @@ it('重新读取时保留表单和布局，阻止重复请求，失败后允许�
     expect(request).toHaveBeenCalledTimes(2)
     expect(host.querySelector('input')).toBe(input)
     expect(input.closest('[inert]')).not.toBeNull()
-    expect(host.querySelectorAll('.preference-row')).toHaveLength(4)
+    expect(host.querySelectorAll('.preference-row')).toHaveLength(3)
     await act(async () => finish(snapshot))
     expect(host.querySelector('input')).toBe(input)
     expect(input.closest('[inert]')).toBeNull()
@@ -195,7 +195,7 @@ it('调试模式显示当前跟随状态，单独覆盖不触发显示参数冲�
     act(async () =>
       root.render(
         <LocaleProvider>
-          <GamePreferencesView key={name} name={name} developerMode onBack={vi.fn()} />
+          <GamePreferencesView key={name} name={name} debugOnly developerMode onBack={vi.fn()} />
         </LocaleProvider>,
       ),
     )
