@@ -201,6 +201,9 @@ pub(crate) fn set_memory_target<R: tauri::Runtime>(view: &tauri::WebviewWindow<R
     if LOW.swap(low, Ordering::Relaxed) == low {
         return;
     }
+    if low {
+        super::artwork::trim_background();
+    }
     if let Err(e) = view.with_webview(move |webview| {
         // COM 控制器只能在 WebView 的 UI 线程上访问。
         let result = unsafe {

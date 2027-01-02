@@ -8,6 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [启动前检查与内存优化](launch-health-plan.md) | 启动检查范围、模组分析与横幅缓存预算 |
 | [任务中心与模组文件监测实施方案](task-events-plan.md) | 下载进度、安装结果和模组目录变化 |
 | [运行状态与通知实施方案](runtime-status-plan.md) | Steam 监测、游戏进程事件与通知去重 |
 | [平台协议读取与外链](platform-agreement-plan.md) | 账户协议加载失败后的阅读入口与验证 |

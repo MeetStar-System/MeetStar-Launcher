@@ -2,11 +2,11 @@
 //! 游戏小图标只读取 Steam 缓存，缺图时由前端沿用原封面。
 //! 优先读取游戏主题声明的素材，解析后的路径必须位于游戏安装目录内。
 
-use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::domain::steam;
 
@@ -18,13 +18,82 @@ const HERO_FILE_NAME: &str = "library_hero.jpg";
 const HERO_CHINESE_FILE_NAME: &str = "library_hero_schinese.jpg";
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
-/// 一张 hero 图会被反复取用（切游戏、切语言），按 AppId + 语言缓存。
-/// `hit|` 前缀的键命中常驻；未命中记录 `miss-at|` 时间戳，60 秒后过期重新扫库——
-/// Steam 运行中会按需补下素材，长期记住未命中会让「过一会儿就有了」变成永久缺图。
-static CACHE: OnceLock<Mutex<HashMap<String, Option<Vec<u8>>>>> = OnceLock::new();
+const CACHE_BYTES: usize = 32 * 1024 * 1024;
+const CACHE_ENTRIES: usize = 32;
+const MISS_TTL: Duration = Duration::from_secs(60);
+static CACHE: LazyLock<Mutex<ArtworkCache>> = LazyLock::new(Default::default);
 
-fn cache() -> &'static Mutex<HashMap<String, Option<Vec<u8>>>> {
-    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+struct Entry {
+    key: (u32, bool),
+    image: Option<Vec<u8>>,
+    loaded: Instant,
+}
+
+#[derive(Default)]
+struct ArtworkCache {
+    entries: VecDeque<Entry>,
+}
+
+impl ArtworkCache {
+    // 外层 None 表示需要重新读盘，内层 None 表示 Steam 仍在补图等待期。
+    fn lookup(&mut self, key: (u32, bool), now: Instant) -> Option<Option<Vec<u8>>> {
+        let index = self.entries.iter().position(|entry| entry.key == key)?;
+        let entry = self.entries.remove(index)?;
+        if entry.image.is_none() && now.saturating_duration_since(entry.loaded) >= MISS_TTL {
+            return None;
+        }
+        self.entries.push_back(entry);
+        self.entries.back().map(|entry| entry.image.clone())
+    }
+
+    fn trim(&mut self, budget: usize, limit: usize) {
+        let mut bytes = self
+            .entries
+            .iter()
+            .filter_map(|entry| entry.image.as_ref())
+            .map(Vec::capacity)
+            .sum::<usize>();
+        while self.entries.len() > limit || bytes > budget {
+            let Some(old) = self.entries.pop_front() else {
+                break;
+            };
+            bytes -= old.image.map_or(0, |v| v.capacity());
+        }
+    }
+
+    fn store(&mut self, key: (u32, bool), image: Option<&[u8]>, now: Instant) {
+        // 并发补图成功时，较晚返回的缺图结果不能覆盖已有图片。
+        if image.is_none()
+            && self
+                .entries
+                .iter()
+                .any(|entry| entry.key == key && entry.image.is_some())
+        {
+            return;
+        }
+        self.entries.retain(|entry| {
+            entry.key != key
+                && (entry.image.is_some() || now.saturating_duration_since(entry.loaded) < MISS_TTL)
+        });
+        let bytes = image.map_or(0, <[u8]>::len);
+        if bytes > CACHE_BYTES {
+            return;
+        }
+        self.trim(CACHE_BYTES - bytes, CACHE_ENTRIES - 1);
+        self.entries.push_back(Entry {
+            key,
+            image: image.map(<[u8]>::to_vec),
+            loaded: now,
+        });
+    }
+}
+
+/// Windows 切到后台时保留最近使用的横幅，避免在窗口线程等待正在读取的图片。
+#[cfg(windows)]
+pub(crate) fn trim_background() {
+    if let Ok(mut cache) = CACHE.try_lock() {
+        cache.trim(MAX_ARTWORK_BYTES as usize, CACHE_ENTRIES);
+    }
 }
 
 /// 优先返回 Paradox 启动器背景，缺失时查找对应的 Steam 库横幅。
@@ -47,57 +116,20 @@ pub fn get_artwork(executable_path: &str, locale: Option<&str>) -> Option<Vec<u8
     let chinese = locale
         .map(|l| l.to_lowercase().starts_with("zh"))
         .unwrap_or(false);
-    let key = format!("{app_id}|{chinese}");
-
-    // 命中条目常驻；未命中条目带时间戳，超过 60 秒视为过期重新扫库
-    if let Some(cached) = cache()
+    let key = (app_id, chinese);
+    if let Some(image) = CACHE
         .lock()
-        .expect("hero 缓存锁被毒化")
-        .get(&format!("hit|{key}"))
+        .expect("横幅缓存锁被毒化")
+        .lookup(key, Instant::now())
     {
-        return cached.clone();
+        return image;
     }
-    if miss_cache_fresh(&key) {
-        return None;
-    }
-
     let image = find_hero_path(app_id, chinese).and_then(|path| try_load(&path));
-
-    let mut cache = cache().lock().expect("hero 缓存锁被毒化");
-    if cache.len() > 32 {
-        cache.clear();
-    }
-    // 命中缓存到进程退出；未命中只缓存到下一分钟，给 Steam 补图留窗口
-    cache.insert(format!("hit|{key}"), image.clone());
-    if image.is_none() {
-        cache.insert(format!("miss-at|{key}"), Some(miss_stamp_now()));
-    }
-    image
-}
-
-/// 未命中缓存是否仍在有效期内（60 秒内不重复扫库）。
-fn miss_cache_fresh(key: &str) -> bool {
-    let stamp = cache()
+    CACHE
         .lock()
-        .expect("hero 缓存锁被毒化")
-        .get(&format!("miss-at|{key}"))
-        .and_then(|bytes| bytes.as_deref()?.get(..8))
-        .map(|head| u64::from_be_bytes(head.try_into().expect("长度已切为 8 字节")));
-    match stamp {
-        Some(stamp) => now_secs().saturating_sub(stamp) < 60,
-        None => false,
-    }
-}
-
-fn miss_stamp_now() -> Vec<u8> {
-    now_secs().to_be_bytes().to_vec()
-}
-
-fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|since_epoch| since_epoch.as_secs())
-        .unwrap_or(0)
+        .expect("横幅缓存锁被毒化")
+        .store(key, image.as_deref(), Instant::now());
+    image
 }
 
 /// 从已安装游戏的 Steam 缓存读取小图标。找不到清单或图标时返回 None，界面回退到封面。
@@ -422,21 +454,41 @@ mod tests {
 
     #[test]
     fn expired_miss_cache_is_rescanned() {
-        // 未命中时间戳超过 60 秒后应重新扫库而不是直接返回 None
-        let key = "480|false";
-        let stale = now_secs() - 61;
-        cache()
-            .lock()
-            .unwrap()
-            .insert(format!("miss-at|{key}"), Some(stale.to_be_bytes().to_vec()));
-        assert!(!miss_cache_fresh(key));
-
-        let recent = now_secs();
-        cache().lock().unwrap().insert(
-            format!("miss-at|{key}"),
-            Some(recent.to_be_bytes().to_vec()),
+        let now = Instant::now();
+        let mut cache = ArtworkCache::default();
+        let key = (1, false);
+        cache.store(key, None, now);
+        assert_eq!(cache.lookup(key, now + Duration::from_secs(59)), Some(None));
+        assert_eq!(cache.lookup(key, now + MISS_TTL), None);
+        cache.store(key, Some(b"hero"), now);
+        cache.store(key, None, now);
+        assert_eq!(
+            cache.lookup(key, now + MISS_TTL),
+            Some(Some(b"hero".to_vec()))
         );
-        assert!(miss_cache_fresh(key));
+    }
+
+    #[test]
+    fn cache_evicts_cold_images_and_bounds_missing_keys() {
+        let now = Instant::now();
+        let mut cache = ArtworkCache::default();
+        let image = vec![0; MAX_ARTWORK_BYTES as usize];
+        for id in 0..4 {
+            cache.store((id, false), Some(&image), now);
+        }
+        assert!(cache.lookup((0, false), now).is_some());
+        cache.store((4, false), Some(&image), now);
+        assert_eq!(
+            cache.entries.iter().map(|e| e.key.0).collect::<Vec<_>>(),
+            [2, 3, 0, 4]
+        );
+        cache.trim(MAX_ARTWORK_BYTES as usize, CACHE_ENTRIES);
+        assert_eq!(cache.entries.len(), 1);
+        assert_eq!(cache.entries[0].key, (4, false));
+        for id in 5..100 {
+            cache.store((id, false), None, now);
+        }
+        assert_eq!(cache.entries.len(), CACHE_ENTRIES);
     }
 
     #[test]
