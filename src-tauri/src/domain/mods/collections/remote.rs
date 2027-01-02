@@ -195,6 +195,7 @@ fn receive(
     let mut input = input.take(release.size + 1);
     let mut sha = Sha256::new();
     let mut size = 0;
+    let mut last = None::<std::time::Instant>;
     let mut buf = vec![0; 128 * 1024];
     loop {
         let n = input.read(&mut buf).map_err(invalid)?;
@@ -203,6 +204,19 @@ fn receive(
         }
         size += n as u64;
         transfer.progress(size)?;
+        if size <= release.size
+            && (size == release.size
+                || last.is_none_or(|t| t.elapsed() >= Duration::from_millis(250)))
+        {
+            use crate::bus::event::{Event, COLLECTIONS_PROGRESS};
+            crate::bus::publish(Event::host(
+                COLLECTIONS_PROGRESS,
+                &serde_json::json!({
+                    "hash": transfer.0, "received": size
+                }),
+            ));
+            last = Some(std::time::Instant::now());
+        }
         sha.update(&buf[..n]);
         file.write_all(&buf[..n]).map_err(invalid)?;
     }

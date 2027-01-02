@@ -128,6 +128,15 @@ pub(super) fn reference(game_dir: &Path, path: &Path) -> Result<String, String> 
     })
 }
 
+/// 额外监听目录与扫描共用路径校验，忽略当前不可访问的来源。
+pub(super) fn watch_roots(game_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    Ok(load(game_dir)?
+        .roots
+        .into_iter()
+        .filter(|path| checked_root(path).is_ok())
+        .collect())
+}
+
 fn checked_root(path: &Path) -> Result<(), String> {
     if !path.is_absolute()
         || path.as_os_str().len() > 4096

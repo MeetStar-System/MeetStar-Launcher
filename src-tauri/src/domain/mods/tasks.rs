@@ -31,6 +31,14 @@ pub struct Task {
 fn error(e: impl std::fmt::Display) -> String {
     format!("MOD_IO: {e}")
 }
+fn changed(id: Option<&str>) {
+    use crate::bus::event::{Event, MODTASKS_CHANGED};
+    crate::bus::publish(Event::host(
+        MODTASKS_CHANGED,
+        &serde_json::json!({"taskId":id}),
+    ));
+}
+
 fn root() -> PathBuf {
     crate::domain::config::default_directory().join("mod-tasks")
 }
@@ -69,6 +77,8 @@ pub fn register(
     let task = stage(&mut tasks, game, source, item_id, local_name, download_url)?;
     if tasks.len() != before {
         write(&tasks)?;
+        drop(_guard);
+        changed(Some(&task.id));
     }
     Ok(task)
 }
@@ -127,7 +137,12 @@ fn stage(
 // 只修改内存副本。所有条目通过验证后才替换存储文件。
 pub(super) fn track_batch(game: &str, ids: &[&str]) -> Result<usize, String> {
     let _guard = STORE.lock().map_err(error)?;
-    stage_batch(read()?, game, ids, write)
+    let added = stage_batch(read()?, game, ids, write)?;
+    drop(_guard);
+    if added > 0 {
+        changed(None);
+    }
+    Ok(added)
 }
 
 fn stage_batch(
@@ -246,15 +261,28 @@ pub fn mark(id: &str, installed_id: Option<String>, failure: Option<String>) -> 
         .iter_mut()
         .find(|task| task.id == id)
         .ok_or("MOD_INVALID: 下载任务不存在")?;
+    if task.installed_id == installed_id && task.error == failure {
+        return Ok(());
+    }
     task.installed_id = installed_id;
     task.error = failure;
-    write(&tasks)
+    write(&tasks)?;
+    drop(_guard);
+    changed(Some(id));
+    Ok(())
 }
 
 /// 删除业务跟踪记录，已安装模组不受影响。
 pub fn forget(id: &str) -> Result<(), String> {
     let _guard = STORE.lock().map_err(error)?;
     let mut tasks = read()?;
+    let before = tasks.len();
     tasks.retain(|task| task.id != id);
-    write(&tasks)
+    if before == tasks.len() {
+        return Ok(());
+    }
+    write(&tasks)?;
+    drop(_guard);
+    changed(Some(id));
+    Ok(())
 }

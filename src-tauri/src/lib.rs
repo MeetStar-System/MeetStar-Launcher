@@ -61,6 +61,7 @@ pub fn run() {
             commands::media::paradox_agreement,
             commands::media::project_open,
             commands::mods::mods_adapters,
+            commands::mods::mods_watch,
             commands::mods::mods_state,
             commands::mods::mods_active,
             commands::mods::mods_apply,
@@ -154,6 +155,9 @@ pub fn run() {
             domain::window_effects::update_memory_target(window, event);
         })
         .on_page_load(|window, _payload| {
+            if window.label() == "main" {
+                domain::mods::watch::clear();
+            }
             // 首次加载时服务尚未就绪，首屏由前端主动读取；刷新时继续推送快照。
             if startup::is_ready(window.app_handle()) {
                 bus::bridge::push_initial_state(window);
@@ -168,6 +172,7 @@ pub fn run() {
             startup::start(handle);
         }
         if let tauri::RunEvent::Exit = event {
+            domain::mods::watch::clear();
             domain::runtime::stop();
             domain::sessions::checkpoint();
             crate::logging::flush();

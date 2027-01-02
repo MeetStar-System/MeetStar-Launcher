@@ -29,6 +29,7 @@ pub(crate) mod revisions;
 pub(crate) mod update;
 pub use preflight::check;
 pub(crate) mod tasks;
+pub(crate) mod watch;
 
 use std::collections::HashSet;
 use std::fs;

@@ -7,6 +7,29 @@ use crate::domain::dialogs;
 use crate::domain::mods::{self, ModState, Modpack};
 use std::path::Path;
 
+/// 仅接受游戏名。后台线程解析监测目录，未适配或已经移除的条目不再监听。
+#[tauri::command]
+pub async fn mods_watch(app: AppHandle, games: Vec<String>) -> Result<(), String> {
+    if games.is_empty() {
+        mods::watch::clear();
+        return Ok(());
+    }
+    let generation = mods::watch::begin();
+    tauri::async_runtime::spawn_blocking(move || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|e| format!("MOD_IO: {e}"))?;
+        let state: LibState<'_> = app.state();
+        let targets = with_library(&state, |lib| {
+            Ok(mods::watch::targets(lib, &games, &documents))
+        })?;
+        mods::watch::replace(generation, targets)
+    })
+    .await
+    .map_err(|e| format!("MOD_IO: {e}"))?
+}
+
 /// 注册外部平台任务或公开 ZIP 直链，传输由下载引擎负责。
 #[tauri::command]
 pub async fn mods_task_add(

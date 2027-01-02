@@ -78,7 +78,7 @@ fn is_underscored(path: &Path) -> bool {
         .is_some_and(|name| name.starts_with('_'))
 }
 
-fn workshop_dirs() -> Vec<PathBuf> {
+pub(super) fn workshop_dirs() -> Vec<PathBuf> {
     crate::domain::steam::libraries()
         .into_iter()
         .map(|library| {

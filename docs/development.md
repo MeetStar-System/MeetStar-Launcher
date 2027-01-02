@@ -46,6 +46,8 @@ Windows 主窗口隐藏或最小化时请求 WebView2 降低内存目标，恢�
 
 账户协议、数据形状、处理器与业务错误码位于宿主的 `src-tauri/src/domain/account/`。命令层的 `commands/account.rs` 负责方法名校验与 IPC 转发。真实端点、客户端参数和响应字段映射由宿主构建脚本读取。禁用 `accounts` 时返回 `ACCOUNT_UNAVAILABLE`。启用 `accounts` 的开发构建缺少全部配置时返回 `ACCOUNT_NOT_CONFIGURED`，账户入口按错误码区分未包含模块与缺少账户协议配置。启用 `accounts` 的发布构建需要完整配置。
 
+任务中心先订阅下载器和模组事件，再读取两类快照。进度按任务 ID 合并，250 毫秒内最多刷新一次，终态立即校准。Rust 根据页面关注的游戏解析目录，使用系统文件事件和缺失目录探测，监听失败时降级为元数据检查。前端不传目录，离开页面或重新加载时释放监听。
+
 下载器边界：异步分段下载内核在子模块仓 `MeetStar-Launcher.Downloader/`（顶层 `Cargo.toml` + `src/*.rs`）。主仓只保留 `commands/downloader.rs` 的 `downloader_invoke` 装配位与 `src-tauri/downloader-bridge/` 装配壳（path 依赖），受 `downloader` feature 门（默认开启）保护。子模块缺席时 `cargo build --no-default-features` 照常构建，`downloader_invoke` 返回 `DOWNLOADER_UNAVAILABLE`，界面按「下载器不可用」降级。下载器事件经装配壳的 `AppHandle::emit` 直发，载荷是 camelCase 业务对象，不经 `bus/` 的 `Event` 包装。
 
 平台边界：仅 Windows 与 macOS。`domain/config.rs`、`domain/steam.rs`、`commands/appearance.rs` 的其他目标直接 `compile_error!`。用户输入视为不可信，路径与参数在进入领域服务前校验绝对路径、存在性与上限。
@@ -250,13 +252,14 @@ MeetStar-Launcher/
 
 Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`。
 
+- `mods_watch(games)` 用游戏名称列表替换主窗口关注范围，空数组释放。只接受库内适配的游戏，失败沿用 `MOD_IO:` 或现有模组错误码。
 - `runtime_snapshot()` 首次调用启动监测并返回最新快照，首轮检测完成前 Steam 为 unknown。重复调用复用任务。前端恢复可见时重新读取，同一宿主内仅接受更新的 revision。
 - `steam_running()` 返回 Steam 进程是否存在，枚举失败返回错误。`game_sessions(name)` 返回该条目的会话数组，时间戳和时长使用毫秒，读取失败保留原文件并返回错误。
 - 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`running_apps`、`app_version`。`running_apps()` 返回当前会话运行中的游戏库条目名称数组，指向同一路径的多个条目一同禁用启动
 - 当前排序：`mods_reorder(game, known, order)` 接受当前引用及完整零基索引排列（2 至 2000 项）。宿主在库锁内复查引用，保留重复及缺失引用、DLC 和未知字段。排列无效或引用变化返回 MOD_INVALID，前端重读配置。都市天际线返回 MOD_UNSUPPORTED。
 - 单项开关：`mods_toggle(game, known, enableId?, disableIndex?)` 互斥传入要追加的本机模组 ID 或要移除的零基序号。宿主比对已读引用 known，配置变化返回 MOD_INVALID 并刷新。保留其他引用、DLC 与未知字段，不更新整合包。整包应用后重新按配置派生开关。
 - 账号订阅：`mods_subscriptions(game)` 只读查询 Windows 当前 Steam 登录账号的当前游戏工坊 ID，使用 accounts 的 Steamworks v016，在同一 Steam 锁中初始化、核对 AppID、查询并释放。不可用时返回 MOD_UNSUPPORTED 或 MOD_IO，保留本机扫描。首页使用当前 Steam 用户的订阅缓存，手动同步用接口结果；账号标识不发送到前端。订阅、下载安装、游戏启用分别表示。删除和退订会同步移除或替换对应的启用引用。
-- Steam 安装刷新：模组页可见时每 1.5 秒检查配置，约每 4.5 秒跳过 known 重新读取安装目录。整合包编辑器空闲可见时每 4.5 秒检查目录，窗口恢复焦点时立即复查。列表或扫描警告变化会使旧报告过期并重新执行已打开的预检，保留当前草稿和游戏启用状态。
+- Steam 安装刷新：宿主 `domain/mods/watch.rs` 监听当前游戏的默认和额外模组目录、工坊内容、订阅缓存、模组包和启用配置。按 300 毫秒窗口合并同一游戏的失效事件，注册后校准一次，每 3 秒检查监听根目录的增删。原生监听不可用时每 5 秒检查元数据。目录内容变化时跳过 known 重新读取安装内容，窗口恢复焦点时立即复查。列表或扫描警告变化会使旧报告过期并重新执行已打开的预检，保留当前草稿和游戏启用状态。
 - `mods_paths(game, action, progress?)` 由宿主解析游戏和路径。action 的 kind 为 list、add、open、remove、preview 或 migrate。add 打开原生选择器，取消不写入。open 使用已列出的路径，remove、preview、migrate 仅接收登记目录或默认值。preview 返回源、目标、模组名、字节数和确认摘要。migrate 重查摘要，按请求通过 Channel 发送已复制字节数。返回路径列表、当前安装位置、扫描警告和可选预览。目录冲突、空间不足、清单变化和回滚失败分别返回 `MOD_PATH_INVALID:`、`MOD_PATH_SPACE:`、`MOD_PATH_CHANGED:` 和 `MOD_PATH_RECOVERY:`。
 - 当前配置：`mods_active(game, known?)` 返回 `{ revision, configured, entries, packs, mods, warnings, subscriptions, canUnsubscribe, canSubscribe }`。canSubscribe 和 canUnsubscribe 分别表示当前构建支持 Steam 订阅和退订。都市天际线的 entries 按显示名排列，reference 为插件 ID，revision 包含 CGSF 内容、插件根目录修改时间和订阅缓存。其余游戏的 entries 按游戏配置顺序提供 reference、id、name 和 available，mods 为本机列表，subscriptions 为当前账号缓存的工坊 ID（不可用时为 null），packs 提供 name、count、locked、matches 及用于卡片封面的前四个模组 ID（coverIds）。known 为上次的 revision，配置文件存在状态、启用顺序和账号订阅缓存均未变化时返回 null。文件缺失返回 configured=false，损坏、配置超过 2 MiB 或启用超过 2000 项返回 MOD_IO。仅从 mod 子目录读取安全的单层描述文件名，未知引用保留原文。只提取描述中的名称、图片、版本、支持版本、路径、归档、平台 ID、依赖和替换目录，扩展字段不参与业务解析。
 - 应用配置：`mods_apply(game, name)` 按已保存整合包立即写入当前游戏配置，显式传入空字符串表示停用全部。按包启动与切包共用校验、写入和备份逻辑。
@@ -313,6 +316,9 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 
 | 事件名 | 载荷 | 发布方 |
 |---|---|---|
+| `modtasks.changed` | `{ taskId }` | 模组任务写入成功后，批量登记使用 null 合并刷新 |
+| `mods.files` | `{ game, catalog, active }` | 目录或启用配置变化，仅通知关注游戏。目录变化同时影响已启用列表 |
+| `collections.progress` | `{ hash, received }` | 整合包 SHA-256 和累计字节，取消和完成仍以命令结果为准 |
 | `runtime.changed` | `{ revision, steam, runningApps, notice }` | 仅状态变化时推送。steam 为 unknown、running 或 stopped，runningApps 为本次会话的条目名称数组。notice 为 null 或 `{ id, kind: "offline", tone: "warning" }`。检测失败保留上次确认结果用于去重，不发送新提醒。 |
 | `sessions.changed` | `{ name, startedAt, finished }` | 宿主开始、结束或补全成就后通知刷新，finished 仅在本局结束且成就查询完成或跳过时为真 |
 | `apps.changed` | `GameItem[]` | `domain/library.rs` 库变更后 |
