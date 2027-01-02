@@ -57,6 +57,7 @@ pub fn run() {
             commands::saves::game_saves,
             commands::saves::game_saves_batch,
             commands::saves::game_resume_target,
+            commands::media::paradox_agreement,
             commands::media::project_open,
             commands::mods::mods_adapters,
             commands::mods::mods_state,

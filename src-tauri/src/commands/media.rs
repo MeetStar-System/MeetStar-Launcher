@@ -122,3 +122,50 @@ pub fn project_open(
     };
     crate::domain::news::open_browser(url).map_err(|e| format!("PROJECT_OPEN_FAILED: {e}"))
 }
+
+/// 仅访问公开协议页，账户服务不可用时仍可阅读或交给系统浏览器。
+#[tauri::command]
+pub async fn paradox_agreement(action: String) -> Result<Option<String>, String> {
+    const URL: &str = "https://legal.paradoxplaza.com/eula";
+    const FAILED: &str = "AGREEMENT_READ_FAILED";
+    match action.as_str() {
+        "open" => crate::domain::news::open_browser(URL)
+            .map(|()| None)
+            .map_err(|e| format!("PROJECT_OPEN_FAILED: {e}")),
+        "read" => {
+            let mut response = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .timeout(std::time::Duration::from_secs(10))
+                .build()
+                .map_err(|_| FAILED)?
+                .get(URL)
+                .send()
+                .await
+                .map_err(|_| FAILED)?;
+            if response.status() != reqwest::StatusCode::OK {
+                return Err(FAILED.into());
+            }
+            let mut bytes = Vec::new();
+            while let Some(chunk) = response.chunk().await.map_err(|_| FAILED)? {
+                if bytes.len() + chunk.len() > 512 * 1024 {
+                    return Err(FAILED.into());
+                }
+                bytes.extend_from_slice(&chunk);
+            }
+            String::from_utf8(bytes)
+                .map(Some)
+                .map_err(|_| FAILED.into())
+        }
+        _ => Err("AGREEMENT_INVALID_ACTION".into()),
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "需要访问 Paradox 官网"]
+fn read_public_agreement() {
+    let html = tauri::async_runtime::block_on(paradox_agreement("read".into()))
+        .unwrap()
+        .unwrap();
+    assert!(html.contains("main-content") && html.contains("User Agreement"));
+}

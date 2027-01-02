@@ -14,6 +14,8 @@ import {
   getAccountState,
   getEpicAuthStatus,
   getEula,
+  readParadoxAgreement,
+  openParadoxAgreement,
   getNewsletterStatus,
   getPlatformStatuses,
   getSteamGames,
@@ -146,6 +148,9 @@ export default function AccountView({
   const acceptedRef = useRef(initialAcceptance)
   const [platformAgreed, setPlatformAgreed] = useState(false)
   const [platformTerms, setPlatformTerms] = useState<EulaInfo | null>(null)
+  const [original, setOriginal] = useState<EulaInfo | null>(null)
+  const [readFailed, setReadFailed] = useState(false)
+  const [openFailed, setOpenFailed] = useState(false)
   const [termsFailed, setTermsFailed] = useState(false)
   const canSubmit = agreed && platformAgreed && !!platformTerms
   const [loginEmail, setLoginEmail] = useState('')
@@ -215,6 +220,9 @@ export default function AccountView({
     setConfirmation((current) => (current.visible ? { ...current, visible: false } : current))
     setEulaLoading(false)
     setEulaVisible(false)
+    setOriginal(null)
+    setReadFailed(false)
+    setOpenFailed(false)
     setPlatformTerms(null)
     setPlatformAgreed(false)
     setTermsFailed(false)
@@ -225,7 +233,8 @@ export default function AccountView({
     function loadEula(): Promise<EulaInfo> {
       request ??= getEula()
         .then((info) => {
-          if (!info.body?.trim()) throw new Error('EMPTY_EULA')
+          if (!info.body?.trim() || /^https?:\/\/\S+$/i.test(info.body.trim()))
+            throw new Error('EMPTY_EULA')
           return info
         })
         .catch((error: unknown) => {
@@ -708,28 +717,63 @@ export default function AccountView({
     }
   }
 
-  async function openEula() {
+  async function openEula(fromWebsite = false) {
     const loadEula = loadEulaRef.current
     if (!loadEula || isEulaLoading) return
+    setEula(platformTerms)
+    setEulaVisible(true)
+    setReadFailed(false)
+    setOpenFailed(false)
+    if (platformTerms && !fromWebsite) return
     setEulaLoading(true)
     try {
-      const info = await loadEula()
+      const info = await (fromWebsite ? readParadoxAgreement() : loadEula())
       if (loadEulaRef.current !== loadEula) return
+      if (fromWebsite) setOriginal(info)
+      if (readerRef.current?.closest('.eula-modal')?.contains(document.activeElement)) {
+        readerRef.current.scrollTop = 0
+        readerRef.current.focus()
+      }
       setTermsFailed(false)
       setPlatformTerms(info)
-      setEula(info)
-      setEulaVisible(true)
-    } catch (error) {
-      if (loadEulaRef.current === loadEula) {
-        setTermsFailed(true)
-        if (error instanceof Error && error.message === 'EMPTY_EULA')
-          notify(t('account.legal.empty'), { tone: 'error' })
-        else toastError(error)
-      }
+      setEula((current) => (current === platformTerms ? info : current))
+    } catch {
+      if (loadEulaRef.current !== loadEula) return
+      if (fromWebsite) setReadFailed(true)
+      if (!platformTerms) setTermsFailed(true)
     } finally {
       if (loadEulaRef.current === loadEula) setEulaLoading(false)
     }
   }
+
+  async function openBrowser() {
+    const owner = loadEulaRef.current
+    setOpenFailed(false)
+    try {
+      await openParadoxAgreement()
+    } catch {
+      if (owner === loadEulaRef.current) setOpenFailed(true)
+    }
+  }
+
+  const browserLink = (
+    <>
+      <Btn
+        variant="ghost"
+        size="sm"
+        className="agreement-link browser-link"
+        onClick={() => void openBrowser()}
+      >
+        {t('consent.browser')}
+      </Btn>
+      {openFailed && (
+        <span role="alert" className="note">
+          {t('consent.openFailed')}
+        </span>
+      )}
+    </>
+  )
+  const isPlatformReader = !eula || eula === platformTerms
 
   const agreement = (
     <>
@@ -786,6 +830,7 @@ export default function AccountView({
             <span>{t('consent.retry')}</span>
           ) : null}
         </Btn>
+        {termsFailed && browserLink}
         {termsFailed && (
           <span role="alert" className="note">
             {t('account.legal.empty')}
@@ -1310,14 +1355,14 @@ export default function AccountView({
             className="dialog eula-modal"
             role="dialog"
             aria-modal="true"
-            aria-label={eula?.title || t('account.legal.eula')}
+            aria-label={eula?.title || t('consent.platformLink')}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="dialog-head">
               <span className="dialog-symbol">
                 <Icon name="file-text" size={20} />
               </span>
-              <h2>{eula?.title || t('account.legal.eula')}</h2>
+              <h2>{eula?.title || t('consent.platformLink')}</h2>
               <button
                 type="button"
                 className="icon-btn"
@@ -1333,12 +1378,48 @@ export default function AccountView({
                   {t('account.legal.version').replace('{version}', eula.version)}
                 </p>
               )}
-              {eula?.body ? (
+              {eula && eula === original ? (
+                <div className="eula-original">{eula.body}</div>
+              ) : eula?.body ? (
                 <EulaDocument text={eula.body} />
               ) : (
-                <p className="note">{t('account.legal.empty')}</p>
+                <p className="note" role={readFailed ? 'alert' : 'status'}>
+                  {t(
+                    readFailed
+                      ? 'consent.readFailed'
+                      : isEulaLoading
+                        ? 'consent.loadingTerms'
+                        : 'account.legal.empty',
+                  )}
+                </p>
               )}
             </div>
+            {isPlatformReader && (
+              <div className="agreement-actions">
+                {readFailed && eula && (
+                  <span role="alert" className="note">
+                    {t('consent.readFailed')}
+                  </span>
+                )}
+                {browserLink}
+                {!eula && (
+                  <Btn size="sm" disabled={isEulaLoading} onClick={() => void openEula()}>
+                    {t('consent.retry')}
+                  </Btn>
+                )}
+                {!original && (
+                  <Btn
+                    size="sm"
+                    variant="primary"
+                    disabled={isEulaLoading}
+                    onClick={() => void openEula(true)}
+                  >
+                    {isEulaLoading && <Icon name="refresh" size={13} className="icon-spin" />}
+                    {t('consent.original')}
+                  </Btn>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

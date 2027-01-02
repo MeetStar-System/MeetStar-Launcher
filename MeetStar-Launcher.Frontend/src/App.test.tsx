@@ -1399,3 +1399,44 @@ it('平台协议缺失时阻止提交，重试后需分别同意两份协议', a
     localStorage.clear()
   }
 })
+
+it('平台只返回链接时可在弹窗重试官网原文，外链与阅读均不代替勾选', async () => {
+  installMockHost()
+  const api = await import('./api/account')
+  const info = { title: null, body: 'https://example.test', version: null, url: null }
+  const terms = vi.spyOn(api, 'getEula').mockResolvedValue(info)
+  const original = vi
+    .spyOn(api, 'readParadoxAgreement')
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ ...info, body: 'Original text' })
+  const browser = vi.spyOn(api, 'openParadoxAgreement').mockRejectedValue(new Error('offline'))
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const click = async (selector: string) =>
+    act(async () => host.querySelector<HTMLElement>(selector)!.click())
+  const check = () => host.querySelector<HTMLInputElement>('.platform-agreement input')!
+  try {
+    await act(async () => root.render(<App />))
+    await click('.title-account')
+    await click('.platform-agreement .browser-link')
+    expect(browser).toHaveBeenCalledOnce()
+    expect(check().disabled).toBe(true)
+    await click('.platform-agreement .agreement-link')
+    await click('.agreement-actions .btn-primary')
+    expect(host.querySelector('.eula-modal [role=alert]')).toBeTruthy()
+    expect(check().disabled).toBe(true)
+    await click('.agreement-actions .btn-primary')
+    expect(host.querySelector('.eula-original')?.textContent).toBe('Original text')
+    await click('.eula-modal .icon-btn')
+    expect(check().disabled).toBe(false)
+    expect(check().checked).toBe(false)
+  } finally {
+    terms.mockRestore()
+    original.mockRestore()
+    browser.mockRestore()
+    await act(async () => root.unmount())
+    host.remove()
+    localStorage.clear()
+  }
+})

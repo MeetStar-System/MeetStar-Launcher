@@ -210,3 +210,38 @@ export async function getEula(): Promise<EulaInfo> {
   if (!hasHost()) throw new IpcError('NOT_IN_WEBVIEW', '不在 Tauri 宿主中运行')
   return accountInvoke<EulaInfo>('eula')
 }
+
+/** 官网页面只读取正文，模板节点留在惰性文档中，避免加载远程资源。 */
+export async function readParadoxAgreement(): Promise<EulaInfo> {
+  const html = await invokeCommand<string>('paradox_agreement', { action: 'read' })
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const main = template.content.querySelector('main .main-content')
+  const title = main?.querySelector('h1')?.textContent?.trim()
+  if (!main || !title || !main.querySelector('p')?.textContent?.trim())
+    throw new Error('EMPTY_EULA')
+  main.querySelectorAll('script,style,iframe,aside,nav,noscript').forEach((node) => node.remove())
+  main.querySelectorAll('br').forEach((node) => node.replaceWith('\n'))
+  main
+    .querySelectorAll('li')
+    .forEach((node) =>
+      node.prepend(
+        node.parentElement?.tagName === 'OL'
+          ? String(Array.from(node.parentElement.children).indexOf(node) + 1) + '. '
+          : '• ',
+      ),
+    )
+  main.querySelectorAll('h1,h2,h3,p,li').forEach((node) => node.after('\n\n'))
+  return {
+    title,
+    body: main.textContent.trim().replace(/\n\s*\n/g, '\n\n'),
+    version: null,
+    url: null,
+  }
+}
+
+/** 只允许打开官方固定地址，系统浏览器启动失败时由调用方提示。 */
+export async function openParadoxAgreement(): Promise<void> {
+  if (hasHost()) return invokeCommand('paradox_agreement', { action: 'open' })
+  window.open('https://legal.paradoxplaza.com/eula', '_blank', 'noopener,noreferrer')
+}
