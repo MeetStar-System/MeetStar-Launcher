@@ -83,6 +83,7 @@ pub(super) fn info(
             .cloned()
             .unwrap_or_else(|| fallback.to_string()),
         version: fields.get("version").cloned(),
+        compatibility: "unknown",
         supported_version: fields.get("supported_version").cloned(),
         source: source.into(),
         is_available,
@@ -266,7 +267,12 @@ pub(super) fn workshop_dirs(profile: Profile) -> Vec<PathBuf> {
 
 use super::{Active, ActiveEntry, PackChoice};
 
-fn active_entry(game_dir: &Path, reference: String) -> ActiveEntry {
+fn active_entry(
+    game_dir: &Path,
+    reference: String,
+    version: Option<&str>,
+    incompatible: &mut usize,
+) -> ActiveEntry {
     let mut row = ActiveEntry {
         reference,
         name: None,
@@ -290,6 +296,11 @@ fn active_entry(game_dir: &Path, reference: String) -> ActiveEntry {
     let Ok((_, fields)) = descriptor::read(&path) else {
         return row;
     };
+    if super::compatibility(version, fields.get("supported_version").map(String::as_str))
+        == "mismatch"
+    {
+        *incompatible += 1;
+    }
     row.name = fields.get("name").cloned();
     row.available = fields
         .get("path")
@@ -335,13 +346,17 @@ fn enabled_references(config_dir: &Path) -> Result<(bool, Vec<String>), String> 
 }
 
 /// 启动时只检查已启用的描述文件，不扫描未启用模组和工坊目录。
-pub(super) fn unavailable(game_dir: &Path) -> Result<Vec<String>, String> {
+pub(super) fn unavailable(
+    game_dir: &Path,
+    version: Option<&str>,
+    incompatible: &mut usize,
+) -> Result<Vec<String>, String> {
     let (_, refs) = enabled_references(game_dir)?;
     let mut seen = std::collections::HashSet::new();
     Ok(refs
         .into_iter()
         .filter(|r| seen.insert(r.clone()))
-        .map(|r| active_entry(game_dir, r))
+        .map(|r| active_entry(game_dir, r, version, incompatible))
         .filter(|row| !row.available)
         .map(|row| row.reference)
         .collect())
@@ -365,7 +380,7 @@ pub(super) fn active(
     }
     let mut entries: Vec<_> = refs
         .into_iter()
-        .map(|r| active_entry(game_dir, r))
+        .map(|r| active_entry(game_dir, r, None, &mut 0))
         .collect();
     let (installed, mut warnings) =
         scan(profile, game_dir).unwrap_or_else(|reason| (vec![], vec![reason]));
@@ -421,6 +436,7 @@ pub(super) fn active(
         })
         .collect();
     Ok(Some(Active {
+        game_version: None,
         workshop_names: Default::default(),
         can_subscribe: cfg!(all(feature = "accounts", target_os = "windows")),
         can_unsubscribe: cfg!(all(feature = "accounts", target_os = "windows")),
@@ -652,7 +668,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         let config = dir.join("dlc_load.json");
-        assert!(unavailable(dir).unwrap().is_empty());
+        assert!(unavailable(dir, None, &mut 0).unwrap().is_empty());
         fs::create_dir_all(dir.join("mod/local")).unwrap();
         fs::write(dir.join("mod/ok.mod"), r#"name="Local" path="mod/local""#).unwrap();
         fs::write(
@@ -660,9 +676,9 @@ mod tests {
             br#"{"enabled_mods":["mod/ok.mod","mod/bad.mod","mod/bad.mod"]}"#,
         )
         .unwrap();
-        assert_eq!(unavailable(dir).unwrap(), ["mod/bad.mod"]);
+        assert_eq!(unavailable(dir, None, &mut 0).unwrap(), ["mod/bad.mod"]);
         fs::write(&config, b"broken").unwrap();
-        assert!(unavailable(dir).is_err());
+        assert!(unavailable(dir, None, &mut 0).is_err());
         assert_eq!(fs::read(config).unwrap(), b"broken");
     }
 

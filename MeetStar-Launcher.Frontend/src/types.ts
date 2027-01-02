@@ -1,5 +1,6 @@
 /** 启动器应用条目（serde camelCase，与 src-tauri/src/models.rs 的 LauncherApp 同形） */
 export interface LauncherApp {
+  version?: string | null
   instanceId?: string
   gameId?: string
   preferredPack?: string | null
@@ -14,6 +15,7 @@ export interface InstalledMod {
   id: string
   name: string
   version: string | null
+  compatibility?: 'match' | 'mismatch' | 'unknown'
   supportedVersion: string | null
   source: 'local' | 'steam' | 'paradox' | 'builtin'
   isAvailable: boolean
@@ -27,6 +29,7 @@ export interface Modpack {
 }
 
 export interface ModState {
+  gameVersion?: string | null
   canSubscribe?: boolean
   mods: InstalledMod[]
   packs: Modpack[]

@@ -44,6 +44,7 @@ impl Stage {
 struct Warning {
     revision: u64,
     unavailable: usize,
+    incompatible: usize,
     unchecked: bool,
 }
 
@@ -227,6 +228,7 @@ pub(crate) fn confirm(id: u64, health: &LaunchHealth) -> bool {
             revision,
             unchecked: health.unchecked,
             unavailable: health.unavailable.len(),
+            incompatible: health.incompatible,
         });
         true
     }) {
@@ -371,6 +373,7 @@ mod tests {
                 id,
                 &LaunchHealth {
                     unchecked: false,
+                    incompatible: 0,
                     unavailable: vec!["private-directory/mod".into()],
                 },
             )

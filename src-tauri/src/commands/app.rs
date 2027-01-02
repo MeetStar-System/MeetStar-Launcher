@@ -179,7 +179,13 @@ fn check_health(
         .path()
         .document_dir()
         .map_err(|e| e.to_string())
-        .and_then(|dir| preflight::launch_health(kind, &dir))
+        .and_then(|dir| {
+            preflight::launch_health(
+                kind,
+                &dir,
+                library::version_label_for(&executable).as_deref(),
+            )
+        })
         .unwrap_or_else(preflight::LaunchHealth::unreadable))
 }
 
@@ -231,7 +237,7 @@ pub(crate) async fn launch_task_start(
             let mut optimized = false;
             loop {
                 let health = check_health(&app, &name, modpack.as_deref())?;
-                if (health.unchecked || !health.unavailable.is_empty())
+                if (health.unchecked || health.incompatible > 0 || !health.unavailable.is_empty())
                     && approved.as_ref() != Some(&health)
                 {
                     if !launch_tasks::confirm(id, &health) {

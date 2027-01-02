@@ -21,7 +21,12 @@ export interface LaunchTask {
     | 'completed'
     | 'cancelled'
     | 'failed'
-  warning: { revision: number; unchecked: boolean; unavailable: number } | null
+  warning: {
+    revision: number
+    unchecked: boolean
+    incompatible?: number
+    unavailable: number
+  } | null
   memory: MemoryReport | null
   exitCode: number | null
   errorCode: string | null

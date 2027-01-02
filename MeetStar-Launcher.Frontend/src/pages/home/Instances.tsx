@@ -101,7 +101,10 @@ export default function Instances({
             label={t('instance.title')}
             value={game.instanceId}
             disabled={saving || busy}
-            options={group.map((a) => ({ value: a.instanceId!, label: a.name }))}
+            options={group.map((a) => ({
+              value: a.instanceId!,
+              label: a.version ? a.name + ' · ' + a.version : a.name,
+            }))}
             onChange={(id) => void commit(id)}
           />
           <Btn disabled={saving || busy} onClick={() => edit(true)}>

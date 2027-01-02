@@ -41,7 +41,7 @@ export async function runningApps(): Promise<string[]> {
 export async function launchHealth(
   name: string,
   modpack?: string,
-): Promise<{ unavailable: string[]; unchecked: boolean }> {
+): Promise<{ incompatible?: number; unavailable: string[]; unchecked: boolean }> {
   if (!hasHost()) return { unavailable: [], unchecked: false }
   return invokeCommand('launch_health', { name, modpack: modpack ?? null })
 }

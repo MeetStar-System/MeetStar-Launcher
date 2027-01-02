@@ -7,6 +7,7 @@ import { useLocale } from '../i18n/react'
 
 interface Warning {
   name: string
+  incompatible?: number
   unavailable: string[]
   unchecked: boolean
 }
@@ -52,7 +53,7 @@ export function useLaunchHealth(
       throw error
     }
     if (request !== generation.current) return false
-    if (result.unchecked || result.unavailable.length) {
+    if (result.unchecked || result.incompatible || result.unavailable.length) {
       const allowed = await new Promise<boolean>((done) => {
         resolve.current = done
         setWarning({ name, ...result })
@@ -83,10 +84,20 @@ export function useLaunchHealth(
       {warning && (
         <>
           <p>
-            {t(warning.unchecked ? 'launchHealth.unchecked' : 'launchHealth.missing', {
-              name: warning.name,
-              count: warning.unavailable.length,
-            })}
+            {!!warning.incompatible && (
+              <span>
+                {t('launchHealth.incompatible', {
+                  name: warning.name,
+                  count: warning.incompatible,
+                })}
+                <br />
+              </span>
+            )}
+            {(warning.unchecked || !!warning.unavailable.length) &&
+              t(warning.unchecked ? 'launchHealth.unchecked' : 'launchHealth.missing', {
+                name: warning.name,
+                count: warning.unavailable.length,
+              })}
           </p>
           {warning.unavailable.length > 0 && (
             <ul style={{ overflowWrap: 'anywhere' }}>

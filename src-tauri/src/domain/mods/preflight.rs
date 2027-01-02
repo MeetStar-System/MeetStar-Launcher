@@ -9,14 +9,20 @@ use std::{collections::HashMap, path::Path};
 #[derive(Default, Serialize, PartialEq)]
 pub(crate) struct LaunchHealth {
     pub(crate) unavailable: Vec<String>,
+    pub(crate) incompatible: usize,
     pub(crate) unchecked: bool,
 }
 
 /// 按适配器读取当前启用配置，指定包的引用由启动时的写入守卫验证。
-pub(crate) fn launch_health(kind: Kind, documents: &Path) -> Result<LaunchHealth, String> {
+pub(crate) fn launch_health(
+    kind: Kind,
+    documents: &Path,
+    version: Option<&str>,
+) -> Result<LaunchHealth, String> {
     let dir = super::game_config::source(kind, documents);
+    let mut incompatible = 0;
     let unavailable = match kind {
-        Kind::Paradox(_) => super::paradox::unavailable(&dir)?,
+        Kind::Paradox(_) => super::paradox::unavailable(&dir, version, &mut incompatible)?,
         Kind::Cities => {
             super::cgsf::load(&dir.join("userGameState.cgs"))?;
             Vec::new()
@@ -24,6 +30,7 @@ pub(crate) fn launch_health(kind: Kind, documents: &Path) -> Result<LaunchHealth
     };
     Ok(LaunchHealth {
         unavailable,
+        incompatible,
         unchecked: false,
     })
 }

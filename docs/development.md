@@ -5,6 +5,8 @@
 
 ## 架构与边界
 
+游戏版本来自实例安装目录。宿主按描述文件的数字段和末尾通配符判断声明兼容性，模组清单返回 gameVersion 和 compatibility（match、mismatch、unknown）。启动检查的 incompatible 记录当前启用配置中的声明冲突数量，由用户决定是否继续。工坊提交由宿主统一排队，Steam 负责传输。模组密度由外观配置管理，主题预设复用已有外观字段。
+
 诊断和实例管理由宿主维护。domain/diagnostics.rs 按实例合并只读请求，commands/diagnostics.rs 负责授权目录和报告保存。调试浮窗和错误通知共用诊断视图。默认不扫描深层依赖，不执行内存优化。domain/instances.rs 管理实例 ID、分组和迁移，复用 Library 锁，游戏配置、模组和存档在未验证独立路径时保持共享。
 
 Windows 的 domain/memory.rs 负责采样和互斥。主进程通过系统授权启动同一程序的独立入口，入口只接受单个固定参数 --msl-optimize-memory，在窗口和插件初始化前依次请求收缩工作集、回写修改页和清空待机列表，首个失败即退出。

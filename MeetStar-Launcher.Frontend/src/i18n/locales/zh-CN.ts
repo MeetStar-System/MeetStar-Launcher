@@ -119,6 +119,7 @@ export default {
     exited: '{name} 异常退出，请在任务中心查看详情。',
   },
   launchHealth: {
+    incompatible: '{name} 有 {count} 个已启用模组声明的版本与游戏不匹配。',
     title: '启动前检查',
     unchecked: '未能读取 {name} 的模组配置，无法核实启用状态。',
     missing: '{name} 有 {count} 个启用的模组无法加载。',
@@ -690,6 +691,11 @@ export default {
     enableInPack: '在模组包中启用 {name}',
     up: '上移',
     down: '下移',
+    compatibility: {
+      match: '声明兼容',
+      mismatch: '版本不匹配',
+      unknown: '兼容性未知',
+    },
     supportedVersion: '支持 {version}',
     scanWarnings: '{count} 个描述文件读取异常',
     unavailable: '模组列表读取失败，请重新扫描。',

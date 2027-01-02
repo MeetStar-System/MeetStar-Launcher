@@ -377,7 +377,9 @@ function CurrentMods({
       const provider = row.id && (installed.get(row.id)?.source ?? row.id.split(':')[0])
       return (
         (tab !== 'enabled' || row.index >= 0) &&
-        (!source || source === provider) &&
+        (!source ||
+          source === provider ||
+          source === ((row.id && installed.get(row.id)?.compatibility) || 'unknown')) &&
         [modSearchText(row.id, row.name), row.reference].some((text) =>
           text?.toLowerCase().includes(query.trim().toLowerCase()),
         )
@@ -503,6 +505,9 @@ function CurrentMods({
               <Dialog.Title>{name}</Dialog.Title>
               <Dialog.Description className="selectable">{reference}</Dialog.Description>
               {mod?.version && <p>{mod.version}</p>}
+              {mod?.compatibility === 'mismatch' && (
+                <p className="danger">{t('mods.compatibility.mismatch')}</p>
+              )}
               {mod?.supportedVersion && (
                 <p>{t('mods.supportedVersion', { version: mod.supportedVersion })}</p>
               )}
@@ -932,6 +937,10 @@ function CurrentMods({
                     onChange={setSource}
                     options={[
                       { value: '', label: t('mods.allSources') },
+                      ...(['match', 'mismatch', 'unknown'] as const).map((value) => ({
+                        value,
+                        label: t(`mods.compatibility.${value}`),
+                      })),
                       ...(['steam', 'local', 'paradox'] as const)
                         .filter((key) => key !== 'paradox' || !cities)
                         .map((value) => ({ value, label: t(`mods.source.${value}`) })),

@@ -125,7 +125,7 @@ pub(crate) fn run(item: super::library::GameItem, documents: Option<&Path>) -> S
                 }
                 Err(e) => add("config", "error", reason(&e), None),
             }
-            match mods::preflight::launch_health(kind, dir) {
+            match mods::preflight::launch_health(kind, dir, None) {
                 Ok(h) if h.unavailable.is_empty() => add("mods", "ok", "ok", None),
                 Ok(h) => add(
                     "mods",

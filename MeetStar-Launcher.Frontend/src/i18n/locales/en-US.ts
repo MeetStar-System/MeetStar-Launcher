@@ -118,6 +118,7 @@ export default {
     exited: '{name} exited unexpectedly. See the task center.',
   },
   launchHealth: {
+    incompatible: '{count} enabled mods declare a different version of {name}.',
     title: 'Launch check',
     unchecked:
       'Could not read the mod configuration for {name}. Enabled mods could not be verified.',
@@ -702,6 +703,11 @@ export default {
     enableInPack: 'Enable {name} in this modpack',
     up: 'Move up',
     down: 'Move down',
+    compatibility: {
+      match: 'Declared compatible',
+      mismatch: 'Version mismatch',
+      unknown: 'Compatibility unknown',
+    },
     supportedVersion: 'Supports {version}',
     scanWarnings: '{count} descriptor read warnings',
     unavailable: 'Failed to load mods. Please rescan.',

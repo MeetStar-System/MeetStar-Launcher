@@ -254,6 +254,7 @@ fn mod_entry(path: PathBuf, source: &str) -> Result<Option<Entry>, String> {
         name: display,
         icon_path: super::local_icon(&path, None),
         version: None,
+        compatibility: "unknown",
         supported_version: None,
         source: source.to_string(),
         is_available: true,
@@ -386,6 +387,7 @@ pub(super) fn active(
         None
     });
     Ok(Some(super::Active {
+        game_version: None,
         workshop_names: Default::default(),
         can_subscribe: cfg!(all(feature = "accounts", target_os = "windows")),
         can_unsubscribe: cfg!(all(feature = "accounts", target_os = "windows")),
@@ -551,6 +553,7 @@ mod tests {
                 icon_path: None,
                 source: "builtin".into(),
                 version: None,
+                compatibility: "unknown",
                 supported_version: None,
                 is_available: true,
             },

@@ -49,6 +49,8 @@ pub struct InstalledMod {
     pub id: String,
     pub name: String,
     pub version: Option<String>,
+    /// 仅反映描述文件声明，缺少版本时返回 unknown。
+    pub compatibility: &'static str,
     pub supported_version: Option<String>,
     pub source: String,
     pub is_available: bool,
@@ -127,6 +129,7 @@ pub struct Modpack {
 #[serde(rename_all = "camelCase")]
 /// 游戏的扫描结果与整合包清单。
 pub struct ModState {
+    pub game_version: Option<String>,
     /// 当前构建提供 Steam 账号订阅接口。
     pub can_subscribe: bool,
     pub mods: Vec<InstalledMod>,
@@ -138,6 +141,8 @@ pub struct ModState {
 
 #[derive(serde::Serialize)]
 pub(crate) struct Active {
+    #[serde(rename = "gameVersion")]
+    game_version: Option<String>,
     #[serde(rename = "workshopNames")]
     workshop_names: std::collections::BTreeMap<String, String>,
     #[serde(rename = "canSubscribe")]
@@ -399,9 +404,21 @@ pub fn state(lib: &Library, game: &str, documents_dir: &Path) -> Result<ModState
         .filter(|record| record.current().locks.is_some())
         .map(|record| record.pack.name.clone())
         .collect();
+    let game_version = library::version_label_for(&require_game(lib, game)?.0.executable_path);
+    let mods = mods
+        .into_iter()
+        .map(|mut entry| {
+            entry.info.compatibility = compatibility(
+                game_version.as_deref(),
+                entry.info.supported_version.as_deref(),
+            );
+            entry.info
+        })
+        .collect();
     Ok(ModState {
+        game_version,
         can_subscribe: cfg!(all(feature = "accounts", target_os = "windows")),
-        mods: mods.into_iter().map(|entry| entry.info).collect(),
+        mods,
         packs: records.into_iter().map(|record| record.pack).collect(),
         data_directory: game_dir.to_string_lossy().into_owned(),
         warnings,
@@ -670,6 +687,13 @@ fn active_from(
         })?,
     };
     if let Some(active) = &mut result {
+        active.game_version = library::version_label_for(exe);
+        for info in &mut active.mods {
+            info.compatibility = compatibility(
+                active.game_version.as_deref(),
+                info.supported_version.as_deref(),
+            );
+        }
         match online::workshop_names(kind) {
             Ok(names) => active.workshop_names = names,
             Err(reason) => active.warnings.push(reason),
@@ -861,4 +885,47 @@ mod tests {
         atomic_write(&path, b"invalid json").unwrap();
         assert!(load_packs(&path).unwrap_err().starts_with("MOD_IO:"));
     }
+}
+
+fn compatibility(game: Option<&str>, declared: Option<&str>) -> &'static str {
+    let parse = |s: &str| {
+        s.trim()
+            .trim_start_matches(['v', 'V'])
+            .split('.')
+            .map(str::parse::<u32>)
+            .collect::<Result<Vec<_>, _>>()
+            .ok()
+    };
+    let Some(actual) = game.and_then(parse) else {
+        return "unknown";
+    };
+    let Some(pattern) = declared.map(str::trim) else {
+        return "unknown";
+    };
+    let prefix = pattern.strip_suffix(".*");
+    let Some(expected) = parse(prefix.unwrap_or(pattern)) else {
+        return "unknown";
+    };
+    if expected == actual || prefix.is_some() && actual.starts_with(&expected) {
+        "match"
+    } else if expected.starts_with(&actual) || prefix.is_none() && actual.starts_with(&expected) {
+        "unknown"
+    } else {
+        "mismatch"
+    }
+}
+
+#[test]
+fn declared_versions_compare_complete_segments() {
+    for (pattern, state) in [
+        ("1.1.*", "mismatch"),
+        ("1.10.*", "match"),
+        ("1.10.2", "match"),
+        ("1.10", "unknown"),
+        ("1.*.2", "unknown"),
+        ("", "unknown"),
+    ] {
+        assert_eq!(compatibility(Some("v1.10.2"), Some(pattern)), state);
+    }
+    assert_eq!(compatibility(None, Some("1.*")), "unknown");
 }

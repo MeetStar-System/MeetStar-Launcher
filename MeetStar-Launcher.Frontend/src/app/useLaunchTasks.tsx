@@ -112,10 +112,17 @@ export function useLaunchTasks(enabled: boolean) {
       {prompt && warning && (
         <>
           <p>
-            {t(warning.unchecked ? 'launchHealth.unchecked' : 'launchHealth.missing', {
-              name: prompt.name,
-              count: warning.unavailable,
-            })}
+            {!!warning.incompatible && (
+              <span>
+                {t('launchHealth.incompatible', { name: prompt.name, count: warning.incompatible })}
+                <br />
+              </span>
+            )}
+            {(warning.unchecked || !!warning.unavailable) &&
+              t(warning.unchecked ? 'launchHealth.unchecked' : 'launchHealth.missing', {
+                name: prompt.name,
+                count: warning.unavailable,
+              })}
           </p>
           <p className="note">{t('launchHealth.hint')}</p>
         </>

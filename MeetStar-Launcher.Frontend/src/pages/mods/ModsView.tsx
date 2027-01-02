@@ -752,6 +752,7 @@ export default function ModsView({
           <span className="mods-row-meta">
             {mod?.version && <span>{mod.version}</span>}
             {mod && <span className="mods-inline-provider">{t(`mods.source.${mod.source}`)}</span>}
+            {mod?.compatibility === 'mismatch' && <span>{t('mods.compatibility.mismatch')}</span>}
             {mod?.supportedVersion && (
               <span>{t('mods.supportedVersion', { version: mod.supportedVersion })}</span>
             )}

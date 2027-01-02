@@ -28,7 +28,8 @@ export function useModFilter(
   const [value, setValue] = useState(() => {
     const raw = read(game, field)
     return typeof raw === 'string' &&
-      (field !== 'source' || ['steam', 'paradox', 'local'].includes(raw))
+      (field !== 'source' ||
+        ['steam', 'paradox', 'local', 'match', 'mismatch', 'unknown'].includes(raw))
       ? raw
       : ''
   })
