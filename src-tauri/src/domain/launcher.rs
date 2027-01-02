@@ -347,6 +347,7 @@ fn start(plan: LaunchPlan, name: &str) -> Result<LaunchOutcome, String> {
     let pid = child.id();
     processes.insert(key.clone(), pid);
     drop(processes);
+    super::runtime::games_changed();
     if let Some(stdout) = child.stdout.take() {
         spawn_pipe_dumper(stdout, stdout_path);
     }
@@ -375,6 +376,7 @@ fn start(plan: LaunchPlan, name: &str) -> Result<LaunchOutcome, String> {
                 processes.remove(&key);
             }
         }
+        super::runtime::games_changed();
         if let Some(session) = session {
             session.finish(result.as_ref().ok().map(|s| s.code().unwrap_or(-1)));
         }
@@ -521,6 +523,18 @@ mod tests {
             working_directory: std::env::temp_dir(),
             steam_app_id: 0,
         };
+        let aliases = ["fixture", "alias"].map(|name| crate::domain::library::GameItem {
+            name: name.into(),
+            executable_path: exe_path.to_string_lossy().into_owned(),
+            arguments: None,
+            working_directory: None,
+            icon_path: None,
+            game_overrides: Default::default(),
+            initial: String::new(),
+            version: None,
+            last_launch: None,
+            cover: None,
+        });
         let mut invalid = plan();
         invalid.working_directory = exe_path.clone();
         assert!(start(invalid, "fixture").is_err());
@@ -529,12 +543,14 @@ mod tests {
             assert!(start(plan(), "fixture")
                 .unwrap_err()
                 .starts_with("APP_ALREADY_RUNNING:"));
+            assert_eq!(running_apps(&aliases), ["fixture", "alias"]);
             assert!(ensure_stopped(&exe_path).is_err());
             let deadline = Instant::now() + Duration::from_secs(10);
             while ensure_stopped(&exe_path).is_err() {
                 assert!(Instant::now() < deadline);
                 thread::sleep(Duration::from_millis(20));
             }
+            assert!(running_apps(&aliases).is_empty());
         }
     }
 }

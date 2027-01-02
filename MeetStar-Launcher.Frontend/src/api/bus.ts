@@ -53,6 +53,7 @@ export interface PluginEventPayload {
 
 /** 事件名常量：与 src-tauri/src/bus/event.rs 的 Topic 一一对应。 */
 export const BUS_TOPICS = {
+  RUNTIME_CHANGED: 'runtime.changed',
   SESSIONS_CHANGED: 'sessions.changed',
   APPS_CHANGED: 'apps.changed',
   APPEARANCE_CHANGED: 'appearance.changed',

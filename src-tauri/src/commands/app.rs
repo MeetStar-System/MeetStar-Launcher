@@ -171,14 +171,19 @@ pub async fn game_preferences(
     .map_err(|e| format!("GAME_SETTINGS_IO: {e}"))?
 }
 
-/// 启动后检查客户端进程，枚举失败时由界面提示。
+/// 读取当前运行快照。后台线程启动失败时返回错误，下一次读取可重试。
+#[tauri::command]
+pub(crate) fn runtime_snapshot(
+    app: AppHandle,
+    _library: LibState<'_>,
+) -> Result<crate::domain::runtime::Snapshot, String> {
+    crate::domain::runtime::snapshot(app)
+}
+
+/// 保留单次进程查询接口。枚举失败时由调用方决定重试时机。
 #[tauri::command]
 pub(crate) async fn steam_running() -> Result<bool, String> {
-    #[cfg(windows)]
-    let process = "steam";
-    #[cfg(target_os = "macos")]
-    let process = "steam_osx";
-    tauri::async_runtime::spawn_blocking(move || launcher::process_exists(process))
+    tauri::async_runtime::spawn_blocking(crate::domain::runtime::steam_running)
         .await
         .map_err(|e| e.to_string())?
 }

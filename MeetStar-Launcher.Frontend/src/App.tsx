@@ -2,7 +2,8 @@ import GamepadIcon from './components/GamepadIcon'
 import GameSectionIcon from './pages/home/GameSectionIcon'
 import SectionNav from './components/ui/SectionNav'
 import PlayHistory, { playTime } from './pages/home/PlayHistory'
-import { gameSessions, onSessionsChanged, steamRunning } from './api/sessions'
+import { useRuntimeStatus } from './app/useRuntimeStatus'
+import { gameSessions, onSessionsChanged } from './api/sessions'
 import { hasAccountConsent, hasConsent, rememberConsent } from './app/consent'
 import ConsentDialog from './app/ConsentDialog'
 import {
@@ -73,7 +74,6 @@ import { notify } from './components/ui/toast'
 import {
   loadApps,
   launchApp,
-  runningApps,
   detectParadoxGames,
   openConfigFolder,
   getConfigPath,
@@ -503,34 +503,7 @@ function LauncherApp({
   const [launching, setLaunching] = useState<string | null>(null)
   const [failedLaunch, setFailedLaunch] = useState<string | null>(null)
   const launchPending = useRef(false)
-  const [running, setRunning] = useState<string[]>([])
-  const statusRequest = useRef(0)
-  const refreshRunning = useCallback(async () => {
-    const request = ++statusRequest.current
-    try {
-      const names = await runningApps()
-      if (request === statusRequest.current)
-        setRunning((previous) =>
-          previous.length === names.length && names.every((name, index) => name === previous[index])
-            ? previous
-            : names,
-        )
-    } catch (error) {
-      console.warn('游戏进程状态读取失败', error)
-    }
-  }, [])
-  useEffect(() => {
-    void refreshRunning()
-    const poll = () => {
-      if (!document.hidden) void refreshRunning()
-    }
-    const timer = running.length ? window.setInterval(poll, 1500) : undefined
-    window.addEventListener('focus', poll)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('focus', poll)
-    }
-  }, [apps, refreshRunning, running.length])
+  const running = useRuntimeStatus(desktop && !startupBlocking, startupNoticeOpen)
 
   const [launches, setLaunches] = useState<LaunchEvent[]>(readLaunches)
   const recentGames = useMemo(() => {
@@ -562,19 +535,6 @@ function LauncherApp({
   useEffect(() => {
     document.documentElement.dataset.toastPosition = toastPosition
   }, [toastPosition])
-  const steamChecked = useRef(false)
-  useEffect(() => {
-    if (!desktop || startupBlocking || startupNoticeOpen || steamChecked.current) return
-    steamChecked.current = true
-    void steamRunning()
-      .then((running) => {
-        if (!running) notify(t('sessions.offline'), { tone: 'warning', duration: 6500 })
-      })
-      .catch((error) => {
-        console.warn('Steam 进程检测失败', error)
-        notify(t('sessions.unknown'), { tone: 'info' })
-      })
-  }, [desktop, startupBlocking, startupNoticeOpen, t])
   const [closeBehavior, setCloseBehavior] =
     useState<NonNullable<AppearanceSettings['closeBehavior']>>('ask')
   const [closeRequests, setCloseRequests] = useState(0)
@@ -1561,11 +1521,7 @@ function LauncherApp({
         developerMode,
         resume && { name: resume.name, revision: resume.revision },
       )
-      if (desktop) {
-        // 命令成功后先锁住当前条目，即使首次状态查询失败也继续轮询。
-        statusRequest.current++
-        setRunning((previous) => (previous.includes(app.name) ? previous : [...previous, app.name]))
-      } else recordLaunch(app.name)
+      if (!desktop) recordLaunch(app.name)
 
       const elapsed = Date.now() - startedAt
       if (elapsed < MIN_LAUNCH_FEEDBACK) {
@@ -1575,7 +1531,6 @@ function LauncherApp({
       setFailedLaunch(app.name)
       notify(errorMessage(error, { name: app.name }), { dismissible: true })
     } finally {
-      await refreshRunning()
       launchPending.current = false
       setLaunching(null)
     }

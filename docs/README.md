@@ -8,6 +8,7 @@
 
 | 文件 | 内容 |
 |---|---|
+| [运行状态与通知实施方案](runtime-status-plan.md) | Steam 监测、游戏进程事件与通知去重 |
 | [平台协议读取与外链](platform-agreement-plan.md) | 账户协议加载失败后的阅读入口与验证 |
 | [调试浮窗与模组管理实施方案](visual-unification-plan.md) | 调试入口、列表操作、批量管理与动效验收 |
 | [游戏记录与启动提醒](game-session-plan.md) | 后台计时、Steam 成就、通知位置与弹窗布局方案 |

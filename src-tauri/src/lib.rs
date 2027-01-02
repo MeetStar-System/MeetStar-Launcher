@@ -46,6 +46,7 @@ pub fn run() {
             startup::startup_ready,
             commands::app::list_apps,
             commands::app::game_sessions,
+            commands::app::runtime_snapshot,
             commands::app::steam_running,
             commands::app::running_apps,
             commands::app::save_app,
@@ -167,6 +168,7 @@ pub fn run() {
             startup::start(handle);
         }
         if let tauri::RunEvent::Exit = event {
+            domain::runtime::stop();
             domain::sessions::checkpoint();
             crate::logging::flush();
         }

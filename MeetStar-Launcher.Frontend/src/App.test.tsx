@@ -1296,16 +1296,16 @@ it('游戏管理初始显示信息，从 DLC 切换到不支持的游戏回到�
 })
 
 it.each(['offline', 'unknown', 'online'] as const)(
-  '启动器只检查一次 Steam，状态 %s',
+  '页面切换复用运行状态，状态 %s',
   async (status) => {
     installMockHost()
     const desktop = vi.spyOn(await import('./api/bridge'), 'isDesktop').mockReturnValue(true)
-    const check = vi
-      .spyOn(await import('./api/sessions'), 'steamRunning')
-      .mockImplementation(async () => {
-        if (status === 'unknown') throw new Error('process enumeration')
-        return status === 'online'
-      })
+    const check = vi.spyOn(await import('./api/runtime'), 'runtimeSnapshot').mockResolvedValue({
+      revision: 1,
+      runningApps: [],
+      steam: status === 'online' ? 'running' : status === 'offline' ? 'stopped' : 'unknown',
+      notice: status === 'offline' ? { id: 1, kind: 'offline', tone: 'warning' } : null,
+    })
     const toast = vi.spyOn(await import('./components/ui/toast'), 'notify')
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -1326,7 +1326,7 @@ it.each(['offline', 'unknown', 'online'] as const)(
           toast.mock.calls.some(
             ([message]) => message === translate(currentLocale(), 'sessions.' + key),
           ),
-        ).toBe(status === key)
+        ).toBe(status === 'offline' && key === 'offline')
       }
     } finally {
       await act(async () => root.unmount())

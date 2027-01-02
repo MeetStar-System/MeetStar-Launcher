@@ -18,7 +18,7 @@ export async function gameSessions(name: string): Promise<GameSession[]> {
   return hasHost() ? invokeCommand('game_sessions', { name }) : []
 }
 
-/** 每次启动仅查询一次，检测失败由调用方提示。 */
+/** 按需执行单次检测。持续监测由运行状态服务负责。 */
 export async function steamRunning(): Promise<boolean> {
   return hasHost() ? invokeCommand('steam_running') : true
 }

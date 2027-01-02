@@ -22,7 +22,7 @@ Windows 主窗口隐藏或最小化时请求 WebView2 降低内存目标，恢�
 
 品牌首页和游戏主页的 Steam 公告首次打开时收起，显示游戏图标和最新标题。两处共用 localStorage 的 `meetstar.newsExpanded`，切换页面和重启后恢复上次的展开或收起状态。点击右侧加号展开，点击减号收起，展开后点击配图或公告标题打开原文。品牌首页按游戏汇总 Steam 官方公告，按最新公告时间排序，默认显示最近成功启动且仍在库中的游戏。该游戏无公告或没有启动记录时显示最新公告。收起和展开时均可用滚轮切换游戏，展开后还支持横滑、左右按钮、底部分页和方向键翻阅。最新公告在七天内发布且未打开时显示圆点。打开原文成功后，前端在 localStorage 的 meetstar.readNews 中保留最近 100 条不同公告的 gid。游戏主页只展示当前游戏的公告。宿主从游戏库匹配可执行路径，在库锁外解析 Steam 清单、请求公告和下载图片。按 AppID 在内存缓存 30 分钟，刷新失败时沿用旧内容。前端切换游戏后丢弃旧响应，资讯加载独立于游戏启动。品牌首页的最近游玩卡片从成功启动记录中筛选仍在游戏库的条目，在启动记录中选择游戏会切换卡片和续玩目标，点击卡片才会启动游戏。切换选择保留原有记录顺序。
 
-游戏主页的「游戏」采用设置页的左侧菜单，默认展示游戏信息，按支持情况列出存档、DLC 和模组。侧栏切换游戏时保留当前管理分组或游戏设置，目标游戏不支持时回到游戏信息，未保存的编辑仍需确认离开。游戏信息按 MSL 会话汇总时长与启动次数，按当前配置引用统计启用模组，游玩记录默认收起。「设置」直接进入当前游戏的设置页。MSL 启动交接后调用 `steam_running` 检测一次客户端进程，未运行或读取失败时显示通知。
+游戏主页的「游戏」采用设置页的左侧菜单，默认展示游戏信息，按支持情况列出存档、DLC 和模组。侧栏切换游戏时保留当前管理分组或游戏设置，目标游戏不支持时回到游戏信息，未保存的编辑仍需确认离开。游戏信息按 MSL 会话汇总时长与启动次数，按当前配置引用统计启用模组，游玩记录默认收起。「设置」直接进入当前游戏的设置页。启动交接后，前端订阅运行状态再读取快照。Rust 的 `domain/runtime.rs` 每两秒检测 Steam，按进程登记、退出与游戏库变化信号更新游戏名单。订阅者只发送唤醒信号，后台线程在库锁外发布变化，宿主退出时停止。前端负责翻译、显示和撤销提醒。
 
 `domain/sessions.rs` 记录 MSL 直接启动的进程，按游戏条目名称归档。启动两秒后仍在运行时可自动隐藏到托盘，最后一个进程退出时只恢复自动隐藏的窗口。Windows 启用 accounts 时，退出后由独立 Steam 工作进程按游戏、登录用户和解锁时间读取本次成就。其他平台保留本地计时。
 
@@ -145,6 +145,7 @@ MeetStar-Launcher/
       │  ├─ library.rs               库状态权威
       │  ├─ config.rs                配置持久化
       │  ├─ sessions.rs              游戏会话计时与成就归档
+      │  ├─ runtime.rs               Steam 检测、游戏运行快照与提醒去重
       │  ├─ launcher.rs              进程启动
       │  ├─ detection.rs             Paradox 探测
       │  ├─ steam.rs                 Steam 库读取
@@ -249,6 +250,7 @@ MeetStar-Launcher/
 
 Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`。
 
+- `runtime_snapshot()` 首次调用启动监测并返回最新快照，首轮检测完成前 Steam 为 unknown。重复调用复用任务。前端恢复可见时重新读取，同一宿主内仅接受更新的 revision。
 - `steam_running()` 返回 Steam 进程是否存在，枚举失败返回错误。`game_sessions(name)` 返回该条目的会话数组，时间戳和时长使用毫秒，读取失败保留原文件并返回错误。
 - 应用：`list_apps`、`save_app`、`remove_app`、`scan_games`、`launch_app`、`running_apps`、`app_version`。`running_apps()` 返回当前会话运行中的游戏库条目名称数组，指向同一路径的多个条目一同禁用启动
 - 当前排序：`mods_reorder(game, known, order)` 接受当前引用及完整零基索引排列（2 至 2000 项）。宿主在库锁内复查引用，保留重复及缺失引用、DLC 和未知字段。排列无效或引用变化返回 MOD_INVALID，前端重读配置。都市天际线返回 MOD_UNSUPPORTED。
@@ -311,6 +313,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 
 | 事件名 | 载荷 | 发布方 |
 |---|---|---|
+| `runtime.changed` | `{ revision, steam, runningApps, notice }` | 仅状态变化时推送。steam 为 unknown、running 或 stopped，runningApps 为本次会话的条目名称数组。notice 为 null 或 `{ id, kind: "offline", tone: "warning" }`。检测失败保留上次确认结果用于去重，不发送新提醒。 |
 | `sessions.changed` | `{ name, startedAt, finished }` | 宿主开始、结束或补全成就后通知刷新，finished 仅在本局结束且成就查询完成或跳过时为真 |
 | `apps.changed` | `GameItem[]` | `domain/library.rs` 库变更后 |
 | `appearance.changed` | `AppearanceSettings` | `domain/library.rs` 外观写入后 |

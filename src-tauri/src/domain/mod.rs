@@ -16,6 +16,7 @@ pub mod library;
 pub mod mods;
 pub mod news;
 pub mod preferences;
+pub(crate) mod runtime;
 pub(crate) mod saves;
 pub(crate) mod sessions;
 pub mod steam;
