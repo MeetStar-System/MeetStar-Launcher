@@ -25,7 +25,6 @@
   margin-left: auto;
 }
 .mods-provider,
-.mods-directory,
 .mods-row-meta {
   color: var(--ink-3);
   font-size: var(--fs-sm);
@@ -58,24 +57,6 @@
 .mods-field .input,
 .mods-search {
   width: 100%;
-}
-.mods-sources {
-  margin-bottom: var(--sp-4);
-}
-.mods-sources .ui-select,
-.mods-source-input {
-  width: auto;
-  max-width: 100%;
-}
-.mods-source-input {
-  flex: 1;
-  min-width: 160px;
-}
-.mods-sources .mods-actions {
-  margin-bottom: var(--sp-2);
-}
-.mods-sources .mods-directory {
-  margin: 0;
 }
 .mods-actions {
   flex-wrap: wrap;
@@ -165,10 +146,6 @@
   background: var(--face);
   overflow-wrap: anywhere;
 }
-.mods-directory {
-  overflow-wrap: anywhere;
-  margin-bottom: 0;
-}
 .mods-skeleton {
   display: flex;
   flex-direction: column;
@@ -190,8 +167,7 @@
 
 /* 工具栏留在列表上方；矮窗口和展开的分析报告使用整页滚动。 */
 @media (min-height: 560px) {
-  .mods-manager:not(:has(#mods-sources:not([hidden]), .mods-editor > .mods-notice, details[open]))
-    .mods-catalog {
+  .mods-manager:not(:has(.mods-editor > .mods-notice, details[open])) .mods-catalog {
     flex: 1;
     min-height: 160px;
     overflow-y: auto;
@@ -257,24 +233,6 @@
 
 .mods-manager .mods-actions > .btn:last-child {
   margin-left: 0;
-}
-
-.mods-manager .mods-sources {
-  margin-bottom: 0;
-  padding-block: var(--sp-4);
-  border-bottom: 1px solid var(--line-strong);
-}
-
-.mods-manager .mods-sources .mods-directory {
-  margin-top: var(--sp-2);
-  line-height: 1.55;
-}
-
-.mods-manager .mods-source-result {
-  margin-top: var(--sp-3);
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--line);
-  overflow-wrap: anywhere;
 }
 
 .mods-editor > .mods-notice {
@@ -439,25 +397,12 @@ body:has([data-detail-origin]) .mods-detail {
   min-width: 0;
 }
 
-.mods-search-control {
-  position: relative;
-  min-width: 0;
+.mods-editor-toolbar .mods-search {
   width: clamp(160px, 21cqi, 280px);
-}
-
-.mods-search-control .mods-search {
-  padding-inline-end: var(--h-control);
 }
 .mods-add {
   font-weight: 600;
   background: var(--raised);
-}
-
-.mods-search-clear {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: var(--sp-1);
-  margin-block: auto;
 }
 .mods-manager details.mods-notice {
   margin: 0;
@@ -783,8 +728,9 @@ button.mods-item-heading:hover .mods-icon {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
-  .mods-search-control {
+  .mods-editor-toolbar .mods-search {
     flex: 1 1 120px;
+    width: auto;
   }
   .mods-item {
     flex-wrap: wrap;
@@ -1005,10 +951,6 @@ button.mods-item-heading:hover .mods-icon {
 .mods-analysis-loading {
   flex-direction: column;
   text-align: center;
-}
-
-#mods-sources {
-  overflow: clip;
 }
 
 @media (prefers-reduced-motion: no-preference) {

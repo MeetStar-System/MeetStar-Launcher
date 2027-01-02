@@ -53,6 +53,7 @@ import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
 import ModIcon from '../../components/ModIcon'
 import SteamWorkshop from './SteamWorkshop'
+import AddModsDialog from './AddModsDialog'
 import ModsView, { type ModsViewProps, type EditorTarget } from './ModsView'
 
 type Tab = 'mods' | 'enabled' | 'packs' | 'collections' | 'workshop'
@@ -122,6 +123,8 @@ function CurrentMods({
     cache: string
   } | null>(null)
   const [keepLocal, setKeepLocal] = useState(true)
+  const [addOpen, setAddOpen] = useState(false)
+  const addTrigger = useRef<HTMLButtonElement>(null)
   const [source, setSource] = useModFilter(game, 'source')
   const [detail, setDetail] = useState<string | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
@@ -846,10 +849,11 @@ function CurrentMods({
                 <>
                   {' '}
                   <IconButton
+                    ref={addTrigger}
                     icon="plus"
                     label={t('mods.addMods')}
                     disabled={locked}
-                    onClick={() => onEdit({ sources: true })}
+                    onClick={() => setAddOpen(true)}
                   />
                   <Btn variant="primary" disabled={running || locked || !active} onClick={onLaunch}>
                     <Icon name="player-play-filled" size={12} />
@@ -1285,6 +1289,25 @@ function CurrentMods({
           </div>
         )}
       </ModalDialog>
+      {active && (
+        <AddModsDialog
+          game={game}
+          cities={cities}
+          canSubscribe={!!active.canSubscribe}
+          locked={locked}
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          errorMessage={errorMessage}
+          onImported={() => setGeneration((n) => n + 1)}
+          onSubscribed={(ids) => {
+            setSynced({ cache: JSON.stringify(active.subscriptions), ids })
+            setGeneration((n) => n + 1)
+          }}
+          subscribedIds={subscriptions ? new Set(subscriptions) : undefined}
+          onBrowseWorkshop={() => onTab('workshop')}
+          returnFocusRef={addTrigger}
+        />
+      )}
       {active?.canSubscribe && (
         <InstallList
           queue={queue}

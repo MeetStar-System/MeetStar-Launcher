@@ -34,6 +34,7 @@ const ICONS = [
   'grip-vertical',
   'file-import',
   'file-export',
+  'file-zip',
   'copy',
   'history',
   'git-compare',

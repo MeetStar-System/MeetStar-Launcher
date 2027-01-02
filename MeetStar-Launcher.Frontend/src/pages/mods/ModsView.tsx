@@ -5,8 +5,9 @@ import Input from '../../components/ui/Input'
 import IconButton from '../../components/ui/IconButton'
 import { notify } from '../../components/ui/toast'
 import RefreshIcon from '../../components/ui/RefreshIcon'
-import Select from '../../components/ui/Select'
+import SearchInput from '../../components/ui/SearchInput'
 import InstallList from './InstallList'
+import AddModsDialog from './AddModsDialog'
 import { useModFilter } from './modFilters'
 import { useInstallQueue, missingChoices } from './installQueue'
 import * as Menu from '@radix-ui/react-dropdown-menu'
@@ -29,10 +30,8 @@ import { onBusEvent, BUS_TOPICS } from '../../api/bus'
 import {
   deleteModpack,
   exportModpack,
-  importMod,
   importModpack,
   loadMods,
-  lookupWorkshop,
   openModPage,
   subscribeMod,
   saveModpack,
@@ -53,13 +52,7 @@ import {
 import { modDisplayName, modSearchText } from '../../i18n/modNames'
 import { useLocale } from '../../i18n/react'
 import DeleteMark from '../../components/ui/DeleteMark'
-import {
-  playDeleteMark,
-  revealEmpty,
-  useEnter,
-  useForceMountPresence,
-  useLayoutMotion,
-} from '../../motion'
+import { playDeleteMark, revealEmpty, useEnter, useLayoutMotion } from '../../motion'
 import type {
   InstalledMod,
   ModAnalysis,
@@ -71,7 +64,6 @@ import type {
 import Count from '../../components/ui/Count'
 import Btn from '../../components/ui/Btn'
 import ModIcon from '../../components/ModIcon'
-import { workshopItemId } from './workshopItemId'
 import Icon from '../../components/ui/Icon'
 import LoadingBar from '../../components/ui/LoadingBar'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -107,7 +99,6 @@ export interface EditorTarget {
   name?: string
   ids?: string[]
   preview?: PackPreview
-  sources?: boolean
   appendIds?: string[]
   appendId?: string
 }
@@ -155,21 +146,15 @@ export default function ModsView({
   const [catalogError, setCatalogError] = useState<unknown>(null)
   const [draft, setDraft] = useState<Modpack>(newDraft)
   const [originalName, setOriginalName] = useState<string | undefined>()
-  const sourcesOnly = !!target?.sources
-  const [showSources, setShowSources] = useState(!!target?.sources)
+  const [addOpen, setAddOpen] = useState(false)
+  const [addLocalName, setAddLocalName] = useState('')
+  const addTrigger = useRef<HTMLButtonElement>(null)
   const [naming, setNaming] = useState<'new' | 'rename' | 'copy' | 'save' | null>(null)
-  const [sourcesHidden, sourcesRef] = useForceMountPresence(showSources, 'disclosure')
   const [nameInput, setNameInput] = useState('')
   const panel = useEnter<HTMLElement>('page')
-  const listRef = useLayoutMotion(
-    !!data && !sourcesOnly,
-    '.mods-item[data-layout-key]',
-    Infinity,
-    true,
-  )
+  const listRef = useLayoutMotion(!!data, '.mods-item[data-layout-key]', Infinity, true)
   const queue = useInstallQueue(game)
   const [query, setQuery] = useModFilter(game, 'editor')
-  const searchRef = useRef<HTMLInputElement>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -177,9 +162,6 @@ export default function ModsView({
   useModErrorNotice(game, catalogError == null ? null : errorMessage(catalogError))
   const deleteMark = useRef<SVGSVGElement>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [source, setSource] = useState<'local' | 'steam' | 'paradox'>('local')
-  const [sourceInput, setSourceInput] = useState('')
-  const [workshop, setWorkshop] = useState<{ id: string; title: string } | null>(null)
   const [status, setStatus] = useState('')
   const [report, setReport] = useState<{
     key: string
@@ -417,15 +399,6 @@ export default function ModsView({
       document.removeEventListener('visibilitychange', reload)
     }
   }, [game, data, locked])
-  const onlineId = source === 'steam' ? workshopItemId(sourceInput) : sourceInput.trim()
-  const sourceLabel = t(
-    source === 'local'
-      ? 'mods.localName'
-      : source === 'steam'
-        ? 'mods.workshopInput'
-        : 'mods.onlineId',
-  )
-  const validOnlineId = /^[1-9][0-9]{0,19}$/.test(onlineId)
 
   async function runAnalysis(deep: boolean, force = false) {
     const seq = ++request.current
@@ -484,21 +457,6 @@ export default function ModsView({
     setDraft((current) =>
       current.modIds.includes(id) ? current : { ...current, modIds: [...current.modIds, id] },
     )
-  }
-
-  function install(sourceType: 'folder' | 'zip') {
-    void perform(async () => {
-      const id = await importMod(
-        game,
-        sourceType,
-        source === 'local' ? sourceInput.trim() || undefined : undefined,
-        source === 'paradox' ? onlineId : undefined,
-      )
-      if (id) {
-        setData(await loadMods(game))
-        setStatus(t('mods.imported'))
-      }
-    })
   }
 
   function reviewExport(referencesOnly: boolean) {
@@ -839,11 +797,9 @@ export default function ModsView({
           }}
         />
         <div className="mods-heading-copy">
-          <h1 className="page-title">
-            {t(originalName ? 'mods.editPacks' : sourcesOnly ? 'mods.addMods' : 'mods.newPack')}
-          </h1>
+          <h1 className="page-title">{t(originalName ? 'mods.editPacks' : 'mods.newPack')}</h1>
         </div>
-        {data && !sourcesOnly && (
+        {data && (
           <div className="mods-pack-actions">
             <Menu.Root>
               <Menu.Trigger
@@ -891,6 +847,22 @@ export default function ModsView({
               </Menu.Portal>
             </Menu.Root>
             {isSnapshot && <span className="mods-pack-state">{t('mods.locked')}</span>}
+            <IconButton
+              icon="search"
+              tooltipSide="top"
+              label={t('mods.analyze')}
+              disabled={locked || (!draft.name.trim() && !draft.modIds.length)}
+              onClick={() => void runAnalysis(false)}
+            />
+            {originalName && (
+              <IconButton
+                icon="checklist"
+                tooltipSide="top"
+                label={t('mods.checkPack')}
+                disabled={locked || isDirty}
+                onClick={() => void refresh(true)}
+              />
+            )}
             <Menu.Root>
               <Tooltip content={t('mods.moreActions')} side="top">
                 <Menu.Trigger
@@ -956,14 +928,6 @@ export default function ModsView({
                       )}
                     </>
                   )}
-                  <Menu.Item
-                    className="menu-item"
-                    disabled={locked || (!draft.name.trim() && !draft.modIds.length)}
-                    onSelect={() => void runAnalysis(false)}
-                  >
-                    <Icon name="search" />
-                    {t('mods.analyze')}
-                  </Menu.Item>
                   {deepAnalysis && (
                     <Menu.Item
                       className="menu-item"
@@ -982,14 +946,6 @@ export default function ModsView({
                   )}
                   {originalName && (
                     <>
-                      <Menu.Item
-                        className="menu-item"
-                        disabled={locked || isDirty || !originalName}
-                        onSelect={() => void refresh(true)}
-                      >
-                        <Icon name="checklist" />
-                        {t('mods.checkPack')}
-                      </Menu.Item>
                       <Menu.Item
                         className="menu-item"
                         disabled={locked || isDirty || !originalName}
@@ -1379,161 +1335,35 @@ export default function ModsView({
         )
       ) : (
         <>
-          {!sourcesOnly && (
-            <div className="mods-toolbar mods-editor-toolbar">
-              <div className="mods-search-control">
-                <Input
-                  ref={searchRef}
-                  className="mods-search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t('mods.search')}
-                  aria-label={t('mods.search')}
-                />
-                {query && (
-                  <IconButton
-                    icon="x"
-                    className="mods-search-clear"
-                    tooltipSide="top"
-                    label={t('mods.clearSearch')}
-                    onClick={() => {
-                      setQuery('')
-                      searchRef.current?.focus()
-                    }}
-                  />
-                )}
-              </div>
-              <div className="mods-utilities">
-                <IconButton
-                  icon="refresh"
-                  tooltipSide="top"
-                  label={t('mods.refresh')}
-                  busy={refreshing}
-                  onClick={() => void refresh()}
-                  disabled={locked}
-                />
-                {data && (
-                  <Btn
-                    className="mods-add"
-                    aria-expanded={showSources}
-                    aria-controls="mods-sources"
-                    onClick={() => {
-                      setShowSources(!showSources)
-                    }}
-                  >
-                    <Icon name="plus" />
-                    {t('mods.addMods')}
-                  </Btn>
-                )}
-              </div>
+          <div className="mods-toolbar mods-editor-toolbar">
+            <SearchInput
+              label={t('mods.search')}
+              value={query}
+              className="mods-search"
+              onChange={setQuery}
+            />
+            <div className="mods-utilities">
+              <IconButton
+                icon="refresh"
+                tooltipSide="top"
+                label={t('mods.refresh')}
+                busy={refreshing}
+                onClick={() => void refresh()}
+                disabled={locked}
+              />
+              <Btn
+                ref={addTrigger}
+                className="mods-add"
+                disabled={locked}
+                onClick={() => {
+                  setAddLocalName('')
+                  setAddOpen(true)
+                }}
+              >
+                <Icon name="plus" />
+                {t('mods.addMods')}
+              </Btn>
             </div>
-          )}
-          <div id="mods-sources" ref={sourcesRef} hidden={sourcesHidden} inert={!showSources}>
-            <section className="mods-sources">
-              <div className="mods-panel-heading">
-                <h2>{t('mods.sources')}</h2>
-              </div>
-              <div className="mods-actions mods-source-controls">
-                <Select<typeof source>
-                  label={t('mods.sources')}
-                  value={source}
-                  disabled={locked}
-                  options={(['local', 'steam', 'paradox'] as const)
-                    .filter((key) => key !== 'paradox' || !cities)
-                    .map((value) => ({ value, label: t(`mods.source.${value}`) }))}
-                  onChange={(next) => {
-                    setSource(next)
-                    setSourceInput('')
-                    setWorkshop(null)
-                    setStatus('')
-                  }}
-                />
-                <Input
-                  className="mods-source-input"
-                  aria-label={sourceLabel}
-                  placeholder={sourceLabel}
-                  value={sourceInput}
-                  maxLength={source === 'steam' ? 2048 : 100}
-                  disabled={locked}
-                  onChange={(event) => {
-                    setSourceInput(event.target.value)
-                    setWorkshop(null)
-                    setStatus('')
-                  }}
-                />
-                {source !== 'local' && (
-                  <Btn
-                    disabled={locked}
-                    onClick={() => void perform(() => openModPage(game, source))}
-                  >
-                    {t('mods.browse')}
-                  </Btn>
-                )}
-                {source === 'steam' && (
-                  <Btn
-                    disabled={locked || !validOnlineId}
-                    onClick={() =>
-                      void perform(async () => setWorkshop(await lookupWorkshop(game, onlineId)))
-                    }
-                  >
-                    {t('mods.lookup')}
-                  </Btn>
-                )}
-                {source === 'paradox' && validOnlineId && sourceButton(`paradox:${onlineId}`)}
-                {source !== 'steam' && (
-                  <>
-                    <Btn
-                      disabled={locked || (source === 'paradox' && !validOnlineId)}
-                      onClick={() => install('folder')}
-                    >
-                      {t('mods.importFolder')}
-                    </Btn>
-                    <Btn
-                      disabled={locked || (source === 'paradox' && !validOnlineId)}
-                      onClick={() => install('zip')}
-                    >
-                      {t('mods.importZip')}
-                    </Btn>
-                  </>
-                )}
-                {!sourcesOnly && source === 'paradox' && (
-                  <Btn
-                    disabled={locked || !validOnlineId || enabled.has(`paradox:${onlineId}`)}
-                    onClick={() => addReference(`paradox:${onlineId}`)}
-                  >
-                    {t('mods.addReference')}
-                  </Btn>
-                )}
-              </div>
-              <p className="mods-notice">
-                {t(
-                  source === 'steam' && !data.canSubscribe
-                    ? 'mods.workshopExternal'
-                    : cities && source === 'local'
-                      ? 'mods.citiesLocal'
-                      : `mods.sourceHint.${source}`,
-                )}
-              </p>
-              <p className="mods-directory" title={data.dataDirectory}>
-                {data.dataDirectory}
-              </p>
-              {source === 'steam' && workshop && (
-                <div className="mods-actions mods-source-result">
-                  <strong title={workshop.title}>
-                    {modDisplayName('steam:' + workshop.id, workshop.title, locale)}
-                  </strong>
-                  {sourceButton(`steam:${workshop.id}`, false, 'lookup')}
-                  {!sourcesOnly && (
-                    <Btn
-                      disabled={locked || enabled.has(`steam:${workshop.id}`)}
-                      onClick={() => addReference(`steam:${workshop.id}`)}
-                    >
-                      {t('mods.addReference')}
-                    </Btn>
-                  )}
-                </div>
-              )}
-            </section>
           </div>
           {data.warnings.length > 0 && (
             <details className="mods-notice">
@@ -1545,7 +1375,7 @@ export default function ModsView({
               </ul>
             </details>
           )}
-          <section className="mods-editor" hidden={sourcesOnly}>
+          <section className="mods-editor">
             {checking && !isDirty && (checkBusy || checks) && (
               <div className="mods-notice mods-check" aria-live="polite">
                 <div className="mods-check-row">
@@ -1649,11 +1479,10 @@ export default function ModsView({
                                 size="sm"
                                 variant="ghost"
                                 onClick={() => {
-                                  setSource('local')
-                                  setSourceInput(
+                                  setAddLocalName(
                                     item.id.slice(6).replace(/^msl_local_|\.mod$/g, ''),
                                   )
-                                  setShowSources(true)
+                                  setAddOpen(true)
                                 }}
                               >
                                 {t('mods.importLocal')}
@@ -1873,124 +1702,153 @@ export default function ModsView({
             )}
           </section>
 
-          {!sourcesOnly && (
-            <div data-pack-editor="" className="mods-catalog mods-columns" ref={listRef}>
-              <section className="mods-installed" data-pack-zone="available">
-                <h2 className="mods-group">
-                  {t('mods.availableMods')}
-                  <Count value={visibleIds.length} />
-                </h2>
-                {!visibleIds.length && (
-                  <p ref={revealEmpty} className="mods-empty">
-                    {t(
-                      query
-                        ? 'mods.noMatches'
-                        : data.mods.length
-                          ? 'mods.allAdded'
-                          : 'mods.noInstalled',
-                    )}
-                  </p>
-                )}
-                <ul className="mods-list">
-                  {visibleIds.map((id) => {
-                    const mod = modById.get(id)
-                    const name = mod?.name ?? modDisplayName(id, id, locale)
-                    return (
-                      <li
-                        className="mods-row mods-item"
-                        key={id}
-                        {...dragRow(id, !!mod?.isAvailable)}
-                      >
-                        {modLabel(mod, id)}
-                        <div className="mods-item-actions">
-                          {sourceButton(id, false, 'menu')}
-                          <IconButton
-                            icon="plus"
-                            tooltipSide="top"
-                            label={t('mods.addToPack', { name })}
-                            disabled={locked || !mod?.isAvailable}
-                            onClick={() => toggle(id)}
-                          />
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-              <section className="mods-enabled" data-pack-zone="selected">
-                <h2 className="mods-group">
-                  {t(cities ? 'mods.citiesSelection' : 'mods.enabled')}
-                  <Count value={draft.modIds.length} />
-                  {data.canSubscribe && missingSteam.length > 0 && (
-                    <Btn
-                      size="sm"
-                      variant="ghost"
-                      disabled={locked || !choices.length}
-                      onClick={() => {
-                        queue.add(choices)
-                        queue.setOpen(true)
-                      }}
-                    >
-                      <Icon name="download" />
-                      {choices.length
-                        ? t('workshop.fill', { count: choices.length })
-                        : t('workshop.waiting')}
-                    </Btn>
+          <div data-pack-editor="" className="mods-catalog mods-columns" ref={listRef}>
+            <section className="mods-installed" data-pack-zone="available">
+              <h2 className="mods-group">
+                {t('mods.availableMods')}
+                <Count value={visibleIds.length} />
+              </h2>
+              {!visibleIds.length && (
+                <p ref={revealEmpty} className="mods-empty">
+                  {t(
+                    query
+                      ? 'mods.noMatches'
+                      : data.mods.length
+                        ? 'mods.allAdded'
+                        : 'mods.noInstalled',
                   )}
-                </h2>
-                {draft.modIds.length === 0 && (
-                  <p ref={revealEmpty} className="mods-empty">
-                    {t(cities ? 'mods.citiesEmpty' : 'mods.noEnabled')}
-                  </p>
-                )}
-                <ol className="mods-list" role="list">
-                  {draft.modIds.map((id, index) => (
-                    <li className="mods-row mods-item" key={id} {...dragRow(id)}>
-                      <div className="mods-item-heading">
-                        {!cities && (
-                          <span className="mods-order" title={t('mods.dragOrder')}>
-                            {index + 1}
-                          </span>
-                        )}
-                        {modLabel(modById.get(id), id)}
-                      </div>
+                </p>
+              )}
+              <ul className="mods-list">
+                {visibleIds.map((id) => {
+                  const mod = modById.get(id)
+                  const name = mod?.name ?? modDisplayName(id, id, locale)
+                  return (
+                    <li
+                      className="mods-row mods-item"
+                      key={id}
+                      {...dragRow(id, !!mod?.isAvailable)}
+                    >
+                      {modLabel(mod, id)}
                       <div className="mods-item-actions">
                         {sourceButton(id, false, 'menu')}
-                        {!cities && (
-                          <>
-                            <IconButton
-                              icon="arrow-up"
-                              tooltipSide="top"
-                              label={t('mods.up')}
-                              disabled={locked || index === 0}
-                              onClick={() => move(id, index - 1)}
-                            />
-                            <IconButton
-                              icon="arrow-down"
-                              tooltipSide="top"
-                              label={t('mods.down')}
-                              disabled={locked || index === draft.modIds.length - 1}
-                              onClick={() => move(id, index + 1)}
-                            />
-                          </>
-                        )}
                         <IconButton
-                          icon="x"
+                          icon="plus"
                           tooltipSide="top"
-                          disabled={locked}
-                          label={t('mods.removeFromPack', {
-                            name: modById.get(id)?.name ?? id,
-                          })}
+                          label={t('mods.addToPack', { name })}
+                          disabled={locked || !mod?.isAvailable}
                           onClick={() => toggle(id)}
                         />
                       </div>
                     </li>
-                  ))}
-                </ol>
-              </section>
-            </div>
-          )}
+                  )
+                })}
+              </ul>
+            </section>
+            <section className="mods-enabled" data-pack-zone="selected">
+              <h2 className="mods-group">
+                {t(cities ? 'mods.citiesSelection' : 'mods.enabled')}
+                <Count value={draft.modIds.length} />
+                {data.canSubscribe && missingSteam.length > 0 && (
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    disabled={locked || !choices.length}
+                    onClick={() => {
+                      queue.add(choices)
+                      queue.setOpen(true)
+                    }}
+                  >
+                    <Icon name="download" />
+                    {choices.length
+                      ? t('workshop.fill', { count: choices.length })
+                      : t('workshop.waiting')}
+                  </Btn>
+                )}
+              </h2>
+              {draft.modIds.length === 0 && (
+                <p ref={revealEmpty} className="mods-empty">
+                  {t(cities ? 'mods.citiesEmpty' : 'mods.noEnabled')}
+                </p>
+              )}
+              <ol className="mods-list" role="list">
+                {draft.modIds.map((id, index) => (
+                  <li className="mods-row mods-item" key={id} {...dragRow(id)}>
+                    <div className="mods-item-heading">
+                      {!cities && (
+                        <span className="mods-order" title={t('mods.dragOrder')}>
+                          {index + 1}
+                        </span>
+                      )}
+                      {modLabel(modById.get(id), id)}
+                    </div>
+                    <div className="mods-item-actions">
+                      {sourceButton(id, false, 'menu')}
+                      {!cities && (
+                        <>
+                          <IconButton
+                            icon="arrow-up"
+                            tooltipSide="top"
+                            label={t('mods.up')}
+                            disabled={locked || index === 0}
+                            onClick={() => move(id, index - 1)}
+                          />
+                          <IconButton
+                            icon="arrow-down"
+                            tooltipSide="top"
+                            label={t('mods.down')}
+                            disabled={locked || index === draft.modIds.length - 1}
+                            onClick={() => move(id, index + 1)}
+                          />
+                        </>
+                      )}
+                      <IconButton
+                        icon="x"
+                        tooltipSide="top"
+                        disabled={locked}
+                        label={t('mods.removeFromPack', {
+                          name: modById.get(id)?.name ?? id,
+                        })}
+                        onClick={() => toggle(id)}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </div>
         </>
+      )}
+      {data && (
+        <AddModsDialog
+          game={game}
+          cities={cities}
+          canSubscribe={!!data.canSubscribe}
+          locked={locked}
+          open={addOpen}
+          onClose={() => setAddOpen(false)}
+          errorMessage={errorMessage}
+          initialLocalName={addLocalName}
+          onImported={async () => setData(await loadMods(game))}
+          onSubscribed={(ids) => {
+            setSubscribedIds(new Set(ids))
+            setChecked(
+              (prev) =>
+                prev && {
+                  ...prev,
+                  items: prev.items.map((item) =>
+                    item.id.startsWith('steam:') && ids.includes(item.id.slice(6))
+                      ? { ...item, subscribed: true, subscriptionError: undefined }
+                      : item,
+                  ),
+                },
+            )
+          }}
+          subscribedIds={subscribedIds}
+          onAddReference={addReference}
+          referenceExists={(id) => enabled.has(id)}
+          returnFocusRef={addTrigger}
+        />
       )}
       {data?.canSubscribe && (
         <InstallList

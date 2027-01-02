@@ -56,6 +56,32 @@ async function chooseSteam(host: HTMLElement) {
   await act(async () => item!.click())
 }
 
+/** 打开添加模组对话框并返回其面板，输入与按钮都在面板内查找。 */
+async function openAddMods(host: HTMLElement, label = 'mods.addMods') {
+  const trigger = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.getAttribute('aria-label') === label || b.textContent?.trim() === label,
+  )!
+  await act(async () => trigger.click())
+  return document.querySelector<HTMLElement>('.dialog')!
+}
+
+function dialogInput(panel: HTMLElement, label: string) {
+  return panel.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
+}
+
+function dialogButton(panel: HTMLElement, label: string) {
+  return [...panel.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
+  )!
+}
+
+async function enterValue(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
 it('重扫时保留同路径图标，跳过过期结果，换路径后清除旧图', async () => {
   const host = document.createElement('div')
   const root = createRoot(host)
@@ -158,7 +184,7 @@ it('首次拉取期间显示骨架占位，数据到位后切换为真实内容'
       resolveFirst({ ...state, mods: [{ ...state.mods[0], name: '[测试] 模组' }] })
     })
     expect(host.querySelector('.mods-skeleton')).toBeNull()
-    expect(host.querySelector('.mods-sources')).not.toBeNull()
+    expect(host.querySelector('.mods-editor-toolbar')).not.toBeNull()
     expect(host.querySelector('.mods-enabled .mods-icon')?.textContent).toBe('测')
     loadSpy.mockRestore()
   } finally {
@@ -179,7 +205,6 @@ it('通过 Steam 官方链接定位本地已有的条目，点击订阅后保留
     await act(async () =>
       root.render(
         <ModsView
-          target={{ sources: true }}
           game={game}
           launching={false}
           onBack={() => {}}
@@ -188,18 +213,8 @@ it('通过 Steam 官方链接定位本地已有的条目，点击订阅后保留
         />,
       ),
     )
-    await chooseSteam(rootElement)
-    const input = rootElement.querySelector<HTMLInputElement>('.mods-source-input')!
-    const enter = async (value: string) =>
-      act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-          input,
-          value,
-        )
-        input.dispatchEvent(new Event('input', { bubbles: true }))
-      })
-    const button = (key: string) =>
-      [...rootElement.querySelectorAll('button')].find((b) => b.textContent === key)!
+    const panel = await openAddMods(rootElement)
+    const input = dialogInput(panel, 'mods.workshopInput')
     for (const invalid of [
       '0',
       '18446744073709551616',
@@ -207,16 +222,19 @@ it('通过 Steam 官方链接定位本地已有的条目，点击订阅后保留
       'https://steamcommunity.com/sharedfiles/filedetails/?id=1&id=2',
       'https://steamcommunity.com/app/394360/?id=1001',
     ]) {
-      await enter(invalid)
-      expect(button('mods.lookup').disabled).toBe(true)
+      await enterValue(input, invalid)
+      expect(dialogButton(panel, 'mods.lookup').disabled).toBe(true)
     }
-    await enter('https://steamcommunity.com/sharedfiles/filedetails/?id=1001&l=schinese')
-    await act(async () => button('mods.lookup').click())
+    await enterValue(
+      input,
+      'https://steamcommunity.com/sharedfiles/filedetails/?id=1001&l=schinese',
+    )
+    await act(async () => dialogButton(panel, 'mods.lookup').click())
     expect(lookup).toHaveBeenCalledWith(game, '1001')
     expect(subscribe).not.toHaveBeenCalled()
-    await act(async () => button('mods.subscribe').click())
+    await act(async () => dialogButton(panel, 'mods.subscribe').click())
     expect(subscribe).toHaveBeenCalledExactlyOnceWith(game, '1001')
-    expect(button('mods.subscribed').disabled).toBe(true)
+    expect(dialogButton(panel, 'mods.subscribed').disabled).toBe(true)
     expect(await api.readActiveMods(game)).toEqual(before)
   } finally {
     await act(async () => root.unmount())
@@ -245,26 +263,15 @@ it('Steam 下载完成后编辑器自动更新目录并保留未保存的引用'
         />,
       ),
     )
-    const panel = host.querySelector<HTMLElement>('#mods-sources')!
-    expect(panel.hidden).toBe(true)
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>('[aria-controls="mods-sources"]')!.click(),
-    )
-    expect(panel.hidden).toBe(false)
-    await chooseSteam(host)
-    const input = host.querySelector<HTMLInputElement>('.mods-source-input')!
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-        input,
-        '987654321',
-      )
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
+    expect(host.querySelector('.dialog')).toBeNull()
+    const panel = await openAddMods(host)
+    await enterValue(dialogInput(panel, 'mods.workshopInput'), '987654321')
     const button = (label: string) =>
       [...host.querySelectorAll('button')].find((item) => item.textContent?.trim() === label)!
-    await act(async () => button('mods.lookup').click())
-    expect(host.textContent).toContain('Workshop example')
-    await act(async () => button('mods.addReference').click())
+    await act(async () => dialogButton(panel, 'mods.lookup').click())
+    expect(panel.textContent).toContain('Workshop example')
+    await act(async () => dialogButton(panel, 'mods.addReference').click())
+    await act(async () => panel.querySelector<HTMLButtonElement>('.dialog-head .icon-btn')!.click())
     expect(host.textContent).toContain('steam:987654321')
     expect(host.textContent).toContain('mods.missingCount')
     expect(button('mods.launch').disabled).toBe(true)
@@ -321,10 +328,17 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     expect(host.querySelector('.mods-pack')?.textContent).toBe(pack.name)
     expect(host.querySelector('.mods-heading input')).toBeNull()
     const menuAction = async (label: string, selector = '[aria-label="mods.moreActions"]') => {
+      const trigger = host.querySelector<HTMLElement>(selector)!
+      // 常用操作已提为标题栏图标按钮，直接点击；其余仍走更多操作菜单。
+      const direct = host.querySelector<HTMLButtonElement>(
+        `.mods-heading button[aria-label="${label}"]`,
+      )
+      if (direct && selector === '[aria-label="mods.moreActions"]') {
+        await act(async () => direct.click())
+        return
+      }
       await act(async () => {
-        host
-          .querySelector(selector)!
-          .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       })
       const action = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
         (item) => item.textContent === label,
@@ -464,7 +478,7 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
       '.mods-installed [aria-label="mods.addToPack"]',
     )!
     expect(enable.disabled).toBe(false)
-    const search = host.querySelector<HTMLInputElement>('.mods-search')!
+    const search = host.querySelector<HTMLInputElement>('.mods-editor-toolbar input')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
         search,
@@ -476,7 +490,11 @@ it('整合包界面能启用模组、调整顺序、保存及启动', async () =
     await act(async () => enable.click())
     expect(host.textContent).not.toContain('mods.checkSummary')
     expect(host.querySelector('.mods-installed li')).toBeNull()
-    await act(async () => host.querySelector<HTMLButtonElement>('.mods-search-clear')!.click())
+    await act(async () =>
+      host
+        .querySelector<HTMLButtonElement>('.mods-search [aria-label="mods.clearSearch"]')!
+        .click(),
+    )
     expect(host.querySelectorAll('.mods-installed li')).toHaveLength(1)
     expect(host.querySelectorAll('.mods-enabled li')).toHaveLength(2)
     expect(host.querySelectorAll('.mods-enabled .mods-icon')).toHaveLength(2)
@@ -1163,5 +1181,92 @@ it('模组批量模式整行勾选，完成后恢复详情入口和单项开关'
   } finally {
     await act(async () => root.unmount())
     host.remove()
+  }
+})
+
+it('主页添加模组打开两条路径对话框，浏览创意工坊切到工坊页签', async () => {
+  installMockHost()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  try {
+    await act(async () =>
+      root.render(
+        <ActiveModsView
+          game="Hearts of Iron IV"
+          launching={false}
+          onBack={() => {}}
+          onLaunch={() => {}}
+          onLaunchCurrent={() => {}}
+          errorMessage={String}
+        />,
+      ),
+    )
+    expect(host.querySelector('.mods-editor')).toBeNull()
+    const panel = await openAddMods(host)
+    expect(panel.textContent).toContain('mods.workshopPath')
+    expect(panel.textContent).toContain('mods.localImport')
+    expect(dialogInput(panel, 'mods.workshopInput')).not.toBeNull()
+    expect(dialogInput(panel, 'mods.localName')).not.toBeNull()
+    expect(dialogButton(panel, 'mods.importFolder')).not.toBeNull()
+    expect(dialogButton(panel, 'mods.importZip')).not.toBeNull()
+    expect(panel.textContent).not.toContain('C:\\')
+    await act(async () => dialogButton(panel, 'mods.browseWorkshop').click())
+    expect(document.querySelector('.dialog')).toBeNull()
+    expect(
+      host.querySelector('[role="radio"][value="workshop"]')!.getAttribute('aria-checked'),
+    ).toBe('true')
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})
+
+it('编辑器预检缺失本地模组时带入标识打开添加对话框', async () => {
+  installMockHost()
+  const game = 'Hearts of Iron IV'
+  const initial = await loadMods(game)
+  const pack = { name: initial.packs[0].name, modIds: ['local:msl_local_example.mod'] }
+  await saveModpack(game, pack, pack.name)
+  const check = vi.spyOn(api, 'checkModpack').mockResolvedValue([
+    {
+      id: 'local:msl_local_example.mod',
+      revision: 'demo:1',
+      status: 'missing' as const,
+      expected: null,
+      actual: null,
+      detail: null,
+      taskId: null,
+    },
+  ])
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  try {
+    await act(async () =>
+      root.render(
+        <ModsView
+          game={game}
+          launching={false}
+          onBack={() => {}}
+          onLaunch={() => {}}
+          errorMessage={String}
+        />,
+      ),
+    )
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>('.mods-heading [aria-label="mods.checkPack"]')!.click(),
+    )
+    const importLocal = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent === 'mods.importLocal',
+    )!
+    await act(async () => importLocal.click())
+    const panel = document.querySelector<HTMLElement>('.dialog')!
+    expect(dialogInput(panel, 'mods.localName').value).toBe('example')
+  } finally {
+    check.mockRestore()
+    await act(async () => root.unmount())
+    host.remove()
+    await saveModpack(game, initial.packs[0], initial.packs[0].name)
   }
 })

@@ -1,0 +1,53 @@
+.add-mods {
+  display: grid;
+  gap: var(--sp-4);
+}
+.add-mods-path {
+  display: grid;
+  gap: var(--sp-2);
+}
+.add-mods-path + .add-mods-path {
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line);
+}
+.add-mods-path h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+.add-mods-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.add-mods-row .input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.add-mods-result {
+  padding: var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--face);
+}
+.add-mods-result strong {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.add-mods-hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.add-mods-error {
+  margin: 0;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}

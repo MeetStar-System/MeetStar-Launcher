@@ -1,4 +1,4 @@
-import type { MouseEventHandler } from 'react'
+import type { MouseEventHandler, Ref } from 'react'
 import GamepadIcon from '../GamepadIcon'
 import { playTitleIcon, playButtonRipple, playSettingsIcon, replaySidebarIcon } from '../../motion'
 import RefreshIcon from './RefreshIcon'
@@ -8,6 +8,7 @@ import './IconButton.css'
 
 /** 纯图标操作默认共用提示和读屏名称，禁用时由原生按钮阻止触发。 */
 export default function IconButton({
+  ref,
   label,
   type = 'button',
   'aria-haspopup': popup,
@@ -22,6 +23,7 @@ export default function IconButton({
   windowAction,
   tooltipSide = 'left',
 }: {
+  ref?: Ref<HTMLButtonElement>
   label: string
   type?: 'button' | 'submit'
   'aria-haspopup'?: 'dialog'
@@ -50,6 +52,7 @@ export default function IconButton({
   return (
     <Tooltip content={tooltip} side={tooltipSide}>
       <button
+        ref={ref}
         data-action={windowAction}
         onFocus={
           windowAction

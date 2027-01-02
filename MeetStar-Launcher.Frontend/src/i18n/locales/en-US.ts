@@ -639,13 +639,11 @@ export default {
     restoreHint:
       'Restore the manifest and locks for “{name}” and retain revision #{number}. Subscriptions and installed files stay unchanged.',
     restored: 'Restored from revision #{number}.',
-    sources: 'Mod sources',
     localName: 'Local identifier (optional)',
     workshopInput: 'Workshop link or mod ID',
     workshopExternal:
       'This build supports Workshop lookup. Subscribe on Steam, then return to Mods after the download finishes.',
     onlineId: 'Mod ID',
-    browse: 'Browse platform',
     lookup: 'Look up item',
     openPage: 'Platform page',
     addReference: 'Add to modpack',
@@ -653,6 +651,9 @@ export default {
     importZip: 'Import ZIP',
     imported: 'Mod installed',
     addMods: 'Add mods',
+    workshopPath: 'Steam Workshop',
+    browseWorkshop: 'Browse Workshop',
+    localImport: 'Local import',
     moreActions: 'More actions',
     importPack: 'Import modpack',
     exportPack: 'Export mod list',
@@ -669,8 +670,6 @@ export default {
     sourceHint: {
       local:
         'Select a folder or ZIP containing descriptor.mod. Set an identifier to match references in other modpacks.',
-      steam:
-        'Paste a Workshop item link or enter its ID. Look it up and subscribe here. Enable it in Mods after Steam finishes downloading.',
       paradox:
         'Download the mod on the official site, enter its ID and import the downloaded folder or ZIP.',
     },
