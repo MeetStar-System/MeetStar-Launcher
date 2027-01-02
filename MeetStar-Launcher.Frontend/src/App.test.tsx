@@ -1144,6 +1144,11 @@ it('使用确认和登录协议独立升级，取消登录不恢复旧会话', a
     await act(async () => root.unmount())
     root = createRoot(container)
     await act(async () => root.render(<App />))
+    expect(restore).not.toHaveBeenCalled()
+    rememberConsent('paradox')
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    await act(async () => root.render(<App />))
     expect(document.querySelector('.launcher-agreement')).toBeNull()
     expect(restore).toHaveBeenCalledTimes(1)
   } finally {
@@ -1333,3 +1338,64 @@ it.each(['offline', 'unknown', 'online'] as const)(
     }
   },
 )
+
+it('平台协议缺失时阻止提交，重试后需分别同意两份协议', async () => {
+  installMockHost()
+  localStorage.removeItem('msl.consent.account')
+  localStorage.removeItem('msl.consent.paradox')
+  const api = await import('./api/account')
+  const info = { title: 'Test', body: 'Sample terms', version: null, url: null }
+  const terms = vi
+    .spyOn(api, 'getEula')
+    .mockResolvedValueOnce({ ...info, body: ' ' })
+    .mockResolvedValue(info)
+  const signIn = vi.spyOn(api, 'signIn').mockRejectedValue(new Error('offline'))
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const click = async (selector: string) =>
+    act(async () => host.querySelector<HTMLElement>(selector)!.click())
+  const input = async (selector: string, value: string) =>
+    act(async () => {
+      const el = host.querySelector<HTMLInputElement>(selector)!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  try {
+    await act(async () => root.render(<App />))
+    await click('.title-account')
+    await input('#login-email', 'example@example.test')
+    await input('#login-password', 'sample')
+    const submit = () => host.querySelector<HTMLButtonElement>('.credentials .btn-primary')!
+    const platform = () => host.querySelector<HTMLInputElement>('.platform-agreement input')!
+    await click('.account-agreement input')
+    expect(platform().disabled).toBe(true)
+    expect(submit().disabled).toBe(true)
+    await click('.platform-agreement .agreement-link')
+    expect(terms).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('.eula-doc')?.textContent).toContain('Sample terms')
+    await click('.eula-modal .icon-btn')
+    expect(platform().checked).toBe(false)
+    await act(async () => {
+      host
+        .querySelector('#login-password')!
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(signIn).not.toHaveBeenCalled()
+    await click('.platform-agreement input')
+    expect(submit().disabled).toBe(false)
+    expect(localStorage.getItem('msl.consent.paradox')).toBeNull()
+    await click('.credentials .btn-primary')
+    expect(signIn).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem('msl.consent.paradox')).toBe('1.0')
+    host.querySelector<HTMLElement>('#account-drawer')!.scrollTo = vi.fn()
+    await click('.auth-switch button')
+    expect(host.querySelectorAll('.account-agreement input')).toHaveLength(2)
+  } finally {
+    terms.mockRestore()
+    signIn.mockRestore()
+    await act(async () => root.unmount())
+    host.remove()
+    localStorage.clear()
+  }
+})

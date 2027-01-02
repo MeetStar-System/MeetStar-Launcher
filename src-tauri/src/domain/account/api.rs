@@ -296,20 +296,7 @@ impl ParadoxAccountApi {
 
         let document = match json::field(&root, protocol::EULA_DOCUMENTS) {
             Some(documents) => {
-                let entries: Vec<&Value> = documents
-                    .as_array()
-                    .map(|items| items.iter().collect())
-                    .unwrap_or_default();
-                // 同一数组里可能还有 privacy 等别的文档，按 type 挑 eula，取不到退第一条
-                entries
-                    .iter()
-                    .find(|entry| {
-                        json::string_field(entry, protocol::EULA_DOCUMENT_TYPE).as_deref()
-                            == Some("eula")
-                    })
-                    .or_else(|| entries.first())
-                    .copied()
-                    .unwrap_or(&Value::Null)
+                find_eula(documents, protocol::EULA_DOCUMENT_TYPE).unwrap_or(&Value::Null)
             }
             None => &root,
         };
@@ -412,5 +399,27 @@ fn truncate(text: &str, max: usize) -> &str {
     match text.char_indices().nth(max) {
         Some((index, _)) => &text[..index],
         None => text,
+    }
+}
+
+// 同一列表还可能包含隐私政策，缺少用户协议时让界面提示重试。
+fn find_eula<'a>(documents: &'a Value, type_key: &[&str]) -> Option<&'a Value> {
+    documents
+        .as_array()?
+        .iter()
+        .find(|entry| json::string_field(entry, type_key).as_deref() == Some("eula"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_eula;
+    use serde_json::json;
+
+    #[test]
+    fn selects_only_the_platform_agreement() {
+        let documents = json!([{"kind":"privacy"},{"kind":"eula"}]);
+        assert_eq!(find_eula(&documents, &["kind"]), Some(&documents[1]));
+        assert!(find_eula(&json!([{"kind":"privacy"}]), &["kind"]).is_none());
+        assert!(find_eula(&json!([]), &["kind"]).is_none());
     }
 }

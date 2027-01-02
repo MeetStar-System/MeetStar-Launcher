@@ -652,6 +652,9 @@ export default {
       '游戏资讯和下载等功能会连接第三方服务。管理本地游戏无需登录，登录前会单独征求你的同意。',
     read: '我已阅读并同意',
     link: '《登录与账号使用协议》',
+    platformCheck: '我已阅读并同意 Paradox 用户协议',
+    platformLink: '《Paradox 用户协议》',
+    retry: '重试',
     accountCheck: '我已阅读并同意账号使用协议',
     exit: '不同意并退出',
     accept: '同意并继续',
@@ -1181,8 +1184,6 @@ export default {
       confirmSignOut: '确定要退出当前账户吗？',
       signOut: '退出登录',
     },
-    signInNote: '无需登录也可以启动游戏',
-    registerNote: '注册后可能需要到 Paradox 官网完成邮箱验证，验证通过即可登录。',
     bindings: {
       title: '第三方绑定',
       linked: '已绑定',

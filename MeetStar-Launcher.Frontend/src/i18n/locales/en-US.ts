@@ -673,6 +673,9 @@ export default {
       'News and downloads connect to third-party services. You can manage local games without signing in. Account access requires separate consent.',
     read: 'I agree to the',
     link: 'Login and Account Usage Agreement',
+    platformCheck: 'I have read and agree to the Paradox Terms of Service',
+    platformLink: 'Paradox Terms of Service',
+    retry: 'Retry',
     accountCheck: 'I have read and agree to the account agreement',
     exit: 'Decline and exit',
     accept: 'Agree and continue',
@@ -1217,8 +1220,6 @@ export default {
       confirmSignOut: 'Sign out of the current account?',
       signOut: 'Sign out',
     },
-    signInNote: 'You can launch games without signing in.',
-    registerNote: 'You may need to verify your email on the Paradox website before signing in.',
     bindings: {
       title: 'Platform links',
       linked: 'Linked',

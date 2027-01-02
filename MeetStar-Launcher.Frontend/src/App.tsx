@@ -3,7 +3,7 @@ import GameSectionIcon from './pages/home/GameSectionIcon'
 import SectionNav from './components/ui/SectionNav'
 import PlayHistory, { playTime } from './pages/home/PlayHistory'
 import { gameSessions, onSessionsChanged, steamRunning } from './api/sessions'
-import { hasConsent, rememberConsent } from './app/consent'
+import { hasAccountConsent, hasConsent, rememberConsent } from './app/consent'
 import ConsentDialog from './app/ConsentDialog'
 import {
   lazy,
@@ -439,7 +439,7 @@ function LauncherApp({
   const [windowFocused, setWindowFocused] = useState(true)
 
   /** 账户抽屉的开关（账户内容在 AccountView 内部，这里只管开合） */
-  const [accountAccepted] = useState(() => hasConsent('account'))
+  const [accountAccepted] = useState(hasAccountConsent)
   const [restoringAccount, setRestoringAccount] = useState(accountAccepted)
   const [accountOpen, setAccountOpen] = useState(false)
   const [settingsSection, setSettingsSection] = useState<SettingsSection>(readSettingsSection)

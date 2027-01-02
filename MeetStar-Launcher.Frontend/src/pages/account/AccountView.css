@@ -6,6 +6,11 @@
   pointer-events: none;
 }
 
+/* 协议遮罩须连同抽屉一起越过标题栏的层叠上下文。 */
+.drawer-root.reading-agreement {
+  z-index: 4;
+}
+
 .drawer-root.open {
   pointer-events: auto;
 }
@@ -109,7 +114,6 @@
   padding: 16px 0 30px;
 }
 .auth-heading,
-.auth-note,
 .auth-switch {
   text-align: center;
 }
@@ -128,8 +132,7 @@
   margin: 0;
 }
 .auth-heading p,
-.auth-switch,
-.auth-note {
+.auth-switch {
   color: var(--ink-2);
   font-size: 14px;
 }
@@ -205,17 +208,13 @@
 }
 .auth-switch button:hover,
 .agreement-link:hover {
-  text-decoration: underline;
+  color: var(--ink);
 }
-.credentials .note,
-.auth-note {
+.credentials .note {
   margin: 0;
   text-align: center;
   font-size: 13px;
   color: var(--ink-2);
-}
-.auth-note {
-  padding: 12px 0;
 }
 @media (max-height: 740px) {
   .credentials .page-body.narrow {

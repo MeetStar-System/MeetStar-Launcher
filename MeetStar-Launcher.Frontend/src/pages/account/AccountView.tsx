@@ -1,4 +1,4 @@
-import { hasConsent, rememberConsent } from '../../app/consent'
+import { hasAccountConsent, hasConsent, rememberConsent } from '../../app/consent'
 import { agreements } from './accountAgreement'
 import Select from '../../components/ui/Select'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -142,7 +142,12 @@ export default function AccountView({
   const epicPresence = useInnerDialog(epicDialogVisible)
 
   const [agreed, setAgreed] = useState(() => hasConsent('account'))
-  const acceptedRef = useRef(agreed)
+  const [initialAcceptance] = useState(hasAccountConsent)
+  const acceptedRef = useRef(initialAcceptance)
+  const [platformAgreed, setPlatformAgreed] = useState(false)
+  const [platformTerms, setPlatformTerms] = useState<EulaInfo | null>(null)
+  const [termsFailed, setTermsFailed] = useState(false)
+  const canSubmit = agreed && platformAgreed && !!platformTerms
   const [loginEmail, setLoginEmail] = useState('')
   const [isPasswordVisible, setPasswordVisible] = useState(false)
   const [loginPassword, setLoginPassword] = useState('')
@@ -210,21 +215,36 @@ export default function AccountView({
     setConfirmation((current) => (current.visible ? { ...current, visible: false } : current))
     setEulaLoading(false)
     setEulaVisible(false)
-    if (!open || content !== 'profile') return
+    setPlatformTerms(null)
+    setPlatformAgreed(false)
+    setTermsFailed(false)
+    if (!open || (content !== 'profile' && content !== 'credentials')) return
 
     // 每次打开账户页重新读取协议，本次打开期间复用预加载结果。
     let request: Promise<EulaInfo> | undefined
     function loadEula(): Promise<EulaInfo> {
-      request ??= getEula().catch((error: unknown) => {
-        request = undefined
-        throw error
-      })
+      request ??= getEula()
+        .then((info) => {
+          if (!info.body?.trim()) throw new Error('EMPTY_EULA')
+          return info
+        })
+        .catch((error: unknown) => {
+          request = undefined
+          throw error
+        })
       return request
     }
 
     loadEulaRef.current = loadEula
-    // 预加载失败时保留按钮入口，由用户点击重试并接收错误提示。
-    void loadEula().catch(() => undefined)
+    // 抽屉关闭或账号状态改变后丢弃上一轮请求。
+    void loadEula().then(
+      (info) => {
+        if (loadEulaRef.current === loadEula) setPlatformTerms(info)
+      },
+      () => {
+        if (loadEulaRef.current === loadEula) setTermsFailed(true)
+      },
+    )
     return () => {
       loadEulaRef.current = null
     }
@@ -258,7 +278,7 @@ export default function AccountView({
   // 开页流程：有缓存先渲染缓存（零网络请求），过期或没有缓存才回源
   useEffect(() => {
     if (!open) {
-      setAgreed(acceptedRef.current)
+      setAgreed(acceptedRef.current || hasConsent('account'))
       return
     }
     if (restoring) return
@@ -491,11 +511,12 @@ export default function AccountView({
 
   function acceptAgreement() {
     rememberConsent('account')
+    rememberConsent('paradox')
     acceptedRef.current = true
   }
 
   async function doSignIn() {
-    if (busy || !agreed || !loginEmail.trim() || !loginPassword) return
+    if (busy || !canSubmit || !loginEmail.trim() || !loginPassword) return
     acceptAgreement()
     setBusy(true)
     try {
@@ -516,7 +537,7 @@ export default function AccountView({
   }
 
   async function doRegister() {
-    if (busy || !agreed || !canRegister) return
+    if (busy || !canSubmit || !canRegister) return
     acceptAgreement()
     setBusy(true)
     try {
@@ -694,38 +715,84 @@ export default function AccountView({
     try {
       const info = await loadEula()
       if (loadEulaRef.current !== loadEula) return
+      setTermsFailed(false)
+      setPlatformTerms(info)
       setEula(info)
       setEulaVisible(true)
     } catch (error) {
-      if (loadEulaRef.current === loadEula) toastError(error)
+      if (loadEulaRef.current === loadEula) {
+        setTermsFailed(true)
+        if (error instanceof Error && error.message === 'EMPTY_EULA')
+          notify(t('account.legal.empty'), { tone: 'error' })
+        else toastError(error)
+      }
     } finally {
       if (loadEulaRef.current === loadEula) setEulaLoading(false)
     }
   }
 
   const agreement = (
-    <div className="account-agreement">
-      <label className="check">
-        <Checkbox
-          checked={agreed}
-          disabled={busy}
-          aria-label={t('consent.accountCheck')}
-          onChange={(event) => setAgreed(event.target.checked)}
-        />
-        <span>{t('consent.read')}</span>
-      </label>
-      <button
-        type="button"
-        className="agreement-link"
-        ref={agreementButtonRef}
-        onClick={() => {
-          setEula({ ...agreements[locale], version: null, url: null })
-          setEulaVisible(true)
-        }}
-      >
-        {t('consent.link')}
-      </button>
-    </div>
+    <>
+      <div className="account-agreement">
+        <label className="check">
+          <Checkbox
+            checked={agreed}
+            disabled={busy}
+            aria-label={t('consent.accountCheck')}
+            onChange={(event) => setAgreed(event.target.checked)}
+          />
+          <span>{t('consent.read')}</span>
+        </label>
+        <Btn
+          variant="ghost"
+          size="sm"
+          aria-haspopup="dialog"
+          className="agreement-link"
+          onClick={(event) => {
+            agreementButtonRef.current = event.currentTarget
+            setEula({ ...agreements[locale], version: null, url: null })
+            setEulaVisible(true)
+          }}
+        >
+          {t('consent.link')}
+        </Btn>
+      </div>
+      <div className="account-agreement platform-agreement">
+        <label className="check">
+          <Checkbox
+            checked={platformAgreed}
+            disabled={busy || !platformTerms}
+            aria-label={t('consent.platformCheck')}
+            onChange={(event) => setPlatformAgreed(event.target.checked)}
+          />
+          <span>{t('consent.read')}</span>
+        </label>
+        <Btn
+          variant="ghost"
+          size="sm"
+          className="agreement-link"
+          aria-haspopup="dialog"
+          disabled={busy || isEulaLoading || (!platformTerms && !termsFailed)}
+          aria-busy={isEulaLoading || (!platformTerms && !termsFailed)}
+          onClick={(event) => {
+            agreementButtonRef.current = event.currentTarget
+            void openEula()
+          }}
+        >
+          {t('consent.platformLink')}
+          {isEulaLoading || (!platformTerms && !termsFailed) ? (
+            <Icon name="refresh" size={13} className="icon-spin" />
+          ) : termsFailed ? (
+            <span>{t('consent.retry')}</span>
+          ) : null}
+        </Btn>
+        {termsFailed && (
+          <span role="alert" className="note">
+            {t('account.legal.empty')}
+          </span>
+        )}
+      </div>
+    </>
   )
 
   const confirmLabel =
@@ -733,7 +800,10 @@ export default function AccountView({
       ? t('account.actions.signOut')
       : t('account.bindings.unbind', { platform: PLATFORM_LABELS[confirmation.action] })
   return (
-    <div className={`drawer-root${open ? ' open' : ''}`} inert={!open}>
+    <div
+      className={`drawer-root${open ? ' open' : ''}${eulaVisible || eulaPresence.keeping ? ' reading-agreement' : ''}`}
+      inert={!open}
+    >
       <div className="drawer-scrim" onClick={onClose} />
       <ModalDialog
         compact
@@ -1035,7 +1105,7 @@ export default function AccountView({
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busy || !agreed || loginEmail.trim() === '' || loginPassword === ''}
+                  disabled={busy || !canSubmit || loginEmail.trim() === '' || loginPassword === ''}
                   onClick={() => void doSignIn()}
                 >
                   {busy && <span className="btn-spinner" aria-hidden="true" />}
@@ -1142,13 +1212,12 @@ export default function AccountView({
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={busy || !agreed || !canRegister}
+                  disabled={busy || !canSubmit || !canRegister}
                   onClick={() => void doRegister()}
                 >
                   {busy && <span className="btn-spinner" aria-hidden="true" />}
                   {t('account.actions.createAccount')}
                 </button>
-                <p className="note">{t('account.registerNote')}</p>
               </form>
             )}
             <div className="auth-switch">
@@ -1167,9 +1236,6 @@ export default function AccountView({
           </div>
         )}
 
-        {content === 'credentials' && tab === 'signIn' && (
-          <p className="auth-note">{t('account.signInNote')}</p>
-        )}
         {/* Epic 设备码弹窗：同 EULA，出场播完才卸载 */}
         {(epicDialogVisible || epicPresence.keeping) && (
           <div ref={epicPresence.scrimRef} className="scrim" onClick={() => void closeEpicDialog()}>
@@ -1236,6 +1302,7 @@ export default function AccountView({
         <div
           ref={eulaPresence.scrimRef}
           className="scrim eula-scrim"
+          inert={!eulaVisible}
           onClick={() => setEulaVisible(false)}
         >
           <div

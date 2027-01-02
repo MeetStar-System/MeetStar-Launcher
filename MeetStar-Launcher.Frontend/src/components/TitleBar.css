@@ -53,6 +53,12 @@
     color var(--dur-fast) var(--ease);
 }
 
+/* 账户抽屉覆盖壁纸后，主题按钮以面板文字颜色保证对比度。 */
+.window .titlebar:has(.title-account[aria-expanded='true']) .title-theme,
+.window .titlebar .title-account[aria-expanded='true'] .avatar {
+  color: var(--ink);
+}
+
 .title-theme:hover {
   background: var(--face-hover);
   color: var(--ink);
