@@ -1,7 +1,7 @@
 import IconButton from '../../components/ui/IconButton'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useLocale } from '../../i18n/react'
-import { useCountUp } from '../../motion'
+import { playCardBusy, playStaggerEnter, useCountUp } from '../../motion'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { coverFor } from '../../games/game-covers'
 import type { LauncherApp } from '../../types'
@@ -15,6 +15,10 @@ interface LibraryViewProps {
   canScan: boolean
   /** 首次拉取未结束：整页显示骨架卡片，数字与卡片入场都等数据到位再播 */
   loading: boolean
+  /** 正在运行的游戏名列表，用于卡内浮现条的状态文案 */
+  running: string[]
+  /** 正在启动的游戏名；启动中的卡片浮现条显示启动中文案 */
+  launching: string | null
   onSelect: (name: string) => void
   onScan: () => void
 }
@@ -31,6 +35,8 @@ export default function LibraryView({
   scanning,
   canScan,
   loading,
+  running,
+  launching,
   onSelect,
   onScan,
 }: LibraryViewProps) {
@@ -50,6 +56,27 @@ export default function LibraryView({
   const formatCount = (value: number) => countText(value, t('collection.count'))
   const countRef = useCountUp(apps.length, formatCount)
   const hasGrid = !loading && cards.length > 0
+  const gridRef = useRef<HTMLDivElement>(null)
+  const artRefs = useRef(new Map<string, HTMLElement | null>())
+
+  // 网格数据到位后逐卡浮现；reduced-motion 下 playStaggerEnter 自行短路，返回空数组。
+  useEffect(() => {
+    if (!hasGrid || !gridRef.current) return
+    const tweens = playStaggerEnter(gridRef.current, '.col-card', 'soft-reveal', 12)
+    return () => tweens.forEach((tween) => tween.kill())
+  }, [hasGrid])
+
+  // 启动中的卡片压暗缩小，恢复时回正；busy 只在真值翻转时补间。
+  const busyName = launching
+  useEffect(() => {
+    if (!busyName) return
+    const el = artRefs.current.get(busyName)
+    if (el) playCardBusy(el, true)
+    return () => {
+      const current = busyName ? artRefs.current.get(busyName) : undefined
+      if (current) playCardBusy(current, false)
+    }
+  }, [busyName])
 
   return (
     <section className="collection" aria-busy={loading}>
@@ -79,7 +106,7 @@ export default function LibraryView({
       {loading ? (
         <SkeletonGroup shapes={Array(8).fill('card' as const)} className="skeleton-grid" />
       ) : hasGrid ? (
-        <div className="col-grid">
+        <div className="col-grid" ref={gridRef}>
           {cards.map((card) => (
             <button
               key={card.app.name}
@@ -89,12 +116,24 @@ export default function LibraryView({
               data-selected-cover={card.app.name === selectedName ? '' : undefined}
               onClick={() => onSelect(card.app.name)}
             >
-              <span className="col-art">
+              <span
+                className="col-art"
+                ref={(el) => {
+                  artRefs.current.set(card.app.name, el)
+                }}
+              >
                 {card.cover ? (
                   <img src={card.cover} alt={card.app.name} loading="lazy" />
                 ) : (
                   <span className="col-fallback">{card.initial}</span>
                 )}
+                <span className="col-launch">
+                  {launching === card.app.name
+                    ? t('home.launching')
+                    : running.includes(card.app.name)
+                      ? t('home.running')
+                      : t('home.launchNamed', { name: card.app.name })}
+                </span>
               </span>
               <span className="col-name">{card.app.name}</span>
             </button>

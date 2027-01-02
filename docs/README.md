@@ -20,6 +20,7 @@
 | [使用与登录确认](consent.md) | 首次使用、账号协议与版本更新 |
 | [MSL 启动器设置方案](launcher-settings.md) | 即时保存、官方配置共用开关、独立配置初始化与启动验证 |
 | [逐游戏设置方案](game-preferences.md) | 设置页入口、逐项共用与独立参数验证 |
+| [卡片动效方案](card-motion-plan.md) | 游戏库、启动记录与创意工坊卡片的动效设计和验收 |
 | [界面动效规范](interface-motion.md) | 控件反馈、卡片增删、页面转场、倍速与验收 |
 | [界面动效设置方案](motion-preference.md) | 历史三档偏好设计，现行倍速见界面动效规范 |
 | [前端目录整理方案](frontend-structure.md) | 文件归属、迁移顺序与回归检查 |

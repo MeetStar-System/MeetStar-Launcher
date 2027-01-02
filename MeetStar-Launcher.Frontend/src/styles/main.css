@@ -1181,6 +1181,12 @@ html[data-theme='dark'] :is(.recent-popup, .steam-news, .home-tip, .home-action-
   grid-area: 1/1;
   display: flex;
   min-width: 0;
+  transition: filter var(--dur-base) var(--ease);
+}
+
+/* 启动中的历史卡压暗缩小；GSAP playCardBusy 管 LibraryView 网格卡，这里走纯 CSS */
+.recent-slide:has([aria-busy='true']) {
+  filter: brightness(0.72);
 }
 .recent-actions .home-launch-btn {
   flex: 1;
@@ -1916,6 +1922,12 @@ html[data-material='acrylic']
     color var(--dur-base) var(--ease),
     background-color var(--dur-base) var(--ease),
     scale var(--dur-enter) var(--ease-spring);
+}
+
+/* 启动按钮按压反馈：微缩回弹，与 spring 缓动的 scale 过渡共用一套时序 */
+.home-action-bar .btn:enabled:active {
+  scale: 0.97;
+  transition-duration: var(--dur-press);
 }
 
 .home-action-bar .home-launch-btn {

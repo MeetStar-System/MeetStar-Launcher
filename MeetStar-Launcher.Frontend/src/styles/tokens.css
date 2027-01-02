@@ -130,6 +130,8 @@
   --danger-ink: #fff;
 
   --shadow-card: 0 2px 6px rgba(16, 22, 32, 0.06);
+  /* 卡片悬停两档阴影：近影贴合边缘、远影拉开高度感，避免只加深一档显得发闷 */
+  --shadow-card-hover: 0 2px 6px rgba(16, 22, 32, 0.06), 0 14px 28px -14px rgba(16, 22, 32, 0.28);
   --shadow-hover: 0 14px 30px -22px rgba(16, 22, 32, 0.42);
   --shadow-pop: 0 6px 24px rgba(16, 22, 32, 0.12);
   /* 背景图上的文字用深色边缘兜底；明暗主题共用同一组阴影 */
@@ -181,6 +183,7 @@ html[data-theme='dark'] {
   --danger: #e0574a;
 
   --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.16);
+  --shadow-card-hover: 0 2px 6px rgba(0, 0, 0, 0.16), 0 16px 32px -14px rgba(0, 0, 0, 0.55);
   --shadow-hover: 0 20px 44px -24px rgba(0, 0, 0, 0.9);
   --shadow-pop: 0 6px 24px rgba(0, 0, 0, 0.3);
   --scrim: rgba(6, 8, 12, 0.5);

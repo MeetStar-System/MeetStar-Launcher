@@ -276,6 +276,12 @@ button[data-section] {
   border-color: var(--line);
 }
 
+/* 搜索型输入（type="search"）：隐藏 WebView 原生清除叉，交给调用方的 IconButton */
+.input[type='search']::-webkit-search-decoration,
+.input[type='search']::-webkit-search-cancel-button {
+  appearance: none;
+}
+
 .field-error {
   font-size: var(--fs-meta);
   color: var(--danger);

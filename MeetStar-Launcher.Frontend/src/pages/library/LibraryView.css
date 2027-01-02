@@ -57,10 +57,11 @@
   overflow: hidden;
   border-radius: var(--r-card);
   background: var(--face-sunken);
-  box-shadow: 0 1px 2px rgb(16 22 32 / 8%);
+  box-shadow: var(--shadow-card);
   transition:
     transform var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+    box-shadow var(--dur-fast) var(--ease),
+    filter var(--dur-fast) var(--ease);
 }
 
 .col-art img {
@@ -83,7 +84,15 @@
 
 .col-card:hover .col-art {
   transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgb(16 22 32 / 14%);
+  box-shadow: var(--shadow-card-hover);
+  filter: brightness(1.06);
+}
+
+/* 按压反馈：整卡轻微回缩，brightness 压暗区分 hover 抬起态 */
+.col-card:active .col-art {
+  transform: translateY(-1px) scale(0.98);
+  filter: brightness(0.96);
+  transition-duration: var(--dur-press);
 }
 
 .col-card:focus-visible {
@@ -93,6 +102,28 @@
 .col-card:focus-visible .col-art {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* 卡内浮现条：悬停或键盘聚焦时从封面底部升起，覆盖运行状态与主操作 */
+.col-launch {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  opacity: 0;
+  transform: translateY(6px);
+  background: var(--face-sunken);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.col-card:hover .col-launch,
+.col-card:focus-within .col-launch {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .col-name {

@@ -293,25 +293,44 @@ export default function SteamWorkshop({
     if (external) return <Btn onClick={() => platform(item.id)}>{t('workshop.open')}</Btn>
     const subscribed = isSubscribed(item)
     const loading = pending === item.id
+    if (prominent) {
+      return (
+        <Btn
+          size="md"
+          variant={subscribed ? 'ghost' : 'primary'}
+          aria-live="polite"
+          aria-busy={loading}
+          disabled={busy || subscribed}
+          onClick={() => void subscribe(item)}
+        >
+          {loading ? (
+            <Icon name="refresh" size={14} className="icon-spin" />
+          ) : subscribed ? (
+            <SubscribedIcon />
+          ) : (
+            <Icon name="download" size={15} />
+          )}
+          {t(loading ? 'workshop.subscribing' : subscribed ? 'mods.subscribed' : 'mods.subscribe')}
+        </Btn>
+      )
+    }
+    // 网格卡内用纯图标按钮，文字进 tooltip；订阅完成后转为对勾态并禁用。
+    const icon = loading ? 'refresh' : subscribed ? 'check' : 'download'
+    const label = t(
+      loading ? 'workshop.subscribing' : subscribed ? 'mods.subscribed' : 'mods.subscribe',
+    )
     return (
-      <Btn
-        size={prominent ? 'md' : 'sm'}
-        variant={prominent && !subscribed ? 'primary' : 'ghost'}
-        className={prominent ? undefined : 'workshop-subscribe'}
+      <IconButton
+        icon={icon}
+        label={label}
+        tooltip={label}
+        tooltipSide="top"
+        className="workshop-subscribe"
         aria-live="polite"
-        aria-busy={loading}
+        busy={loading}
         disabled={busy || subscribed}
         onClick={() => void subscribe(item)}
-      >
-        {loading ? (
-          <Icon name="refresh" size={14} className="icon-spin" />
-        ) : subscribed ? (
-          <SubscribedIcon />
-        ) : (
-          <Icon name="download" size={15} />
-        )}
-        {t(loading ? 'workshop.subscribing' : subscribed ? 'mods.subscribed' : 'mods.subscribe')}
-      </Btn>
+      />
     )
   }
   function status(item: WorkshopItem) {

@@ -1939,6 +1939,28 @@ export function playFadeIn(
   })
 }
 
+/**
+ * 卡片忙碌态：启动中/安装中把卡片轻微缩小并压暗，恢复时反向回正。
+ * busy 在真值变化时才补间，重复调用同态值不动；reduced-motion 下直接落到终态。
+ * 用 filter 压暗而整体 opacity 保持 1，避免与卡内浮现条的透明度打架。
+ */
+export function playCardBusy(el: HTMLElement, busy: boolean): void {
+  const vars = busy
+    ? { scale: 0.96, filter: 'brightness(0.72)', duration: durations().base }
+    : { scale: 1, filter: 'brightness(1)', duration: durations().base }
+  if (prefersReducedMotion()) {
+    gsap.set(el, { scale: vars.scale, filter: vars.filter })
+    return
+  }
+  gsap.to(el, {
+    ...vars,
+    duration: seconds(vars.duration),
+    ease: easeOf('--ease'),
+    overwrite: 'auto',
+    clearProps: 'transform',
+  })
+}
+
 /** 新图覆盖旧图，遮罩只绘制一次。连切时保留当前混合画面，直到最后一层完全可见。 */
 export function useBackdropLayers(
   url: string | null,

@@ -1096,15 +1096,22 @@ function CurrentMods({
               ) : (
                 <div className="mods-browse-list" ref={layout}>
                   {!rows.length && (
-                    <p ref={revealEmpty} className="mods-empty">
-                      {t(
-                        query || source
-                          ? 'mods.noMatches'
-                          : tab === 'enabled'
-                            ? 'mods.noneEnabled'
-                            : 'mods.noInstalled',
-                      )}
-                    </p>
+                    <div ref={revealEmpty} className="mods-empty mods-empty-center">
+                      <Icon
+                        name={tab === 'enabled' ? 'blocks' : 'package'}
+                        size={52}
+                        className="mods-empty-icon"
+                      />
+                      <p>
+                        {t(
+                          query || source
+                            ? 'mods.noMatches'
+                            : tab === 'enabled'
+                              ? 'mods.noneEnabled'
+                              : 'mods.noInstalled',
+                        )}
+                      </p>
+                    </div>
                   )}
                   {rows.length > 0 && tab === 'enabled' && !batch && canSort && (
                     <p className="mods-sort-hint">{t('mods.dragOrder')}</p>

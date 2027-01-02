@@ -1,6 +1,6 @@
 .mods-view {
-  width: min(100%, 1200px);
-  margin-inline: auto;
+  width: 100%;
+  margin-inline: 0;
   padding-bottom: var(--sp-6);
   flex: 1;
   min-height: 0;
@@ -122,6 +122,40 @@
   color: var(--ink-3);
   font-size: var(--fs-sm);
   padding: var(--sp-3) 0;
+}
+
+/* 空态居中版：catalog 与中间的 layout 动效包装层都拉成纵向 flex，
+   空态块 flex:1 吃满滚动区实际高度后才算真居中 */
+.mods-current .mods-catalog:has(.mods-empty-center) {
+  display: flex;
+  flex-direction: column;
+}
+.mods-current .mods-catalog:has(.mods-empty-center) > div {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.mods-current .mods-catalog:has(.mods-empty-center) .mods-empty-center {
+  flex: 1;
+  justify-content: center;
+}
+/* 空态居中版：块自身保持居中排布，min-height 只兜矮窗口 */
+.mods-empty-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  min-height: 220px;
+  text-align: center;
+}
+.mods-empty-icon {
+  opacity: 0.45;
+}
+.mods-empty-center p {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink-2);
 }
 .mods-notice {
   border: 1px solid var(--line-strong);

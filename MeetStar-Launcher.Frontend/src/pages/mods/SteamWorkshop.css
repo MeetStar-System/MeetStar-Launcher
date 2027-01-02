@@ -15,29 +15,39 @@
   align-items: center;
   flex-wrap: wrap;
 }
+/* 搜索工具行独占整行：输入框贴左，排序与标签靠右 */
 .workshop-slot {
-  margin-inline-start: auto;
-  flex: 1 1 520px;
-  max-width: 640px;
+  flex: 1 1 100%;
+  max-width: none;
   min-width: min(520px, 100%);
 }
 .workshop-tools {
-  justify-content: flex-end;
+  justify-content: flex-start;
+}
+/* 只有第一个下拉（排序）吃掉输入框右侧的空隙，两个下拉自身紧挨 */
+.workshop-tools .ui-select:first-of-type {
+  margin-inline-start: auto;
+  max-width: min(36%, 180px);
+}
+.workshop-tools .ui-select {
+  max-width: min(36%, 180px);
 }
 .workshop-search {
   display: flex;
-  flex: 1 1 210px;
+  flex: 0 1 420px;
   min-width: 0;
   align-items: center;
   gap: var(--sp-1);
 }
+
+/* 搜索型输入沿用控件圆角，与右侧放大镜按钮连成一组 */
+.workshop-search .mods-search {
+  border-radius: var(--r-control);
+}
 .mods-current .workshop-search .mods-search {
   flex: 1;
-  max-width: none;
+  max-width: 420px;
   min-width: 0;
-}
-.workshop-tools .ui-select {
-  max-width: min(36%, 180px);
 }
 .workshop-pages {
   justify-content: center;
@@ -47,8 +57,9 @@
 }
 .workshop-results {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 238px), 1fr));
-  gap: var(--sp-5) var(--sp-4);
+  /* 卡片收窄到 190px、间距降档，同一屏能多排一列并减少留白 */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: var(--sp-3) var(--sp-3);
   overflow-y: auto;
   overscroll-behavior: contain;
   align-content: start;
@@ -64,22 +75,28 @@
 }
 .workshop-choice {
   position: absolute;
-  top: 4px;
-  left: 4px;
+  top: 2px;
+  left: 2px;
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   cursor: pointer;
-  transition: opacity var(--dur-fast) var(--ease);
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
+
 .workshop-choice:has(:disabled) {
   cursor: default;
 }
+
 @media (hover: hover) {
+  /* 浮现时从上方 6px 滑落，与 opacity 同步成一次入场 */
   .workshop-results:not(:has(:checked)) .workshop-card:not(:hover, :focus-within) .workshop-choice {
     opacity: 0;
+    transform: translateY(-6px);
   }
 }
 .workshop-card:has(:checked) .workshop-preview {
@@ -90,7 +107,7 @@
   display: flex;
   flex-direction: column;
   text-align: start;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
   border-radius: var(--r-control);
 }
 .workshop-show strong {
@@ -98,7 +115,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: var(--fs-title);
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 .workshop-show:hover strong {
@@ -121,10 +138,20 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: scale var(--dur-layout) var(--ease-out);
+  transition:
+    scale var(--dur-layout) var(--ease-out),
+    filter var(--dur-fast) var(--ease);
 }
 .workshop-show:hover img {
   scale: 1.025;
+  filter: brightness(1.06);
+}
+
+/* 按压反馈：预览图轻微回缩，与 LibraryView 卡片同一套手感 */
+.workshop-show:active .workshop-preview img {
+  scale: 0.99;
+  filter: brightness(0.96);
+  transition-duration: var(--dur-press);
 }
 .workshop-card-actions {
   justify-content: space-between;
@@ -154,12 +181,19 @@
 .workshop-subscribe {
   font-weight: 500;
 }
+/* 网格卡的图标订阅钮：与状态文字同行对齐，尺寸贴 IconButton 默认 */
+.workshop-card .workshop-subscribe.icon-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+}
+.workshop-card .workshop-subscribe.icon-btn:disabled {
+  color: var(--accent-text);
+  opacity: 1;
+  background: none;
+}
 .workshop-subscribe:not(:disabled):hover {
   color: var(--accent-text);
-}
-.workshop-subscribe:disabled:has(.workshop-check) {
-  opacity: 1;
-  color: var(--ink-2);
 }
 .workshop-results .mods-empty {
   grid-column: 1/-1;

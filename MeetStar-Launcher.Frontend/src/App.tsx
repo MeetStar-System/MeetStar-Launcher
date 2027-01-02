@@ -1888,6 +1888,8 @@ function LauncherApp({
                 scanning={scanning}
                 canScan={canScanGames}
                 loading={!startupReady}
+                running={running}
+                launching={launching}
                 onSelect={onSelect}
                 onScan={() => void scanGames()}
               />
