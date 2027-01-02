@@ -1,3 +1,4 @@
+import { useModErrorNotice } from './useModErrorNotice'
 import { usePackDrag } from './usePackDrag'
 import { watchModFiles } from '../../api/modFiles'
 import Input from '../../components/ui/Input'
@@ -172,6 +173,8 @@ export default function ModsView({
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  useModErrorNotice(game, error == null ? null : errorMessage(error))
+  useModErrorNotice(game, catalogError == null ? null : errorMessage(catalogError))
   const deleteMark = useRef<SVGSVGElement>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [source, setSource] = useState<'local' | 'steam' | 'paradox'>('local')
@@ -1327,12 +1330,12 @@ export default function ModsView({
           )}
         </form>
       </ModalDialog>
-      {!naming && error === null && catalogError !== null && (
+      {!data && !naming && error === null && catalogError !== null && (
         <div className="mods-notice mods-error" role="alert">
           {errorMessage(catalogError)}
         </div>
       )}
-      {!naming && error !== null && (
+      {!data && !naming && error !== null && (
         <div className="mods-notice mods-error" role="alert">
           {errorMessage(error)}
         </div>

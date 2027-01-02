@@ -1,3 +1,4 @@
+import { useModErrorNotice } from './useModErrorNotice'
 import PackEmpty from './PackEmpty'
 import { BUS_TOPICS, onBusEvent } from '../../api/bus'
 import { createPortal } from 'react-dom'
@@ -274,9 +275,8 @@ export default function Collections({
       }
     })
   }
-  const error = failed && (
-    <div role="alert">
-      {t(
+  const failureMessage = failed
+    ? t(
         task === 'source'
           ? 'collections.sourceFailed'
           : task === 'check'
@@ -286,7 +286,12 @@ export default function Collections({
               : task === 'history'
                 ? 'collections.historyFailed'
                 : 'collections.failed',
-      )}{' '}
+      )
+    : null
+  useModErrorNotice(game, failureMessage)
+  const error = failed && (
+    <div role="alert">
+      {failureMessage}{' '}
       <Btn
         disabled={locked}
         onClick={() => {

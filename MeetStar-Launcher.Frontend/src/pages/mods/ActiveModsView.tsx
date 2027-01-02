@@ -1,3 +1,4 @@
+import { useModErrorNotice } from './useModErrorNotice'
 import PackEmpty from './PackEmpty'
 import { watchModFiles } from '../../api/modFiles'
 import FloatingActionBar from '../../components/ui/FloatingActionBar'
@@ -165,6 +166,8 @@ function CurrentMods({
   )
   const [error, setError] = useState<unknown>(null)
   const [applyError, setApplyError] = useState<unknown>(null)
+  useModErrorNotice(game, error == null ? null : errorMessage(error))
+  useModErrorNotice(game, applyError == null ? null : errorMessage(applyError))
   const [busy, setBusy] = useState(false)
   const [manualRefresh, setManualRefresh] = useState(false)
   const completeRefresh = useEffectEvent((success: boolean) => {
@@ -864,9 +867,9 @@ function CurrentMods({
           )}
         </div>
       </header>
-      {(error || applyError) != null && (
+      {!active && error != null && (
         <div role="alert" className="mods-notice mods-error">
-          {errorMessage(error ?? applyError)}
+          {errorMessage(error)}
         </div>
       )}
       {!active && !error && (
