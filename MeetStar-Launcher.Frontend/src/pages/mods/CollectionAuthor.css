@@ -1,0 +1,87 @@
+.collections:has(> .collection-author),
+.collections .collection-author {
+  align-content: start;
+}
+.collections .author-cover footer {
+  justify-content: center;
+}
+.collection-author .segmented {
+  justify-self: start;
+  max-width: 100%;
+}
+.collection-author label:not(.collection-row),
+.author-cover,
+.author-preset-list {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.author-info,
+.author-mods {
+  display: grid;
+  gap: var(--sp-4);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.author-info {
+  grid-template-columns: minmax(180px, 30%) 1fr;
+  align-items: start;
+}
+.author-info .collection-fields label:last-child {
+  grid-column: 1/-1;
+}
+.author-cover {
+  border-radius: var(--r-panel);
+  background: var(--line);
+  padding: var(--sp-2);
+}
+.author-cover > img,
+.author-cover > strong {
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: contain;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+}
+.author-preset-list {
+  max-height: 225px;
+  overflow: auto;
+}
+.author-preset-list .collection-status {
+  justify-content: flex-start;
+}
+.author-preset-list .collection-status > div {
+  margin-inline-start: auto;
+  display: flex;
+}
+.author-mods > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--sp-2);
+  grid-template-rows: 36px auto;
+}
+.author-scroll {
+  max-height: 40vh;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.author-mod {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  min-height: 42px;
+}
+.author-mod span {
+  flex: 1;
+  min-width: 0;
+}
+@container (max-width:640px) {
+  .author-info,
+  .author-mods {
+    grid-template-columns: 1fr;
+  }
+  .author-cover {
+    max-width: 270px;
+  }
+}

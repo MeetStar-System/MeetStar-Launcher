@@ -1,3 +1,4 @@
+import CollectionAuthor from './CollectionAuthor'
 import CollectionVersions, { type Versions, type Release } from './CollectionVersions'
 import type { LocalSettings } from './CollectionSettings'
 import CollectionRequirements, { type Requirements, validVersion } from './CollectionRequirements'
@@ -43,10 +44,20 @@ type Props = {
   apply: (name: string) => void
   edit: (name: string) => void
   installed: Set<string>
+  available?: Map<string, string>
 }
 
-export default function Collections({ game, locked, perform, apply, edit, installed }: Props) {
+export default function Collections({
+  game,
+  locked,
+  perform,
+  apply,
+  edit,
+  installed,
+  available,
+}: Props) {
   const { t } = useLocale()
+  const [author, setAuthor] = useState<string>()
   const [catalog, setCatalog] = useState<Catalog>()
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -287,7 +298,17 @@ export default function Collections({ game, locked, perform, apply, edit, instal
           </Btn>
         </div>
       )}
-      {preview ? (
+      {author !== undefined ? (
+        <CollectionAuthor
+          game={game}
+          seed={author}
+          back={() => setAuthor(undefined)}
+          sources={catalog.rows}
+          available={available ?? new Map(Array.from(installed, (id) => [id, id]))}
+          locked={locked}
+          perform={perform}
+        />
+      ) : preview ? (
         <section>
           {preview.cover && (
             <img
@@ -444,6 +465,9 @@ export default function Collections({ game, locked, perform, apply, edit, instal
             </header>
           ) : (
             <footer>
+              <Btn disabled={locked} onClick={() => setAuthor('')}>
+                {t('author.title')}
+              </Btn>
               <Btn disabled={locked || !catalog.rows.length} onClick={() => setExporting(true)}>
                 {t('collections.export')}
               </Btn>
@@ -480,6 +504,11 @@ export default function Collections({ game, locked, perform, apply, edit, instal
                       }}
                     >
                       {t('collections.details')}
+                    </Btn>
+                  )}
+                  {detail && (
+                    <Btn disabled={locked} onClick={() => setAuthor(id)}>
+                      {t('author.fromInstalled')}
                     </Btn>
                   )}
                   <Btn disabled={locked} onClick={() => setRemove(id)}>

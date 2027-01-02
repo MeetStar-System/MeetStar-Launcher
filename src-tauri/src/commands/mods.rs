@@ -922,7 +922,13 @@ pub async fn collections(
         .await
         .map_err(|e| format!("MOD_IO: {e}"))?;
     }
-    let save = matches!(request, Request::Export { .. });
+    let save = matches!(
+        request,
+        Request::Export { .. }
+            | Request::Author {
+                operation: mods::collections::author::Action::Export { .. }
+            }
+    );
     let path = if save || matches!(request, Request::Preview) {
         let Some(path) = dialogs::collection_path(&app, save).await else {
             return Ok(serde_json::Value::Null);

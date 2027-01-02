@@ -1,3 +1,4 @@
+pub(crate) mod author;
 pub(crate) mod metadata;
 pub(crate) mod offline;
 pub(crate) mod remote;
@@ -369,6 +370,9 @@ fn replace(records: &mut Vec<Record>, id: &str, bundle: Option<Bundle>) {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub(crate) enum Request {
+    Author {
+        operation: author::Action,
+    },
     List,
     Environment,
     Transfer {
@@ -432,12 +436,16 @@ pub(crate) fn run(
     path: Option<&Path>,
     stage: Option<offline::Staged>,
 ) -> Result<serde_json::Value, String> {
+    if let Request::Author { operation } = request {
+        return author::run(kind, operation, path);
+    }
     let mut records = super::load_records(&super::packs_path(kind))?;
     let state = list(&records)?;
     let previous = versions::hashes(&records);
     let digest = match &request {
         Request::List => return Ok(state),
-        Request::Transfer { .. }
+        Request::Author { .. }
+        | Request::Transfer { .. }
         | Request::Discard { .. }
         | Request::PickCover
         | Request::Environment
@@ -552,19 +560,7 @@ pub(crate) fn run(
                 info,
                 packs,
             };
-            let bytes = encode(&bundle)?;
-            let path = path.ok_or(INVALID)?;
-            if !path
-                .extension()
-                .is_some_and(|s| s.eq_ignore_ascii_case("mslpack"))
-            {
-                return Err(INVALID.into());
-            }
-            if offline {
-                offline::write(path, &bytes, &bundle, &super::revisions::object_dir())?;
-                return Ok(state);
-            }
-            super::atomic_write(path, &bytes).map_err(|e| format!("MOD_IO: {e}"))?;
+            write_bundle(path.ok_or(INVALID)?, &bundle, offline)?;
             return Ok(state);
         }
         _ => return Err(INVALID.into()),
@@ -574,6 +570,21 @@ pub(crate) fn run(
         let _ = std::fs::remove_file(versions::root().join(hash));
     }
     list(&records)
+}
+
+fn write_bundle(path: &Path, bundle: &Bundle, include_files: bool) -> Result<(), String> {
+    if !path
+        .extension()
+        .is_some_and(|s| s.eq_ignore_ascii_case("mslpack"))
+    {
+        return Err(INVALID.into());
+    }
+    let bytes = encode(bundle)?;
+    if include_files {
+        offline::write(path, &bytes, bundle, &super::revisions::object_dir())
+    } else {
+        super::atomic_write(path, &bytes).map_err(|e| format!("MOD_IO: {e}"))
+    }
 }
 
 #[cfg(test)]

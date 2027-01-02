@@ -861,6 +861,13 @@ function CurrentMods({
                   apply={apply}
                   edit={(name) => onEdit({ name })}
                   installed={new Set(installed.keys())}
+                  available={
+                    new Map(
+                      active.mods
+                        .filter((mod) => mod.isAvailable && mod.source !== 'builtin')
+                        .map((mod) => [mod.id, modDisplayName(mod.id, mod.name, locale)]),
+                    )
+                  }
                 />
               ) : packsOpen ? (
                 <div className="mods-cards" ref={packLayout}>

@@ -45,7 +45,7 @@ fn store(dir: &Path, bundle: &Bundle) -> Result<Snapshot, String> {
         time: chrono::Utc::now().timestamp_millis(),
     })
 }
-fn legacy(records: &[Record], origin: &Origin, game: &str) -> Result<Bundle, String> {
+pub(super) fn legacy(records: &[Record], origin: &Origin, game: &str) -> Result<Bundle, String> {
     let mut info = origin.info.clone();
     let prefix = format!("{} · ", info.name);
     let mut packs = vec![];
@@ -113,7 +113,14 @@ pub(super) fn restore(
     game: &str,
     hash: &str,
 ) -> Result<Bundle, String> {
-    if !is_hash(hash) || !origin.versions.history.iter().any(|h| h.hash == hash) {
+    if !is_hash(hash)
+        || !origin
+            .versions
+            .history
+            .iter()
+            .chain(origin.versions.current.iter())
+            .any(|h| h.hash == hash)
+    {
         return Err(INVALID.into());
     }
     let path = dir.join(hash);
