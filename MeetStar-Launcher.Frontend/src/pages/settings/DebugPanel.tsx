@@ -10,11 +10,12 @@ import Segmented from '../../components/ui/Segmented'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import LogView from './logs/LogView'
 import { DebugTools } from './SettingsView'
+import type { LauncherApp } from '../../types'
 import './DebugPanel.css'
 
 const GamePreferencesView = lazy(() => import('../home/GamePreferencesView'))
 type Props = {
-  games: string[]
+  games: LauncherApp[]
   running: string[]
   level: string
   setLevel: (value: string) => void
@@ -41,8 +42,10 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
   const [docked, setDocked] = useState(false)
   const [snap, setSnap] = useState(false)
   const [page, setPage] = useState<Page>('tools')
-  const [name, setName] = useState('')
-  const game = games.includes(name) ? name : games[0]
+  const [selection, setSelection] = useState('')
+  const options = games.map(({ name, instanceId }) => ({ value: instanceId ?? name, label: name }))
+  const game = games.find((item) => (item.instanceId ?? item.name) === selection) ?? games[0]
+  const gameKey = JSON.stringify([game?.instanceId, game?.name, game?.executablePath])
   const [dragPoint, setDragPoint] = useState<{ left: number; top: number }>()
   const [savedPoint, setSavedPoint] = useState<{ left: number; top: number }>()
   const point = dragPoint ?? savedPoint
@@ -302,7 +305,7 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
                 label={t('common.close')}
                 onClick={() => {
                   setPage('tools')
-                  setName('')
+                  setSelection('')
                   close()
                 }}
               />
@@ -333,11 +336,11 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
                 <>
                   <Select
                     label={t('workspace.game')}
-                    options={games.map((value) => ({ value, label: value }))}
-                    value={game}
-                    onChange={setName}
+                    options={options}
+                    value={game.instanceId ?? game.name}
+                    onChange={setSelection}
                   />
-                  <Diagnostics key={game} game={{ name: game, executablePath: '' }} />
+                  <Diagnostics key={gameKey} game={game} />
                 </>
               ) : page === 'logs' ? (
                 <LogView />
@@ -345,18 +348,19 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
                 <>
                   <Select
                     label={t('workspace.game')}
-                    options={games.map((value) => ({ value, label: value }))}
-                    value={game}
-                    onChange={setName}
+                    options={options}
+                    value={game.instanceId ?? game.name}
+                    onChange={setSelection}
                   />
                   <Suspense fallback={<SkeletonGroup shapes={2} />}>
                     {' '}
                     <GamePreferencesView
-                      key={game}
-                      name={game}
+                      key={gameKey}
+                      name={game.name}
+                      instanceId={game.instanceId}
                       developerMode
                       debugOnly
-                      running={running.includes(game)}
+                      running={running.includes(game.name)}
                       onBack={close}
                     />
                   </Suspense>

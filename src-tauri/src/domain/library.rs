@@ -444,6 +444,29 @@ fn slugify(name: &str) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn renamed_instance_keeps_identity_and_removed_id_never_falls_back_to_name() {
+        use super::super::instances::resolve;
+        let mut original = item("renamed", "game.exe");
+        original.instance.instance_id = "original".into();
+        let mut replacement = item("old", "game.exe");
+        replacement.instance.instance_id = "replacement".into();
+        let mut lib = Library {
+            items: vec![replacement, original],
+            appearance: Default::default(),
+        };
+        assert_eq!(
+            resolve(&lib, "old", Some("original")).unwrap().name,
+            "renamed"
+        );
+        lib.items.pop();
+        assert!(resolve(&lib, "old", Some("original")).is_err());
+        assert_eq!(
+            resolve(&lib, "old", None).unwrap().instance.instance_id,
+            "replacement"
+        );
+    }
+
     fn item(name: &str, executable_path: &str) -> GameItem {
         GameItem::new(&LauncherApp {
             name: name.into(),

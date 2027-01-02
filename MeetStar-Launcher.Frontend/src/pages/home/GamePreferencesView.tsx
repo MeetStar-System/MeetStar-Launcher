@@ -26,6 +26,7 @@ interface Props {
   memoryOnly?: boolean
   memorySettings?: React.ReactNode
   name: string
+  instanceId?: string
   ref?: React.Ref<PreferencesHandle>
   onBack: () => void
   debugOnly?: boolean
@@ -37,6 +38,7 @@ interface Props {
 /** 当前游戏的设置页。游戏或配置来源改变时通过 key 隔离异步响应。 */
 export default function GamePreferencesView({
   name,
+  instanceId,
   ref,
   onBack,
   running,
@@ -57,7 +59,7 @@ export default function GamePreferencesView({
   useEffect(() => {
     if (memoryOnly) return
     let stale = false
-    void gamePreferences(name)
+    void gamePreferences(name, undefined, instanceId)
       .then((result) => {
         if (stale) return
         setData(result)
@@ -71,7 +73,7 @@ export default function GamePreferencesView({
     return () => {
       stale = true
     }
-  }, [name, reload, memoryOnly])
+  }, [name, instanceId, reload, memoryOnly])
 
   useImperativeHandle(ref, () => ({ confirmLeave: () => !pending.current && !changingPaths }))
   function refresh() {
@@ -91,12 +93,16 @@ export default function GamePreferencesView({
     setSaving(true)
     setError(null)
     try {
-      const result = await gamePreferences(name, {
-        revision: data.revision,
-        values: debug ? {} : { [key]: value },
-        ...(debug ? { overrideChanges: { debugMode: value === 'follow' ? null : value } } : {}),
-        expectedOverrides: data.overrides,
-      })
+      const result = await gamePreferences(
+        name,
+        {
+          revision: data.revision,
+          values: debug ? {} : { [key]: value },
+          ...(debug ? { overrideChanges: { debugMode: value === 'follow' ? null : value } } : {}),
+          expectedOverrides: data.overrides,
+        },
+        instanceId,
+      )
       setData(result)
     } catch (reason) {
       setError(errorKey(reason))

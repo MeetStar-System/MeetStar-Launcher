@@ -57,6 +57,7 @@ it('失焦自动提交，写入期间锁定切换，独立副本只读', async (
             onBack={vi.fn()}
             key={String(shared)}
             name="test"
+            instanceId="original-id"
             ref={ref}
             shared={shared}
           />
@@ -67,11 +68,16 @@ it('失焦自动提交，写入期间锁定切换，独立副本只读', async (
     await render(true)
     expect(host.querySelector('.btn-primary')).toBeNull()
     await act(async () => edit(host, '120'))
-    expect(request).toHaveBeenLastCalledWith('test', {
-      revision: 'original',
-      values: { refreshRate: '120' },
-      expectedOverrides: {},
-    })
+    expect(request).toHaveBeenNthCalledWith(1, 'test', undefined, 'original-id')
+    expect(request).toHaveBeenLastCalledWith(
+      'test',
+      {
+        revision: 'original',
+        values: { refreshRate: '120' },
+        expectedOverrides: {},
+      },
+      'original-id',
+    )
     expect(ref.current?.confirmLeave()).toBe(false)
     expect(host.querySelector('input')!.disabled).toBe(true)
     expect(host.querySelector<HTMLButtonElement>('.preferences-heading button')!.disabled).toBe(
@@ -123,7 +129,7 @@ it('外部修改后自动重读，切换游戏时忽略旧响应', async () => {
     await render('new')
     await act(async () => resolveOld({ ...snapshot, fields: [] }))
     await act(async () => edit(host, '120'))
-    expect(request).toHaveBeenLastCalledWith('new')
+    expect(request).toHaveBeenLastCalledWith('new', undefined, undefined)
     expect(host.querySelector('[role="alert"]')).not.toBeNull()
     expect(host.querySelector('input')!.value).toBe('90')
   } finally {

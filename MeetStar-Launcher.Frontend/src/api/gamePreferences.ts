@@ -22,8 +22,9 @@ export function gamePreferences(
     expectedOverrides?: Record<string, string>
     overrideChanges?: Record<string, string | null>
   },
+  instanceId?: string,
 ): Promise<GamePreferences | null> {
-  return invokeCommand('game_preferences', { name, edit })
+  return invokeCommand('game_preferences', { name, edit, instanceId })
 }
 
 export const teamLogins = ['kojo-joly', 'Wuchang325'] as const

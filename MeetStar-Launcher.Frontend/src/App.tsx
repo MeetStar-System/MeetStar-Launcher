@@ -2115,10 +2115,12 @@ function LauncherApp({
                           }
                           key={JSON.stringify([
                             preferencesName,
+                            selected.instanceId,
                             selected.executablePath,
                             sharedConfig,
                           ])}
                           ref={preferencesRef}
+                          instanceId={selected.instanceId}
                           name={preferencesName}
                           developerMode={developerMode}
                           shared={sharedConfig}
@@ -2249,7 +2251,7 @@ function LauncherApp({
         </main>
         {developerMode && startupReady && !startupBlocking && !startupNoticeOpen && (
           <DebugPanel
-            games={apps.map((app) => app.name)}
+            games={apps}
             running={running}
             level={logLevel}
             setLevel={setLogLevel}

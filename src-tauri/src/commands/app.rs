@@ -398,6 +398,7 @@ pub fn app_version(executable_path: String) -> Result<Option<String>, String> {
 pub async fn game_preferences(
     app: AppHandle,
     name: String,
+    instance_id: Option<String>,
     edit: Option<crate::domain::preferences::Edit>,
 ) -> Result<Option<crate::domain::preferences::Preferences>, String> {
     let documents = app
@@ -414,6 +415,9 @@ pub async fn game_preferences(
     tauri::async_runtime::spawn_blocking(move || {
         let state: LibState<'_> = app.state();
         with_library(&state, |lib| {
+            let name = instances::resolve(lib, &name, instance_id.as_deref())?
+                .name
+                .clone();
             library::game_preferences(lib, &name, &documents, &monitors, edit)
         })
     })
