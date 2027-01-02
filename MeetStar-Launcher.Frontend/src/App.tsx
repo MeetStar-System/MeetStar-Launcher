@@ -68,6 +68,7 @@ import type { PreferencesHandle } from './pages/home/GamePreferencesView'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import RefreshIcon from './components/ui/RefreshIcon'
+import { useLaunchHealth } from './app/useLaunchHealth'
 import ModalDialog from './components/ui/ModalDialog'
 import ToastHost from './components/ui/ToastHost'
 import { notify } from './components/ui/toast'
@@ -1503,6 +1504,13 @@ function LauncherApp({
     }
   }, [desktop])
 
+  const { checkLaunch, healthDialog } = useLaunchHealth(
+    navigationEntry,
+    selectedName,
+    preferencesName,
+    gamePage,
+  )
+
   async function onLaunch(app: LauncherApp, modpack?: string, resume?: ResumeSave) {
     if (launchPending.current || running.includes(app.name)) return
     if (!sharedConfig || switchingConfig) {
@@ -1515,6 +1523,7 @@ function LauncherApp({
     setLaunching(app.name)
     const startedAt = Date.now()
     try {
+      if (!(await checkLaunch(app.name, modpack))) return
       await launchApp(
         app.name,
         modpack,
@@ -2176,6 +2185,7 @@ function LauncherApp({
         onChanged={onAccountChanged}
       />
 
+      {healthDialog}
       <ModalDialog
         open={closeOpen}
         compact

@@ -1440,3 +1440,46 @@ it('平台只返回链接时可在弹窗重试官网原文，外链与阅读均�
     localStorage.clear()
   }
 })
+
+it('启动检查合并连续点击，取消保留当前页，明确继续才提交启动', async () => {
+  installMockHost()
+  writeSelectedGame('Hearts of Iron IV')
+  const bridge = await import('./api/bridge')
+  const health = vi
+    .spyOn(bridge, 'launchHealth')
+    .mockResolvedValue({ unavailable: ['mod/missing.mod'], unchecked: false })
+  const launch = vi.spyOn(bridge, 'launchApp').mockRejectedValue(new Error('APP_ALREADY_RUNNING'))
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const start = () => host.querySelector<HTMLButtonElement>('.home-launch-btn')!
+  const dialog = () =>
+    document.querySelector<HTMLElement>(
+      '.dialog[aria-label="' + translate(currentLocale(), 'launchHealth.title') + '"]',
+    )!
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => {
+      start().click()
+      start().click()
+    })
+    expect(health).toHaveBeenCalledTimes(1)
+    expect(dialog().textContent).toContain('mod/missing.mod')
+    await act(async () =>
+      dialog().querySelector<HTMLButtonElement>('[data-dialog-cancel]')!.click(),
+    )
+    expect(launch).not.toHaveBeenCalled()
+    expect(start().disabled).toBe(false)
+    health.mockResolvedValueOnce({ unavailable: [], unchecked: true })
+    await act(async () => start().click())
+    expect(dialog().textContent).not.toContain('mod/missing.mod')
+    await act(async () => dialog().querySelector<HTMLButtonElement>('.btn-primary')!.click())
+    expect(launch).toHaveBeenCalledTimes(1)
+  } finally {
+    await act(async () => root.unmount())
+    health.mockRestore()
+    launch.mockRestore()
+    host.remove()
+    localStorage.clear()
+  }
+})

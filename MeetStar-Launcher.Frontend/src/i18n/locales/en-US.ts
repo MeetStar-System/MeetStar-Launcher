@@ -32,6 +32,14 @@ export default {
     gotIt: 'Got it',
     loading: 'Loading…',
   },
+  launchHealth: {
+    title: 'Launch check',
+    unchecked:
+      'Could not read the mod configuration for {name}. Enabled mods could not be verified.',
+    missing: '{name} has {count} enabled mods that could not be loaded.',
+    proceed: 'Launch anyway',
+    hint: 'Review the references in Mod Management or run a file conflict analysis for a mod pack.',
+  },
   sessions: {
     activeMods: 'Enabled mods',
     modsFailed: 'Could not load mods',

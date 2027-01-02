@@ -50,6 +50,43 @@ pub fn scan_games(state: LibState<'_>) -> Result<Vec<library::GameItem>, String>
     with_library(&state, library::scan)
 }
 
+/// 只读检查，进程和程序路径错误阻止启动，配置读取失败交由界面确认。
+#[tauri::command]
+pub(crate) async fn launch_health(
+    app: AppHandle,
+    name: String,
+    modpack: Option<String>,
+) -> Result<crate::domain::mods::preflight::LaunchHealth, String> {
+    use crate::domain::mods::{self, preflight};
+    tauri::async_runtime::spawn_blocking(move || {
+        let state: LibState<'_> = app.state();
+        let executable = with_library(&state, |lib| {
+            mods::game_config::ensure_writable(lib)?;
+            lib.items
+                .iter()
+                .find(|item| item.name == name)
+                .map(|item| item.executable_path.clone())
+                .ok_or_else(|| format!("APP_NOT_FOUND: {name}"))
+        })?;
+        let path = std::path::Path::new(&executable);
+        launcher::ensure_stopped(path)?;
+        if !path.is_absolute() || !path.is_file() {
+            return Err(format!("EXECUTABLE_NOT_FOUND: {executable}"));
+        }
+        let Some(kind) = mods::game_kind(&executable).filter(|_| modpack.is_none()) else {
+            return Ok(preflight::LaunchHealth::default());
+        };
+        Ok(app
+            .path()
+            .document_dir()
+            .map_err(|e| e.to_string())
+            .and_then(|dir| preflight::launch_health(kind, &dir))
+            .unwrap_or_else(preflight::LaunchHealth::unreadable))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 启动游戏。错误串带稳定码前缀：`APP_NOT_FOUND:` / `APP_ALREADY_RUNNING:` / `EXECUTABLE_NOT_FOUND:`。
 #[tauri::command]
 pub(crate) async fn launch_app(

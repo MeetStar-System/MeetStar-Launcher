@@ -52,6 +52,7 @@ pub fn run() {
             commands::app::save_app,
             commands::app::remove_app,
             commands::app::scan_games,
+            commands::app::launch_health,
             commands::app::launch_app,
             commands::app::app_version,
             commands::app::game_preferences,

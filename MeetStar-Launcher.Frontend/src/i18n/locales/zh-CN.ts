@@ -33,6 +33,13 @@ export default {
     gotIt: '知道了',
     loading: '读取中…',
   },
+  launchHealth: {
+    title: '启动前检查',
+    unchecked: '未能读取 {name} 的模组配置，无法核实启用状态。',
+    missing: '{name} 有 {count} 个启用的模组无法加载。',
+    proceed: '继续启动',
+    hint: '可返回模组管理检查引用，或在模组包内按需分析文件冲突。',
+  },
   sessions: {
     activeMods: '已启用模组',
     modsFailed: '读取模组失败',

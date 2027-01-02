@@ -37,6 +37,15 @@ export async function runningApps(): Promise<string[]> {
   return invokeCommand<string[]>('running_apps')
 }
 
+/** 启动前只读检查。不可执行时拒绝，无法核实配置时由调用方展示警告。 */
+export async function launchHealth(
+  name: string,
+  modpack?: string,
+): Promise<{ unavailable: string[]; unchecked: boolean }> {
+  if (!hasHost()) return { unavailable: [], unchecked: false }
+  return invokeCommand('launch_health', { name, modpack: modpack ?? null })
+}
+
 export async function launchApp(
   name: string,
   modpack?: string,

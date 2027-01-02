@@ -1,9 +1,43 @@
-//! 已保存整合包的只读预检。平台安装状态与锁定内容分别核实，不修改任务和快照。
+//! 当前配置与已保存整合包的只读预检。平台安装状态与锁定内容分别核实，不修改任务和快照。
 //! 文件读取在库锁外执行，返回前核对修订；启动时仍由适配器重新校验。
 
 use super::{content, kind_by_game, read_record, revisions, tasks, Entry, Kind, Modpack};
 use serde::Serialize;
 use std::{collections::HashMap, path::Path};
+
+/// 启动前的可用性提示，配置损坏时由用户决定是否继续。
+#[derive(Default, Serialize)]
+pub(crate) struct LaunchHealth {
+    unavailable: Vec<String>,
+    unchecked: bool,
+}
+
+/// 按适配器读取当前启用配置，指定包的引用由启动时的写入守卫验证。
+pub(crate) fn launch_health(kind: Kind, documents: &Path) -> Result<LaunchHealth, String> {
+    let dir = super::game_config::source(kind, documents);
+    let unavailable = match kind {
+        Kind::Paradox(_) => super::paradox::unavailable(&dir)?,
+        Kind::Cities => {
+            super::cgsf::load(&dir.join("userGameState.cgs"))?;
+            Vec::new()
+        }
+    };
+    Ok(LaunchHealth {
+        unavailable,
+        unchecked: false,
+    })
+}
+
+impl LaunchHealth {
+    /// 读取失败与首次没有启用配置分开显示。
+    pub(crate) fn unreadable(reason: String) -> Self {
+        crate::logging::warn("launch", &format!("未能检查当前启用配置：{reason}"));
+        Self {
+            unchecked: true,
+            ..Default::default()
+        }
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

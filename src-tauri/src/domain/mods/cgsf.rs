@@ -202,8 +202,15 @@ pub fn parse(bytes: &[u8]) -> Result<Document, String> {
 
 /// 同时返回解析结果和用于备份、并发校验的原始内容，首次缺失时返回空配置。
 pub fn load(path: &Path) -> Result<(Document, Option<Vec<u8>>), String> {
-    match fs::read(path) {
-        Ok(bytes) => Ok((parse(&bytes)?, Some(bytes))),
+    use std::io::Read;
+    match fs::File::open(path) {
+        Ok(file) => {
+            let mut bytes = Vec::new();
+            file.take(MAX_FILE_BYTES + 1)
+                .read_to_end(&mut bytes)
+                .map_err(io_error)?;
+            Ok((parse(&bytes)?, Some(bytes)))
+        }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok((Document::default(), None)),
         Err(e) => Err(io_error(e)),
     }

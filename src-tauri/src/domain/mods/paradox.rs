@@ -311,14 +311,7 @@ fn active_entry(game_dir: &Path, reference: String) -> ActiveEntry {
     row
 }
 
-// 轮询只读配置和当前用户订阅缓存，内容变化时才重扫目录。
-pub(super) fn active(
-    profile: Profile,
-    game_dir: &Path,
-    config_dir: &Path,
-    known: Option<&str>,
-    records: impl FnOnce() -> Result<Vec<super::revisions::Record>, String>,
-) -> Result<Option<Active>, String> {
+fn enabled_references(config_dir: &Path) -> Result<(bool, Vec<String>), String> {
     #[derive(serde::Deserialize)]
     struct Config {
         enabled_mods: Vec<String>,
@@ -338,6 +331,30 @@ pub(super) fn active(
     if refs.len() > 2000 {
         return Err("MOD_IO: 启用模组超过 2000 项".into());
     }
+    Ok((configured, refs))
+}
+
+/// 启动时只检查已启用的描述文件，不扫描未启用模组和工坊目录。
+pub(super) fn unavailable(game_dir: &Path) -> Result<Vec<String>, String> {
+    let (_, refs) = enabled_references(game_dir)?;
+    let mut seen = std::collections::HashSet::new();
+    Ok(refs
+        .into_iter()
+        .filter(|r| seen.insert(r.clone()))
+        .map(|r| active_entry(game_dir, r))
+        .filter(|row| !row.available)
+        .map(|row| row.reference)
+        .collect())
+}
+
+pub(super) fn active(
+    profile: Profile,
+    game_dir: &Path,
+    config_dir: &Path,
+    known: Option<&str>,
+    records: impl FnOnce() -> Result<Vec<super::revisions::Record>, String>,
+) -> Result<Option<Active>, String> {
+    let (configured, refs) = enabled_references(config_dir)?;
     let cache = super::online::cached_subscriptions(profile.steam_app_id);
     let fingerprint =
         serde_json::to_vec(&(configured, &refs, &cache, super::paths::load(game_dir)?))
@@ -624,6 +641,25 @@ mod tests {
         assert!(!fields.contains_key("archive"));
         assert_eq!(entry.info.id, format!("steam:{}", fields["remote_file_id"]));
         assert_eq!(entry.info.name, fields["name"]);
+    }
+
+    #[test]
+    fn launch_check_reads_only_enabled_references_and_preserves_broken_config() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let config = dir.join("dlc_load.json");
+        assert!(unavailable(dir).unwrap().is_empty());
+        fs::create_dir_all(dir.join("mod/local")).unwrap();
+        fs::write(dir.join("mod/ok.mod"), r#"name="Local" path="mod/local""#).unwrap();
+        fs::write(
+            &config,
+            br#"{"enabled_mods":["mod/ok.mod","mod/bad.mod","mod/bad.mod"]}"#,
+        )
+        .unwrap();
+        assert_eq!(unavailable(dir).unwrap(), ["mod/bad.mod"]);
+        fs::write(&config, b"broken").unwrap();
+        assert!(unavailable(dir).is_err());
+        assert_eq!(fs::read(config).unwrap(), b"broken");
     }
 
     #[test]
