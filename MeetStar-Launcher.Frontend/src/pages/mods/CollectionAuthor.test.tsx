@@ -10,6 +10,7 @@ vi.mock('../../components/ui/toast', () => ({ notify: vi.fn() }))
 vi.mock('../../motion', () => ({
   useLayoutMotion: vi.fn(),
   useLoadingBar: vi.fn(),
+  useForceMountPresence: () => [true, vi.fn()],
   playButtonRipple: vi.fn(),
 }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

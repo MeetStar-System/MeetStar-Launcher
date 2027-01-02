@@ -1,3 +1,26 @@
+import type { ReactNode } from 'react'
+vi.mock('../../components/ui/ModalDialog', () => ({
+  default: ({
+    open,
+    title,
+    children,
+    footer,
+    onClose,
+  }: {
+    open: boolean
+    title: string
+    children: ReactNode
+    footer?: ReactNode
+    onClose: () => void
+  }) =>
+    open ? (
+      <div role="dialog" aria-label={title}>
+        {children}
+        {footer}
+        <button onClick={onClose}>close</button>
+      </div>
+    ) : null,
+}))
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
@@ -140,10 +163,21 @@ it('详情展示封面、版本和各项 DLC 状态，返回列表保留预设',
       ),
     )
     await click('collections.details')
+    const requests = ipc.mock.calls.length
+    await click('collections.remove')
+    expect(host.querySelector('[role=dialog]')?.textContent).toContain('collections.removeHint')
+    await click('common.cancel')
+    expect(host.querySelector('[role=dialog]')).toBeNull()
+    expect(ipc).toHaveBeenCalledTimes(requests)
     expect(host.querySelector('img')?.src).toBe('data:image/jpeg;base64,YWJj')
     for (const key of ['match', 'enabled', 'disabled', 'integrated', 'absent'])
       expect(host.textContent).toContain('collections.' + key)
-    expect(host.textContent).toContain('steam:1')
+    expect(host.textContent).not.toContain('steam:1')
+    await click('collections.contents')
+    expect(host.querySelector('[role=dialog]')?.textContent).toContain('steam:1')
+    await click('close')
+    expect(host.querySelector('.collection-settings')).toBeNull()
+    await click('collections.localSettings')
     expect(ipc).toHaveBeenLastCalledWith('game_options', { game: 'eu4', change: null })
     expect(host.querySelectorAll('.collection-settings .ui-select')).toHaveLength(3)
     await click('collections.resetSettings')
@@ -213,6 +247,8 @@ it.each(['history', 'check'])('预览版本后确认才安装 %s', async (action
       ),
     )
     await click('collections.details')
+    expect(host.textContent).not.toContain('collections.history')
+    await click('collections.versions')
     expect(ipc).toHaveBeenCalledTimes(3)
     if (action === 'check') {
       ipc.mockResolvedValueOnce({
@@ -234,7 +270,9 @@ it.each(['history', 'check'])('预览版本后确认才安装 %s', async (action
         ...(action === 'check' ? { download: 'verified' } : { hash: 'saved' }),
       },
     })
+    await click('collections.contents')
     expect(host.textContent).toContain('steam:2')
+    await click('close')
     ipc.mockResolvedValueOnce(catalog)
     await click(action === 'check' ? 'collections.updateConfirm' : 'collections.restoreConfirm')
     expect(ipc).toHaveBeenLastCalledWith('collections', {

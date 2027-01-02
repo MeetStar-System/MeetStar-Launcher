@@ -340,6 +340,8 @@ export default {
     notice: 'Only presets are saved. No downloads or changes to active mods.',
     confirm: 'Confirm installation',
     remove: 'Uninstall',
+    removeHint:
+      'Uninstall {name}? Unmodified presets will be removed. Edited presets will remain as independent modpacks. Mod files will be kept.',
     keep: 'Edited presets become independent modpacks. Other old presets are replaced or removed. Mod files are kept.',
     edited: 'Modified',
     copy: 'Copy as modpack',

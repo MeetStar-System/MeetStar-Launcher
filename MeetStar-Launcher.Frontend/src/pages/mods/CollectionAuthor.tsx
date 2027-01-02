@@ -1,3 +1,4 @@
+import { ConfirmAction, Contents } from './CollectionDialogs'
 import { useEffect, useState } from 'react'
 import { invokeCommand } from '../../api/ipc'
 import { useLocale } from '../../i18n/react'
@@ -169,17 +170,15 @@ export default function CollectionAuthor({
             <Btn disabled={locked} onClick={() => open(draft, true)}>
               {t('author.resume')}
             </Btn>
-            <Btn
+            <ConfirmAction
               disabled={locked}
-              onClick={() => {
-                if (window.confirm(t('author.discard'))) {
-                  drafts.delete(game)
-                  refresh()
-                }
+              label={t('author.drop')}
+              description={t('author.discard')}
+              onConfirm={() => {
+                drafts.delete(game)
+                refresh()
               }}
-            >
-              {t('author.drop')}
-            </Btn>
+            />
           </header>
         )}
         {!index.projects.length && !draft && <p>{t('author.none')}</p>}
@@ -212,23 +211,22 @@ export default function CollectionAuthor({
             >
               {t('author.duplicate')}
             </Btn>
-            <Btn
+            <ConfirmAction
               disabled={locked || !!draft}
-              onClick={() => {
-                if (window.confirm(t('author.deleteHint', { name: row.name })))
-                  act(async () =>
-                    setIndex(
-                      await request<Index>(game, {
-                        action: 'delete',
-                        id: row.id,
-                        revision: row.revision,
-                      }),
-                    ),
-                  )
+              label={t('author.delete')}
+              description={t('author.deleteHint', { name: row.name })}
+              onConfirm={() => {
+                act(async () =>
+                  setIndex(
+                    await request<Index>(game, {
+                      action: 'delete',
+                      id: row.id,
+                      revision: row.revision,
+                    }),
+                  ),
+                )
               }}
-            >
-              {t('author.delete')}
-            </Btn>
+            />{' '}
           </div>
         ))}
       </section>
@@ -402,18 +400,14 @@ export default function CollectionAuthor({
             <strong>{t('mods.packSize', { count: resources.size })}</strong>
           </header>
           {packs.map((p) => (
-            <details key={p.id}>
-              <summary>
+            <div className="collection-row" key={p.id}>
+              <span>
                 {p.name} · {t('mods.packSize', { count: p.mods.length })}{' '}
                 {p.id === info.defaultPackId && t('collections.default')}{' '}
                 {p.locks && t('mods.locked')}
-              </summary>
-              <ol>
-                {p.mods.map((id) => (
-                  <li key={id}>{available.get(id) ?? id}</li>
-                ))}
-              </ol>
-            </details>
+              </span>
+              <Contents name={p.name} mods={p.mods} available={available} />
+            </div>
           ))}
           <label className="collection-row">
             <Checkbox

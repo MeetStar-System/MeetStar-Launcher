@@ -1,5 +1,7 @@
+import ModalDialog from '../../components/ui/ModalDialog'
+import Btn from '../../components/ui/Btn'
 import CollectionSettings, { type SettingsEditor } from './CollectionSettings'
-import { useEffect, useState } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import { gameOptions, type GameOptions } from '../../api/gameOptions'
 import { invokeCommand } from '../../api/ipc'
 import { useLocale } from '../../i18n/react'
@@ -35,6 +37,8 @@ export default function CollectionRequirements({
   locked?: boolean
 }) {
   const { t } = useLocale()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [selection, setSelection] = useState<Dlc[]>()
   const [env, setEnv] = useState<Environment>()
   const { gameVersion = '', requiredDlc = [] } = value
   const needed = !!(editor || change || gameVersion || requiredDlc.length)
@@ -103,31 +107,54 @@ export default function CollectionRequirements({
         </div>
       )}
       {change && env.gameId !== 'cities_skylines' && (
-        <details>
-          <summary>
-            {t('collections.requiredDlc')} · {requiredDlc.length}
-          </summary>
-          {!env.items?.length && <p>{t(env.items ? 'collections.none' : 'collections.unknown')}</p>}
-          <div className="collection-dlc">
-            {env.items?.map(({ id, name }) => (
-              <label key={id}>
-                <Checkbox
+        <>
+          <Btn ref={trigger} disabled={locked} onClick={() => setSelection(requiredDlc)}>
+            {t('collections.requiredDlc')} ({requiredDlc.length})
+          </Btn>
+          <ModalDialog
+            originRef={trigger}
+            open={!!selection}
+            title={t('collections.requiredDlc')}
+            onClose={() => setSelection(undefined)}
+            footer={
+              <>
+                <Btn onClick={() => setSelection(undefined)}>{t('common.cancel')}</Btn>
+                <Btn
+                  variant="primary"
                   disabled={locked}
-                  checked={requiredDlc.some((d) => d.id === id)}
-                  onChange={(e) =>
-                    change({
-                      gameVersion,
-                      requiredDlc: e.target.checked
-                        ? [...requiredDlc, { id, name }]
-                        : requiredDlc.filter((d) => d.id !== id),
-                    })
-                  }
-                />
-                {name}
-              </label>
-            ))}
-          </div>
-        </details>
+                  onClick={() => {
+                    if (selection) change({ gameVersion, requiredDlc: selection })
+                    setSelection(undefined)
+                  }}
+                >
+                  {t('common.confirm')}
+                </Btn>
+              </>
+            }
+          >
+            {!env.items?.length && (
+              <p>{t(env.items ? 'collections.none' : 'collections.unknown')}</p>
+            )}
+            <div className="collection-dlc">
+              {env.items?.map(({ id, name }) => (
+                <label key={id}>
+                  <Checkbox
+                    disabled={locked}
+                    checked={!!selection?.some((d) => d.id === id)}
+                    onChange={(e) =>
+                      setSelection(
+                        e.target.checked
+                          ? [...(selection ?? []), { id, name }]
+                          : selection?.filter((d) => d.id !== id),
+                      )
+                    }
+                  />
+                  {name}
+                </label>
+              ))}
+            </div>
+          </ModalDialog>
+        </>
       )}
       {!change && requiredDlc.length > 0 && (
         <>

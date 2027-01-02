@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import ModalDialog from '../../components/ui/ModalDialog'
+import { useRef, useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import Select from '../../components/ui/Select'
 import Btn from '../../components/ui/Btn'
@@ -10,6 +11,8 @@ type Props = SettingsEditor & { locked?: boolean; items?: GameOptions['items']; 
 
 export default function CollectionSettings({ saved, save, locked, items, debug }: Props) {
   const { t } = useLocale()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<LocalSettings>(saved ?? { debug: null, dlc: {} })
   const options = [
     { value: 'inherit', label: t('collections.inherit') },
@@ -40,46 +43,67 @@ export default function CollectionSettings({ saved, save, locked, items, debug }
     )
   }
   return (
-    <details className="collection-settings">
-      <summary>
-        {t('collections.localSettings')} ·{' '}
-        {Object.keys(draft.dlc).length + Number(draft.debug !== null)}
-      </summary>
-      <p>{t('collections.localHint')}</p>
-      {debug &&
-        choice(t('collections.debug'), draft.debug, (value) =>
-          setDraft({ ...draft, debug: value }),
-        )}
-      {!items && <p>{t('collections.unknown')}</p>}
-      {!!missing.length && (
-        <p role="alert">
-          {t('collections.staleDlc')} {missing.join(' · ')}
-        </p>
-      )}
-      <div className="collection-dlc">
-        {editable.map(({ id, name }) => (
-          <div key={id}>
-            {choice(name, draft.dlc[id], (next) => {
-              const dlc = { ...draft.dlc }
-              if (next === null) delete dlc[id]
-              else dlc[id] = next
-              setDraft({ ...draft, dlc })
-            })}
+    <>
+      <Btn
+        ref={trigger}
+        disabled={locked}
+        onClick={() => {
+          setDraft(saved ?? { debug: null, dlc: {} })
+          setOpen(true)
+        }}
+      >
+        {t('collections.localSettings')}
+      </Btn>
+      <ModalDialog
+        originRef={trigger}
+        open={open}
+        title={t('collections.localSettings')}
+        width={580}
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <Btn disabled={locked} onClick={() => setDraft({ debug: null, dlc: {} })}>
+              {t('collections.resetSettings')}
+            </Btn>
+            <Btn
+              variant="primary"
+              disabled={locked || !changed || !!missing.length || (!debug && draft.debug !== null)}
+              onClick={() => {
+                save(draft)
+                setOpen(false)
+              }}
+            >
+              {t('collections.saveSettings')}
+            </Btn>
+          </>
+        }
+      >
+        <div className="collections collection-settings">
+          <p>{t('collections.localHint')}</p>
+          {debug &&
+            choice(t('collections.debug'), draft.debug, (value) =>
+              setDraft({ ...draft, debug: value }),
+            )}
+          {!items && <p>{t('collections.unknown')}</p>}
+          {!!missing.length && (
+            <p role="alert">
+              {t('collections.staleDlc')} {missing.join(' · ')}
+            </p>
+          )}
+          <div className="collection-dlc">
+            {editable.map(({ id, name }) => (
+              <div key={id}>
+                {choice(name, draft.dlc[id], (next) => {
+                  const dlc = { ...draft.dlc }
+                  if (next === null) delete dlc[id]
+                  else dlc[id] = next
+                  setDraft({ ...draft, dlc })
+                })}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <footer>
-        <Btn disabled={locked} onClick={() => setDraft({ debug: null, dlc: {} })}>
-          {t('collections.resetSettings')}
-        </Btn>
-        <Btn
-          variant="primary"
-          disabled={locked || !changed || !!missing.length || (!debug && draft.debug !== null)}
-          onClick={() => save(draft)}
-        >
-          {t('collections.saveSettings')}
-        </Btn>
-      </footer>
-    </details>
+        </div>
+      </ModalDialog>
+    </>
   )
 }

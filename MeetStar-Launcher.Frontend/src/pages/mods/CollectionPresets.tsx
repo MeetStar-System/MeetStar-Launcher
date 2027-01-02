@@ -1,3 +1,4 @@
+import { ConfirmAction } from './CollectionDialogs'
 import { useState } from 'react'
 import { useLocale } from '../../i18n/react'
 import Input from '../../components/ui/Input'
@@ -164,26 +165,22 @@ export default function CollectionPresets({
             >
               {t('author.duplicate')}
             </Btn>
-            <Btn
+            <ConfirmAction
               disabled={locked}
-              onClick={() => {
-                if (!active.mods.length || window.confirm(t('author.removeConfirm'))) remove()
-              }}
-            >
-              {t('author.remove')}
-            </Btn>
+              label={t('author.remove')}
+              description={t('author.removeConfirm')}
+              onConfirm={remove}
+            />
           </header>
           {active.locks && (
             <header>
               <span>{t('author.locked')}</span>
-              <Btn
+              <ConfirmAction
                 disabled={locked}
-                onClick={() => {
-                  if (window.confirm(t('author.unlockHint'))) change({ ...active, locks: null })
-                }}
-              >
-                {t('author.unlock')}
-              </Btn>
+                label={t('author.unlock')}
+                description={t('author.unlockHint')}
+                onConfirm={() => change({ ...active, locks: null })}
+              />
             </header>
           )}
           <div className="author-mods">

@@ -5,6 +5,8 @@
   overflow-wrap: anywhere;
 }
 .collections section {
+  background: var(--pane-fill-strong);
+  box-shadow: var(--shadow-card);
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
   padding: var(--sp-4);
@@ -47,9 +49,6 @@
 .collection-fields label {
   display: grid;
   gap: var(--sp-1);
-}
-.collections summary {
-  cursor: pointer;
 }
 .collection-cover {
   display: block;
@@ -99,12 +98,9 @@
 .collections section p {
   white-space: pre-wrap;
 }
-.collection-settings[open] {
+.collection-settings {
   display: grid;
   gap: var(--sp-3);
-}
-.collection-settings[open] > summary {
-  margin-bottom: var(--sp-2);
 }
 .collection-settings .collection-status {
   padding-block: var(--sp-1);
@@ -113,11 +109,6 @@
 .collection-settings .collection-status > span {
   flex: 1;
   min-width: 120px;
-}
-.collection-versions {
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  padding: var(--sp-3);
 }
 .collection-version-body,
 .collection-version-body label,
@@ -135,4 +126,46 @@
 }
 .collection-release small {
   overflow-wrap: anywhere;
+}
+
+.collections,
+.collections-detail {
+  min-width: 0;
+  align-content: start;
+}
+.collections .mods-card-info {
+  padding: var(--sp-2);
+}
+.collection-order {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.collection-order ol {
+  padding-inline-start: var(--sp-5);
+  color: var(--ink-2);
+}
+.dialog-body .collection-dlc {
+  max-height: none;
+  overflow: visible;
+}
+.collection-dlc label {
+  padding-block: var(--sp-1);
+}
+.collections .collection-row > span:first-child:not(.ui-checkbox) {
+  flex: 1;
+  min-width: min(150px, 100%);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.collections small {
+  font-weight: 400;
+  font-size: var(--fs-sm);
+}
+
+.collection-requirements > .btn {
+  justify-self: start;
+}
+.collection-requirements:has(> .btn:only-child) {
+  padding: 0;
+  border: 0;
 }

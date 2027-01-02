@@ -1,3 +1,5 @@
+import { ConfirmAction, Contents } from './CollectionDialogs'
+import ModalDialog from '../../components/ui/ModalDialog'
 import CollectionAuthor from './CollectionAuthor'
 import CollectionVersions, { type Versions, type Release } from './CollectionVersions'
 import type { LocalSettings } from './CollectionSettings'
@@ -62,7 +64,9 @@ export default function Collections({
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
   const [preview, setPreview] = useState<Bundle>()
-  const [remove, setRemove] = useState('')
+  const versionTrigger = useRef<HTMLButtonElement>(null)
+  const exportTrigger = useRef<HTMLButtonElement>(null)
+  const [versionsOpen, setVersionsOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [offline, setOffline] = useState(false)
   const [ids, setIds] = useState<string[]>([])
@@ -158,7 +162,8 @@ export default function Collections({
     setTask('')
     setDetail('')
     setPreview(undefined)
-    setRemove('')
+    setVersionsOpen(false)
+    setFailed(false)
     setExporting(false)
     setIds([])
     setOffline(false)
@@ -200,6 +205,7 @@ export default function Collections({
           return
         }
         if ('packs' in result) {
+          setVersionsOpen(false)
           setPreview(result)
           return
         }
@@ -267,13 +273,20 @@ export default function Collections({
     run('install', payload ? { bundle, token: payload.token } : { bundle })
   }
   const old = preview ? groups.get(preview.info.id) : undefined
+  function closePreview() {
+    if (locked) return
+    setPreview(undefined)
+    setFailed(false)
+    setVersionsOpen(!!detail)
+  }
   const back = (
-    <Btn disabled={locked} onClick={cancel}>
+    <Btn disabled={locked} onClick={preview ? closePreview : cancel}>
       {t('common.cancel')}
     </Btn>
   )
-  return (
-    <div className="collections">
+  const status = (
+    <>
+      {' '}
       {error}
       {locked && (
         <LoadingBar
@@ -298,6 +311,11 @@ export default function Collections({
           </Btn>
         </div>
       )}
+    </>
+  )
+  return (
+    <div className="collections">
+      {!versionsOpen && !preview && !exporting && status}
       {author !== undefined ? (
         <CollectionAuthor
           game={game}
@@ -308,155 +326,183 @@ export default function Collections({
           locked={locked}
           perform={perform}
         />
-      ) : preview ? (
-        <section>
-          {preview.cover && (
-            <img
-              className="collection-cover"
-              alt=""
-              src={'data:image/jpeg;base64,' + preview.cover}
-            />
-          )}
-          <h2>
-            {preview.info.name} · {old && old[0].origin?.info.version + ' → '}
-            {preview.info.version}
-          </h2>
-          <p>
-            {preview.info.id} · {preview.info.author} {preview.info.description}
-          </p>
-          <p>
-            {preview.offline
-              ? t('collections.payload', {
-                  count: preview.offline.count,
-                  size: (preview.offline.bytes / 1048576).toFixed(2),
-                })
-              : t('collections.notice')}
-          </p>
-          <CollectionRequirements game={game} value={preview.info} />
-          {old && <p>{t('collections.keep')}</p>}
-          {preview.packs.map((p) => {
-            const previous = old?.find((r) => r.origin?.preset === p.id)
-            return (
-              <details key={p.id}>
-                <summary>
-                  {p.name} {p.id === preview.info.defaultPackId && t('collections.default')} ·{' '}
-                  {t('mods.packSize', { count: p.mods.length })}{' '}
-                  {preview.offline && p.locks ? t('collections.included') : missing(p.mods)}{' '}
-                  {p.locks && t('mods.locked')}
-                </summary>
-                {previous && (
-                  <p>
-                    {previous.name} · {previous.mods.join(' → ')}
-                  </p>
-                )}
-                <p>{p.mods.join(' → ')}</p>
-              </details>
-            )
-          })}
-          {old
-            ?.filter((r) => !preview.packs.some((p) => p.id === r.origin?.preset))
-            .map((r) => (
-              <p key={r.id}>
-                {t('collections.removed')} · {r.name}
-              </p>
-            ))}
-          <footer>
-            {back}
-            <Btn variant="primary" disabled={locked} onClick={() => install(preview)}>
-              {t(
-                task === 'history'
-                  ? 'collections.restoreConfirm'
-                  : task === 'download'
-                    ? 'collections.updateConfirm'
-                    : 'collections.confirm',
-              )}
-            </Btn>
-          </footer>
-        </section>
-      ) : exporting ? (
-        <section>
-          <h2>{t('collections.export')}</h2>
-          {cover && (
-            <img className="collection-cover" alt="" src={'data:image/jpeg;base64,' + cover} />
-          )}
-          <header>
-            <Btn disabled={locked} onClick={pick}>
-              {t('collections.pickCover')}
-            </Btn>
-            {cover && (
-              <Btn disabled={locked} onClick={() => setCover(undefined)}>
-                {t('collections.clearCover')}
-              </Btn>
-            )}
-          </header>
-          <div className="collection-fields">
-            {(['id', 'name', 'version', 'author', 'description'] as const).map((k) => (
-              <label key={k}>
-                {t(`collections.${k}`)}
-                <Input
-                  disabled={locked}
-                  value={form[k]}
-                  onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-                />
-              </label>
-            ))}
-          </div>
-          <CollectionRequirements
-            game={game}
-            value={requirements}
-            change={setRequirements}
-            locked={locked}
-          />
-          <p>{t('collections.choose')}</p>
-          {catalog.rows.map((r) => (
-            <label className="collection-row" key={r.id}>
-              <Checkbox
-                checked={ids.includes(r.id)}
-                disabled={locked}
-                onChange={(e) => {
-                  setOffline(false)
-                  setIds(e.target.checked ? [...ids, r.id] : ids.filter((id) => id !== r.id))
-                }}
-              />
-              {r.name} {r.locked && t('mods.locked')} {ids[0] === r.id && t('collections.default')}
-            </label>
-          ))}
-          <label className="collection-row">
-            <Checkbox
-              disabled={locked || !canEmbed}
-              checked={offline && canEmbed}
-              onChange={(e) => setOffline(e.target.checked)}
-            />
-            {t('collections.embed')}
-          </label>
-          <p>{t(canEmbed ? 'collections.embedHint' : 'collections.lockHint')}</p>
-          <footer>
-            {back}
-            <Btn
-              variant="primary"
-              disabled={
-                locked ||
-                !validVersion(requirements.gameVersion) ||
-                !ids.length ||
-                !form.name.trim() ||
-                !form.version.trim() ||
-                !/^[a-zA-Z0-9_-]{1,64}$/.test(form.id)
-              }
-              onClick={() =>
-                run('export', {
-                  ids,
-                  offline: offline && canEmbed,
-                  cover,
-                  info: { ...form, ...requirements, defaultPackId: ids[0] },
-                })
-              }
-            >
-              {t('collections.export')}
-            </Btn>
-          </footer>
-        </section>
       ) : (
         <>
+          {preview && (
+            <ModalDialog
+              open={true}
+              title={t('collections.install')}
+              width={660}
+              onClose={closePreview}
+              footer={
+                <>
+                  {back}
+                  <Btn variant="primary" disabled={locked} onClick={() => install(preview)}>
+                    {t(
+                      task === 'history'
+                        ? 'collections.restoreConfirm'
+                        : task === 'download'
+                          ? 'collections.updateConfirm'
+                          : 'collections.confirm',
+                    )}
+                  </Btn>
+                </>
+              }
+            >
+              <div className="collections">
+                {status}
+                {preview.cover && (
+                  <img
+                    className="collection-cover"
+                    alt=""
+                    src={'data:image/jpeg;base64,' + preview.cover}
+                  />
+                )}
+                <h2>
+                  {preview.info.name} · {old && old[0].origin?.info.version + ' → '}
+                  {preview.info.version}
+                </h2>
+                <p>
+                  {preview.info.id} · {preview.info.author} {preview.info.description}
+                </p>
+                <p>
+                  {preview.offline
+                    ? t('collections.payload', {
+                        count: preview.offline.count,
+                        size: (preview.offline.bytes / 1048576).toFixed(2),
+                      })
+                    : t('collections.notice')}
+                </p>
+                <CollectionRequirements game={game} value={preview.info} />
+                {old && <p>{t('collections.keep')}</p>}
+                {preview.packs.map((p) => {
+                  const previous = old?.find((r) => r.origin?.preset === p.id)
+                  return (
+                    <div className="collection-row" key={p.id}>
+                      <span>
+                        {p.name} {p.id === preview.info.defaultPackId && t('collections.default')} ·{' '}
+                        {t('mods.packSize', { count: p.mods.length })}{' '}
+                        {preview.offline && p.locks ? t('collections.included') : missing(p.mods)}{' '}
+                        {p.locks && t('mods.locked')}
+                      </span>
+                      <Contents
+                        name={p.name + ' - ' + preview.info.version}
+                        mods={p.mods}
+                        available={available}
+                        previous={
+                          previous && {
+                            name: previous.name + ' - ' + old?.[0].origin?.info.version,
+                            mods: previous.mods,
+                          }
+                        }
+                      />
+                    </div>
+                  )
+                })}
+                {old
+                  ?.filter((r) => !preview.packs.some((p) => p.id === r.origin?.preset))
+                  .map((r) => (
+                    <p key={r.id}>
+                      {t('collections.removed')} · {r.name}
+                    </p>
+                  ))}
+              </div>
+            </ModalDialog>
+          )}
+          <ModalDialog
+            open={exporting}
+            originRef={exportTrigger}
+            title={t('collections.export')}
+            width={660}
+            onClose={() => {
+              if (!locked) cancel()
+            }}
+            footer={
+              <>
+                {back}
+                <Btn
+                  variant="primary"
+                  disabled={
+                    locked ||
+                    !validVersion(requirements.gameVersion) ||
+                    !ids.length ||
+                    !form.name.trim() ||
+                    !form.version.trim() ||
+                    !/^[a-zA-Z0-9_-]{1,64}$/.test(form.id)
+                  }
+                  onClick={() =>
+                    run('export', {
+                      ids,
+                      offline: offline && canEmbed,
+                      cover,
+                      info: { ...form, ...requirements, defaultPackId: ids[0] },
+                    })
+                  }
+                >
+                  {t('collections.export')}
+                </Btn>
+              </>
+            }
+          >
+            <div className="collections">
+              {status}
+              {cover && (
+                <img className="collection-cover" alt="" src={'data:image/jpeg;base64,' + cover} />
+              )}
+              <header>
+                <Btn disabled={locked} onClick={pick}>
+                  {t('collections.pickCover')}
+                </Btn>
+                {cover && (
+                  <Btn disabled={locked} onClick={() => setCover(undefined)}>
+                    {t('collections.clearCover')}
+                  </Btn>
+                )}
+              </header>
+              <div className="collection-fields">
+                {(['id', 'name', 'version', 'author', 'description'] as const).map((k) => (
+                  <label key={k}>
+                    {t(`collections.${k}`)}
+                    <Input
+                      disabled={locked}
+                      value={form[k]}
+                      onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                    />
+                  </label>
+                ))}
+              </div>
+              <CollectionRequirements
+                game={game}
+                value={requirements}
+                change={setRequirements}
+                locked={locked}
+              />
+              <p>{t('collections.choose')}</p>
+              {catalog.rows.map((r) => (
+                <label className="collection-row" key={r.id}>
+                  <Checkbox
+                    checked={ids.includes(r.id)}
+                    disabled={locked}
+                    onChange={(e) => {
+                      setOffline(false)
+                      setIds(e.target.checked ? [...ids, r.id] : ids.filter((id) => id !== r.id))
+                    }}
+                  />
+                  {r.name} {r.locked && t('mods.locked')}{' '}
+                  {ids[0] === r.id && t('collections.default')}
+                </label>
+              ))}
+              <label className="collection-row">
+                <Checkbox
+                  disabled={locked || !canEmbed}
+                  checked={offline && canEmbed}
+                  onChange={(e) => setOffline(e.target.checked)}
+                />
+                {t('collections.embed')}
+              </label>
+              <p>{t(canEmbed ? 'collections.embedHint' : 'collections.lockHint')}</p>
+            </div>
+          </ModalDialog>
           {detail ? (
             <header>
               <Btn disabled={locked} onClick={cancel}>
@@ -468,7 +514,11 @@ export default function Collections({
               <Btn disabled={locked} onClick={() => setAuthor('')}>
                 {t('author.title')}
               </Btn>
-              <Btn disabled={locked || !catalog.rows.length} onClick={() => setExporting(true)}>
+              <Btn
+                ref={exportTrigger}
+                disabled={locked || !catalog.rows.length}
+                onClick={() => setExporting(true)}
+              >
                 {t('collections.export')}
               </Btn>
               <Btn variant="primary" disabled={locked} onClick={() => run('preview')}>
@@ -477,95 +527,114 @@ export default function Collections({
             </footer>
           )}
           {!groups.size && <div className="mods-pack-empty">{t('collections.empty')}</div>}
-          {Array.from(groups, ([id, rows]) => {
-            if (detail && detail !== id) return null
-            const info = rows[0].origin!.info
-            const art = info.coverHash && catalog.covers?.[info.coverHash]
-            return (
-              <section key={id}>
-                {art && (
-                  <img
-                    className="collection-cover"
-                    data-small={!detail}
-                    alt=""
-                    src={'data:image/jpeg;base64,' + art}
-                  />
-                )}
-                <header>
-                  <h2>
-                    {info.name} · {info.version}
-                  </h2>
-                  {!detail && (
+          <div className={detail ? 'collections-detail' : 'mods-cards'}>
+            {Array.from(groups, ([id, rows]) => {
+              if (detail && detail !== id) return null
+              const info = rows[0].origin!.info
+              const art = info.coverHash && catalog.covers?.[info.coverHash]
+              const preset = rows.find((r) => r.origin?.preset === info.defaultPackId) ?? rows[0]
+              if (!detail)
+                return (
+                  <article className="mods-pack-card" key={id}>
+                    {art && (
+                      <img
+                        className="collection-cover"
+                        data-small="true"
+                        alt=""
+                        src={'data:image/jpeg;base64,' + art}
+                      />
+                    )}
+                    <div className="mods-card-info">
+                      <h2 title={info.name}>{info.name}</h2>
+                      <div className="mods-row-meta">
+                        {[info.version, info.author].filter(Boolean).join(' / ')}
+                      </div>
+                      <small>
+                        {preset.name} ({t('mods.packSize', { count: preset.mods.length })}){' '}
+                        {preset.cached ? t('collections.cached') : missing(preset.mods)}
+                      </small>
+                    </div>
+                    <div className="mods-card-actions">
+                      <Btn disabled={locked} onClick={() => setDetail(id)}>
+                        {t('collections.details')}
+                      </Btn>
+                      <Btn variant="primary" disabled={locked} onClick={() => apply(preset.name)}>
+                        {t('collections.use')}
+                      </Btn>
+                    </div>
+                  </article>
+                )
+              return (
+                <section key={id}>
+                  {art && (
+                    <img
+                      className="collection-cover"
+
+                      alt=""
+                      src={'data:image/jpeg;base64,' + art}
+                    />
+                  )}
+                  <header>
+                    <h2>
+                      {info.name} · {info.version}
+                    </h2>
+
                     <Btn
+                      ref={versionTrigger}
                       disabled={locked}
                       onClick={() => {
-                        setRemove('')
-                        setDetail(id)
+                        setFailed(false)
+                        setVersionsOpen(true)
                       }}
                     >
-                      {t('collections.details')}
+                      {t('collections.versions')}
                     </Btn>
-                  )}
-                  {detail && (
                     <Btn disabled={locked} onClick={() => setAuthor(id)}>
                       {t('author.fromInstalled')}
                     </Btn>
-                  )}
-                  <Btn disabled={locked} onClick={() => setRemove(id)}>
-                    {t('collections.remove')}
-                  </Btn>
-                </header>
-                <p>
-                  {info.id} · {info.author} {info.description}
-                </p>
-                {detail && (
-                  <>
-                    <CollectionVersions
-                      key={rows[0].origin?.versions?.source ?? ''}
-                      current={info.version}
-                      versions={rows[0].origin?.versions}
-                      locked={locked}
-                      releases={releases}
-                      run={(action, params) => run(action, { id, ...params })}
+                    <ConfirmAction
+                      disabled={locked}
+                      label={t('collections.remove')}
+                      description={t('collections.removeHint', { name: info.name })}
+                      onConfirm={() => run('remove', { id })}
                     />
-                    <CollectionRequirements
-                      game={game}
-                      value={info}
-                      locked={locked}
-                      editor={{
-                        saved: rows[0].origin?.settings,
-                        save: (settings) => run('settings', { id, settings }),
-                      }}
-                    />
-                    <details>
-                      <summary>
-                        {t('collections.contents')} · {new Set(rows.flatMap((r) => r.mods)).size}
-                      </summary>
-                      {rows.map((r) => (
-                        <div key={r.id}>
-                          <strong>{r.name}</strong>
-                          <ol>
-                            {r.mods.map((mod) => (
-                              <li key={mod}>{mod}</li>
-                            ))}
-                          </ol>
-                        </div>
-                      ))}
-                    </details>
-                  </>
-                )}
-                {remove === id ? (
-                  <>
-                    <p>{t('collections.keep')}</p>
-                    <footer>
-                      {back}
-                      <Btn disabled={locked} onClick={() => run('remove', { id })}>
-                        {t('common.confirm')}
-                      </Btn>
-                    </footer>
-                  </>
-                ) : (
-                  rows.map((r) => (
+                  </header>
+                  <p>
+                    {info.id} · {info.author} {info.description}
+                  </p>
+                  <ModalDialog
+                    open={versionsOpen}
+                    originRef={versionTrigger}
+                    title={t('collections.versions') + ' - ' + info.version}
+                    width={620}
+                    onClose={() => {
+                      if (!locked) {
+                        setVersionsOpen(false)
+                        setFailed(false)
+                      }
+                    }}
+                  >
+                    <div className="collections">
+                      {versionsOpen && status}
+                      <CollectionVersions
+                        key={rows[0].origin?.versions?.source ?? ''}
+                        versions={rows[0].origin?.versions}
+                        locked={locked}
+                        releases={releases}
+                        run={(action, params) => run(action, { id, ...params })}
+                      />
+                    </div>
+                  </ModalDialog>
+                  <CollectionRequirements
+                    game={game}
+                    value={info}
+                    locked={locked}
+                    editor={{
+                      saved: rows[0].origin?.settings,
+                      save: (settings) => run('settings', { id, settings }),
+                    }}
+                  />
+                  {rows.map((r) => (
                     <div key={r.id} className="collection-row">
                       <span>
                         {r.name}{' '}
@@ -576,21 +645,22 @@ export default function Collections({
                           {r.cached ? t('collections.cached') : missing(r.mods)}
                         </small>
                       </span>
+                      <Contents name={r.name} mods={r.mods} available={available} />
                       <Btn disabled={locked} onClick={() => run('copy', { id: r.id })}>
                         {t('collections.copy')}
                       </Btn>
                       <Btn disabled={locked} onClick={() => edit(r.name)}>
                         {t('collections.edit')}
                       </Btn>
-                      <Btn disabled={locked} onClick={() => apply(r.name)}>
+                      <Btn variant="primary" disabled={locked} onClick={() => apply(r.name)}>
                         {t('collections.use')}
                       </Btn>
                     </div>
-                  ))
-                )}
-              </section>
-            )
-          })}
+                  ))}
+                </section>
+              )
+            })}
+          </div>
         </>
       )}
     </div>
