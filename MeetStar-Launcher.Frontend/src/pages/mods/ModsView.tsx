@@ -1,3 +1,4 @@
+import { usePackDrag } from './usePackDrag'
 import { watchModFiles } from '../../api/modFiles'
 import Input from '../../components/ui/Input'
 import IconButton from '../../components/ui/IconButton'
@@ -173,7 +174,6 @@ export default function ModsView({
   const [error, setError] = useState<unknown>(null)
   const deleteMark = useRef<SVGSVGElement>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [draggedId, setDraggedId] = useState<string | null>(null)
   const [source, setSource] = useState<'local' | 'steam' | 'paradox'>('local')
   const [sourceInput, setSourceInput] = useState('')
   const [workshop, setWorkshop] = useState<{ id: string; title: string } | null>(null)
@@ -360,6 +360,9 @@ export default function ModsView({
     .filter((mod) => !searchQuery || modSearchText(mod.id, mod.name).includes(searchQuery))
     .map((mod) => mod.id)
   const locked = busy || launching || analyzing
+  const dragRow = usePackDrag(draft.modIds, locked, !cities, (modIds) =>
+    setDraft((current) => ({ ...current, modIds })),
+  )
   useEffect(() => {
     if (!data || locked) return
     let disposed = false
@@ -1372,7 +1375,7 @@ export default function ModsView({
       ) : (
         <>
           {!sourcesOnly && (
-            <div className="mods-toolbar">
+            <div className="mods-toolbar mods-editor-toolbar">
               <div className="mods-search-control">
                 <Input
                   ref={searchRef}
@@ -1866,8 +1869,8 @@ export default function ModsView({
           </section>
 
           {!sourcesOnly && (
-            <div className="mods-catalog mods-columns" ref={listRef}>
-              <section className="mods-installed">
+            <div data-pack-editor="" className="mods-catalog mods-columns" ref={listRef}>
+              <section className="mods-installed" data-pack-zone="available">
                 <h2 className="mods-group">
                   {t('mods.availableMods')}
                   <Count value={visibleIds.length} />
@@ -1888,7 +1891,11 @@ export default function ModsView({
                     const mod = modById.get(id)
                     const name = mod?.name ?? modDisplayName(id, id, locale)
                     return (
-                      <li className="mods-row mods-item" key={id} data-layout-key={id}>
+                      <li
+                        className="mods-row mods-item"
+                        key={id}
+                        {...dragRow(id, !!mod?.isAvailable)}
+                      >
                         {modLabel(mod, id)}
                         <div className="mods-item-actions">
                           {sourceButton(id, false, 'menu')}
@@ -1905,7 +1912,7 @@ export default function ModsView({
                   })}
                 </ul>
               </section>
-              <section className="mods-enabled">
+              <section className="mods-enabled" data-pack-zone="selected">
                 <h2 className="mods-group">
                   {t(cities ? 'mods.citiesSelection' : 'mods.enabled')}
                   <Count value={draft.modIds.length} />
@@ -1933,37 +1940,7 @@ export default function ModsView({
                 )}
                 <ol className="mods-list" role="list">
                   {draft.modIds.map((id, index) => (
-                    <li
-                      className="mods-row mods-item"
-                      key={id}
-                      data-layout-key={id}
-                      data-moving={draggedId === id || undefined}
-                      draggable={!cities && !locked}
-                      onDragStart={(event) => {
-                        setDraggedId(id)
-                        event.dataTransfer.effectAllowed = 'move'
-                        event.dataTransfer.setData('text/plain', id)
-                      }}
-                      onDragEnd={() => {
-                        listRef.current?.querySelector('.mods-drop')?.classList.remove('mods-drop')
-                        setDraggedId(null)
-                      }}
-                      onDragLeave={(event) => {
-                        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-                          event.currentTarget.classList.remove('mods-drop')
-                      }}
-                      onDragOver={(event) => {
-                        if (!draggedId || locked) return
-                        event.preventDefault()
-                        if (draggedId !== id) event.currentTarget.classList.add('mods-drop')
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault()
-                        event.currentTarget.classList.remove('mods-drop')
-                        if (draggedId && !locked) move(draggedId, index)
-                        setDraggedId(null)
-                      }}
-                    >
+                    <li className="mods-row mods-item" key={id} {...dragRow(id)}>
                       <div className="mods-item-heading">
                         {!cities && (
                           <span className="mods-order" title={t('mods.dragOrder')}>

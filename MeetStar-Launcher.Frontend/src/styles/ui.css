@@ -976,6 +976,21 @@ button.switch {
       [data-icon='x'] {
         rotate: 90deg;
       }
+      [data-icon='git-compare'] {
+        rotate: -16deg;
+        scale: 1.1;
+      }
+      [data-icon='radar-2'] {
+        rotate: 45deg;
+      }
+      [data-icon='checklist'] {
+        translate: 2px 0;
+        scale: 1.08;
+      }
+      [data-icon='lock'] {
+        translate: 0 -2px;
+        rotate: -8deg;
+      }
       [data-icon='pencil'] {
         rotate: -10deg;
         translate: 1px -1px;

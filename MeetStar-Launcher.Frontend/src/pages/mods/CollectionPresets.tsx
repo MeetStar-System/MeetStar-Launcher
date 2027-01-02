@@ -1,3 +1,5 @@
+import { usePackDrag } from './usePackDrag'
+import { useLayoutMotion } from '../../motion'
 import { ConfirmAction } from './CollectionDialogs'
 import { useState } from 'react'
 import { useLocale } from '../../i18n/react'
@@ -59,6 +61,10 @@ export default function CollectionPresets({
     update({ packs: rest, defaultPackId: active.id === defaultPackId ? id : defaultPackId })
     setSelected(id)
   }
+  const layout = useLayoutMotion(!!active, '.author-mod[data-layout-key]', Infinity, true)
+  const dragRow = usePackDrag(active?.mods ?? [], locked || !!active?.locks, true, (mods) => {
+    if (active) change({ ...active, mods })
+  })
   const chosen = new Set(active?.mods)
   const matches = Array.from(available).filter(
     ([id, name]) =>
@@ -183,8 +189,8 @@ export default function CollectionPresets({
               />
             </header>
           )}
-          <div className="author-mods">
-            <div>
+          <div className="author-mods" ref={layout} data-pack-editor="">
+            <div data-pack-zone="selected">
               <strong>
                 {t('collections.contents')} · {active.mods.length}
               </strong>
@@ -192,7 +198,7 @@ export default function CollectionPresets({
                 {active.mods.map((id, i) => {
                   const name = available.get(id) ?? id
                   return (
-                    <div key={id} className="author-mod">
+                    <div key={id} className="author-mod" {...dragRow(id)}>
                       <span title={id}>
                         {i + 1}. {name}
                       </span>
@@ -216,7 +222,7 @@ export default function CollectionPresets({
               </div>
             </div>
             {!active.locks && (
-              <div>
+              <div data-pack-zone="available">
                 <SearchInput
                   label={t('author.search')}
                   value={query}
@@ -228,7 +234,11 @@ export default function CollectionPresets({
                 />
                 <div className="author-scroll">
                   {matches.slice(0, limit).map(([id, name]) => (
-                    <div key={id} className="author-mod">
+                    <div
+                      key={id}
+                      className="author-mod"
+                      {...dragRow(id, active.mods.length < 2000)}
+                    >
                       <span title={id}>{name}</span>
                       <IconButton
                         icon="plus"
