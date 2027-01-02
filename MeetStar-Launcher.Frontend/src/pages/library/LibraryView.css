@@ -31,6 +31,12 @@
   margin-left: auto;
 }
 
+.col-group {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--fs-title);
+  overflow-wrap: anywhere;
+}
 .col-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

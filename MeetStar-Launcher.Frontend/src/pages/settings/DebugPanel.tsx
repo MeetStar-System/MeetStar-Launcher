@@ -21,7 +21,8 @@ type Props = {
   copy: () => Promise<boolean>
   replay: () => void
 }
-type Page = 'tools' | 'logs' | 'game'
+import Diagnostics from './Diagnostics'
+type Page = 'tools' | 'logs' | 'game' | 'diagnostics'
 
 function Content({ children }: { children: React.ReactNode }) {
   const enter = useEnter<HTMLDivElement>()
@@ -313,6 +314,7 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
               options={[
                 { value: 'tools', label },
                 { value: 'logs', label: t('logView.live') },
+                { value: 'diagnostics', label: t('diag.title') },
                 { value: 'game', label: t('workspace.game') },
               ]}
             />
@@ -327,6 +329,16 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
                     replay()
                   }}
                 />
+              ) : page === 'diagnostics' && game ? (
+                <>
+                  <Select
+                    label={t('workspace.game')}
+                    options={games.map((value) => ({ value, label: value }))}
+                    value={game}
+                    onChange={setName}
+                  />
+                  <Diagnostics key={game} game={{ name: game, executablePath: '' }} />
+                </>
               ) : page === 'logs' ? (
                 <LogView />
               ) : game ? (

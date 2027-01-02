@@ -1,0 +1,36 @@
+.diagnostic-list {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.diagnostic-list label {
+  display: grid;
+  gap: var(--sp-1);
+}
+.diagnostic-actions,
+.diagnostic-row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.diagnostic-row {
+  border-bottom: 1px solid var(--line);
+  padding-block: var(--sp-2);
+}
+.diagnostic-row strong {
+  font-size: var(--fs-body);
+  margin-inline-end: auto;
+}
+.diagnostic-row span {
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.diagnostic-row[data-result='error'] span {
+  color: var(--danger);
+}
+.diagnostic-row[data-result='ok'] span {
+  color: var(--success);
+}

@@ -51,6 +51,8 @@ import {
 import TitleBar from './components/TitleBar'
 import { useStartupExperience } from './app/useStartupExperience'
 import { requiresStartupNotice } from './releaseChannel'
+import Diagnostics from './pages/settings/Diagnostics'
+import Instances from './pages/home/Instances'
 import DebugPanel from './pages/settings/DebugPanel'
 import Sidebar from './components/Sidebar'
 import type { SidebarHandle } from './components/Sidebar'
@@ -260,6 +262,9 @@ function readScanOnStart(): boolean {
 /** 事件载荷里的 GameItem 收敛成列表与编辑表单共用的 LauncherApp 形状。 */
 function toLauncherApps(items: GameItem[]): LauncherApp[] {
   return items.map((item) => ({
+    instanceId: item.instanceId,
+    gameId: item.gameId,
+    preferredPack: item.preferredPack,
     name: item.name,
     executablePath: item.executablePath,
     arguments: item.arguments ?? null,
@@ -323,6 +328,15 @@ function LauncherApp({
   const { t, locale } = useLocale()
 
   const [apps, setApps] = useState<LauncherApp[]>([])
+  const [diagnosticName, setDiagnosticName] = useState<string | null>(null)
+  const diagnosticGame = apps.find((item) => item.name === diagnosticName)
+  useEffect(() => {
+    function open(event: Event) {
+      setDiagnosticName((event as CustomEvent<string>).detail)
+    }
+    window.addEventListener('msl-diagnostics', open)
+    return () => window.removeEventListener('msl-diagnostics', open)
+  }, [])
   const desktop = isDesktop()
   const [startupNoticeDismissed, dismissStartupNotice] = useState(() => {
     if (__APP_RELEASE_CHANNEL__ !== 'development') return false
@@ -853,7 +867,8 @@ function LauncherApp({
   const adapter = modAdapter(selected, modAdapters)
   const cities = adapter?.gameId === 'cities_skylines'
   const hasDlc = !!adapter && ['hoi4', 'eu4', 'stellaris'].includes(adapter.executable)
-  const hasPreferences = cities || hasDlc || navigator.userAgent.includes('Windows')
+  const hasPreferences =
+    !!selected?.instanceId || cities || hasDlc || navigator.userAgent.includes('Windows')
   const hasSaves = !!selected && supportsSaves(selected.executablePath)
   const hasMods = !!adapter
   const gameActionsRef = useGameActions(
@@ -941,6 +956,10 @@ function LauncherApp({
   const errorMessage = useCallback(
     (error: unknown, named?: Record<string, string | number>) => {
       if (!(error instanceof IpcError)) return t(FALLBACK_ERROR_KEY)
+      if (error.code === 'MOD_IO') {
+        const reason = error.message.match(/^\[(busy|denied|full|invalid|missing)\]/)?.[1]
+        if (reason) return t(`diag.${reason as 'busy' | 'denied' | 'full' | 'invalid' | 'missing'}`)
+      }
       const key = errorCodeToKey(error.code)
       if (!key) return error.message || t(FALLBACK_ERROR_KEY)
       return t(key, named)
@@ -1549,7 +1568,7 @@ function LauncherApp({
           notify(t('error.actionFailed'), { tone: 'error' })
           return
         }
-        if (!(await startTask(app.name, developerMode, modpack, resume))) return
+        if (!(await startTask(app.name, developerMode, modpack, resume, app.instanceId))) return
       } else {
         if (!(await checkLaunch(app.name, modpack))) return
         await launchApp(
@@ -2047,11 +2066,20 @@ function LauncherApp({
                         <GameOptionsView
                           memorySettings={
                             gamePage === 'settings' && (
-                              <MemorySettings
-                                game={preferencesName}
-                                value={memory}
-                                onChange={saveMemory}
-                              />
+                              <>
+                                <Instances
+                                  game={selected}
+                                  apps={apps}
+                                  busy={!!launching || running.includes(preferencesName)}
+                                  canLeave={() => preferencesRef.current?.confirmLeave() ?? true}
+                                  select={(name) => onSelect(name, true)}
+                                />
+                                <MemorySettings
+                                  game={selected.instanceId ?? preferencesName}
+                                  value={memory}
+                                  onChange={saveMemory}
+                                />
+                              </>
                             )
                           }
                           key={JSON.stringify([
@@ -2070,11 +2098,20 @@ function LauncherApp({
                         <GamePreferencesView
                           memoryOnly={!hasDlc}
                           memorySettings={
-                            <MemorySettings
-                              game={preferencesName}
-                              value={memory}
-                              onChange={saveMemory}
-                            />
+                            <>
+                              <Instances
+                                game={selected}
+                                apps={apps}
+                                busy={!!launching || running.includes(preferencesName)}
+                                canLeave={() => preferencesRef.current?.confirmLeave() ?? true}
+                                select={(name) => onSelect(name, true)}
+                              />
+                              <MemorySettings
+                                game={selected.instanceId ?? preferencesName}
+                                value={memory}
+                                onChange={saveMemory}
+                              />
+                            </>
                           }
                           key={JSON.stringify([
                             preferencesName,
@@ -2235,6 +2272,18 @@ function LauncherApp({
       />
 
       {desktop ? launchQueue.dialog : healthDialog}
+      <ModalDialog
+        open={!!diagnosticGame}
+        title={t('diag.title') + ' · ' + (diagnosticGame?.name ?? '')}
+        onClose={() => setDiagnosticName(null)}
+      >
+        {diagnosticGame && (
+          <Diagnostics
+            key={diagnosticGame.instanceId ?? diagnosticGame.name}
+            game={diagnosticGame}
+          />
+        )}
+      </ModalDialog>
       <ModalDialog
         open={closeOpen}
         compact

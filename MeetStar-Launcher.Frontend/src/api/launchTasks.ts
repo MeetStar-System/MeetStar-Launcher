@@ -49,8 +49,10 @@ export function startTask(
   developerMode: boolean,
   modpack?: string,
   save?: ResumeSave,
+  instanceId?: string,
 ): Promise<boolean> {
   return invokeCommand('launch_task_start', {
+    instanceId,
     name,
     developerMode,
     modpack,

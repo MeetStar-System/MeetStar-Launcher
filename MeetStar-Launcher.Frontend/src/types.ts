@@ -1,5 +1,8 @@
 /** 启动器应用条目（serde camelCase，与 src-tauri/src/models.rs 的 LauncherApp 同形） */
 export interface LauncherApp {
+  instanceId?: string
+  gameId?: string
+  preferredPack?: string | null
   name: string
   executablePath: string
   arguments?: string | null
@@ -90,6 +93,9 @@ export interface ModpackRevision {
 
 /** 游戏库事件载荷里的条目（serde camelCase，与 src-tauri/src/domain/library.rs 的 GameItem 同形） */
 export interface GameItem {
+  instanceId?: string
+  gameId?: string
+  preferredPack?: string | null
   name: string
   executablePath: string
   arguments?: string | null

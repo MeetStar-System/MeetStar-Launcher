@@ -1,5 +1,5 @@
 import IconButton from '../../components/ui/IconButton'
-import { useEffect, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { useLocale } from '../../i18n/react'
 import { playCardBusy, playStaggerEnter, useCountUp } from '../../motion'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
@@ -43,15 +43,25 @@ export default function LibraryView({
   const { t } = useLocale()
 
   // 封面在渲染期成行，这里一次算好：模板里反复调用 coverFor 每次都会走一遍 slug 正则。
-  const cards = useMemo(
-    () =>
-      apps.map((app) => ({
+  const cards = useMemo(() => {
+    const groups = new Map<string, LauncherApp[]>()
+    for (const app of apps) {
+      const id = app.gameId ?? app.name
+      const group = groups.get(id)
+      if (group) group.push(app)
+      else groups.set(id, [app])
+    }
+    return Array.from(groups.values()).flatMap((group) => {
+      const cover = group.map((a) => coverFor(a.name)).find(Boolean)
+      return group.map((app, index) => ({
         app,
-        cover: coverFor(app.name),
+        cover: coverFor(app.name) ?? cover,
         initial: app.name.trim().charAt(0).toUpperCase() || '?',
-      })),
-    [apps],
-  )
+        heading: group.length > 1 && index === 0 ? group[0].name : null,
+        grouped: group.length > 1,
+      }))
+    })
+  }, [apps])
 
   const formatCount = (value: number) => countText(value, t('collection.count'))
   const countRef = useCountUp(apps.length, formatCount)
@@ -73,8 +83,7 @@ export default function LibraryView({
     const el = artRefs.current.get(busyName)
     if (el) playCardBusy(el, true)
     return () => {
-      const current = busyName ? artRefs.current.get(busyName) : undefined
-      if (current) playCardBusy(current, false)
+      if (el) playCardBusy(el, false)
     }
   }, [busyName])
 
@@ -107,36 +116,41 @@ export default function LibraryView({
         <SkeletonGroup shapes={Array(8).fill('card' as const)} className="skeleton-grid" />
       ) : hasGrid ? (
         <div className="col-grid" ref={gridRef}>
-          {cards.map((card) => (
-            <button
-              key={card.app.name}
-              type="button"
-              className="col-card"
-              title={card.app.executablePath}
-              data-selected-cover={card.app.name === selectedName ? '' : undefined}
-              onClick={() => onSelect(card.app.name)}
-            >
-              <span
-                className="col-art"
-                ref={(el) => {
-                  artRefs.current.set(card.app.name, el)
-                }}
+          {cards.map((card, index) => (
+            <Fragment key={card.app.instanceId ?? card.app.name}>
+              {card.heading && <h2 className="col-group">{card.heading}</h2>}
+              <button
+                style={
+                  !card.grouped && cards[index - 1]?.grouped ? { gridColumnStart: 1 } : undefined
+                }
+                type="button"
+                className="col-card"
+                title={card.app.executablePath}
+                data-selected-cover={card.app.name === selectedName ? '' : undefined}
+                onClick={() => onSelect(card.app.name)}
               >
-                {card.cover ? (
-                  <img src={card.cover} alt={card.app.name} loading="lazy" />
-                ) : (
-                  <span className="col-fallback">{card.initial}</span>
-                )}
-                <span className="col-launch">
-                  {launching === card.app.name
-                    ? t('home.launching')
-                    : running.includes(card.app.name)
-                      ? t('home.running')
-                      : t('home.launchNamed', { name: card.app.name })}
+                <span
+                  className="col-art"
+                  ref={(el) => {
+                    artRefs.current.set(card.app.name, el)
+                  }}
+                >
+                  {card.cover ? (
+                    <img src={card.cover} alt={card.app.name} loading="lazy" />
+                  ) : (
+                    <span className="col-fallback">{card.initial}</span>
+                  )}
+                  <span className="col-launch">
+                    {launching === card.app.name
+                      ? t('home.launching')
+                      : running.includes(card.app.name)
+                        ? t('home.running')
+                        : t('home.launchNamed', { name: card.app.name })}
+                  </span>
                 </span>
-              </span>
-              <span className="col-name">{card.app.name}</span>
-            </button>
+                <span className="col-name">{card.app.name}</span>
+              </button>
+            </Fragment>
           ))}
         </div>
       ) : (
