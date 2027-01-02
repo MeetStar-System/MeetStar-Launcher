@@ -71,8 +71,28 @@ pub fn load_apps() -> Result<Vec<LauncherApp>, String> {
     serde_json::from_str(&json).map_err(|e| e.to_string())
 }
 
+static MIGRATION_ERROR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// 加载失败时禁止后续自动扫描覆盖原件。
+pub(crate) fn load_migrated_apps() -> Result<Vec<LauncherApp>, String> {
+    let path = config_file_path();
+    let result = match path.try_exists() {
+        Ok(true) => super::instances::migrate(&path),
+        Ok(false) => Ok(Vec::new()),
+        Err(e) => Err(e.to_string()),
+    };
+    *MIGRATION_ERROR.lock().unwrap() = result.as_ref().err().cloned();
+    result
+}
+/// 迁移失败由列表读取报告。
+pub(crate) fn ensure_ready() -> Result<(), String> {
+    if let Some(reason) = MIGRATION_ERROR.lock().unwrap().as_ref() {
+        return Err(format!("CONFIG_IO: {reason}"));
+    }
+    Ok(())
+}
 /// 保存应用列表。
 pub fn save_apps(apps: &[LauncherApp]) -> Result<(), String> {
+    ensure_ready()?;
     let json = serde_json::to_string(apps).map_err(|e| e.to_string())?;
     persist(&config_file_path(), &json)
 }
@@ -172,7 +192,7 @@ fn persist(path: &PathBuf, json: &str) -> Result<(), String> {
         .parent()
         .ok_or_else(|| format!("配置目录无效: {}", path.display()))?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| e.to_string())
+    super::mods::atomic_write(path, json.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// 反序列化兜底用的空结构；`#[serde(default)]` 让缺字段回落默认值。

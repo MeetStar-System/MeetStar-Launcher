@@ -15,6 +15,8 @@ use std::{
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Record {
+    #[serde(default)]
+    instance_id: Option<String>,
     name: String,
     started_at: i64,
     ended_at: Option<i64>,
@@ -83,11 +85,15 @@ fn access<T>(save: bool, action: impl FnOnce(&mut Vec<Record>) -> T) -> Result<T
 }
 
 /// 最新记录排在前面。未找到游戏返回空列表，损坏或不可读时返回错误。
-pub(crate) fn list(name: &str) -> Result<Vec<Record>, String> {
+pub(crate) fn list(name: &str, instance_id: &str) -> Result<Vec<Record>, String> {
     access(false, |rows| {
         rows.iter()
             .rev()
-            .filter(|r| r.name == name)
+            .filter(|r| {
+                r.instance_id
+                    .as_deref()
+                    .map_or(r.name == name, |id| id == instance_id)
+            })
             .cloned()
             .collect()
     })
@@ -130,7 +136,12 @@ pub(crate) struct Session {
 }
 
 /// 仅在子进程创建成功后调用。记录不可读时保留原文件，游戏照常运行。
-pub(crate) fn begin(name: &str, app_id: u32, exe_path: &Path) -> Option<Session> {
+pub(crate) fn begin(
+    name: &str,
+    instance_id: &str,
+    app_id: u32,
+    exe_path: &Path,
+) -> Option<Session> {
     let window = WINDOW.get()?;
     let started_at = chrono::Utc::now().timestamp_millis();
     let clock = Instant::now();
@@ -138,6 +149,7 @@ pub(crate) fn begin(name: &str, app_id: u32, exe_path: &Path) -> Option<Session>
     report(access(true, |rows| {
         index = Some(rows.len());
         rows.push(Record {
+            instance_id: Some(instance_id.into()),
             name: name.into(),
             started_at,
             ended_at: None,

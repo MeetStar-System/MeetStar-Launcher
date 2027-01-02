@@ -4,9 +4,20 @@
 
 use serde::{Deserialize, Serialize};
 
+/// 实例标识随条目持久化，不依赖用户可改的名称。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Instance {
+    pub instance_id: String,
+    pub game_id: String,
+    pub preferred_pack: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LauncherApp {
+    #[serde(default, flatten)]
+    pub instance: Instance,
     /// 显示名称（唯一键）。
     pub name: String,
     /// 可执行文件路径。

@@ -25,6 +25,8 @@ const MAX_VERSION_LENGTH: usize = 80;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameItem {
+    #[serde(flatten)]
+    pub instance: crate::models::Instance,
     pub name: String,
     pub executable_path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -56,6 +58,11 @@ impl GameItem {
             .unwrap_or_else(|| "?".into());
 
         Self {
+            instance: if app.instance.instance_id.is_empty() {
+                super::instances::identity(&app.executable_path)
+            } else {
+                app.instance.clone()
+            },
             name: app.name.clone(),
             executable_path: app.executable_path.clone(),
             arguments: app.arguments.clone(),
@@ -83,6 +90,7 @@ impl Library {
             .items
             .iter()
             .map(|item| LauncherApp {
+                instance: item.instance.clone(),
                 name: item.name.clone(),
                 executable_path: item.executable_path.clone(),
                 arguments: item.arguments.clone(),
@@ -103,7 +111,7 @@ pub type SharedLibrary = Mutex<Library>;
 /// 阈值必须在任何依赖库产生日志之前生效（`logging::init` 先注册 backend），
 /// 所以放在这里而不是 `save_appearance`：冷启动时没有保存动作。
 pub fn init_library() -> SharedLibrary {
-    let apps = config::load_apps().unwrap_or_else(|e| {
+    let apps = config::load_migrated_apps().unwrap_or_else(|e| {
         crate::logging::warn("library", &format!("config.json 读取失败，按空库处理: {e}"));
         Vec::new()
     });
@@ -115,6 +123,22 @@ pub fn init_library() -> SharedLibrary {
         crate::logging::set_level(level);
     }
 
+    // 先迁移原有名称键，改名和同名重建时不继承其他实例的覆盖。
+    let mut migrated_memory = false;
+    for app in &apps {
+        let games = &mut appearance.memory_optimization.games;
+        if let Some(value) = games.remove(&app.name) {
+            migrated_memory = true;
+            games
+                .entry(app.instance.instance_id.clone())
+                .or_insert(value);
+        }
+    }
+    if migrated_memory {
+        if let Err(e) = config::save_appearance(&appearance) {
+            crate::logging::warn("library", &format!("内存覆盖迁移写入失败: {e}"))
+        }
+    }
     let items: Vec<GameItem> = apps
         .iter()
         .map(|app| {
@@ -145,7 +169,20 @@ pub fn save(
     original_name: Option<&str>,
 ) -> Result<GameItem, String> {
     let lookup = original_name.unwrap_or(app.name.as_str());
+    let previous = lib.items.clone();
     let mut item = GameItem::new(&app);
+    if let Some(old) = lib.items.iter().find(|i| i.name == lookup) {
+        if app.instance.instance_id.is_empty() {
+            if old.instance.game_id == item.instance.game_id {
+                item.instance = old.instance.clone()
+            } else {
+                return Err("INVALID_PARAMS: 请为不同游戏新建实例".into());
+            }
+        }
+        if old.name != app.name && lib.items.iter().any(|i| i.name == app.name) {
+            return Err("INVALID_PARAMS: 名称已存在".into());
+        }
+    }
     item.game_overrides = lib
         .items
         .iter()
@@ -166,7 +203,10 @@ pub fn save(
         lib.items.push(item.clone());
     }
 
-    lib.persist_apps()?;
+    if let Err(err) = lib.persist_apps() {
+        lib.items = previous;
+        return Err(format!("CONFIG_IO: {err}"));
+    }
     crate::bus::publish(Event::host(APPS_CHANGED, &lib.items));
     Ok(item)
 }
@@ -225,15 +265,18 @@ pub fn remove(lib: &mut Library, name: &str) -> Result<bool, String> {
     let Some(index) = find_index(&lib.items, name) else {
         return Ok(false);
     };
-    lib.items.remove(index);
-    lib.persist_apps()?;
+    super::instances::writable(&lib.items[index].executable_path)?;
+    let old = lib.items.remove(index);
+    if let Err(err) = lib.persist_apps() {
+        lib.items.insert(index, old);
+        return Err(format!("CONFIG_IO: {err}"));
+    }
     crate::bus::publish(Event::host(APPS_CHANGED, &lib.items));
     Ok(true)
 }
 
 /// 扫描本机已装的 Paradox 游戏并合并入库：按可执行文件路径去重，只收新的。
-/// 顺带清理 exe 已消失的旧条目——游戏卸载后残留的库条目会在扫描时被摘除，
-/// 手动添加的条目 exe 被移动/删除后同样按此规则处理（重新扫描即可恢复）。
+/// 保留暂时离线的安装目录，扫描只追加新实例。
 /// 返回新入库的条目列表，空列表表示没有发现新游戏。
 pub fn scan(lib: &mut Library) -> Result<Vec<GameItem>, String> {
     let mut fresh = Vec::new();
@@ -242,7 +285,7 @@ pub fn scan(lib: &mut Library) -> Result<Vec<GameItem>, String> {
             item.executable_path
                 .eq_ignore_ascii_case(&app.executable_path)
         });
-        if exists {
+        if exists || lib.items.iter().any(|i| i.name == app.name) {
             continue;
         }
 
@@ -252,18 +295,11 @@ pub fn scan(lib: &mut Library) -> Result<Vec<GameItem>, String> {
         fresh.push(item);
     }
 
-    let before = lib.items.len();
-    lib.items.retain(executable_exists);
-    let removed = before - lib.items.len();
-    if removed > 0 {
-        crate::logging::info(
-            "library",
-            &format!("扫描时移除可执行文件已消失的条目 {removed} 条"),
-        );
-    }
-
-    if !fresh.is_empty() || removed > 0 {
-        lib.persist_apps()?;
+    if !fresh.is_empty() {
+        if let Err(e) = lib.persist_apps() {
+            lib.items.truncate(lib.items.len() - fresh.len());
+            return Err(e);
+        }
         crate::bus::publish(Event::host(APPS_CHANGED, &lib.items));
     }
 
@@ -289,6 +325,7 @@ pub fn launch(
             arguments: lib.items[index].arguments.clone(),
             working_directory: lib.items[index].working_directory.clone(),
             icon_path: lib.items[index].icon_path.clone(),
+            instance: lib.items[index].instance.clone(),
             game_overrides: lib.items[index].game_overrides.clone(),
         }
     };
@@ -327,6 +364,7 @@ pub fn version_label_for(executable_path: &str) -> Option<String> {
 
 /// 条目的可执行文件是否仍在磁盘上。空路径视为存在：路径损坏的条目
 /// 由启动链的 `EXECUTABLE_NOT_FOUND` 报错兜底，扫描不替用户做删除决定。
+#[cfg(test)]
 fn executable_exists(item: &GameItem) -> bool {
     item.executable_path.trim().is_empty() || Path::new(&item.executable_path).is_file()
 }
@@ -413,6 +451,7 @@ mod tests {
             arguments: None,
             working_directory: None,
             icon_path: None,
+            instance: Default::default(),
             game_overrides: Default::default(),
         })
     }

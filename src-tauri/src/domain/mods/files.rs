@@ -363,6 +363,7 @@ mod tests {
                 arguments: None,
                 working_directory: None,
                 icon_path: None,
+                instance: Default::default(),
                 game_overrides: Default::default(),
                 initial: "T".into(),
                 version: None,

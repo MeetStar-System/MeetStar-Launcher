@@ -287,7 +287,7 @@ fn load_records(path: &Path) -> Result<Vec<revisions::Record>, String> {
     match fs::read(path) {
         Ok(bytes) => {
             let mut packs: Vec<revisions::Record> =
-                serde_json::from_slice(&bytes).map_err(|e| format!("MOD_IO: {e}"))?;
+                serde_json::from_slice(&bytes).map_err(|e| format!("MOD_IO: [invalid] {e}"))?;
             let mut names = HashSet::new();
             let mut ids = HashSet::new();
             for record in &mut packs {
@@ -319,7 +319,7 @@ fn load_records(path: &Path) -> Result<Vec<revisions::Record>, String> {
             Ok(packs)
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(format!("MOD_IO: {e}")),
+        Err(e) => Err(super::diagnostics::mod_error("读取模组包", e)),
     }
 }
 
@@ -356,7 +356,7 @@ fn persist_records(kind: Kind, packs: &[revisions::Record]) -> Result<Vec<Modpac
         let old = fs::read(&path).map_err(|e| format!("MOD_IO: {e}"))?;
         atomic_write(&backup, &old).map_err(|e| format!("MOD_IO: {e}"))?;
     }
-    atomic_write(&path, &bytes).map_err(|e| format!("MOD_IO: {e}"))?;
+    atomic_write(&path, &bytes).map_err(|e| super::diagnostics::mod_error("保存模组包", e))?;
     let visible: Vec<_> = packs.iter().map(|record| record.pack.clone()).collect();
     crate::bus::publish(Event::host(MODPACKS_CHANGED, &visible));
     Ok(visible)
@@ -460,6 +460,10 @@ pub fn history(lib: &Library, game: &str, name: &str) -> Result<Vec<revisions::R
     Ok(read_record(kind, name)?.history)
 }
 
+/// 绑定默认包时按游戏适配器校验名称，未适配游戏拒绝绑定。
+pub(crate) fn validate_instance_pack(exe: &str, name: &str) -> Result<(), String> {
+    read_record(game_kind(exe).ok_or("MOD_UNSUPPORTED:")?, name).map(|_| ())
+}
 fn read_record(kind: Kind, name: &str) -> Result<revisions::Record, String> {
     load_records(&packs_path(kind))?
         .into_iter()

@@ -5,6 +5,8 @@
 
 ## 架构与边界
 
+诊断和实例管理由宿主维护。domain/diagnostics.rs 按实例合并只读请求，commands/diagnostics.rs 负责授权目录和报告保存。调试浮窗和错误通知共用诊断视图。默认不扫描深层依赖，不执行内存优化。domain/instances.rs 管理实例 ID、分组和迁移，复用 Library 锁，游戏配置、模组和存档在未验证独立路径时保持共享。
+
 Windows 的 domain/memory.rs 负责采样和互斥。主进程通过系统授权启动同一程序的独立入口，入口只接受单个固定参数 --msl-optimize-memory，在窗口和插件初始化前依次请求收缩工作集、回写修改页和清空待机列表，首个失败即退出。
 
 启动统一经过只读轻量检查。宿主在库锁内确认条目与共用设置，释放锁后检查可执行文件、进程和当前启用配置。指定模组包沿用启动命令的依赖、快照及写入守卫，避免二次扫描。深度文件冲突分析由用户在模组页发起。
@@ -152,6 +154,8 @@ MeetStar-Launcher/
       ├─ domain/                     领域服务（目录=技术层，文件=业务域）
       │  ├─ mod.rs
       │  ├─ account/                 账户服务、协议与会话存储，workshop.rs 封装 Windows SteamUGC 查询，steam_worker.rs 隔离 Steamworks 进程
+      │  ├─ diagnostics.rs           本地只读检查与报告
+      │  ├─ instances.rs             实例标识和迁移
       │  ├─ launch_tasks.rs          启动队列、阶段快照和退出诊断
       │  ├─ processes.rs             外部进程路径探测
       │  ├─ memory.rs                Windows 内存采样、授权和三步优化
@@ -228,7 +232,9 @@ MeetStar-Launcher/
 
 ## 配置存储
 
-`appearance.json` 的 `memoryOptimization` 缺省为 `{"enabled":false,"games":{}}`。games 按条目名称保存布尔覆盖，移除键后跟随全局。
+config.json 的条目增加 instanceId、gameId、preferredPack。缺少 ID 时先备份原件，再原子写入。旧配置按适配器或程序名分组，实例名称全库唯一。首次备份路径为 `config.before-instances.json`。备份或迁移失败时拒绝覆盖。扫描只添加新条目，移除只解除登记。新会话按 instanceId 匹配，旧记录按名称读取。普通启动优先使用显式模组包，其次使用实例默认包，继续存档跳过默认包。启动参数、调试覆盖、内存覆盖和默认包按实例保存。
+
+`appearance.json` 的 `memoryOptimization` 缺省为 `{"enabled":false,"games":{}}`。games 按 instanceId 保存布尔覆盖，首次加载迁移旧名称键，移除键后跟随全局。
 
 存档按游戏标识保存于 `saves/<gameId>/`。其中 `library.json` 的 `directory` 为可选扫描目录，`backups/` 保存副本。
 
@@ -242,7 +248,7 @@ MeetStar-Launcher/
 
 | 文件 | 内容 |
 |---|---|
-| `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`、`gameOverrides?`（字段到独立值的映射，debugMode 为 on 或 off，省略时跟随 MSL 调试模式，缺省为空，改绑程序清空，普通条目编辑不得注入）；首次运行自动创建空数组 |
+| `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`instanceId`、`gameId`、`preferredPack?`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`、`gameOverrides?`（字段到独立值的映射，debugMode 为 on 或 off，省略时跟随 MSL 调试模式，缺省为空，改绑程序清空，普通条目编辑不得注入）；首次运行缺文件时允许空库 |
 | `sessions.json` | 游玩记录，包含游戏名、起止时间、时长、退出状态和本次成就。每 30 秒保存检查点，进程中断后保留最近一次时长。 |
 | `window-placement.json` | 主窗口摆放：`x`、`y`、`width`、`height`（物理像素）、`scale`（保存时缩放因子）、`maximized`。最大化时前四项为还原后的摆放。退出时原子写入；缺席、损坏或越界回落默认摆放 |
 | `appearance.json` | `AppearanceSettings`：游戏启动后隐藏（`hideOnLaunch`，默认开启）、通知位置（`toastPosition`，`center` 底部居中，`right` 右下角，旧值 `left` 加载时迁移为 `right`，默认居中）、关闭行为（`closeBehavior`，`ask` 每次询问、`tray` 隐藏到托盘、`exit` 退出，缺失或非法回退到 `ask`）、日志保留天数（`logRetentionDays`，7、14、30、90 或 0 永久，默认 30）、窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground，Windows 纯自绘且圆角大于 0 时仅使用网页叠色），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
@@ -259,7 +265,7 @@ MeetStar-Launcher/
 | `plugins/{id}/` | 插件私有目录，含 `manifest.json`、`plugin.wasm`（入口）与可选 `assets/` |
 | `downloads/` | 下载任务数据：`<taskId>.part`（部分文件）与 `<taskId>.meta.json`（断点元数据）；完成时同盘原子改名到目标路径 |
 
-`config.json` / `appearance.json` 解析失败按「首次缺文件」回落默认值，损坏数据不阻止启动；`plugins.json` 缺文件按空表处理。保存失败向上抛错。
+`config.json` 解析、校验或备份失败时，列表命令报告 CONFIG_IO 并禁止扫描或编辑覆盖原件。修复后重启重新加载。`appearance.json` 解析失败时按默认外观启动，保存失败向上抛错。`plugins.json` 缺文件按空表处理。
 
 ## 契约
 
@@ -270,7 +276,9 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 - `mods_watch(games)` 用游戏名称列表替换主窗口关注范围，空数组释放。只接受库内适配的游戏，失败沿用 `MOD_IO:` 或现有模组错误码。
 - `optimize_memory(game?)` 省略游戏时手动执行，指定游戏时按宿主设置决定，关闭返回 null。结果含 status（completed、denied、failed、busy、unsupported）、completedSteps、beforeBytes、afterBytes（采样失败为 null）及 elapsedMs。启动检查通过后调用，优化失败仍继续启动，页面切换撤销启动。
 - `PROCESS_QUERY_FAILED:` 进程枚举失败或 Windows 同名候选路径不可读，停止启动并提示检查权限。
-- `launch_task_start(name, modpack?, developerMode?, resume?)` 排队并等待启动，创建成功返回 true，取消返回 false，错误沿用 launch_app。检查警告由 `launch_task_decide(id, proceed, revision)` 确认，revision 为该次提示的版本。过期决定返回 false。`launch_task_cancel(id)` 在应用模组或创建进程前可取消，重复取消返回 true。准备期间释放库锁，配置提示变化时重新确认。
+- `diagnostics_run(name,instanceId?)`、`diagnostics_snapshot(name,instanceId?)` 与 `diagnostics.changed` 使用 {name,instanceId,revision,state,checks}，每项含 kind、state、reason、value。diagnostics_open(name,target,instanceId?) 限定 game、config，diagnostics_export(name,instanceId?) 只导出检查项。diagnostics_reset 清空内存图像缓存。MOD_IO 的可选分类标记区分 denied、busy、missing、full、invalid。旧错误回退通用提示。
+- `list_instances(gameId)`、`save_instance(instance)`、`select_instance(instanceId)`、`remove_instance(instanceId)` 管理库条目。修改后发 apps.changed，选择后发 appearance.changed。名称或路径冲突返回 INVALID_PARAMS，存储错误返回 CONFIG_IO，准备中或运行中返回 APP_ALREADY_RUNNING。
+- `launch_task_start(name, modpack?, developerMode?, resume?, instanceId?)` 排队并等待启动，创建成功返回 true，取消返回 false，错误沿用 launch_app。检查警告由 `launch_task_decide(id, proceed, revision)` 确认，revision 为该次提示的版本。过期决定返回 false。`launch_task_cancel(id)` 在应用模组或创建进程前可取消，重复取消返回 true。准备期间释放库锁，配置提示变化时重新确认。
 - `launch_tasks()` 与 `launch.tasks.changed` 均返回 {revision, tasks}，活动任务和最近 30 个终态按 id 排列。字段见 [启动任务方案](launch-tasks-plan.md)，warning 只传不可用数量、读取状态和确认版本。时间单位毫秒。外部进程共享 runningApps，externalGames 标记外部来源。权限不足保留上次观测，启动时重新检查。异常退出只推送退出码和诊断分类。
 - `launch_health(name, modpack?)` 返回 `{ unavailable, unchecked }`，前者为无法加载的启用引用，后者标记配置读取失败。Paradox 适配器只读已启用描述文件，都市天际线检查配置可读性。指定包和无适配器游戏跳过当前配置。重复运行、缺失程序和独立配置沿用启动错误码。启动前弹窗可取消或继续，实际启动仍执行最终校验。
 - `runtime_snapshot()` 首次调用启动监测并返回最新快照，首轮检测完成前 Steam 为 unknown。重复调用复用任务。前端恢复可见时重新读取，同一宿主内仅接受更新的 revision。
@@ -340,6 +348,7 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 | `mods.files` | `{ game, catalog, active }` | 目录或启用配置变化，仅通知关注游戏。目录变化同时影响已启用列表 |
 | `collections.progress` | `{ hash, received }` | 整合包 SHA-256 和累计字节，取消和完成仍以命令结果为准 |
 | `launch.tasks.changed` | `{ revision, tasks }` | 启动任务阶段变更，订阅后读取快照，丢弃旧版本 |
+| `diagnostics.changed` | `{ name, instanceId, revision, state, checks }` | 每个实例独立递增，running 开始，done 完成。检查结果只保存在当前进程中。 |
 | `runtime.changed` | `{ revision, steam, runningApps, externalGames, notice }` | 仅状态变化时推送。steam 为 unknown、running 或 stopped，runningApps 为本次会话的条目名称数组。notice 为 null 或 `{ id, kind: "offline", tone: "warning" }`。检测失败保留上次确认结果用于去重，不发送新提醒。 |
 | `sessions.changed` | `{ name, startedAt, finished }` | 宿主开始、结束或补全成就后通知刷新，finished 仅在本局结束且成就查询完成或跳过时为真 |
 | `apps.changed` | `GameItem[]` | `domain/library.rs` 库变更后 |

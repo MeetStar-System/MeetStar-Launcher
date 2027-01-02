@@ -250,7 +250,7 @@ pub fn launch(
     if should_resume {
         plan.arguments.push("--continuelastsave".into());
     }
-    start(plan, &app.name, task)
+    start(plan, &app.name, &app.instance.instance_id, task)
 }
 
 /// 参数构造：默认参数取 launcher-settings.json 的 exeArgs，用户配置的 arguments
@@ -333,7 +333,12 @@ fn resolve_steam_app_id(exe_path: &Path, exe_dir: &Path, dist_platform: Option<&
 }
 
 /// 拉起子进程并立即返回，不等待游戏退出。
-fn start(plan: LaunchPlan, name: &str, task: Option<u64>) -> Result<LaunchOutcome, String> {
+fn start(
+    plan: LaunchPlan,
+    name: &str,
+    instance_id: &str,
+    task: Option<u64>,
+) -> Result<LaunchOutcome, String> {
     let stdout_path = temp_log_path("game-out");
     let stderr_path = temp_log_path("game-err");
 
@@ -384,7 +389,7 @@ fn start(plan: LaunchPlan, name: &str, task: Option<u64>) -> Result<LaunchOutcom
     );
 
     // 拉起后立即放手：后台线程等待退出并记录退出码与 stderr 尾部
-    let session = super::sessions::begin(name, plan.steam_app_id, &plan.file_path);
+    let session = super::sessions::begin(name, instance_id, plan.steam_app_id, &plan.file_path);
     let stderr_path_for_monitor = stderr_path.clone();
     thread::spawn(move || {
         let result = child.wait();
@@ -496,6 +501,7 @@ mod tests {
             arguments: None,
             working_directory: None,
             icon_path: None,
+            instance: Default::default(),
             game_overrides: Default::default(),
         };
         let mut settings = serde_json::json!({"exePath":"./hoi4.exe","exeArgs":["-base"],"alternativeExecutables":[{"exePath":"./hoi4.exe","exeArgs":["-base","-debug_mode"]}]});
@@ -551,6 +557,7 @@ mod tests {
             arguments: None,
             working_directory: None,
             icon_path: None,
+            instance: Default::default(),
             game_overrides: Default::default(),
             initial: String::new(),
             version: None,
@@ -559,10 +566,10 @@ mod tests {
         });
         let mut invalid = plan();
         invalid.working_directory = exe_path.clone();
-        assert!(start(invalid, "fixture", None).is_err());
+        assert!(start(invalid, "fixture", "test", None).is_err());
         for _ in 0..2 {
-            start(plan(), "fixture", None).unwrap();
-            assert!(start(plan(), "fixture", None)
+            start(plan(), "fixture", "test", None).unwrap();
+            assert!(start(plan(), "fixture", "test", None)
                 .unwrap_err()
                 .starts_with("APP_ALREADY_RUNNING:"));
             assert_eq!(running_apps(&aliases), ["fixture", "alias"]);

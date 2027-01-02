@@ -156,6 +156,16 @@ fn change(id: u64, apply: impl FnOnce(&mut Task, u64) -> bool) -> bool {
     update(|s| s.change(id, apply))
 }
 
+/// 修改实例前检查所有同路径的准备任务。
+pub(crate) fn preparing(path: &Path) -> bool {
+    STATE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .tasks
+        .iter()
+        .any(|t| t.stage.preparing() && t.path == path)
+}
+
 /// 读取当前会话内的任务和最近终态。
 pub(crate) fn snapshot() -> Snapshot {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).clone()

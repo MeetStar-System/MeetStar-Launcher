@@ -23,7 +23,7 @@ pub(crate) fn ensure_writable(lib: &Library) -> Result<(), String> {
 }
 
 /// 官方目录仅由内置适配器和系统文档目录确定。
-pub(super) fn source(kind: Kind, documents: &Path) -> PathBuf {
+pub(crate) fn source(kind: Kind, documents: &Path) -> PathBuf {
     match kind {
         Kind::Paradox(p) => p.data_dir(documents),
         Kind::Cities => cs::data_dir(),

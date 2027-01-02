@@ -8,6 +8,7 @@
 pub mod account;
 pub mod app;
 pub mod appearance;
+pub(crate) mod diagnostics;
 pub mod dialogs;
 pub mod downloader;
 pub mod logs;

@@ -324,7 +324,7 @@ fn enabled_references(config_dir: &Path) -> Result<(bool, Vec<String>), String> 
             serde_json::from_slice::<Config>(
                 bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes),
             )
-            .map_err(|e| format!("MOD_IO: dlc_load.json: {e}"))?
+            .map_err(|e| format!("MOD_IO: [invalid] dlc_load.json: {e}"))?
             .enabled_mods
         }
     };
@@ -444,9 +444,11 @@ pub(super) fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
         }
         Ok(_) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("MOD_IO: {e}")),
+        Err(e) => return Err(crate::domain::diagnostics::mod_error("读取模组配置", e)),
     }
-    fs::read(path).map(Some).map_err(|e| format!("MOD_IO: {e}"))
+    fs::read(path)
+        .map(Some)
+        .map_err(|e| crate::domain::diagnostics::mod_error("读取模组配置", e))
 }
 
 pub(super) fn apply_entries(
@@ -550,13 +552,13 @@ fn write_profile(
     let mut config: Value = match &previous {
         Some(bytes) => {
             serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes))
-                .map_err(|e| format!("MOD_IO: dlc_load.json: {e}"))?
+                .map_err(|e| format!("MOD_IO: [invalid] dlc_load.json: {e}"))?
         }
         None => json!({"disabled_dlcs": [], "enabled_mods": []}),
     };
     let object = config
         .as_object_mut()
-        .ok_or("MOD_IO: dlc_load.json 必须为对象")?;
+        .ok_or("MOD_IO: [invalid] dlc_load.json 必须为对象")?;
     // 所有引用验证完成后才生成描述文件，且只覆盖带宿主标记的文件。
     let mut descriptors = Vec::new();
     if let Some(expected) = expected {
@@ -576,7 +578,8 @@ fn write_profile(
         }
     }
     for (target, content) in descriptors {
-        atomic_write(&target, content.as_bytes()).map_err(|e| format!("MOD_IO: {e}"))?;
+        atomic_write(&target, content.as_bytes())
+            .map_err(|e| crate::domain::diagnostics::mod_error("写入模组清单", e))?;
     }
     object.insert("enabled_mods".into(), json!(refs));
     if let Some(bytes) = &previous {
@@ -593,7 +596,8 @@ fn write_profile(
         if read_optional(&path)? != previous {
             return Err("MOD_IO: 游戏配置已变化，请刷新后再试".into());
         }
-        atomic_write(&path, &bytes).map_err(|e| format!("MOD_IO: {e}"))
+        atomic_write(&path, &bytes)
+            .map_err(|e| crate::domain::diagnostics::mod_error("写入模组配置", e))
     })();
     if let Err(error) = result {
         if let Some(rollback) = profile {

@@ -2616,6 +2616,7 @@ dependencies = [
  "tokio",
  "trash",
  "url",
+ "uuid",
  "wasmtime",
  "wasmtime-wasi",
  "wat",

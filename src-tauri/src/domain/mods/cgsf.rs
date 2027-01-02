@@ -208,11 +208,14 @@ pub fn load(path: &Path) -> Result<(Document, Option<Vec<u8>>), String> {
             let mut bytes = Vec::new();
             file.take(MAX_FILE_BYTES + 1)
                 .read_to_end(&mut bytes)
-                .map_err(io_error)?;
-            Ok((parse(&bytes)?, Some(bytes)))
+                .map_err(|e| crate::domain::diagnostics::mod_error("读取设置", e))?;
+            Ok((
+                parse(&bytes).map_err(|e| format!("MOD_IO: [invalid] {e}"))?,
+                Some(bytes),
+            ))
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok((Document::default(), None)),
-        Err(e) => Err(io_error(e)),
+        Err(e) => Err(crate::domain::diagnostics::mod_error("打开设置", e)),
     }
 }
 
@@ -308,7 +311,8 @@ pub fn serialize(document: &Document) -> Result<Vec<u8>, String> {
 
 pub fn save(path: &Path, document: &Document) -> Result<(), String> {
     let bytes = serialize(document)?;
-    super::atomic_write(path, &bytes).map_err(io_error)
+    super::atomic_write(path, &bytes)
+        .map_err(|e| crate::domain::diagnostics::mod_error("保存设置", e))
 }
 
 #[cfg(test)]

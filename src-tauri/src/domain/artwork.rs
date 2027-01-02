@@ -537,3 +537,8 @@ mod tests {
         );
     }
 }
+
+/// 清空内存副本，保留磁盘原件。
+pub(crate) fn reset_cache() {
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
+}

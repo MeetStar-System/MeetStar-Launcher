@@ -245,3 +245,11 @@ mod tests {
         assert_eq!(execute(&lock, || None, || Ok(1)).status, Status::Failed);
     }
 }
+
+/// 只读采样；平台没有对应采样接口时返回空。
+pub(crate) fn available_bytes() -> Option<u64> {
+    #[cfg(windows)]
+    return native::available();
+    #[cfg(not(windows))]
+    None
+}

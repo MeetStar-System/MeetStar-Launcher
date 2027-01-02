@@ -4,14 +4,69 @@
 //! 外观写入经 `commands/appearance.rs`，库状态变更经 `bus/` 发布。
 
 use crate::commands::{with_library, LibState};
+use crate::domain::instances;
 use crate::domain::launch_tasks::{self, Stage};
 use crate::domain::{config, launcher, library, saves};
 use crate::models::LauncherApp;
+
+/// 按分组返回条目，空分组返回空列表。
+#[tauri::command]
+pub(crate) fn list_instances(
+    state: LibState<'_>,
+    game_id: String,
+) -> Result<Vec<library::GameItem>, String> {
+    config::ensure_ready()?;
+    with_library(&state, |lib| {
+        Ok(lib
+            .items
+            .iter()
+            .filter(|i| i.instance.game_id == game_id)
+            .cloned()
+            .collect())
+    })
+}
+/// 保存前核对分组、路径与运行状态。
+#[tauri::command]
+pub(crate) fn save_instance(
+    state: LibState<'_>,
+    instance: LauncherApp,
+) -> Result<library::GameItem, String> {
+    with_library(&state, |lib| instances::save(lib, instance))
+}
+/// 移除登记，文件和存档保留。
+#[tauri::command]
+pub(crate) fn remove_instance(state: LibState<'_>, instance_id: String) -> Result<bool, String> {
+    with_library(&state, |lib| {
+        let name = instances::resolve(lib, "", Some(&instance_id))?
+            .name
+            .clone();
+        library::remove(lib, &name)
+    })
+}
+/// 持久化选中实例，落盘失败保留原值。
+#[tauri::command]
+pub(crate) fn select_instance(state: LibState<'_>, instance_id: String) -> Result<String, String> {
+    with_library(&state, |lib| {
+        let name = instances::resolve(lib, "", Some(&instance_id))?
+            .name
+            .clone();
+        let mut next = lib.appearance.clone();
+        next.selected_game = name.clone();
+        config::save_appearance(&next).map_err(|e| format!("CONFIG_IO: {e}"))?;
+        lib.appearance = next;
+        crate::bus::publish(crate::bus::event::Event::host(
+            crate::bus::event::APPEARANCE_CHANGED,
+            &lib.appearance,
+        ));
+        Ok(name)
+    })
+}
 use tauri::{AppHandle, Manager};
 
 /// 整表拉取。封面以约定路径随行，前端经 asset 协议按路径取图。
 #[tauri::command]
 pub fn list_apps(state: LibState<'_>) -> Result<Vec<library::GameItem>, String> {
+    config::ensure_ready()?;
     with_library(&state, |lib| Ok(lib.items.clone()))
 }
 
@@ -39,7 +94,10 @@ pub(crate) async fn optimize_memory(
         if !with_library(&state, |lib| {
             Ok(cfg!(windows)
                 && lib.items.iter().any(|item| item.name == name)
-                && memory::enabled(&lib.appearance.memory_optimization, &name))
+                && memory::enabled(
+                    &lib.appearance.memory_optimization,
+                    &instances::resolve(lib, &name, None)?.instance.instance_id,
+                ))
         })? {
             return Ok(None);
         }
@@ -54,10 +112,18 @@ pub(crate) async fn optimize_memory(
 #[tauri::command]
 pub fn save_app(
     state: LibState<'_>,
-    app: LauncherApp,
+    mut app: LauncherApp,
     original_name: Option<String>,
 ) -> Result<library::GameItem, String> {
     with_library(&state, |lib| {
+        app.instance = Default::default();
+        if let Some(old) = lib
+            .items
+            .iter()
+            .find(|i| i.name == original_name.as_deref().unwrap_or(&app.name))
+        {
+            instances::writable(&old.executable_path)?
+        }
         library::save(lib, app, original_name.as_deref())
     })
 }
@@ -139,6 +205,7 @@ pub(crate) fn launch_task_cancel(id: u64) -> bool {
 #[tauri::command]
 pub(crate) async fn launch_task_start(
     app: AppHandle,
+    instance_id: Option<String>,
     name: String,
     modpack: Option<String>,
     developer_mode: Option<bool>,
@@ -146,14 +213,16 @@ pub(crate) async fn launch_task_start(
 ) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state: LibState<'_> = app.state();
-        let executable = with_library(&state, |lib| {
-            lib.items
-                .iter()
-                .find(|item| item.name == name)
-                .map(|item| item.executable_path.clone())
-                .ok_or_else(|| format!("APP_NOT_FOUND: {name}"))
+        let item = with_library(&state, |lib| {
+            instances::resolve(lib, &name, instance_id.as_deref()).cloned()
         })?;
-        let path = launcher::process_path(std::path::Path::new(&executable));
+        let name = item.name;
+        let modpack = if resume.is_none() {
+            modpack.or(item.instance.preferred_pack)
+        } else {
+            modpack
+        };
+        let path = launcher::process_path(std::path::Path::new(&item.executable_path));
         let Some(id) = launch_tasks::acquire(name.clone(), path)? else {
             return Ok(false);
         };
@@ -176,7 +245,7 @@ pub(crate) async fn launch_task_start(
                     && with_library(&state, |lib| {
                         Ok(crate::domain::memory::enabled(
                             &lib.appearance.memory_optimization,
-                            &name,
+                            &item.instance.instance_id,
                         ))
                     })?
                 {
@@ -372,9 +441,17 @@ pub(crate) async fn steam_running() -> Result<bool, String> {
 /// 只按条目名称筛选本机记录，损坏时返回错误供页面重试。
 #[tauri::command]
 pub(crate) async fn game_sessions(
+    app: AppHandle,
     name: String,
 ) -> Result<Vec<crate::domain::sessions::Record>, String> {
-    tauri::async_runtime::spawn_blocking(move || crate::domain::sessions::list(&name))
+    let state: LibState<'_> = app.state();
+    let id = with_library(&state, |lib| {
+        Ok(instances::resolve(lib, &name, None)?
+            .instance
+            .instance_id
+            .clone())
+    })?;
+    tauri::async_runtime::spawn_blocking(move || crate::domain::sessions::list(&name, &id))
         .await
         .map_err(|e| e.to_string())?
 }

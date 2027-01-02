@@ -146,3 +146,13 @@ pub async fn collection_path(app: &AppHandle, save: bool) -> Option<String> {
 pub async fn pick_collection_cover(app: &AppHandle) -> Option<String> {
     pick_file(app, "选择整合包封面", &["png", "jpg", "jpeg"]).await
 }
+
+/// 取消导出时返回空，不接受前端提供的路径。
+pub(crate) async fn save_diagnostics(app: &AppHandle) -> Option<String> {
+    app.dialog()
+        .file()
+        .set_title("导出诊断报告")
+        .set_file_name("MSL-diagnostics.json")
+        .blocking_save_file()
+        .map(|p| p.to_string())
+}
