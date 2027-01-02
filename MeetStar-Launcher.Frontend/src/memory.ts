@@ -2,7 +2,8 @@ import { hasHost, invokeCommand } from './api/ipc'
 import { notify } from './components/ui/toast'
 import type { useLocale } from './i18n/react'
 
-interface Report {
+/** 宿主采样结果。 */
+export interface MemoryReport {
   status: 'completed' | 'denied' | 'failed' | 'busy' | 'unsupported'
   completedSteps: number
   beforeBytes: number | null
@@ -21,29 +22,34 @@ export async function runMemory(
       if (!game) notify(t('memory.unsupported'), { tone: 'info' })
       return
     }
-    const result = await invokeCommand<Report | null>('optimize_memory', { game })
+    const result = await invokeCommand<MemoryReport | null>('optimize_memory', { game })
     if (!result) return
-    const { status, completedSteps, beforeBytes, afterBytes, elapsedMs } = result
-    const message = t(`memory.${status}`, { count: completedSteps })
-    const mib = 1048576
-    const delta =
-      beforeBytes === null || afterBytes === null
-        ? null
-        : Math.round((afterBytes - beforeBytes) / mib)
-    const details =
-      delta === null || beforeBytes === null || afterBytes === null
-        ? ''
-        : t('memory.measure', {
-            before: Math.round(beforeBytes / mib),
-            after: Math.round(afterBytes / mib),
-            delta: (delta > 0 ? '+' : '') + delta,
-            ms: elapsedMs,
-          })
-    notify(message + (details ? ' ' + details : ''), {
-      tone: status === 'failed' ? 'error' : 'info',
+    notify(memoryMessage(t, result), {
+      tone: result.status === 'failed' ? 'error' : 'info',
       dismissible: true,
     })
   } catch {
     notify(t('error.actionFailed'), { tone: 'error', dismissible: true })
   }
+}
+
+/** 任务详情和手动操作共用实测值。 */
+export function memoryMessage(t: ReturnType<typeof useLocale>['t'], result: MemoryReport): string {
+  const { status, completedSteps, beforeBytes, afterBytes, elapsedMs } = result
+  const message = t(`memory.${status}`, { count: completedSteps })
+  const mib = 1048576
+  const delta =
+    beforeBytes === null || afterBytes === null
+      ? null
+      : Math.round((afterBytes - beforeBytes) / mib)
+  const details =
+    delta === null || beforeBytes === null || afterBytes === null
+      ? ''
+      : t('memory.measure', {
+          before: Math.round(beforeBytes / mib),
+          after: Math.round(afterBytes / mib),
+          delta: (delta > 0 ? '+' : '') + delta,
+          ms: elapsedMs,
+        })
+  return message + (details ? ' ' + details : '')
 }

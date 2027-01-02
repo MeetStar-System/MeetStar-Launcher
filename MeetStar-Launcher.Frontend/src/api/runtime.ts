@@ -6,6 +6,7 @@ import { hasHost, invokeCommand } from './ipc'
 export interface RuntimeSnapshot {
   revision: number
   steam: 'unknown' | 'running' | 'stopped'
+  externalGames?: string[]
   runningApps: string[]
   notice: { id: number; kind: 'offline'; tone: 'warning' } | null
 }

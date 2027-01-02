@@ -4,7 +4,7 @@ import { dismiss, notify } from '../components/ui/toast'
 import { useLocale } from '../i18n/react'
 
 /** 先订阅再补读。启动提示期间或窗口隐藏时仅保存最新状态，恢复后再展示有效提醒。 */
-export function useRuntimeStatus(enabled: boolean, blocked: boolean): string[] {
+export function useRuntimeStatus(enabled: boolean, blocked: boolean) {
   const { t } = useLocale()
   const [snapshot, setSnapshot] = useState<RuntimeSnapshot | null>(null)
   const [visible, setVisible] = useState(!document.hidden)
@@ -69,5 +69,5 @@ export function useRuntimeStatus(enabled: boolean, blocked: boolean): string[] {
     }
   }, [enabled, blocked, visible, snapshot, t])
 
-  return snapshot?.runningApps ?? []
+  return { running: snapshot?.runningApps ?? [], external: snapshot?.externalGames ?? [] }
 }

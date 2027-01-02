@@ -20,6 +20,7 @@ const CODE_TO_KEY: Record<string, string> = {
   [IpcErrorCode.INVALID_PARAMS]: 'error.invalidParams',
   [IpcErrorCode.INTERNAL]: 'error.internal',
   [IpcErrorCode.NOT_IN_WEBVIEW]: 'error.notInWebview',
+  [IpcErrorCode.PROCESS_QUERY_FAILED]: 'error.processQuery',
   [IpcErrorCode.APP_ALREADY_RUNNING]: 'error.appRunning',
   [IpcErrorCode.APP_NOT_FOUND]: 'error.appNotFound',
   [IpcErrorCode.EXECUTABLE_NOT_FOUND]: 'error.executableNotFound',

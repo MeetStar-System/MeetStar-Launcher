@@ -68,6 +68,8 @@ import type { PreferencesHandle } from './pages/home/GamePreferencesView'
 import { SkeletonGroup, type SkeletonShape } from './components/ui/Skeleton'
 import Icon from './components/ui/Icon'
 import RefreshIcon from './components/ui/RefreshIcon'
+import { startTask } from './api/launchTasks'
+import { useLaunchTasks } from './app/useLaunchTasks'
 import { useLaunchHealth } from './app/useLaunchHealth'
 import ModalDialog from './components/ui/ModalDialog'
 import ToastHost from './components/ui/ToastHost'
@@ -505,7 +507,8 @@ function LauncherApp({
   const [launching, setLaunching] = useState<string | null>(null)
   const [failedLaunch, setFailedLaunch] = useState<string | null>(null)
   const launchPending = useRef(false)
-  const running = useRuntimeStatus(desktop && !startupBlocking, startupNoticeOpen)
+  const launchQueue = useLaunchTasks(desktop && !startupBlocking)
+  const { running, external } = useRuntimeStatus(desktop && !startupBlocking, startupNoticeOpen)
 
   const [launches, setLaunches] = useState<LaunchEvent[]>(readLaunches)
   const recentGames = useMemo(() => {
@@ -913,11 +916,20 @@ function LauncherApp({
   const selectedBusy = selected !== null && launching === selected.name
 
   const selectedRunning = !!selected && running.includes(selected.name)
+  const activeStage = launchQueue.tasks.find(
+    (task) =>
+      task.name === selected?.name &&
+      !['running', 'completed', 'failed', 'cancelled'].includes(task.stage),
+  )?.stage
   const launchText = selectedBusy
-    ? t('home.launching')
-    : selectedRunning
-      ? t('home.running')
-      : launchLabel
+    ? activeStage
+      ? t(`launchTask.${activeStage}`)
+      : t('home.launching')
+    : selected && external.includes(selected.name)
+      ? t('launchTask.external')
+      : selectedRunning
+        ? t('home.running')
+        : launchLabel
   /**
    * 把宿主错误转成界面文案。
    *
@@ -1532,14 +1544,22 @@ function LauncherApp({
     setLaunching(app.name)
     const startedAt = Date.now()
     try {
-      if (!(await checkLaunch(app.name, modpack))) return
-      await launchApp(
-        app.name,
-        modpack,
-        developerMode,
-        resume && { name: resume.name, revision: resume.revision },
-      )
-      if (!desktop) recordLaunch(app.name)
+      if (desktop) {
+        if (!launchQueue.ready) {
+          notify(t('error.actionFailed'), { tone: 'error' })
+          return
+        }
+        if (!(await startTask(app.name, developerMode, modpack, resume))) return
+      } else {
+        if (!(await checkLaunch(app.name, modpack))) return
+        await launchApp(
+          app.name,
+          modpack,
+          developerMode,
+          resume && { name: resume.name, revision: resume.revision },
+        )
+        recordLaunch(app.name)
+      }
 
       const elapsed = Date.now() - startedAt
       if (elapsed < MIN_LAUNCH_FEEDBACK) {
@@ -1899,7 +1919,7 @@ function LauncherApp({
               <Suspense
                 fallback={<SkeletonGroup shapes={STARTUP_SHAPES.downloads} aria-busy="true" />}
               >
-                <DownloadsView errorMessage={errorMessage} />
+                <DownloadsView errorMessage={errorMessage} launches={launchQueue} />
               </Suspense>
             )}
 
@@ -2214,7 +2234,7 @@ function LauncherApp({
         onChanged={onAccountChanged}
       />
 
-      {healthDialog}
+      {desktop ? launchQueue.dialog : healthDialog}
       <ModalDialog
         open={closeOpen}
         compact

@@ -20,7 +20,11 @@ import { SkeletonGroup } from '../../components/ui/Skeleton'
 import { revealEmpty, useLayoutMotion } from '../../motion'
 import './DownloadsView.css'
 
+import { cancelTask } from '../../api/launchTasks'
+import type { useLaunchTasks } from '../../app/useLaunchTasks'
+import { memoryMessage } from '../../memory'
 interface Props {
+  launches?: ReturnType<typeof useLaunchTasks>
   errorMessage: (error: unknown) => string
 }
 
@@ -57,7 +61,7 @@ function taskGroup(state: TaskState): 'active' | 'pending' | 'completed' {
 }
 
 /** 统一显示下载引擎快照与模组任务；平台任务没有进度时显示等待状态。 */
-export default function DownloadsView({ errorMessage }: Props) {
+export default function DownloadsView({ errorMessage, launches }: Props) {
   const { t, locale } = useLocale()
   const { jobs, downloads, jobsError, downloadError, refresh } = useTaskLists()
   const [error, setError] = useState<unknown>(null)
@@ -218,7 +222,8 @@ export default function DownloadsView({ errorMessage }: Props) {
 
   const loading = jobs === null || downloads === null
   const layout = useLayoutMotion(!loading, '.task-card[data-layout-key]', Infinity, true)
-  const hasTasks = Object.values(groups).some((tasks) => tasks.length > 0)
+  const launchRows = launches?.tasks.slice().reverse() ?? []
+  const hasTasks = launchRows.length > 0 || Object.values(groups).some((tasks) => tasks.length > 0)
 
   return (
     <div className="task-center" ref={layout}>
@@ -236,7 +241,10 @@ export default function DownloadsView({ errorMessage }: Props) {
           onClick={async () => {
             setManualRefresh(true)
             try {
+              await launches?.refresh()
               if (await refresh()) notify(t('toast.tasksRefreshed'))
+            } catch (reason) {
+              setError(reason)
             } finally {
               setManualRefresh(false)
             }
@@ -260,6 +268,80 @@ export default function DownloadsView({ errorMessage }: Props) {
         </p>
       )}
 
+      {launches?.failed && (
+        <p role="alert" className="task-center-error">
+          {t('error.actionFailed')}
+        </p>
+      )}
+      {launchRows.length > 0 && (
+        <section className="task-section">
+          <h2 className="task-section-heading">
+            {t('launchTask.title')}
+            <Count value={launchRows.length} format={byteFormat.format} />
+          </h2>
+          <div className="task-list">
+            {launchRows.map((task) => {
+              const cancel = ['queued', 'checking', 'awaitingConfirmation', 'optimizing'].includes(
+                task.stage,
+              )
+              const done = ['cancelled', 'failed', 'completed'].includes(task.stage)
+              return (
+                <article
+                  key={task.id}
+                  data-layout-key={'launch-' + task.id}
+                  className="task-card"
+                  data-group={
+                    task.stage === 'completed' ? 'completed' : done ? 'pending' : 'active'
+                  }
+                >
+                  <div className="task-symbol">
+                    {task.stage === 'completed' ? (
+                      <SuccessMark />
+                    ) : (
+                      <Icon name="device-gamepad-2" size={21} />
+                    )}
+                  </div>
+                  <header className="task-card-heading">
+                    <div className="task-card-title">
+                      <h3>{task.name}</h3>
+                      {(done || task.stage === 'running') && (
+                        <span>
+                          {t('launchTask.elapsed', {
+                            ms: Math.max(0, task.updatedAt - task.startedAt),
+                          })}
+                        </span>
+                      )}
+                      {task.memory && <span>{memoryMessage(t, task.memory)}</span>}
+                      {task.exitCode !== null && (
+                        <span>{t('launchTask.code', { code: task.exitCode })}</span>
+                      )}
+                      {task.diagnosis && <span>{t(`launchTask.${task.diagnosis}`)}</span>}
+                      {task.errorCode && <span>{task.errorCode}</span>}
+                    </div>
+                    <span className="task-state" data-state={task.stage}>
+                      <ActionLabel state={task.stage}>{t(`launchTask.${task.stage}`)}</ActionLabel>
+                    </span>
+                  </header>
+                  {cancel && (
+                    <div className="task-actions">
+                      <Btn
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            if (!(await cancelTask(task.id))) await launches?.refresh()
+                          })
+                        }
+                      >
+                        {t('common.cancel')}
+                      </Btn>
+                    </div>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      )}
       {loading ? (
         <SkeletonGroup handoff className="task-list" aria-busy="true" shapes={['block', 'block']} />
       ) : (

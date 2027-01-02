@@ -7,7 +7,7 @@ import { LocaleProvider } from '../i18n/react'
 import { useRuntimeStatus } from './useRuntimeStatus'
 
 function Probe({ blocked }: { blocked: boolean }) {
-  return useRuntimeStatus(true, blocked).join(',')
+  return useRuntimeStatus(true, blocked).running.join(',')
 }
 
 it('事件先于快照到达时保留新版本，延迟展示、去重并撤销提醒', async () => {
