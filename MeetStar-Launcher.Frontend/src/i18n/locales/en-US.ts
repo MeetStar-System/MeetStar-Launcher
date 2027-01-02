@@ -32,6 +32,25 @@ export default {
     gotIt: 'Got it',
     loading: 'Loading…',
   },
+  memory: {
+    title: 'System memory optimization',
+    auto: 'Optimize memory before launch',
+    hint: 'Affects all apps and requires administrator approval.',
+    manual: 'Optimize now',
+    busy: 'Optimizing…',
+    followOn: 'Use global (on)',
+    followOff: 'Use global (off)',
+    enable: 'Enable',
+    warning:
+      'Windows will trim all process working sets, write modified pages to disk and clear the standby list. This can take time, increase disk activity and briefly slow down other apps.',
+    once: 'Administrator approval is required for this run. Available memory may stay the same or decrease.',
+    each: 'Windows will request administrator approval before each launch. The game will still launch if you decline or optimization fails.',
+    completed: 'Memory optimization complete',
+    denied: 'Memory optimization canceled',
+    failed: 'Optimization failed after {count}/3 steps',
+    unsupported: 'Use the Windows desktop launcher',
+    measure: 'Available memory {before} → {after} MiB ({delta} MiB) in {ms} ms.',
+  },
   launchHealth: {
     title: 'Launch check',
     unchecked:

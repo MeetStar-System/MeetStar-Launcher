@@ -21,6 +21,14 @@ mod tray;
 /// 用 `build` + `run` 而非 `run` 直连：macOS 的文件打开经 `RunEvent::Opened`
 /// 送入，需要在事件循环里接一手（见 `second_instance::on_run_event`）。
 pub fn run() {
+    #[cfg(windows)]
+    if std::env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsString::from(domain::memory::HELPER_ARGUMENT)])
+    {
+        std::process::exit(domain::memory::helper_exit_code());
+    }
+
     // 工作进程必须早于单实例插件和日志初始化，否则请求会被转交给主窗口。
     #[cfg(all(feature = "accounts", target_os = "windows"))]
     if domain::account::steam_worker::run_if_requested() {
@@ -53,6 +61,7 @@ pub fn run() {
             commands::app::remove_app,
             commands::app::scan_games,
             commands::app::launch_health,
+            commands::app::optimize_memory,
             commands::app::launch_app,
             commands::app::app_version,
             commands::app::game_preferences,

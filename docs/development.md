@@ -5,6 +5,8 @@
 
 ## 架构与边界
 
+Windows 的 domain/memory.rs 负责采样和互斥。主进程通过系统授权启动同一程序的独立入口，入口只接受单个固定参数 --msl-optimize-memory，在窗口和插件初始化前依次请求收缩工作集、回写修改页和清空待机列表，首个失败即退出。
+
 启动统一经过只读轻量检查。宿主在库锁内确认条目与共用设置，释放锁后检查可执行文件、进程和当前启用配置。指定模组包沿用启动命令的依赖、快照及写入守卫，避免二次扫描。深度文件冲突分析由用户在模组页发起。
 
 调试模式由 App 控制。DebugPanel 与主内容并列挂载，停靠入口通过 Portal 放入侧栏。最大化隔离底页交互，保留路由和组件状态。浮窗位置限当前会话。调试页复用日志订阅和游戏设置接口，设置页保留总开关与日志文件管理。
@@ -148,6 +150,7 @@ MeetStar-Launcher/
       ├─ domain/                     领域服务（目录=技术层，文件=业务域）
       │  ├─ mod.rs
       │  ├─ account/                 账户服务、协议与会话存储，workshop.rs 封装 Windows SteamUGC 查询，steam_worker.rs 隔离 Steamworks 进程
+      │  ├─ memory.rs                Windows 内存采样、授权和三步优化
       │  ├─ library.rs               库状态权威
       │  ├─ config.rs                配置持久化
       │  ├─ sessions.rs              游戏会话计时与成就归档
@@ -220,6 +223,8 @@ MeetStar-Launcher/
 
 ## 配置存储
 
+`appearance.json` 的 `memoryOptimization` 缺省为 `{"enabled":false,"games":{}}`。games 按条目名称保存布尔覆盖，移除键后跟随全局。
+
 存档按游戏标识保存于 `saves/<gameId>/`。其中 `library.json` 的 `directory` 为可选扫描目录，`backups/` 保存副本。
 
 `mod-paths/<游戏用户目录摘要>.json` 由宿主管理。roots 为通过文件夹选择器登记的额外目录，install 为选中目录或 null（默认 mod）。首次缺文件使用默认位置。自定义安装在所选目录下按游戏建立 MSL 专用子目录。移除额外来源保留文件和已注册引用，当前安装目录需先切回默认或其他位置。
@@ -257,6 +262,7 @@ MeetStar-Launcher/
 Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`。
 
 - `mods_watch(games)` 用游戏名称列表替换主窗口关注范围，空数组释放。只接受库内适配的游戏，失败沿用 `MOD_IO:` 或现有模组错误码。
+- `optimize_memory(game?)` 省略游戏时手动执行，指定游戏时按宿主设置决定，关闭返回 null。结果含 status（completed、denied、failed、busy、unsupported）、completedSteps、beforeBytes、afterBytes（采样失败为 null）及 elapsedMs。启动检查通过后调用，优化失败仍继续启动，页面切换撤销启动。
 - `launch_health(name, modpack?)` 返回 `{ unavailable, unchecked }`，前者为无法加载的启用引用，后者标记配置读取失败。Paradox 适配器只读已启用描述文件，都市天际线检查配置可读性。指定包和无适配器游戏跳过当前配置。重复运行、缺失程序和独立配置沿用启动错误码。启动前弹窗可取消或继续，实际启动仍执行最终校验。
 - `runtime_snapshot()` 首次调用启动监测并返回最新快照，首轮检测完成前 Steam 为 unknown。重复调用复用任务。前端恢复可见时重新读取，同一宿主内仅接受更新的 revision。
 - `steam_running()` 返回 Steam 进程是否存在，枚举失败返回错误。`game_sessions(name)` 返回该条目的会话数组，时间戳和时长使用毫秒，读取失败保留原文件并返回错误。

@@ -41,6 +41,7 @@ function categoryOf(item: OptionItem): string {
 }
 
 interface Props {
+  memorySettings?: React.ReactNode
   name: string
   ref?: React.Ref<PreferencesHandle>
   onBack: () => void
@@ -60,6 +61,7 @@ export default function GameOptionsView({
   onBack,
   shared = true,
   cities,
+  memorySettings,
   running,
 }: Props) {
   const { locale, t } = useLocale()
@@ -243,6 +245,7 @@ export default function GameOptionsView({
         ref={panel}
         className={cities ? 'preferences-panel options-panel' : 'options-panel dlc-panel'}
       >
+        {memorySettings}
         {cities && (
           <div className="preference-actions">
             <p>{t('gameOptions.citiesHint')}</p>

@@ -50,6 +50,9 @@ pub struct AppearanceSettings {
     /// 默认随游戏进入后台，旧配置仍可在启动器设置中关闭。
     #[serde(default = "default_hide_on_launch")]
     pub hide_on_launch: bool,
+    /// 启动前优化默认为关闭，游戏可独立覆盖。
+    #[serde(default)]
+    pub memory_optimization: MemoryOptimization,
     #[serde(default = "default_toast_position")]
     pub toast_position: String,
     /// 纯自绘窗口半径，单位为逻辑像素。
@@ -112,6 +115,14 @@ pub struct AppearanceSettings {
     pub launches: Vec<LaunchRecord>,
 }
 
+/// 按条目名称覆盖全局开关，缺键时跟随全局。
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MemoryOptimization {
+    pub enabled: bool,
+    pub games: std::collections::BTreeMap<String, bool>,
+}
+
 fn default_hide_on_launch() -> bool {
     true
 }
@@ -145,6 +156,7 @@ impl Default for AppearanceSettings {
             window_frame: default_window_frame(),
             close_behavior: default_close_behavior(),
             hide_on_launch: true,
+            memory_optimization: MemoryOptimization::default(),
             toast_position: default_toast_position(),
             window_radius: default_window_radius(),
             theme: "light".into(),

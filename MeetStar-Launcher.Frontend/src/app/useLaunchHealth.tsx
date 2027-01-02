@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import { runMemory } from '../memory'
 import { launchHealth } from '../api/bridge'
 import Btn from '../components/ui/Btn'
 import ModalDialog from '../components/ui/ModalDialog'
@@ -51,12 +52,16 @@ export function useLaunchHealth(
       throw error
     }
     if (request !== generation.current) return false
-    if (!result.unchecked && !result.unavailable.length) return true
-    return new Promise<boolean>((done) => {
-      resolve.current = done
-      setWarning({ name, ...result })
-      setOpen(true)
-    })
+    if (result.unchecked || result.unavailable.length) {
+      const allowed = await new Promise<boolean>((done) => {
+        resolve.current = done
+        setWarning({ name, ...result })
+        setOpen(true)
+      })
+      if (!allowed || request !== generation.current) return false
+    }
+    await runMemory(t, name)
+    return request === generation.current
   }
   const healthDialog = (
     <ModalDialog

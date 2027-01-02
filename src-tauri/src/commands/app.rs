@@ -26,6 +26,29 @@ pub async fn running_apps(app: AppHandle) -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// 手动操作省略游戏。自动操作关闭时返回空，等待授权期间释放库锁。
+#[tauri::command]
+pub(crate) async fn optimize_memory(
+    app: AppHandle,
+    game: Option<String>,
+) -> Result<Option<crate::domain::memory::Report>, String> {
+    use crate::domain::memory;
+    if let Some(name) = game {
+        let state: LibState<'_> = app.state();
+        if !with_library(&state, |lib| {
+            Ok(cfg!(windows)
+                && lib.items.iter().any(|item| item.name == name)
+                && memory::enabled(&lib.appearance.memory_optimization, &name))
+        })? {
+            return Ok(None);
+        }
+    }
+    tauri::async_runtime::spawn_blocking(memory::run)
+        .await
+        .map(Some)
+        .map_err(|error| error.to_string())
+}
+
 /// 保存一个条目；`original_name` 非空表示编辑（可能是改名）。
 #[tauri::command]
 pub fn save_app(

@@ -82,6 +82,7 @@ interface SettingsViewProps {
   onConfigChange: (shared: boolean) => void
   scanOnStart: boolean
   hideOnLaunch: boolean
+  memorySettings?: React.ReactNode
   toastPosition: 'center' | 'right'
   onHideOnLaunch: (value: boolean) => void
   onToastPosition: (value: 'center' | 'right') => void
@@ -959,6 +960,7 @@ export default function SettingsView(props: SettingsViewProps) {
                     label={t('sessions.hide')}
                   />
                 </div>
+                {props.memorySettings}
                 <div className="set-row">
                   <div className="set-copy">
                     <h3>{t('sessions.position')}</h3>

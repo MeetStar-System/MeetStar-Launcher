@@ -24,6 +24,8 @@ export interface PreferencesHandle {
 }
 
 interface Props {
+  memoryOnly?: boolean
+  memorySettings?: React.ReactNode
   name: string
   ref?: React.Ref<PreferencesHandle>
   onBack: () => void
@@ -40,6 +42,8 @@ export default function GamePreferencesView({
   onBack,
   running,
   debugOnly,
+  memorySettings,
+  memoryOnly,
   developerMode,
   shared = true,
 }: Props) {
@@ -52,6 +56,7 @@ export default function GamePreferencesView({
   const [changingPaths, setChangingPaths] = useState(false)
   const [reload, setReload] = useState(0)
   useEffect(() => {
+    if (memoryOnly) return
     let stale = false
     void gamePreferences(name)
       .then((result) => {
@@ -67,7 +72,7 @@ export default function GamePreferencesView({
     return () => {
       stale = true
     }
-  }, [name, reload])
+  }, [name, reload, memoryOnly])
 
   useImperativeHandle(ref, () => ({ confirmLeave: () => !pending.current && !changingPaths }))
   function refresh() {
@@ -130,17 +135,22 @@ export default function GamePreferencesView({
           <span className="preferences-game">{name}</span>
         </header>
       )}
-      <div className="preferences-panel" inert={changingPaths} aria-busy={reading}>
-        <div className="preference-actions">
-          {!debugOnly && (
-            <p>{t(shared ? 'gamePreferences.shared' : 'gamePreferences.independent')}</p>
-          )}
-          {saving && <span role="status">{t('gamePreferences.saving')}</span>}
-          <Btn variant="ghost" disabled={saving} aria-disabled={reading} onClick={refresh}>
-            {t('gamePreferences.reload')}
-          </Btn>
-        </div>
-        {data === undefined && !error && <SkeletonGroup handoff shapes={5} aria-busy="true" />}
+      <div className="preferences-panel" inert={changingPaths} aria-busy={!memoryOnly && reading}>
+        {!memoryOnly && (
+          <div className="preference-actions">
+            {!debugOnly && (
+              <p>{t(shared ? 'gamePreferences.shared' : 'gamePreferences.independent')}</p>
+            )}
+            {saving && <span role="status">{t('gamePreferences.saving')}</span>}
+            <Btn variant="ghost" disabled={saving} aria-disabled={reading} onClick={refresh}>
+              {t('gamePreferences.reload')}
+            </Btn>
+          </div>
+        )}
+        {!debugOnly && memorySettings}
+        {!memoryOnly && data === undefined && !error && (
+          <SkeletonGroup handoff shapes={5} aria-busy="true" />
+        )}
         {data === null && <p>{t('home.missing')}</p>}
         {data && (
           <>
@@ -237,7 +247,7 @@ export default function GamePreferencesView({
         {running && <p>{t('home.busy')}</p>}
         {error && <p role="alert">{t(error)}</p>}
       </div>
-      {!debugOnly && (
+      {!debugOnly && !memoryOnly && (
         <ModDirectories
           game={name}
           canMigrate={shared && !running}

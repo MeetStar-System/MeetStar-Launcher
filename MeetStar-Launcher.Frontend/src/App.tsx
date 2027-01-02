@@ -71,6 +71,7 @@ import RefreshIcon from './components/ui/RefreshIcon'
 import { useLaunchHealth } from './app/useLaunchHealth'
 import ModalDialog from './components/ui/ModalDialog'
 import ToastHost from './components/ui/ToastHost'
+import MemorySettings from './components/MemorySettings'
 import { notify } from './components/ui/toast'
 import {
   loadApps,
@@ -531,6 +532,11 @@ function LauncherApp({
   const [sharedConfig, setSharedConfig] = useState(true)
   const [switchingConfig, setSwitchingConfig] = useState(false)
   const [scanOnStart, setScanOnStartState] = useState<boolean>(readScanOnStart)
+  function saveMemory(memoryOptimization: NonNullable<AppearanceSettings['memoryOptimization']>) {
+    setMemory(memoryOptimization)
+    persistAppearance({ memoryOptimization })
+  }
+  const [memory, setMemory] = useState<AppearanceSettings['memoryOptimization']>()
   const [hideOnLaunch, setHideOnLaunch] = useState(true)
   const [toastPosition, setToastPosition] = useState<'center' | 'right'>('center')
   useEffect(() => {
@@ -844,7 +850,7 @@ function LauncherApp({
   const adapter = modAdapter(selected, modAdapters)
   const cities = adapter?.gameId === 'cities_skylines'
   const hasDlc = !!adapter && ['hoi4', 'eu4', 'stellaris'].includes(adapter.executable)
-  const hasPreferences = cities || hasDlc
+  const hasPreferences = cities || hasDlc || navigator.userAgent.includes('Windows')
   const hasSaves = !!selected && supportsSaves(selected.executablePath)
   const hasMods = !!adapter
   const gameActionsRef = useGameActions(
@@ -941,6 +947,7 @@ function LauncherApp({
     setSharedConfig(!appearance.independentGameConfig)
     setWindowFrame(appearance.windowFrame)
     setWindowRadius(appearance.windowRadius)
+    setMemory(appearance.memoryOptimization)
     setHideOnLaunch(appearance.hideOnLaunch ?? true)
     setToastPosition(appearance.toastPosition ?? 'center')
     setCloseBehavior(appearance.closeBehavior ?? 'ask')
@@ -989,7 +996,8 @@ function LauncherApp({
           }
           if (
             hostAppearanceRef.current === next &&
-            ('hideOnLaunch' in patch ||
+            ('memoryOptimization' in patch ||
+              'hideOnLaunch' in patch ||
               'toastPosition' in patch ||
               'closeBehavior' in patch ||
               'windowFrame' in patch ||
@@ -997,6 +1005,7 @@ function LauncherApp({
               'logRetentionDays' in patch)
           ) {
             hostAppearanceRef.current = base
+            setMemory(base.memoryOptimization)
             setHideOnLaunch(base.hideOnLaunch ?? true)
             setToastPosition(base.toastPosition ?? 'center')
             setCloseBehavior(base.closeBehavior ?? 'ask')
@@ -1834,6 +1843,7 @@ function LauncherApp({
                 onConfigChange={changeConfigSource}
                 gameNames={apps.map((app) => app.name)}
                 scanOnStart={scanOnStart}
+                memorySettings={<MemorySettings value={memory} onChange={saveMemory} />}
                 hideOnLaunch={hideOnLaunch}
                 toastPosition={toastPosition}
                 onHideOnLaunch={(value) => {
@@ -2013,6 +2023,15 @@ function LauncherApp({
                         />
                       ) : gamePage === 'dlc' || cities ? (
                         <GameOptionsView
+                          memorySettings={
+                            gamePage === 'settings' && (
+                              <MemorySettings
+                                game={preferencesName}
+                                value={memory}
+                                onChange={saveMemory}
+                              />
+                            )
+                          }
                           key={JSON.stringify([
                             preferencesName,
                             selected.executablePath,
@@ -2027,6 +2046,14 @@ function LauncherApp({
                         />
                       ) : (
                         <GamePreferencesView
+                          memoryOnly={!hasDlc}
+                          memorySettings={
+                            <MemorySettings
+                              game={preferencesName}
+                              value={memory}
+                              onChange={saveMemory}
+                            />
+                          }
                           key={JSON.stringify([
                             preferencesName,
                             selected.executablePath,

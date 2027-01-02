@@ -158,6 +158,7 @@ export interface AppearanceSettings {
   /** 日志落盘阈值："debug" / "info" / "warn" / "error" */
   logRetentionDays?: number
   hideOnLaunch?: boolean
+  memoryOptimization?: { enabled: boolean; games: Record<string, boolean> }
   toastPosition?: 'center' | 'right'
   closeBehavior?: 'ask' | 'tray' | 'exit'
   logLevel: string
