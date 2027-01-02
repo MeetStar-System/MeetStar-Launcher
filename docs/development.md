@@ -235,6 +235,8 @@ MeetStar-Launcher/
 
 ## 配置存储
 
+外观字段 modListDensity 取 standard 或 compact，缺省与非法值回落 standard。theme 支持 light、dark、system，system 跟随系统配色变化。预设一次写入 theme、accent、material，手动选择主题结束系统跟随。
+
 config.json 的条目增加 instanceId、gameId、preferredPack。缺少 ID 时先备份原件，再原子写入。旧配置按适配器或程序名分组，实例名称全库唯一。首次备份路径为 `config.before-instances.json`。备份或迁移失败时拒绝覆盖。扫描只添加新条目，移除只解除登记。新会话按 instanceId 匹配，旧记录按名称读取。普通启动优先使用显式模组包，其次使用实例默认包，继续存档跳过默认包。启动参数、调试覆盖、内存覆盖和默认包按实例保存。
 
 `appearance.json` 的 `memoryOptimization` 缺省为 `{"enabled":false,"games":{}}`。games 按 instanceId 保存布尔覆盖，首次加载迁移旧名称键，移除键后跟随全局。

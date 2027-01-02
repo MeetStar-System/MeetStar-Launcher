@@ -125,6 +125,7 @@ export interface AppearanceSettings {
   windowFrame: 'custom' | 'system' | 'customShadow'
   windowRadius: number
   /** "light" / "dark" */
+  modListDensity?: 'standard' | 'compact'
   theme: string
   /** "acrylic" / "frosted" / "solid" */
   material: string

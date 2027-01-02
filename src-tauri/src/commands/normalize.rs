@@ -26,6 +26,8 @@ pub fn window(settings: &mut crate::models::AppearanceSettings, fallback: &str) 
 fn window_settings_preserve_defaults_and_bound_radius() {
     use crate::models::AppearanceSettings;
     let mut settings: AppearanceSettings = serde_json::from_str("{}").unwrap();
+    assert_eq!(settings.mod_list_density, "standard");
+    assert_eq!(theme("system", "dark"), "system");
     assert!(settings.hide_on_launch);
     assert_eq!(settings.toast_position, "center");
     for input in ["left", "right"] {
@@ -62,7 +64,7 @@ fn window_settings_preserve_defaults_and_bound_radius() {
 /// 主题枚举名归一：只认 light/dark，其余回落当前值。
 pub fn theme(value: &str, fallback: &str) -> String {
     match value {
-        "light" | "dark" => value.into(),
+        "light" | "dark" | "system" => value.into(),
         _ => fallback.into(),
     }
 }

@@ -1122,6 +1122,13 @@ export default {
       about: '关于',
     },
     theme: {
+      preset: '主题预设',
+      custom: '自定义',
+      system: '跟随系统',
+      density: '模组列表密度',
+      standard: '标准',
+      compact: '紧凑',
+
       title: '主题模式',
       light: '浅色',
       dark: '深色',

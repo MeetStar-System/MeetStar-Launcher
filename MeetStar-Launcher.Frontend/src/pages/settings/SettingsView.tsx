@@ -92,6 +92,17 @@ interface SettingsViewProps {
   onRetentionChange: (days: number) => void
   /** 日志落盘阈值：'debug' / 'info' / 'warn' / 'error' */
   /** 首次拉取未结束：数量与配置路径显示骨架 */
+  density?: 'standard' | 'compact'
+  followSystem?: boolean
+  onDensity?: (value: 'standard' | 'compact') => void
+  onPreset?: (
+    preset: {
+      theme: 'system' | 'light' | 'dark'
+      accent: string
+      material: 'acrylic' | 'frosted' | 'solid'
+    },
+    origin: HTMLElement,
+  ) => void
   onUpdateTheme: (value: 'light' | 'dark', origin: HTMLButtonElement) => void
   onUpdateMaterial: (value: 'acrylic' | 'frosted' | 'solid', origin: HTMLElement) => void
   onPreviewAccent: (value: string) => void
@@ -508,6 +519,18 @@ export default function SettingsView(props: SettingsViewProps) {
     }
   }
 
+  const presets = [
+    { theme: 'light', accent: ACCENT_PRESETS[1].choice, material: 'solid' },
+    { theme: 'dark', accent: ACCENT_PRESETS[2].choice, material: 'frosted' },
+    { theme: 'system', accent: DEFAULT_ACCENT, material: 'acrylic' },
+  ] as const
+  const presetRow = useRef<HTMLDivElement>(null)
+  const currentPreset = presets.find(
+    (p) =>
+      p.theme === (props.followSystem ? 'system' : props.theme) &&
+      p.material === props.material &&
+      p.accent === props.accent,
+  )
   const themeOptions = [
     { value: 'light', label: t('settings.theme.light') },
     { value: 'dark', label: t('settings.theme.dark') },
@@ -648,6 +671,42 @@ export default function SettingsView(props: SettingsViewProps) {
             {section === 'theme' && (
               <>
                 <div className="set-group">
+                  <div className="set-row" ref={presetRow}>
+                    <div className="set-copy">
+                      <h3>{t('settings.theme.preset')}</h3>
+                    </div>
+                    <Select
+                      label={t('settings.theme.preset')}
+                      value={currentPreset?.theme ?? ''}
+                      options={[
+                        ...(!currentPreset
+                          ? [{ value: '' as const, label: t('settings.theme.custom') }]
+                          : []),
+                        ...presets.map((p) => ({
+                          value: p.theme,
+                          label: t(`settings.theme.${p.theme}`),
+                        })),
+                      ]}
+                      onChange={(value) => {
+                        const preset = presets.find((p) => p.theme === value)
+                        if (preset && presetRow.current) props.onPreset?.(preset, presetRow.current)
+                      }}
+                    />
+                  </div>
+                  <div className="set-row">
+                    <div className="set-copy">
+                      <h3>{t('settings.theme.density')}</h3>
+                    </div>
+                    <Segmented
+                      label={t('settings.theme.density')}
+                      value={props.density ?? 'standard'}
+                      options={(['standard', 'compact'] as const).map((value) => ({
+                        value,
+                        label: t(`settings.theme.${value}`),
+                      }))}
+                      onChange={(value) => props.onDensity?.(value)}
+                    />
+                  </div>
                   <div className="appearance-previews">
                     <div>
                       <h3>{t('settings.theme.title')}</h3>

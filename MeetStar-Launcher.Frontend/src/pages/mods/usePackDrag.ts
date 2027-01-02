@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type PointerEvent } from 'react'
+import { useLayoutEffect, useState, useRef, type PointerEvent } from 'react'
 import './packDrag.css'
 
 /** 目标位置是原列表中的插入间隙。返回原引用表示不修改草稿。 */
@@ -19,19 +19,67 @@ export function dropMod(
   return next
 }
 
+/** 按源列顺序插入，原列表的插入间隙要扣除之前被移走的项。 */
+export function dropGroup(
+  ids: string[],
+  moving: string[],
+  selected: boolean,
+  slot: number,
+  sortable: boolean,
+  limit: number,
+): string[] {
+  const items = [...new Set(moving)]
+  if (items.length === 1 && (ids.length < limit || ids.includes(items[0]) || !selected))
+    return dropMod(ids, items[0], selected, slot, sortable)
+  const group = new Set(items)
+  if (selected && !sortable && ids.some((id) => group.has(id))) return ids
+  const next = ids.filter((id) => !group.has(id))
+  if (selected) {
+    if (next.length + items.length > limit) return ids
+    const at = sortable ? ids.slice(0, slot).filter((id) => !group.has(id)).length : next.length
+    next.splice(at, 0, ...items)
+  }
+  return next.length === ids.length && next.every((id, i) => ids[i] === id) ? ids : next
+}
+
 /** 两列只接受当前编辑器内部的指针拖动，放手前不修改草稿。 */
 export function usePackDrag(
   ids: string[],
   disabled: boolean,
   sortable: boolean,
   change: (ids: string[]) => void,
+  available: string[],
+  scope: string,
+  limit = Infinity,
 ) {
+  const [selection, setSelection] = useState({ scope, side: false, keys: [] as string[] })
+  const order = selection.side ? ids : available
+  const keys = new Set(selection.keys)
+  const marked = disabled || scope !== selection.scope ? [] : order.filter((id) => keys.has(id))
+  if (marked.length !== selection.keys.length) setSelection({ ...selection, keys: marked })
+  const chosen = new Set(marked)
+  function check(id: string, allowed = true) {
+    const side = ids.includes(id)
+    return {
+      checked: chosen.has(id),
+      disabled: disabled || !allowed,
+      onChange: () => {
+        const next = side === selection.side ? marked : []
+        setSelection({
+          scope,
+          side,
+          keys: chosen.has(id) ? next.filter((key) => key !== id) : [...next, id],
+        })
+      },
+    }
+  }
   const cleanup = useRef<(() => void) | null>(null)
-  useLayoutEffect(() => () => cleanup.current?.(), [ids, disabled, sortable])
+  useLayoutEffect(() => () => cleanup.current?.(), [ids, disabled, sortable, scope])
   function row(id: string, allowed = true) {
     const enabled = allowed && !disabled
     return {
       'data-layout-key': id,
+      'data-pack-marked': chosen.has(id) || undefined,
       'data-pack-drag': enabled || undefined,
       onDragStart: (event: React.DragEvent) => event.preventDefault(),
       onPointerDown(event: PointerEvent<HTMLElement>) {
@@ -43,6 +91,7 @@ export function usePackDrag(
           (event.target as Element).closest('button,a,input,[role="button"]')
         )
           return
+        const moving = chosen.has(id) ? marked : [id]
         const source = event.currentTarget
         const root = source.closest<HTMLElement>('[data-pack-editor]')
         if (!root) return
@@ -123,6 +172,7 @@ export function usePackDrag(
             preview.setAttribute('aria-hidden', 'true')
             preview.textContent =
               source.querySelector('strong, .author-mod > span')?.textContent || id
+            if (moving.length > 1) preview.textContent += ' × ' + moving.length
             document.body.append(preview)
             frame = requestAnimationFrame(tick)
           }
@@ -145,8 +195,11 @@ export function usePackDrag(
             const dest = preview && target()
             stop()
             if (dest) {
-              const next = dropMod(ids, id, dest.selected, dest.slot, sortable)
-              if (next !== ids) change(next)
+              const next = dropGroup(ids, moving, dest.selected, dest.slot, sortable, limit)
+              if (next !== ids) {
+                setSelection({ ...selection, keys: [] })
+                change(next)
+              }
             }
           },
           options,
@@ -168,5 +221,5 @@ export function usePackDrag(
       },
     }
   }
-  return row
+  return { row, check }
 }

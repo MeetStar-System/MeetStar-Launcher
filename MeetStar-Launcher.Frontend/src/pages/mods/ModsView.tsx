@@ -1,4 +1,5 @@
 import { useModErrorNotice } from './useModErrorNotice'
+import Checkbox from '../../components/ui/Checkbox'
 import { usePackDrag } from './usePackDrag'
 import { watchModFiles } from '../../api/modFiles'
 import Input from '../../components/ui/Input'
@@ -345,8 +346,13 @@ export default function ModsView({
     .filter((mod) => !searchQuery || modSearchText(mod.id, mod.name).includes(searchQuery))
     .map((mod) => mod.id)
   const locked = busy || launching || analyzing
-  const dragRow = usePackDrag(draft.modIds, locked, !cities, (modIds) =>
-    setDraft((current) => ({ ...current, modIds })),
+  const { row: dragRow, check } = usePackDrag(
+    draft.modIds,
+    locked,
+    !cities,
+    (modIds) => setDraft((current) => ({ ...current, modIds })),
+    visibleIds.filter((id) => modById.get(id)?.isAvailable),
+    JSON.stringify([game, draft.name, query]),
   )
   useEffect(() => {
     if (!data || locked) return
@@ -1734,6 +1740,7 @@ export default function ModsView({
                       key={id}
                       {...dragRow(id, !!mod?.isAvailable)}
                     >
+                      <Checkbox aria-label={name} {...check(id, !!mod?.isAvailable)} />
                       {modLabel(mod, id)}
                       <div className="mods-item-actions">
                         {sourceButton(id, false, 'menu')}
@@ -1779,6 +1786,7 @@ export default function ModsView({
               <ol className="mods-list" role="list">
                 {draft.modIds.map((id, index) => (
                   <li className="mods-row mods-item" key={id} {...dragRow(id)}>
+                    <Checkbox aria-label={modById.get(id)?.name ?? id} {...check(id)} />
                     <div className="mods-item-heading">
                       {!cities && (
                         <span className="mods-order" title={t('mods.dragOrder')}>

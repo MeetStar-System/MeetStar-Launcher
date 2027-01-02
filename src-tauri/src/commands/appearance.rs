@@ -66,6 +66,9 @@ pub fn save_appearance(
         next.independent_game_config = current.independent_game_config;
         next.game_config_copies
             .clone_from(&current.game_config_copies);
+        if next.mod_list_density != "compact" {
+            next.mod_list_density = "standard".into();
+        }
         next.theme = normalize::theme(&next.theme, &current.theme);
         next.material = normalize::material(&next.material, &current.material);
         next.surface = normalize::surface(&next.surface, &current.surface);

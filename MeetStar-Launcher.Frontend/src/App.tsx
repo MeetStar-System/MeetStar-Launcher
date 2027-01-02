@@ -537,6 +537,16 @@ function LauncherApp({
     [recentGames],
   )
 
+  const [density, setDensity] = useState<'standard' | 'compact'>('standard')
+  const [followSystem, setFollowSystem] = useState(false)
+  useEffect(() => {
+    if (!followSystem || !window.matchMedia) return
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const sync = () => showTheme(media.matches ? 'dark' : 'light')
+    sync()
+    media.addEventListener?.('change', sync)
+    return () => media.removeEventListener?.('change', sync)
+  }, [followSystem])
   const [theme, setThemeState] = useState<Theme>(
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
   )
@@ -975,6 +985,8 @@ function LauncherApp({
       appearance = { ...appearance, ...pending.patch }
     }
     hostAppearanceRef.current = appearance
+    setDensity(appearance.modListDensity === 'compact' ? 'compact' : 'standard')
+    setFollowSystem(appearance.theme === 'system')
     setSharedConfig(!appearance.independentGameConfig)
     setWindowFrame(appearance.windowFrame)
     setWindowRadius(appearance.windowRadius)
@@ -987,12 +999,12 @@ function LauncherApp({
     setLaunches(events)
     cacheLaunches(events)
     syncAppearance(appearance, {
-      setTheme,
+      setTheme: showTheme,
       setMaterial: setMaterialState,
-      setAccent,
-      setBackground,
-      setHomeCopy,
-      setScanOnStart,
+      setAccent: (value) => setAccentState(writeAccent(value)),
+      setBackground: (value) => setBackgroundState(writeBackground(value)),
+      setHomeCopy: (value) => setHomeCopyState(writeHomeCopy(value)),
+      setScanOnStart: (value) => setScanOnStart(value, false),
       setLogLevel: setLogLevelState,
       setSelectedName: (value) => {
         setSelectedName(value)
@@ -1021,6 +1033,12 @@ function LauncherApp({
         patch: Partial<AppearanceSettings>,
       ) =>
         void saveAppearance(next).catch((error: unknown) => {
+          if (
+            hostAppearanceRef.current === next &&
+            ('modListDensity' in patch || 'theme' in patch)
+          ) {
+            applyAppearance(base)
+          }
           if (hostAppearanceRef.current === next && 'logLevel' in patch) {
             hostAppearanceRef.current = base
             setLogLevelState(base.logLevel)
@@ -1068,7 +1086,7 @@ function LauncherApp({
       }
       save(base, next, patch)
     },
-    [desktop, t],
+    [desktop, t, applyAppearance],
   )
 
   /**
@@ -1593,7 +1611,7 @@ function LauncherApp({
     }
   }
 
-  function setTheme(value: Theme) {
+  function showTheme(value: Theme) {
     setThemeState(value)
     document.documentElement.dataset.theme = value
     try {
@@ -1601,14 +1619,17 @@ function LauncherApp({
     } catch {
       // 存不下只影响下次启动的默认值，不影响当前切换
     }
-    persistAppearance({ theme: value })
   }
 
   function setThemeFromControl(value: Theme, origin: HTMLElement) {
-    if (value === theme) return
+    if (value === theme && !followSystem) return
     // 揭示期间标题栏继续显示发起时的主题图标，传给 CSS 选择器。
     document.documentElement.dataset.themeFrom = theme
-    revealAppearance('theme', origin, () => setTheme(value))
+    revealAppearance('theme', origin, () => {
+      setFollowSystem(false)
+      showTheme(value)
+      persistAppearance({ theme: value })
+    })
   }
 
   function setAccent(value: string) {
@@ -1663,14 +1684,14 @@ function LauncherApp({
     }
   }
 
-  function setScanOnStart(value: boolean) {
+  function setScanOnStart(value: boolean, save = true) {
     setScanOnStartState(value)
     try {
       localStorage.setItem(SCAN_ON_START_KEY, value ? '1' : '0')
     } catch {
       // 记不住只影响下次启动
     }
-    persistAppearance({ scanOnStart: value })
+    if (save) persistAppearance({ scanOnStart: value })
   }
 
   function setLogLevel(value: string) {
@@ -1830,7 +1851,7 @@ function LauncherApp({
           onSettings={() => requestView('settings')}
         />
 
-        <main className="main" ref={mainRef} onClick={collapseSidebar}>
+        <main className="main" data-mod-density={density} ref={mainRef} onClick={collapseSidebar}>
           <div
             ref={stageRef}
             inert={viewLeaving}
@@ -1902,6 +1923,28 @@ function LauncherApp({
                 logRetentionDays={logRetentionDays}
                 onRetentionChange={(days) => persistAppearance({ logRetentionDays: days })}
                 onUpdateTheme={setThemeFromControl}
+                density={density}
+                followSystem={followSystem}
+                onDensity={(value) => {
+                  setDensity(value)
+                  persistAppearance({ modListDensity: value })
+                }}
+                onPreset={(preset, origin) => {
+                  document.documentElement.dataset.themeFrom = theme
+                  revealAppearance('theme', origin, () => {
+                    setFollowSystem(preset.theme === 'system')
+                    showTheme(
+                      preset.theme === 'system'
+                        ? window.matchMedia?.('(prefers-color-scheme: dark)').matches
+                          ? 'dark'
+                          : 'light'
+                        : preset.theme,
+                    )
+                    setAccentState(writeAccent(preset.accent))
+                    setMaterialState(preset.material)
+                    persistAppearance(preset)
+                  })
+                }}
                 onUpdateMaterial={setMaterialFromControl}
                 onPreviewAccent={setAccentState}
                 onPreviewBackground={setBackgroundState}

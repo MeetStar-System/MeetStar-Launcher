@@ -36,3 +36,14 @@
   border: 1px solid var(--accent);
   border-radius: var(--r-control);
 }
+
+[data-pack-editor] [data-pack-marked] {
+  background-color: var(--accent-soft);
+}
+.author-mod[data-layout-key] {
+  gap: var(--sp-2);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+[data-mod-density='compact'] .author-mod {
+  min-height: 36px;
+}

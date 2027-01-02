@@ -1,3 +1,4 @@
+import Checkbox from '../../components/ui/Checkbox'
 import { usePackDrag } from './usePackDrag'
 import { useLayoutMotion } from '../../motion'
 import { ConfirmAction } from './CollectionDialogs'
@@ -62,13 +63,21 @@ export default function CollectionPresets({
     setSelected(id)
   }
   const layout = useLayoutMotion(!!active, '.author-mod[data-layout-key]', Infinity, true)
-  const dragRow = usePackDrag(active?.mods ?? [], locked || !!active?.locks, true, (mods) => {
-    if (active) change({ ...active, mods })
-  })
   const chosen = new Set(active?.mods)
   const matches = Array.from(available).filter(
     ([id, name]) =>
       !chosen.has(id) && (name + ' ' + id).toLowerCase().includes(query.trim().toLowerCase()),
+  )
+  const { row: dragRow, check } = usePackDrag(
+    active?.mods ?? [],
+    locked || !!active?.locks,
+    true,
+    (mods) => {
+      if (active) change({ ...active, mods })
+    },
+    matches.slice(0, limit).map(([id]) => id),
+    JSON.stringify([active?.id, query]),
+    2000,
   )
   function arrows(index: number, length: number, shift: (by: number) => void, name: string) {
     return (
@@ -199,6 +208,10 @@ export default function CollectionPresets({
                   const name = available.get(id) ?? id
                   return (
                     <div key={id} className="author-mod" {...dragRow(id)}>
+                      <Checkbox
+                        aria-label={name}
+                        {...check(id, chosen.has(id) || active.mods.length < 2000)}
+                      />
                       <span title={id}>
                         {i + 1}. {name}
                       </span>
@@ -239,6 +252,10 @@ export default function CollectionPresets({
                       className="author-mod"
                       {...dragRow(id, active.mods.length < 2000)}
                     >
+                      <Checkbox
+                        aria-label={name}
+                        {...check(id, chosen.has(id) || active.mods.length < 2000)}
+                      />
                       <span title={id}>{name}</span>
                       <IconButton
                         icon="plus"

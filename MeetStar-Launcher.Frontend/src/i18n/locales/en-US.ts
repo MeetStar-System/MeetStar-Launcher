@@ -1158,6 +1158,13 @@ export default {
       about: 'About',
     },
     theme: {
+      preset: 'Theme preset',
+      custom: 'Custom',
+      system: 'System',
+      density: 'Mod list density',
+      standard: 'Standard',
+      compact: 'Compact',
+
       title: 'Theme',
       light: 'Light',
       dark: 'Dark',

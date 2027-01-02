@@ -72,7 +72,8 @@
   border-bottom: 1px solid var(--line);
   min-height: 42px;
 }
-.author-mod span {
+.author-mod > span[title] {
+  overflow-wrap: anywhere;
   flex: 1;
   min-width: 0;
 }

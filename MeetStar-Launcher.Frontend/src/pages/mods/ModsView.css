@@ -1077,3 +1077,12 @@ button.mods-item-heading:hover .mods-icon {
 .mods-current .mods-item:has(.mods-item-heading[aria-pressed='true']) {
   background: var(--accent-soft);
 }
+
+[data-mod-density='compact'] :is(.mods-columns, .mods-current) .mods-item {
+  min-height: 48px;
+  padding-block: var(--sp-1);
+}
+[data-mod-density='compact'] :is(.mods-columns, .mods-current) .mods-item .mods-icon {
+  width: 32px;
+  height: 32px;
+}

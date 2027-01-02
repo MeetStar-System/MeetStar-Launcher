@@ -69,7 +69,10 @@ pub struct AppearanceSettings {
     /// 纯自绘窗口半径，单位为逻辑像素。
     #[serde(default = "default_window_radius")]
     pub window_radius: i32,
-    /// "light" / "dark"
+    /// 模组列表密度，旧配置默认标准间距。
+    #[serde(default = "default_mod_density")]
+    pub mod_list_density: String,
+    /// "light" / "dark" / "system"
     pub theme: String,
     /// "acrylic" / "frosted" / "solid"
     pub material: String,
@@ -161,6 +164,10 @@ fn default_log_retention_days() -> u16 {
     30
 }
 
+fn default_mod_density() -> String {
+    "standard".into()
+}
+
 impl Default for AppearanceSettings {
     fn default() -> Self {
         Self {
@@ -170,6 +177,7 @@ impl Default for AppearanceSettings {
             memory_optimization: MemoryOptimization::default(),
             toast_position: default_toast_position(),
             window_radius: default_window_radius(),
+            mod_list_density: default_mod_density(),
             theme: "light".into(),
             material: "acrylic".into(),
             surface: "transparent".into(),
