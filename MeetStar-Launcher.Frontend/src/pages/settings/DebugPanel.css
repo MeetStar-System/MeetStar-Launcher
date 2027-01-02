@@ -9,9 +9,38 @@
   padding: 0;
   flex: none;
 }
-.sidebar .debug-launch {
-  align-self: center;
+.debug-dock {
+  position: relative;
+  height: 42px;
 }
+.debug-dock[data-open='true'] {
+  height: 0;
+}
+.debug-dock .debug-launch {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+}
+.debug-position {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+  cursor: move;
+  touch-action: none;
+}
+.debug-position svg {
+  rotate: 45deg;
+}
+.debug-position:is(:hover, :active) {
+  color: var(--accent-text);
+}
+
 .debug-launch[data-snap='true'] {
   outline: 2px solid var(--accent);
 }
@@ -94,7 +123,16 @@
   padding: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion-off]) .debug-layer:not(:has(strong:active)) {
+  :root:not([data-motion-off]) .debug-dock {
+    transition: height var(--dur-layout) var(--ease);
+  }
+  :root:not([data-motion-off]) .debug-position svg {
+    transition: scale var(--dur-base) var(--ease);
+  }
+  :root:not([data-motion-off]) .debug-position:hover svg {
+    scale: 1.15;
+  }
+  :root:not([data-motion-off]) .debug-layer:not(:has(strong:active, .debug-position:active)) {
     transition:
       width var(--dur-layout) var(--ease),
       height var(--dur-layout) var(--ease),

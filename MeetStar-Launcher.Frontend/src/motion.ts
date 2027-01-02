@@ -485,6 +485,9 @@ export function replaySidebarIcon(button: HTMLButtonElement): void {
 }
 
 const titleIconFrames = {
+  dock: ['translateX(-3px) scaleX(0.88)', 'translateX(1px)'],
+  undock: ['translateX(3px) scaleX(1.08)', 'translateX(-1px)'],
+  terminal: ['translateY(-2px) scale(1.12)', 'translateY(1px) scale(0.96)'],
   account: ['translateY(-2px) scale(1.08)', 'translateY(0.5px) scale(0.98)'],
   moon: ['rotate(-24deg) scale(1.13)', 'rotate(6deg)'],
   sun: ['rotate(32deg) scale(1.16)', 'rotate(-6deg)'],

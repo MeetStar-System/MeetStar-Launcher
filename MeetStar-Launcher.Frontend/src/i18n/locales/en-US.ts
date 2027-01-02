@@ -5,6 +5,7 @@
  */
 export default {
   workspace: {
+    move: 'Drag to reposition',
     tools: 'Debug tools',
     dock: 'Dock in sidebar',
     undock: 'Undock',

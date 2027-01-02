@@ -6,6 +6,7 @@
  */
 export default {
   workspace: {
+    move: '拖动调整位置',
     tools: '调试工具',
     dock: '停靠到侧栏',
     undock: '取消停靠',

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useLayoutEffect, useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocale } from '../../i18n/react'
-import { useForceMountPresence, useEnter } from '../../motion'
+import { playTitleIcon, useForceMountPresence, useEnter } from '../../motion'
 import Btn from '../../components/ui/Btn'
 import Icon from '../../components/ui/Icon'
 import IconButton from '../../components/ui/IconButton'
@@ -42,7 +42,9 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
   const [page, setPage] = useState<Page>('tools')
   const [name, setName] = useState('')
   const game = games.includes(name) ? name : games[0]
-  const [point, setPoint] = useState<{ left: number; top: number }>()
+  const [dragPoint, setDragPoint] = useState<{ left: number; top: number }>()
+  const [savedPoint, setSavedPoint] = useState<{ left: number; top: number }>()
+  const point = dragPoint ?? savedPoint
   const [buttonPoint, setButtonPoint] = useState<{ left: number; top: number }>()
   const [moving, setMoving] = useState<{ left: number; top: number }>()
   const buttonDrag = useRef<{
@@ -96,12 +98,57 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
     setDocked(!docked)
     if (!docked) close()
   }
+  const dragHandlers: React.HTMLAttributes<HTMLElement> = {
+    onPointerDown(e) {
+      if (full || e.button !== 0 || !e.isPrimary) return
+      const box = frame.current!.getBoundingClientRect()
+      drag.current = {
+        x: e.clientX - box.left,
+        y: e.clientY - box.top,
+        edge: document.querySelector('.sidebar')?.getBoundingClientRect().right ?? 0,
+      }
+      e.currentTarget.setPointerCapture(e.pointerId)
+    },
+    onPointerMove(e) {
+      const d = drag.current
+      if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+      setDragPoint({ left: e.clientX - d.x, top: e.clientY - d.y })
+      setSnap(e.clientX <= d.edge + 16)
+    },
+    onPointerUp(e) {
+      const d = drag.current
+      if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+      if (dragPoint && e.clientX <= d.edge + 16) {
+        // 收起动画从松手处开始，重开时恢复停靠前的位置。
+        setSlot(document.querySelector('.sb-settings-slot'))
+        setDocked(true)
+        close()
+      } else if (dragPoint) {
+        setSavedPoint(dragPoint)
+        setDragPoint(undefined)
+      }
+      drag.current = null
+      setSnap(false)
+    },
+    onLostPointerCapture() {
+      if (drag.current) setDragPoint(undefined)
+      drag.current = null
+      setSnap(false)
+    },
+  }
   const label = t('workspace.tools')
   const launch = (
     <Btn
       ref={trigger}
       variant={docked ? 'ghost' : 'primary'}
       className="debug-launch"
+      data-action="terminal"
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse' && !e.buttons) playTitleIcon(e.currentTarget)
+      }}
+      onFocus={(e) => {
+        if (e.currentTarget.matches(':focus-visible')) playTitleIcon(e.currentTarget)
+      }}
       title={label}
       aria-label={label}
       aria-expanded={open}
@@ -168,6 +215,7 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
       onClick={(e) => {
         // 指针捕获结束后浏览器仍会合成 click，键盘激活的 detail 为零。
         if (e.detail && moved.current) return
+        setDragPoint(undefined)
         setFull(minimizedFull.current)
         minimizedFull.current = false
         setOpen(true)
@@ -183,7 +231,14 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
           <Icon name="terminal-2" size={21} />
         </span>
       )}
-      {slot && docked ? createPortal(launch, slot) : launch}
+      {slot && docked
+        ? createPortal(
+            <div className="debug-dock" data-open={open}>
+              {launch}
+            </div>,
+            slot,
+          )
+        : launch}
       {!hidden && (
         <div
           ref={presence}
@@ -221,57 +276,28 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
             }}
           >
             <header className="debug-head">
-              <strong
-                onPointerDown={(e) => {
-                  if (full || e.button !== 0 || !e.isPrimary) return
-                  const box = frame.current!.getBoundingClientRect()
-                  drag.current = {
-                    x: e.clientX - box.left,
-                    y: e.clientY - box.top,
-                    edge: document.querySelector('.sidebar')?.getBoundingClientRect().right ?? 0,
-                  }
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                }}
-                onPointerMove={(e) => {
-                  const d = drag.current
-                  if (!d || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-                  setPoint({ left: e.clientX - d.x, top: e.clientY - d.y })
-                  setSnap(e.clientX <= d.edge + 16)
-                }}
-                onPointerUp={(e) => {
-                  if (drag.current && e.clientX <= drag.current.edge + 16) {
-                    setSlot(document.querySelector('.sb-settings-slot'))
-                    setDocked(true)
-                    close()
-                  }
-                  drag.current = null
-                  setSnap(false)
-                }}
-                onLostPointerCapture={() => {
-                  drag.current = null
-                  setSnap(false)
-                }}
-              >
-                <Icon name="grip-vertical" />
-                {snap ? t('workspace.dock') : label}
-              </strong>
+              <strong {...dragHandlers}>{snap ? t('workspace.dock') : label}</strong>
               <IconButton
                 icon="layout-sidebar"
+                windowAction={docked ? 'undock' : 'dock'}
                 label={t(docked ? 'workspace.undock' : 'workspace.dock')}
                 onClick={toggleDock}
               />
               <IconButton
                 icon="window-minimize"
+                windowAction="minimize"
                 label={t('titlebar.minimize')}
                 onClick={minimize}
               />
               <IconButton
+                windowAction={full ? 'restore' : 'maximize'}
                 icon={full ? 'window-restore' : 'window-maximize'}
                 label={t(full ? 'workspace.restore' : 'workspace.maximize')}
                 onClick={() => setFull(!full)}
               />
               <IconButton
                 icon="x"
+                windowAction="close"
                 label={t('common.close')}
                 onClick={() => {
                   setPage('tools')
@@ -327,6 +353,11 @@ export default function DebugPanel({ games, running, level, setLevel, copy, repl
                 <p>{t('home.missing')}</p>
               )}
             </Content>
+            {!full && (
+              <span className="debug-position" {...dragHandlers} title={t('workspace.move')}>
+                <Icon name="grip-vertical" size={16} />
+              </span>
+            )}
           </div>
         </div>
       )}

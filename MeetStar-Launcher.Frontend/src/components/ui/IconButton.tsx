@@ -1,6 +1,6 @@
 import type { MouseEventHandler } from 'react'
 import GamepadIcon from '../GamepadIcon'
-import { playButtonRipple, playSettingsIcon, replaySidebarIcon } from '../../motion'
+import { playTitleIcon, playButtonRipple, playSettingsIcon, replaySidebarIcon } from '../../motion'
 import RefreshIcon from './RefreshIcon'
 import Icon from './Icon'
 import { Tooltip } from './Tooltip'
@@ -19,6 +19,7 @@ export default function IconButton({
   onClick,
   danger = false,
   stageTool = false,
+  windowAction,
   tooltipSide = 'left',
 }: {
   label: string
@@ -32,20 +33,31 @@ export default function IconButton({
   onClick?: MouseEventHandler<HTMLButtonElement>
   danger?: boolean
   stageTool?: boolean
+  windowAction?: 'dock' | 'undock' | 'minimize' | 'maximize' | 'restore' | 'close'
   tooltipSide?: 'left' | 'top'
 }) {
   const gamepad = icon === 'device-gamepad-2'
   const replay =
     busy || disabled
       ? undefined
-      : gamepad
-        ? playSettingsIcon
-        : icon === 'settings'
-          ? replaySidebarIcon
-          : undefined
+      : windowAction
+        ? playTitleIcon
+        : gamepad
+          ? playSettingsIcon
+          : icon === 'settings'
+            ? replaySidebarIcon
+            : undefined
   return (
     <Tooltip content={tooltip} side={tooltipSide}>
       <button
+        data-action={windowAction}
+        onFocus={
+          windowAction
+            ? (e) => {
+                if (e.currentTarget.matches(':focus-visible')) playTitleIcon(e.currentTarget)
+              }
+            : undefined
+        }
         data-stage-layer={stageTool ? 'tools' : undefined}
         type={type}
         aria-haspopup={popup}
