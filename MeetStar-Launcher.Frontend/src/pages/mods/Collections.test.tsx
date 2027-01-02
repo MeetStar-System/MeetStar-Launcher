@@ -32,6 +32,7 @@ vi.mock('../../api/ipc', () => ({ invokeCommand: vi.fn() }))
 vi.mock('../../i18n/react', () => ({ useLocale: () => ({ t: (key: string) => key }) }))
 vi.mock('../../components/ui/toast', () => ({ notify: vi.fn() }))
 vi.mock('../../motion', () => ({
+  revealEmpty: vi.fn(),
   useLayoutMotion: () => ({ current: null }),
   playButtonRipple: vi.fn(),
   useLoadingBar: vi.fn(),

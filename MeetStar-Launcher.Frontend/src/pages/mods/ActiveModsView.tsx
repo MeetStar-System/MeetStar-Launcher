@@ -1,3 +1,4 @@
+import PackEmpty from './PackEmpty'
 import { watchModFiles } from '../../api/modFiles'
 import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import { batchMods } from './batchMods'
@@ -1015,12 +1016,7 @@ function CurrentMods({
                 />
               ) : packsOpen ? (
                 <div className="mods-cards" ref={packLayout}>
-                  {!active.packs.length && (
-                    <div ref={revealEmpty} className="mods-pack-empty">
-                      <Icon name="package" size={52} />
-                      <p>{t('mods.emptyPacks')}</p>
-                    </div>
-                  )}
+                  {!active.packs.length && <PackEmpty message={t('mods.emptyPacks')} />}
                   {active.packs.map((pack) => (
                     <article
                       className="mods-pack-card"

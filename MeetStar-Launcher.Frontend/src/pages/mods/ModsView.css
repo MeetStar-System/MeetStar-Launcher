@@ -281,6 +281,29 @@
   margin: var(--sp-3) 0 0;
 }
 
+.mods-save-label {
+  position: relative;
+}
+.mods-save-label::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: -7px;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--accent);
+  opacity: 0;
+  scale: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    scale var(--dur-base) var(--ease-spring);
+}
+.mods-save-label[data-dirty]::after {
+  opacity: 1;
+  scale: 1;
+}
 .mods-pack-state {
   font-size: var(--fs-sm);
   color: var(--ink-2);

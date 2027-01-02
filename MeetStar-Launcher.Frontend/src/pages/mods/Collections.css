@@ -4,6 +4,15 @@
   padding: 0;
   overflow-wrap: anywhere;
 }
+.collections:has(> .mods-cards > .mods-pack-empty) {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.collections > .mods-cards:has(> .mods-pack-empty) {
+  flex: 1;
+  min-height: 220px;
+}
 .collections section {
   background: var(--pane-fill-strong);
   box-shadow: var(--shadow-card);

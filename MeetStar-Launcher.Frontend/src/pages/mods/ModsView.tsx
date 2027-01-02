@@ -887,9 +887,6 @@ export default function ModsView({
                 </DropdownContent>
               </Menu.Portal>
             </Menu.Root>
-            {isDirty && (draft.name || draft.modIds.length > 0) && (
-              <span className="mods-pack-state">{t('mods.unsaved')}</span>
-            )}
             {isSnapshot && <span className="mods-pack-state">{t('mods.locked')}</span>}
             <Menu.Root>
               <Tooltip content={t('mods.moreActions')} side="top">
@@ -1043,12 +1040,17 @@ export default function ModsView({
                 </DropdownContent>
               </Menu.Portal>
             </Menu.Root>
-            <Btn
-              onClick={() => (originalName ? void save() : openNaming('save'))}
-              disabled={locked || !isDirty || (!originalName && !draft.modIds.length)}
-            >
-              {t('common.save')}
-            </Btn>
+            <Tooltip content={isDirty ? t('mods.unsaved') : t('common.save')} side="bottom">
+              <Btn
+                aria-description={isDirty ? t('mods.unsaved') : undefined}
+                onClick={() => (originalName ? void save() : openNaming('save'))}
+                disabled={locked || !isDirty || (!originalName && !draft.modIds.length)}
+              >
+                <span className="mods-save-label" data-dirty={isDirty || undefined}>
+                  {t('common.save')}
+                </span>
+              </Btn>
+            </Tooltip>
             <Btn
               variant="primary"
               disabled={

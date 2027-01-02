@@ -1,3 +1,4 @@
+import PackEmpty from './PackEmpty'
 import { BUS_TOPICS, onBusEvent } from '../../api/bus'
 import { createPortal } from 'react-dom'
 import IconButton from '../../components/ui/IconButton'
@@ -578,8 +579,8 @@ export default function Collections({
           ) : (
             <footer>{toolbar}</footer>
           )}
-          {!groups.size && <div className="mods-pack-empty">{t('collections.empty')}</div>}
           <div ref={layout} className={detail ? 'collections-detail' : 'mods-cards'}>
+            {!groups.size && <PackEmpty message={t('collections.empty')} />}
             {Array.from(groups, ([id, rows]) => {
               if (detail && detail !== id) return null
               const info = rows[0].origin!.info
