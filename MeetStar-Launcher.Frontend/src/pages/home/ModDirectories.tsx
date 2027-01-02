@@ -8,7 +8,6 @@ import IconButton from '../../components/ui/IconButton'
 import Icon from '../../components/ui/Icon'
 import ModalDialog from '../../components/ui/ModalDialog'
 import Select from '../../components/ui/Select'
-import RefreshIcon from '../../components/ui/RefreshIcon'
 import './ModDirectories.css'
 
 interface Props {
@@ -94,10 +93,14 @@ export default function ModDirectories({ game, canMigrate, saving, onBusy }: Pro
     <section className="mod-directories" aria-labelledby="mod-directories-title">
       <header className="mod-directories-heading">
         <h2 id="mod-directories-title">{t('modPaths.title')}</h2>
-        <Btn variant="ghost" disabled={busy} onClick={() => void run({ kind: 'list' })}>
-          <RefreshIcon busy={action?.kind === 'list'} />
-          {t('modPaths.scan')}
-        </Btn>
+        <IconButton
+          icon="refresh"
+          tooltipSide="top"
+          label={t('modPaths.scan')}
+          busy={action?.kind === 'list'}
+          disabled={busy}
+          onClick={() => void run({ kind: 'list' })}
+        />
         <Btn disabled={busy} onClick={() => void run({ kind: 'add' })}>
           <Icon name="folder" size={15} />
           {t('modPaths.add')}

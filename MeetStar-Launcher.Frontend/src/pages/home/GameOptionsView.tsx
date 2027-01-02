@@ -239,7 +239,7 @@ export default function GameOptionsView({
         />
         <h1 className="page-title">{title}</h1>
         <span className="preferences-game">{name}</span>
-        {!cities && actions}
+        {actions}
       </header>
       <div
         ref={panel}
@@ -249,7 +249,6 @@ export default function GameOptionsView({
         {cities && (
           <div className="preference-actions">
             <p>{t('gameOptions.citiesHint')}</p>
-            {actions}
           </div>
         )}
         {running && <p>{t('gameOptions.running')}</p>}

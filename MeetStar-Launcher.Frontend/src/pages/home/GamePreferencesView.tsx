@@ -3,9 +3,8 @@ import { gamePreferences, type GamePreferences } from '../../api/gamePreferences
 import { errorCodeToKey } from '../../i18n/errorKeys'
 import { IpcError } from '../../api/ipc'
 import { useLocale } from '../../i18n/react'
-import Btn from '../../components/ui/Btn'
 import Input from '../../components/ui/Input'
-import Icon from '../../components/ui/Icon'
+import IconButton from '../../components/ui/IconButton'
 import Select from '../../components/ui/Select'
 import { SkeletonGroup } from '../../components/ui/Skeleton'
 import ModDirectories from './ModDirectories'
@@ -117,22 +116,29 @@ export default function GamePreferencesView({
     >
       {!debugOnly && (
         <header className="preferences-heading">
-          <Btn
-            variant="ghost"
-            aria-label={t('gamePreferences.back')}
-            title={t('gamePreferences.back')}
+          <IconButton
+            icon="chevron-left"
+            label={t('gamePreferences.back')}
             disabled={saving || changingPaths}
             onClick={() => {
               if (!pending.current) onBack()
             }}
-          >
-            <Icon name="chevron-right" size={17} className="preferences-back-icon" />
-          </Btn>
-          <Icon name="settings" size={22} />
+          />
           <h1 className="page-title" id="preferences-title">
             {t('home.preferences')}
           </h1>
           <span className="preferences-game">{name}</span>
+          {!memoryOnly && (
+            <div className="preference-controls">
+              <IconButton
+                icon="refresh"
+                label={t('gamePreferences.reload')}
+                busy={reading}
+                disabled={saving || reading}
+                onClick={refresh}
+              />
+            </div>
+          )}
         </header>
       )}
       <div className="preferences-panel" inert={changingPaths} aria-busy={!memoryOnly && reading}>
@@ -142,9 +148,6 @@ export default function GamePreferencesView({
               <p>{t(shared ? 'gamePreferences.shared' : 'gamePreferences.independent')}</p>
             )}
             {saving && <span role="status">{t('gamePreferences.saving')}</span>}
-            <Btn variant="ghost" disabled={saving} aria-disabled={reading} onClick={refresh}>
-              {t('gamePreferences.reload')}
-            </Btn>
           </div>
         )}
         {!debugOnly && memorySettings}

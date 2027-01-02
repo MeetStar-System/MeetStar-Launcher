@@ -13,8 +13,8 @@
 .preferences-heading .page-title {
   margin: 0;
 }
-.preferences-back-icon {
-  rotate: 180deg;
+.preferences-heading .preference-controls {
+  margin-inline-start: auto;
 }
 .preferences-game {
   min-width: 0;

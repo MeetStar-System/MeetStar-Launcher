@@ -1,9 +1,6 @@
 .dlc-page .preferences-heading {
   margin-bottom: var(--sp-1);
 }
-.dlc-page .preference-controls {
-  margin-inline-start: auto;
-}
 .dlc-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

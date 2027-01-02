@@ -152,7 +152,13 @@ it('重新读取时保留表单和布局，阻止重复请求，失败后允许�
   const host = document.createElement('div')
   const root = createRoot(host)
   const refresh = () =>
-    act(async () => host.querySelector<HTMLButtonElement>('.preference-actions button')!.click())
+    act(async () =>
+      host
+        .querySelector<HTMLButtonElement>(
+          `.preferences-heading button[aria-label="${translate(currentLocale(), 'gamePreferences.reload')}"]`,
+        )!
+        .click(),
+    )
   try {
     await act(async () =>
       root.render(
