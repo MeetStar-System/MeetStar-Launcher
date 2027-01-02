@@ -157,8 +157,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            #[cfg(not(windows))]
-            let _ = (window, event);
+            domain::window_placement::track(window, event);
             #[cfg(windows)]
             domain::window_effects::resize_frame(window, event);
             #[cfg(windows)]
@@ -184,6 +183,7 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             domain::mods::watch::clear();
             domain::runtime::stop();
+            domain::window_placement::save(handle);
             domain::sessions::checkpoint();
             crate::logging::flush();
         }

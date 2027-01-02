@@ -22,6 +22,8 @@ Windows 启用 accounts 时，主进程串行派发工坊查询、订阅变更�
 
 主窗口交接后，前端通过 `window_tray_setup` 传入本地化菜单文案并监听 Tauri 的 `tauri://close-requested`。询问关闭方式时，前端调用 `window_show_for_close` 恢复并激活主窗口，重复请求时保留选择并再次晃动弹窗。宿主 `tray.rs` 管理托盘和恢复入口，`window_finish_close` 仅在托盘存在时允许隐藏，退出时结束进程。托盘不可用时前端提供取消和退出。
 
+主窗口创建后、显示前由 `domain/window_placement.rs` 恢复 `window-placement.json` 记录的位置、大小与最大化状态。移动和缩放事件只更新内存记录，最小化与隐藏时跳过；退出时原子落盘。坐标与尺寸按物理像素保存并附带保存时的缩放因子，恢复时按当前缩放换算。记录与所有显示器都没有至少 64 逻辑像素的重叠时，尺寸夹到主屏范围并居中。文件缺席、损坏或数值越界回落 `tauri.conf.json` 的默认摆放，不阻止启动。
+
 Steam 横幅缓存最多保留 32 项和 32 MiB 图片数据，优先淘汰最久未访问的条目。缺图记录 60 秒后重查。Windows 进入后台时尝试将已有横幅缩至 8 MiB，锁忙时跳过。
 
 Windows 主窗口隐藏或最小化时请求 WebView2 降低内存目标，恢复后切回正常目标，后台任务继续运行。
@@ -186,7 +188,8 @@ MeetStar-Launcher/
       │  ├─ artwork.rs               hero 图
       │  ├─ avatar.rs                头像
       │  ├─ dialogs.rs               原生对话框
-      │  └─ window_effects.rs        透明档系统模糊材质
+      │  ├─ window_effects.rs        透明档系统模糊材质
+      │  └─ window_placement.rs      主窗口位置、大小与最大化记忆
       ├─ bus/                        事件总线
       │  ├─ mod.rs                   EventBus + publish + 单测
       │  ├─ event.rs                 Event 类型与主题常量
@@ -239,6 +242,7 @@ MeetStar-Launcher/
 |---|---|
 | `config.json` | 应用列表 `LauncherApp[]`，字段 camelCase：`name`、`executablePath`、`arguments?`、`workingDirectory?`、`iconPath?`、`gameOverrides?`（字段到独立值的映射，debugMode 为 on 或 off，省略时跟随 MSL 调试模式，缺省为空，改绑程序清空，普通条目编辑不得注入）；首次运行自动创建空数组 |
 | `sessions.json` | 游玩记录，包含游戏名、起止时间、时长、退出状态和本次成就。每 30 秒保存检查点，进程中断后保留最近一次时长。 |
+| `window-placement.json` | 主窗口摆放：`x`、`y`、`width`、`height`（物理像素）、`scale`（保存时缩放因子）、`maximized`。最大化时前四项为还原后的摆放。退出时原子写入；缺席、损坏或越界回落默认摆放 |
 | `appearance.json` | `AppearanceSettings`：游戏启动后隐藏（`hideOnLaunch`，默认开启）、通知位置（`toastPosition`，`center` 底部居中，`right` 右下角，旧值 `left` 加载时迁移为 `right`，默认居中）、关闭行为（`closeBehavior`，`ask` 每次询问、`tray` 隐藏到托盘、`exit` 退出，缺失或非法回退到 `ask`）、日志保留天数（`logRetentionDays`，7、14、30、90 或 0 永久，默认 30）、窗体类型（`windowFrame`，`custom` 纯自绘、`customShadow` 自绘带系统阴影、`system` 系统标题栏，缺省时 Windows 10 选纯自绘，其余支持平台选自绘带阴影）、纯自绘圆角（`windowRadius`，0–32 逻辑像素，默认 8）、主题、材质、表面、强调色、背景档位、透明档不透明度（`backgroundOpacity`，0–100，默认 60）与底图浓度、模糊、壁纸路径、首页文案、启动时扫描开关、语言、选中游戏、侧栏状态、启动记录（≤40 条）；新增字段带 `#[serde(default)]`。背景档位切到透明档时宿主对主窗口套系统模糊材质（Windows Acrylic / macOS UnderWindowBackground，Windows 纯自绘且圆角大于 0 时仅使用网页叠色），切离时清除；材质应用失败只记日志，档位设置本身照常落盘 |
 | `modpacks/<gameId>.workshop.json` | 本机按游戏保留主动订阅和退订的工坊编号、标题，供文件移除后再次订阅。当前账号订阅状态以 Steam 为准。 |
 | `modpacks/cities_skylines.json` | 都市天际线整合包，引用 local 和 steam，读取旧修订时排除 builtin，快照保留历史，游戏读取本机插件 |

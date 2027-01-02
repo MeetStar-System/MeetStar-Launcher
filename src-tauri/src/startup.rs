@@ -70,6 +70,7 @@ pub fn prepare(app: &AppHandle) {
         shown_at: OnceLock::new(),
         minimum_duration: splash_duration(std::env::args().skip(1)),
     });
+    crate::domain::window_placement::prepare(app);
 }
 
 /// 主线程继续处理 WebView2 创建消息，超时或创建失败由系统对话框提示退出。
@@ -93,11 +94,18 @@ pub fn start(app: &AppHandle) {
             report_failure(&app, "缺少主窗口配置");
             return;
         };
-        if let Err(error) =
-            WebviewWindowBuilder::from_config(&app, config).and_then(|builder| builder.build())
+        let window = match WebviewWindowBuilder::from_config(&app, config)
+            .and_then(|builder| builder.build())
         {
-            report_failure(&app, &format!("创建主 WebView 失败：{error}"));
-        }
+            Ok(window) => window,
+            Err(error) => {
+                report_failure(&app, &format!("创建主 WebView 失败：{error}"));
+                return;
+            }
+        };
+        // 窗口创建后、显示前恢复上次摆放；失败只记日志，保留默认摆放。
+        let host_window = window.as_ref().window();
+        crate::domain::window_placement::restore(&host_window);
     });
 }
 

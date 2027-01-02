@@ -363,7 +363,7 @@ fn persist_records(kind: Kind, packs: &[revisions::Record]) -> Result<Vec<Modpac
 }
 
 /// 同目录临时文件落盘后替换目标，失败时保留原文件。
-pub(super) fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(parent)?;
     let mut file = tempfile::NamedTempFile::new_in(parent)?;

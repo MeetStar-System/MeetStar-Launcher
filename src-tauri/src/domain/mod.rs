@@ -22,3 +22,4 @@ pub(crate) mod saves;
 pub(crate) mod sessions;
 pub mod steam;
 pub mod window_effects;
+pub mod window_placement;
