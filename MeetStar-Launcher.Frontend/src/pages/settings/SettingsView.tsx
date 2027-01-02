@@ -1,3 +1,4 @@
+import { LauncherAgreement } from '../../app/ConsentDialog'
 import SuccessMark from '../../components/ui/SuccessMark'
 import SectionNav from '../../components/ui/SectionNav'
 import Select from '../../components/ui/Select'
@@ -141,6 +142,17 @@ function LinkedSettings({ open, children }: { open: boolean; children: React.Rea
   )
 }
 
+function LanguageLabel({ code }: { code: (typeof SUPPORTED_LOCALES)[number] }) {
+  return (
+    <>
+      <span className="language-code" aria-hidden="true">
+        {code.split('-')[0].toUpperCase()}
+      </span>
+      <span className="language-name">{translate(code, 'settings.language.nativeName')}</span>
+    </>
+  )
+}
+
 function LanguageSelector() {
   const { locale, t, setLocale } = useLocale()
   const [open, setOpen] = useState(false)
@@ -165,8 +177,7 @@ function LanguageSelector() {
         className="language-trigger"
         aria-label={t('settings.language.title') + ' ' + t('settings.language.nativeName')}
       >
-        <Icon name="world" size={17} />
-        <span>{t('settings.language.nativeName')}</span>
+        <LanguageLabel code={locale} />
         <Icon name="chevron-right" className="language-chevron" size={14} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -185,7 +196,7 @@ function LanguageSelector() {
                 value={code}
                 lang={code}
               >
-                {translate(code, 'settings.language.nativeName')}
+                <LanguageLabel code={code} />
                 <DropdownMenu.ItemIndicator>
                   <Icon name="check" size={16} />
                 </DropdownMenu.ItemIndicator>
@@ -1228,6 +1239,7 @@ function AboutSection() {
               </span>
             </div>
             <p>{t('settings.about.description')}</p>
+            <LauncherAgreement />
           </div>
           <AboutMascots />
         </div>

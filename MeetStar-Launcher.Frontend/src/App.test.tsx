@@ -1120,10 +1120,9 @@ it('使用确认和登录协议独立升级，取消登录不恢复旧会话', a
     await act(async () => root.render(<App />))
     expect(container.querySelector('.home')).toBeNull()
     expect(container.querySelector('.startup-skeleton')).not.toBeNull()
-    expect(document.querySelector<HTMLButtonElement>('.dialog-foot .btn-primary')?.disabled).toBe(
-      true,
-    )
-    await click('.consent-check input')
+    expect(document.querySelector('.launcher-agreement')).not.toBeNull()
+    expect(document.querySelector('.dialog-body p')).toBeNull()
+    expect(localStorage.getItem('msl.consent.launcher')).toBe('old')
     await click('.dialog-foot .btn-primary')
     expect(container.querySelector('.home')).not.toBeNull()
     await click('.title-account')
@@ -1145,7 +1144,7 @@ it('使用确认和登录协议独立升级，取消登录不恢复旧会话', a
     await act(async () => root.unmount())
     root = createRoot(container)
     await act(async () => root.render(<App />))
-    expect(document.querySelector('.consent-check')).toBeNull()
+    expect(document.querySelector('.launcher-agreement')).toBeNull()
     expect(restore).toHaveBeenCalledTimes(1)
   } finally {
     restore.mockRestore()

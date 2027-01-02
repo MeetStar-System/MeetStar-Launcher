@@ -781,8 +781,19 @@ body:has(.dialog .accent-palette) .accent-custom {
     0 3px 8px -3px var(--line-strong),
     var(--shadow-card);
 }
+.language-code {
+  flex: none;
+  min-width: 2.2em;
+  color: var(--accent-text);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  text-align: center;
+}
+.language-name {
+  flex: 1;
+  text-align: start;
+}
 .language-option {
-  justify-content: space-between;
   border-radius: var(--r-menu-item);
   transition: background-color var(--dur-fast) var(--ease);
 }

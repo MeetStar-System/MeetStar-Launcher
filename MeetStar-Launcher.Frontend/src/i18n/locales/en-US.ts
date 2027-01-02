@@ -662,14 +662,15 @@ export default {
     },
   },
   consent: {
-    launcherTitle: 'Using MeetStar-launcher',
+    launcherTitle: 'Launcher Terms of Use',
+    question: 'Do you agree to the Launcher Terms of Use?',
+    view: 'View Launcher Terms of Use',
     local:
       'MSL reads configured game folders and stores your library, preferences and launch history on this device.',
     changes:
       'Launching games, managing mods or changing game settings can start programs or modify the relevant files.',
     online:
       'News and downloads connect to third-party services. You can manage local games without signing in. Account access requires separate consent.',
-    launcherCheck: 'I have read and agree to these terms of use',
     read: 'I agree to the',
     link: 'Login and Account Usage Agreement',
     accountCheck: 'I have read and agree to the account agreement',
@@ -1064,12 +1065,12 @@ export default {
       label: 'When closing the window',
       ask: 'Ask every time',
       tray: 'Hide to tray',
-      exit: 'Quit MSL',
+      exit: 'Quit launcher',
       show: 'Show main window',
       title: 'Quit the launcher?',
       quit: 'Quit',
       hint: 'Reopen MSL from the tray. Downloads and playtime tracking continue in the background.',
-      unavailable: 'Tray unavailable. Cancel or quit MSL.',
+      unavailable: 'Tray unavailable. Cancel or quit the launcher.',
       remember: 'Remember my choice',
     },
     window: {
