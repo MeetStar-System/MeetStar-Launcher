@@ -41,6 +41,7 @@ pub(crate) struct Snapshot {
     revision: u64,
     steam: Steam,
     running_apps: Vec<String>,
+    external_games: Vec<String>,
     notice: Option<Notice>,
 }
 
@@ -150,18 +151,47 @@ pub(crate) fn steam_running() -> Result<bool, String> {
 fn monitor(app: AppHandle, receiver: Receiver<()>) {
     let mut state = Monitor::default();
     let mut deadline = Instant::now();
-    let mut refresh = false;
+    let mut refresh = true;
+    let mut processes = super::processes::Processes::default();
+    let mut probe_failed = false;
     let mut failed = false;
     while !EXIT.load(Ordering::Acquire) {
         let previous = state.current.revision;
-        if refresh {
+        if refresh || Instant::now() >= deadline {
             let library = app.state::<SharedLibrary>();
             let items = library
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .items
                 .clone();
-            state.games(launcher::running_apps(&items));
+            let paths: Vec<_> = items
+                .iter()
+                .map(|item| launcher::process_path(std::path::Path::new(&item.executable_path)))
+                .collect();
+            let probe = processes.refresh(&paths.iter().cloned().collect());
+            if let Err(e) = &probe {
+                if !probe_failed {
+                    crate::logging::warn("runtime", &format!("游戏进程读取失败: {e}"));
+                }
+            }
+            probe_failed = probe.is_err();
+            let owned = launcher::owned();
+            let external = processes.external(&owned);
+            let mut names = Vec::new();
+            let mut outside = Vec::new();
+            for (item, path) in items.iter().zip(&paths) {
+                if external.contains(path) {
+                    outside.push(item.name.clone())
+                }
+                if external.contains(path) || owned.contains_key(path) {
+                    names.push(item.name.clone())
+                }
+            }
+            if outside != state.current.external_games {
+                state.current.external_games = outside;
+                state.current.revision += 1;
+            }
+            state.games(names);
         }
         if Instant::now() >= deadline {
             let result = steam_running();

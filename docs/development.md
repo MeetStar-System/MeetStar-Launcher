@@ -30,11 +30,11 @@ Windows 主窗口隐藏或最小化时请求 WebView2 降低内存目标，恢�
 
 品牌首页和游戏主页的 Steam 公告首次打开时收起，显示游戏图标和最新标题。两处共用 localStorage 的 `meetstar.newsExpanded`，切换页面和重启后恢复上次的展开或收起状态。点击右侧加号展开，点击减号收起，展开后点击配图或公告标题打开原文。品牌首页按游戏汇总 Steam 官方公告，按最新公告时间排序，默认显示最近成功启动且仍在库中的游戏。该游戏无公告或没有启动记录时显示最新公告。收起和展开时均可用滚轮切换游戏，展开后还支持横滑、左右按钮、底部分页和方向键翻阅。最新公告在七天内发布且未打开时显示圆点。打开原文成功后，前端在 localStorage 的 meetstar.readNews 中保留最近 100 条不同公告的 gid。游戏主页只展示当前游戏的公告。宿主从游戏库匹配可执行路径，在库锁外解析 Steam 清单、请求公告和下载图片。按 AppID 在内存缓存 30 分钟，刷新失败时沿用旧内容。前端切换游戏后丢弃旧响应，资讯加载独立于游戏启动。品牌首页的最近游玩卡片从成功启动记录中筛选仍在游戏库的条目，在启动记录中选择游戏会切换卡片和续玩目标，点击卡片才会启动游戏。切换选择保留原有记录顺序。
 
-游戏主页的「游戏」采用设置页的左侧菜单，默认展示游戏信息，按支持情况列出存档、DLC 和模组。侧栏切换游戏时保留当前管理分组或游戏设置，目标游戏不支持时回到游戏信息，未保存的编辑仍需确认离开。游戏信息按 MSL 会话汇总时长与启动次数，按当前配置引用统计启用模组，游玩记录默认收起。「设置」直接进入当前游戏的设置页。启动交接后，前端订阅运行状态再读取快照。Rust 的 `domain/runtime.rs` 每两秒检测 Steam，按进程登记、退出与游戏库变化信号更新游戏名单。订阅者只发送唤醒信号，后台线程在库锁外发布变化，宿主退出时停止。前端负责翻译、显示和撤销提醒。
+游戏主页的「游戏」采用设置页的左侧菜单，默认展示游戏信息，按支持情况列出存档、DLC 和模组。侧栏切换游戏时保留当前管理分组或游戏设置，目标游戏不支持时回到游戏信息，未保存的编辑仍需确认离开。游戏信息按 MSL 会话汇总时长与启动次数，按当前配置引用统计启用模组，游玩记录默认收起。「设置」直接进入当前游戏的设置页。启动交接后，前端订阅运行状态再读取快照。Rust 的 `domain/runtime.rs` 每两秒检测 Steam，定时匹配外部游戏并响应进程登记、退出与游戏库变化。订阅者只发送唤醒信号，后台线程在库锁外发布变化，宿主退出时停止。前端负责翻译、显示和撤销提醒。
 
 `domain/sessions.rs` 记录 MSL 直接启动的进程，按游戏条目名称归档。启动两秒后仍在运行时可自动隐藏到托盘，最后一个进程退出时只恢复自动隐藏的窗口。Windows 启用 accounts 时，退出后由独立 Steam 工作进程按游戏、登录用户和解锁时间读取本次成就。其他平台保留本地计时。
 
-本次会话的游戏运行状态由宿主 `domain/launcher.rs` 按可执行文件规范路径和 PID 维护。库锁内先检查运行状态再应用整合包或启动游戏，进程退出后由等待线程移除记录。关闭启动器保留游戏进程。外部启动及上次会话的进程不在跟踪范围内。
+domain/launch_tasks.rs 按规范路径排重并串行准备启动，commands/app.rs 复用检查、内存优化和启动服务。游戏进程创建后释放队列，等待线程按任务 ID 结算。关闭启动器保留游戏进程。domain/processes.rs 每两秒在库锁外匹配进程完整路径。外部游戏只参与运行状态和重复启动保护，不写会话或退出诊断。
 
 宿主是单 crate（`src-tauri/`）。分层自上而下：
 
@@ -152,6 +152,8 @@ MeetStar-Launcher/
       ├─ domain/                     领域服务（目录=技术层，文件=业务域）
       │  ├─ mod.rs
       │  ├─ account/                 账户服务、协议与会话存储，workshop.rs 封装 Windows SteamUGC 查询，steam_worker.rs 隔离 Steamworks 进程
+      │  ├─ launch_tasks.rs          启动队列、阶段快照和退出诊断
+      │  ├─ processes.rs             外部进程路径探测
       │  ├─ memory.rs                Windows 内存采样、授权和三步优化
       │  ├─ library.rs               库状态权威
       │  ├─ config.rs                配置持久化
@@ -267,6 +269,9 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 
 - `mods_watch(games)` 用游戏名称列表替换主窗口关注范围，空数组释放。只接受库内适配的游戏，失败沿用 `MOD_IO:` 或现有模组错误码。
 - `optimize_memory(game?)` 省略游戏时手动执行，指定游戏时按宿主设置决定，关闭返回 null。结果含 status（completed、denied、failed、busy、unsupported）、completedSteps、beforeBytes、afterBytes（采样失败为 null）及 elapsedMs。启动检查通过后调用，优化失败仍继续启动，页面切换撤销启动。
+- `PROCESS_QUERY_FAILED:` 进程枚举失败或 Windows 同名候选路径不可读，停止启动并提示检查权限。
+- `launch_task_start(name, modpack?, developerMode?, resume?)` 排队并等待启动，创建成功返回 true，取消返回 false，错误沿用 launch_app。检查警告由 `launch_task_decide(id, proceed, revision)` 确认，revision 为该次提示的版本。过期决定返回 false。`launch_task_cancel(id)` 在应用模组或创建进程前可取消，重复取消返回 true。准备期间释放库锁，配置提示变化时重新确认。
+- `launch_tasks()` 与 `launch.tasks.changed` 均返回 {revision, tasks}，活动任务和最近 30 个终态按 id 排列。字段见 [启动任务方案](launch-tasks-plan.md)，warning 只传不可用数量、读取状态和确认版本。时间单位毫秒。外部进程共享 runningApps，externalGames 标记外部来源。权限不足保留上次观测，启动时重新检查。异常退出只推送退出码和诊断分类。
 - `launch_health(name, modpack?)` 返回 `{ unavailable, unchecked }`，前者为无法加载的启用引用，后者标记配置读取失败。Paradox 适配器只读已启用描述文件，都市天际线检查配置可读性。指定包和无适配器游戏跳过当前配置。重复运行、缺失程序和独立配置沿用启动错误码。启动前弹窗可取消或继续，实际启动仍执行最终校验。
 - `runtime_snapshot()` 首次调用启动监测并返回最新快照，首轮检测完成前 Steam 为 unknown。重复调用复用任务。前端恢复可见时重新读取，同一宿主内仅接受更新的 revision。
 - `steam_running()` 返回 Steam 进程是否存在，枚举失败返回错误。`game_sessions(name)` 返回该条目的会话数组，时间戳和时长使用毫秒，读取失败保留原文件并返回错误。
@@ -334,7 +339,8 @@ Tauri `generate_handler!` 显式登记，登记点唯一，位于 `src/lib.rs`�
 | `modtasks.changed` | `{ taskId }` | 模组任务写入成功后，批量登记使用 null 合并刷新 |
 | `mods.files` | `{ game, catalog, active }` | 目录或启用配置变化，仅通知关注游戏。目录变化同时影响已启用列表 |
 | `collections.progress` | `{ hash, received }` | 整合包 SHA-256 和累计字节，取消和完成仍以命令结果为准 |
-| `runtime.changed` | `{ revision, steam, runningApps, notice }` | 仅状态变化时推送。steam 为 unknown、running 或 stopped，runningApps 为本次会话的条目名称数组。notice 为 null 或 `{ id, kind: "offline", tone: "warning" }`。检测失败保留上次确认结果用于去重，不发送新提醒。 |
+| `launch.tasks.changed` | `{ revision, tasks }` | 启动任务阶段变更，订阅后读取快照，丢弃旧版本 |
+| `runtime.changed` | `{ revision, steam, runningApps, externalGames, notice }` | 仅状态变化时推送。steam 为 unknown、running 或 stopped，runningApps 为本次会话的条目名称数组。notice 为 null 或 `{ id, kind: "offline", tone: "warning" }`。检测失败保留上次确认结果用于去重，不发送新提醒。 |
 | `sessions.changed` | `{ name, startedAt, finished }` | 宿主开始、结束或补全成就后通知刷新，finished 仅在本局结束且成就查询完成或跳过时为真 |
 | `apps.changed` | `GameItem[]` | `domain/library.rs` 库变更后 |
 | `appearance.changed` | `AppearanceSettings` | `domain/library.rs` 外观写入后 |

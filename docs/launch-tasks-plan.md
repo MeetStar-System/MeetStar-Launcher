@@ -9,7 +9,7 @@
 ## 1. 宿主调度与事件
 
 - Rust 在会话内保存启动任务。通过游戏库解析规范路径，按路径拒绝重复请求，首版串行执行启动准备，创建进程后释放队列。等待用户确认和系统授权时释放游戏库锁。关闭启动器时取消未启动任务，保留已运行游戏。
-- 新增 launch_task_start(name, modpack?, developerMode?, resume?)、launch_task_decide(id, proceed)、launch_task_cancel(id)、launch_tasks()。沿用现有启动参数校验和错误码。确认仅适用于当前等待任务。取消可重复调用，创建进程后拒绝取消。检查与确认之间配置有变化时重新检查。
+- 新增 launch_task_start(name, modpack?, developerMode?, resume?)、launch_task_decide(id, proceed, revision)、launch_task_cancel(id)、launch_tasks()。沿用现有启动参数校验和错误码。确认仅适用于当前等待任务。取消可重复调用，创建进程后拒绝取消。检查与确认之间配置有变化时重新检查。
 - launch_tasks() 返回 {revision, tasks}，launch.tasks.changed 推送相同形状。任务含 id、name、stage、startedAt、updatedAt、warning、memory、errorCode、exitCode、diagnosis。可选值缺失时为 null。时间用 Unix 毫秒。先订阅再读快照，舍弃旧版本。保留活动任务和最近 30 个终态，字段无变化时不推送。事件不含路径、启动参数或日志原文。
 - 阶段依次为 queued、checking、awaitingConfirmation、optimizing、applyingMods、starting、running。无警告、优化关闭或无模组包时跳过对应阶段。终态为 completed、cancelled、failed。用户主动取消时撤销准备，已授权的内存操作结束后再次检查取消状态。拒绝授权或优化失败时保留报告并继续。提交模组变更前关闭取消入口，避免留下部分写入。
 

@@ -60,6 +60,10 @@ pub fn run() {
             commands::app::save_app,
             commands::app::remove_app,
             commands::app::scan_games,
+            commands::app::launch_task_start,
+            commands::app::launch_task_cancel,
+            commands::app::launch_task_decide,
+            commands::app::launch_tasks,
             commands::app::launch_health,
             commands::app::optimize_memory,
             commands::app::launch_app,
@@ -182,6 +186,7 @@ pub fn run() {
         }
         if let tauri::RunEvent::Exit = event {
             domain::mods::watch::clear();
+            domain::launch_tasks::stop();
             domain::runtime::stop();
             domain::window_placement::save(handle);
             domain::sessions::checkpoint();

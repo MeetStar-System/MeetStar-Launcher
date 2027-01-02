@@ -277,6 +277,7 @@ pub fn launch(
     developer_mode: bool,
     should_resume: bool,
     debug: Option<bool>,
+    task: Option<u64>,
 ) -> Result<launcher::LaunchOutcome, String> {
     let mut app = {
         let Some(index) = find_index(&lib.items, name) else {
@@ -296,7 +297,7 @@ pub fn launch(
         app.game_overrides
             .insert("debugMode".into(), if debug { "on" } else { "off" }.into());
     }
-    let outcome = launcher::launch(&app, developer_mode, should_resume)?;
+    let outcome = launcher::launch(&app, developer_mode, should_resume, task)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)

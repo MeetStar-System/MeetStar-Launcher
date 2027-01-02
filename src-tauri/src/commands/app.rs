@@ -4,6 +4,7 @@
 //! 外观写入经 `commands/appearance.rs`，库状态变更经 `bus/` 发布。
 
 use crate::commands::{with_library, LibState};
+use crate::domain::launch_tasks::{self, Stage};
 use crate::domain::{config, launcher, library, saves};
 use crate::models::LauncherApp;
 use tauri::{AppHandle, Manager};
@@ -80,31 +81,140 @@ pub(crate) async fn launch_health(
     name: String,
     modpack: Option<String>,
 ) -> Result<crate::domain::mods::preflight::LaunchHealth, String> {
+    tauri::async_runtime::spawn_blocking(move || check_health(&app, &name, modpack.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn check_health(
+    app: &AppHandle,
+    name: &str,
+    modpack: Option<&str>,
+) -> Result<crate::domain::mods::preflight::LaunchHealth, String> {
     use crate::domain::mods::{self, preflight};
+    let state: LibState<'_> = app.state();
+    let executable = with_library(&state, |lib| {
+        mods::game_config::ensure_writable(lib)?;
+        lib.items
+            .iter()
+            .find(|item| item.name == name)
+            .map(|item| item.executable_path.clone())
+            .ok_or_else(|| format!("APP_NOT_FOUND: {name}"))
+    })?;
+    let path = std::path::Path::new(&executable);
+    launcher::ensure_stopped(path)?;
+    if !path.is_absolute() || !path.is_file() {
+        return Err(format!("EXECUTABLE_NOT_FOUND: {executable}"));
+    }
+    let Some(kind) = mods::game_kind(&executable).filter(|_| modpack.is_none()) else {
+        return Ok(preflight::LaunchHealth::default());
+    };
+    Ok(app
+        .path()
+        .document_dir()
+        .map_err(|e| e.to_string())
+        .and_then(|dir| preflight::launch_health(kind, &dir))
+        .unwrap_or_else(preflight::LaunchHealth::unreadable))
+}
+
+/// 返回任务全量快照，供首次订阅与窗口恢复校准。
+#[tauri::command]
+pub(crate) fn launch_tasks() -> launch_tasks::Snapshot {
+    launch_tasks::snapshot()
+}
+
+/// 提交当前确认版本，过期或重复请求返回 false。
+#[tauri::command]
+pub(crate) fn launch_task_decide(id: u64, proceed: bool, revision: u64) -> bool {
+    launch_tasks::decide(id, proceed, revision)
+}
+
+/// 写入前可撤销，已经创建的进程不受影响。
+#[tauri::command]
+pub(crate) fn launch_task_cancel(id: u64) -> bool {
+    launch_tasks::cancel(id)
+}
+
+/// 排队等待启动结果。取消返回 false，业务错误沿用原启动命令。
+#[tauri::command]
+pub(crate) async fn launch_task_start(
+    app: AppHandle,
+    name: String,
+    modpack: Option<String>,
+    developer_mode: Option<bool>,
+    resume: Option<saves::ResumeRequest>,
+) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state: LibState<'_> = app.state();
         let executable = with_library(&state, |lib| {
-            mods::game_config::ensure_writable(lib)?;
             lib.items
                 .iter()
                 .find(|item| item.name == name)
                 .map(|item| item.executable_path.clone())
                 .ok_or_else(|| format!("APP_NOT_FOUND: {name}"))
         })?;
-        let path = std::path::Path::new(&executable);
-        launcher::ensure_stopped(path)?;
-        if !path.is_absolute() || !path.is_file() {
-            return Err(format!("EXECUTABLE_NOT_FOUND: {executable}"));
-        }
-        let Some(kind) = mods::game_kind(&executable).filter(|_| modpack.is_none()) else {
-            return Ok(preflight::LaunchHealth::default());
+        let path = launcher::process_path(std::path::Path::new(&executable));
+        let Some(id) = launch_tasks::acquire(name.clone(), path)? else {
+            return Ok(false);
         };
-        Ok(app
-            .path()
-            .document_dir()
-            .map_err(|e| e.to_string())
-            .and_then(|dir| preflight::launch_health(kind, &dir))
-            .unwrap_or_else(preflight::LaunchHealth::unreadable))
+        let result: Result<bool, String> = (|| {
+            let mut approved = None;
+            let mut optimized = false;
+            loop {
+                let health = check_health(&app, &name, modpack.as_deref())?;
+                if (health.unchecked || !health.unavailable.is_empty())
+                    && approved.as_ref() != Some(&health)
+                {
+                    if !launch_tasks::confirm(id, &health) {
+                        return Ok(false);
+                    }
+                    approved = Some(health);
+                    continue;
+                }
+                if !optimized
+                    && cfg!(windows)
+                    && with_library(&state, |lib| {
+                        Ok(crate::domain::memory::enabled(
+                            &lib.appearance.memory_optimization,
+                            &name,
+                        ))
+                    })?
+                {
+                    if !launch_tasks::advance(id, Stage::Optimizing) {
+                        return Ok(false);
+                    }
+                    if !launch_tasks::optimized(id, crate::domain::memory::run()) {
+                        return Ok(false);
+                    }
+                    optimized = true;
+                    continue;
+                }
+                break;
+            }
+            if !launch_tasks::advance(
+                id,
+                if modpack.is_some() {
+                    Stage::ApplyingMods
+                } else {
+                    Stage::Starting
+                },
+            ) {
+                return Ok(false);
+            }
+            launch_app_inner(
+                &app,
+                name,
+                modpack,
+                developer_mode.unwrap_or_default(),
+                resume,
+                Some(id),
+            )?;
+            Ok(true)
+        })();
+        if let Err(error) = &result {
+            launch_tasks::fail(id, error)
+        }
+        result
     })
     .await
     .map_err(|e| e.to_string())?
@@ -126,6 +236,7 @@ pub(crate) async fn launch_app(
             modpack,
             developer_mode.unwrap_or_default(),
             resume,
+            None,
         )
     })
     .await
@@ -138,6 +249,7 @@ fn launch_app_inner(
     modpack: Option<String>,
     developer_mode: bool,
     resume: Option<saves::ResumeRequest>,
+    task: Option<u64>,
 ) -> Result<serde_json::Value, String> {
     let state: LibState<'_> = app.state();
     let documents_dir = (modpack.is_some() || resume.is_some())
@@ -155,6 +267,14 @@ fn launch_app_inner(
             .ok_or_else(|| format!("APP_NOT_FOUND: 找不到应用「{name}」。"))?;
         crate::domain::mods::game_config::ensure_writable(lib)?;
         launcher::ensure_stopped(std::path::Path::new(&item.executable_path))?;
+        if task.is_some_and(|id| {
+            !launch_tasks::matches_path(
+                id,
+                &launcher::process_path(std::path::Path::new(&item.executable_path)),
+            )
+        }) {
+            return Err("APP_NOT_FOUND: 游戏路径已更改".into());
+        }
         if let Some(expected) = &resume {
             let documents_dir = documents_dir
                 .as_deref()
@@ -174,7 +294,7 @@ fn launch_app_inner(
             super::saves::ensure_stopped(&item.executable_path)?;
         }
         if let Some((pack, documents_dir)) = modpack.zip(documents_dir) {
-            crate::domain::mods::launch(lib, &name, &pack, &documents_dir, developer_mode)
+            crate::domain::mods::launch(lib, &name, &pack, &documents_dir, developer_mode, task)
         } else {
             let debug = crate::domain::mods::game_kind(&item.executable_path).and_then(|kind| {
                 crate::domain::mods::collection_settings::active_debug(
@@ -182,7 +302,7 @@ fn launch_app_inner(
                     &app.path().document_dir().ok()?,
                 )
             });
-            library::launch(lib, &name, developer_mode, resume.is_some(), debug)
+            library::launch(lib, &name, developer_mode, resume.is_some(), debug, task)
                 .map_err(|e| format!("EXECUTABLE_NOT_FOUND: {e}"))
         }
     })?;
@@ -191,7 +311,8 @@ fn launch_app_inner(
     with_library(&state, |lib| {
         lib.appearance.selected_game = name;
         config::save_appearance(&lib.appearance)
-    })?;
+    })
+    .unwrap_or_else(|e| crate::logging::warn("launcher", &format!("记录已启动游戏失败: {e}")));
 
     serde_json::to_value(outcome).map_err(|e| e.to_string())
 }

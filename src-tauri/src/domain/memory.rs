@@ -13,7 +13,7 @@ pub(crate) fn enabled(settings: &crate::models::MemoryOptimization, name: &str) 
         .unwrap_or(settings.enabled)
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 enum Status {
     Completed,
@@ -25,7 +25,7 @@ enum Status {
 }
 
 /// 前后采样独立，任一缺失时界面省略差值。
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Report {
     status: Status,

@@ -6,10 +6,10 @@ use serde::Serialize;
 use std::{collections::HashMap, path::Path};
 
 /// 启动前的可用性提示，配置损坏时由用户决定是否继续。
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, PartialEq)]
 pub(crate) struct LaunchHealth {
-    unavailable: Vec<String>,
-    unchecked: bool,
+    pub(crate) unavailable: Vec<String>,
+    pub(crate) unchecked: bool,
 }
 
 /// 按适配器读取当前启用配置，指定包的引用由启动时的写入守卫验证。

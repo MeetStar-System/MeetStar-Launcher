@@ -780,6 +780,7 @@ pub fn launch(
     name: &str,
     documents_dir: &Path,
     developer_mode: bool,
+    task: Option<u64>,
 ) -> Result<crate::domain::launcher::LaunchOutcome, String> {
     game_config::ensure_writable(lib)?;
     let (item, kind) = require_game(lib, game)?;
@@ -800,12 +801,16 @@ pub fn launch(
             cs::apply_ids(&pack.mod_ids, Path::new(&item.executable_path))?
         }
     };
+    if let Some(id) = task {
+        super::launch_tasks::advance(id, super::launch_tasks::Stage::Starting);
+    }
     match library::launch(
         lib,
         game,
         developer_mode,
         false,
         record.origin.as_ref().and_then(|o| o.settings.debug),
+        task,
     ) {
         Ok(outcome) => Ok(outcome),
         Err(error) => {

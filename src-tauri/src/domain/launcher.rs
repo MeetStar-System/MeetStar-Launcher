@@ -28,7 +28,8 @@ static PID_BY_PATH: LazyLock<Mutex<HashMap<PathBuf, u32>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 const ALREADY_RUNNING: &str = "APP_ALREADY_RUNNING: 游戏正在运行";
 
-fn process_path(path: &Path) -> PathBuf {
+/// 统一启动排重与系统进程匹配的路径。
+pub(crate) fn process_path(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
@@ -42,7 +43,20 @@ pub fn ensure_stopped(path: &Path) -> Result<(), String> {
     {
         return Err(ALREADY_RUNNING.into());
     }
+    if key.is_file()
+        && super::processes::running(&key).map_err(|e| format!("PROCESS_QUERY_FAILED: {e}"))?
+    {
+        return Err(ALREADY_RUNNING.into());
+    }
     Ok(())
+}
+
+/// 提供自有进程快照，系统枚举不持有启动锁。
+pub(crate) fn owned() -> HashMap<PathBuf, u32> {
+    PID_BY_PATH
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 /// 返回当前会话中已启动的库条目名称，同一可执行文件的别名共享状态。
@@ -225,6 +239,7 @@ pub fn launch(
     app: &LauncherApp,
     developer_mode: bool,
     should_resume: bool,
+    task: Option<u64>,
 ) -> Result<LaunchOutcome, String> {
     let path = Path::new(&app.executable_path);
     if !path.is_file() {
@@ -235,7 +250,7 @@ pub fn launch(
     if should_resume {
         plan.arguments.push("--continuelastsave".into());
     }
-    start(plan, &app.name)
+    start(plan, &app.name, task)
 }
 
 /// 参数构造：默认参数取 launcher-settings.json 的 exeArgs，用户配置的 arguments
@@ -318,7 +333,7 @@ fn resolve_steam_app_id(exe_path: &Path, exe_dir: &Path, dist_platform: Option<&
 }
 
 /// 拉起子进程并立即返回，不等待游戏退出。
-fn start(plan: LaunchPlan, name: &str) -> Result<LaunchOutcome, String> {
+fn start(plan: LaunchPlan, name: &str, task: Option<u64>) -> Result<LaunchOutcome, String> {
     let stdout_path = temp_log_path("game-out");
     let stderr_path = temp_log_path("game-err");
 
@@ -347,6 +362,9 @@ fn start(plan: LaunchPlan, name: &str) -> Result<LaunchOutcome, String> {
     let pid = child.id();
     processes.insert(key.clone(), pid);
     drop(processes);
+    if let Some(id) = task {
+        super::launch_tasks::advance(id, super::launch_tasks::Stage::Running);
+    }
     super::runtime::games_changed();
     if let Some(stdout) = child.stdout.take() {
         spawn_pipe_dumper(stdout, stdout_path);
@@ -380,6 +398,15 @@ fn start(plan: LaunchPlan, name: &str) -> Result<LaunchOutcome, String> {
         if let Some(session) = session {
             session.finish(result.as_ref().ok().map(|s| s.code().unwrap_or(-1)));
         }
+        let code = result.as_ref().ok().map(|s| s.code().unwrap_or(-1));
+        let tail = if code.is_some_and(|n| n != 0) {
+            read_tail(&stderr_path_for_monitor)
+        } else {
+            String::new()
+        };
+        if let Some(id) = task {
+            super::launch_tasks::finish(id, code, &tail);
+        }
         match result {
             Ok(status) => {
                 let code = status.code().unwrap_or(-1);
@@ -388,7 +415,6 @@ fn start(plan: LaunchPlan, name: &str) -> Result<LaunchOutcome, String> {
                     &format!("game exited: pid={pid} code=0x{code:X}"),
                 );
                 if code != 0 {
-                    let tail = read_tail(&stderr_path_for_monitor);
                     crate::logging::error("launcher", &format!("game stderr: {tail}"));
                 }
             }
@@ -426,20 +452,16 @@ fn spawn_pipe_dumper<R: std::io::Read + Send + 'static>(pipe: R, path: PathBuf) 
 }
 
 fn read_tail(path: &Path) -> String {
-    const TAIL_LENGTH: usize = 600;
-    match fs::read_to_string(path) {
-        Ok(text) => {
-            let trimmed = text.trim();
-            if trimmed.is_empty() {
-                "(无 stderr)".into()
-            } else if trimmed.len() <= TAIL_LENGTH {
-                trimmed.to_string()
-            } else {
-                trimmed[trimmed.len() - TAIL_LENGTH..].to_string()
-            }
-        }
-        Err(e) => format!("(stderr 读取失败: {e})"),
-    }
+    use std::io::{Seek, SeekFrom};
+    let read = || -> std::io::Result<String> {
+        let mut file = fs::File::open(path)?;
+        let start = file.metadata()?.len().saturating_sub(4096);
+        file.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        file.take(4096).read_to_end(&mut bytes)?;
+        Ok(String::from_utf8_lossy(&bytes).trim().to_owned())
+    };
+    read().unwrap_or_else(|e| format!("(stderr 读取失败: {e})"))
 }
 
 fn temp_log_path(prefix: &str) -> PathBuf {
@@ -537,10 +559,10 @@ mod tests {
         });
         let mut invalid = plan();
         invalid.working_directory = exe_path.clone();
-        assert!(start(invalid, "fixture").is_err());
+        assert!(start(invalid, "fixture", None).is_err());
         for _ in 0..2 {
-            start(plan(), "fixture").unwrap();
-            assert!(start(plan(), "fixture")
+            start(plan(), "fixture", None).unwrap();
+            assert!(start(plan(), "fixture", None)
                 .unwrap_err()
                 .starts_with("APP_ALREADY_RUNNING:"));
             assert_eq!(running_apps(&aliases), ["fixture", "alias"]);
