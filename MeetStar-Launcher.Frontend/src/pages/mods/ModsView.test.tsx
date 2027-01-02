@@ -1131,3 +1131,39 @@ it('详情保留工坊快照，失败重试按编号补全且不触发订阅', a
     query.mockRestore()
   }
 })
+it('模组批量模式整行勾选，完成后恢复详情入口和单项开关', async () => {
+  installMockHost()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  try {
+    await act(async () =>
+      root.render(
+        <ActiveModsView
+          game="Hearts of Iron IV"
+          launching={false}
+          onBack={() => {}}
+          onLaunch={() => {}}
+          onLaunchCurrent={() => {}}
+          errorMessage={String}
+        />,
+      ),
+    )
+    const toggle = host.querySelector<HTMLButtonElement>('.mods-heading [aria-pressed]')!
+    await act(async () => toggle.click())
+    expect(host.querySelector('.floating-action-bar')).toBeTruthy()
+    const row = host.querySelector<HTMLButtonElement>('.mods-item-heading')!
+    await act(async () => row.click())
+    expect(row.getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector<HTMLInputElement>('.mods-item input')?.checked).toBe(true)
+    expect(document.querySelector('.mods-detail')).toBeNull()
+    expect(host.querySelector('.mods-item [role=switch]')).toBeNull()
+    await act(async () => toggle.click())
+    expect(row.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(host.querySelector('.floating-action-bar')).toBeNull()
+    expect(host.querySelector('.mods-item [role=switch]')).toBeTruthy()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
+})

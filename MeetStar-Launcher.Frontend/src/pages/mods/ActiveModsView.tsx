@@ -1,3 +1,4 @@
+import FloatingActionBar from '../../components/ui/FloatingActionBar'
 import { batchMods } from './batchMods'
 import Checkbox from '../../components/ui/Checkbox'
 import Collections from './Collections'
@@ -103,7 +104,7 @@ function CurrentMods({
   const [batch, setBatch] = useState(false)
   const [progress, setProgress] = useState<string>()
   const [chosen, setChosen] = useState<string[]>([])
-  const [batchHidden, batchRef] = useForceMountPresence(batch, 'disclosure')
+  const [batchHidden, batchRef] = useForceMountPresence(batch, 'pop')
   const browsing = tab === 'mods' || tab === 'enabled'
   const packsOpen = tab === 'packs'
   const workshopOpen = tab === 'workshop'
@@ -455,7 +456,13 @@ function CurrentMods({
           }
         />
       )
-      const sortable = checked && canSort && !locked
+      const selectable = !!id && available && mod?.isAvailable && !batchLocked
+      const marked = !!id && selectedIds.has(id)
+      function toggleSelection() {
+        if (!id || !selectable) return
+        setChosen(marked ? chosen.filter((key) => key !== id) : [...chosen, id])
+      }
+      const sortable = !batch && checked && canSort && !locked
       const draggable = !batch && sortable && tab === 'enabled'
       const drawer = detail === key && (
         <Dialog.Root
@@ -646,12 +653,9 @@ function CurrentMods({
           {batch && (
             <Checkbox
               aria-label={name}
-              checked={!!id && selectedIds.has(id)}
-              disabled={batchLocked || !id || !available || !mod?.isAvailable}
-              onChange={(e) => {
-                if (id)
-                  setChosen(e.target.checked ? [...chosen, id] : chosen.filter((key) => key !== id))
-              }}
+              checked={marked}
+              disabled={!selectable}
+              onChange={toggleSelection}
             />
           )}
           {!cities && tab === 'enabled' && (
@@ -666,8 +670,10 @@ function CurrentMods({
           )}
           <button
             className="mods-item-heading"
-            aria-haspopup="dialog"
-            onClick={(event) => openDetail(event.currentTarget)}
+            aria-haspopup={batch ? undefined : 'dialog'}
+            aria-pressed={batch ? marked : undefined}
+            disabled={batch && !selectable}
+            onClick={(event) => (batch ? toggleSelection() : openDetail(event.currentTarget))}
           >
             <ModIcon mod={mod} name={name} />
             <span className="mods-row-label">
@@ -687,34 +693,38 @@ function CurrentMods({
               </span>
             </span>
           </button>
-          {workshopId || (provider === 'paradox' && itemId) ? (
-            <IconButton
-              icon={workshopId ? 'brand-steam' : 'external-link'}
-              tooltipSide="top"
-              label={t(workshopId ? 'mods.viewWorkshop' : 'mods.openPage')}
-              disabled={locked}
-              onClick={() =>
-                void openModPage(
-                  game,
-                  workshopId ? 'steam' : 'paradox',
-                  workshopId ?? itemId!,
-                ).catch(setApplyError)
-              }
-            />
-          ) : (
-            id &&
-            mod?.isAvailable && (
-              <IconButton
-                icon="folder"
-                tooltipSide="top"
-                label={t('mods.openFolder')}
-                disabled={locked}
-                onClick={() => void openModFolder(game, id).catch(setApplyError)}
-              />
-            )
+          {!batch && (
+            <>
+              {workshopId || (provider === 'paradox' && itemId) ? (
+                <IconButton
+                  icon={workshopId ? 'brand-steam' : 'external-link'}
+                  tooltipSide="top"
+                  label={t(workshopId ? 'mods.viewWorkshop' : 'mods.openPage')}
+                  disabled={locked}
+                  onClick={() =>
+                    void openModPage(
+                      game,
+                      workshopId ? 'steam' : 'paradox',
+                      workshopId ?? itemId!,
+                    ).catch(setApplyError)
+                  }
+                />
+              ) : (
+                id &&
+                mod?.isAvailable && (
+                  <IconButton
+                    icon="folder"
+                    tooltipSide="top"
+                    label={t('mods.openFolder')}
+                    disabled={locked}
+                    onClick={() => void openModFolder(game, id).catch(setApplyError)}
+                  />
+                )
+              )}
+              {drawer}
+              <div className="mods-item-actions">{control}</div>
+            </>
           )}
-          {drawer}
-          <div className="mods-item-actions">{control}</div>
         </li>
       )
     })
@@ -814,16 +824,39 @@ function CurrentMods({
             </>
           ) : (
             <>
-              <IconButton
-                icon="plus"
-                label={t('mods.addMods')}
-                disabled={locked}
-                onClick={() => onEdit({ sources: true })}
-              />
-              <Btn variant="primary" disabled={running || locked || !active} onClick={onLaunch}>
-                <Icon name="player-play-filled" size={12} />
-                {t(running ? 'home.running' : launching ? 'home.launching' : 'mods.launchCurrent')}
-              </Btn>
+              {active && (
+                <Btn
+                  disabled={locked}
+                  aria-pressed={batch}
+                  onClick={() => {
+                    setBatch(!batch)
+                    setChosen([])
+                  }}
+                >
+                  {t(batch ? 'workspace.finish' : 'workspace.batch')}
+                </Btn>
+              )}
+              {!batch && (
+                <>
+                  {' '}
+                  <IconButton
+                    icon="plus"
+                    label={t('mods.addMods')}
+                    disabled={locked}
+                    onClick={() => onEdit({ sources: true })}
+                  />
+                  <Btn variant="primary" disabled={running || locked || !active} onClick={onLaunch}>
+                    <Icon name="player-play-filled" size={12} />
+                    {t(
+                      running
+                        ? 'home.running'
+                        : launching
+                          ? 'home.launching'
+                          : 'mods.launchCurrent',
+                    )}
+                  </Btn>
+                </>
+              )}
             </>
           )}
         </div>
@@ -876,18 +909,6 @@ function CurrentMods({
               {workshopOpen && <div className="workshop-slot" ref={setToolbar} />}
               {browsing && (
                 <div className="mods-utilities">
-                  <Btn
-                    size="sm"
-                    disabled={locked}
-                    aria-pressed={batch}
-                    onClick={() => {
-                      setBatch(!batch)
-                      setChosen([])
-                    }}
-                  >
-                    <Icon name="checklist" />
-                    {t(batch ? 'common.cancel' : 'workspace.batch')}
-                  </Btn>
                   <SearchInput
                     label={t('mods.search')}
                     value={query}
@@ -940,75 +961,6 @@ function CurrentMods({
                     }}
                   />
                 </div>
-              )}
-            </div>
-          )}
-          {!batchHidden && browsing && (
-            <div className="mods-batch" ref={batchRef} inert={!batch}>
-              <strong role="status">
-                {progress ?? t('workspace.selected', { count: targets.length })}
-              </strong>
-              <Btn
-                size="sm"
-                disabled={batchLocked || !eligible.length}
-                onClick={() => setChosen(targets.length === eligible.length ? [] : eligible)}
-              >
-                {t(targets.length === eligible.length ? 'workspace.clear' : 'workspace.all')}
-              </Btn>
-              {(
-                [
-                  ['enable', toEnable],
-                  ['disable', toDisable],
-                ] as const
-              ).map(([action, ids]) => (
-                <Btn
-                  key={action}
-                  size="sm"
-                  disabled={batchLocked || !ids.length}
-                  onClick={() => void perform(() => runBatch(ids, action))}
-                >
-                  {t('workspace.' + action)} · {ids.length}
-                </Btn>
-              ))}
-              <Menu.Root>
-                <Menu.Trigger className="btn" disabled={batchLocked || !targets.length}>
-                  {t('mods.addToExisting')}
-                </Menu.Trigger>
-                <Menu.Portal>
-                  <DropdownContent className="menu mods-menu" sideOffset={5}>
-                    {active.packs.map((pack) => (
-                      <Menu.Item
-                        key={pack.name}
-                        className="menu-item"
-                        disabled={pack.locked}
-                        onSelect={() => onEdit({ name: pack.name, appendIds: targets })}
-                      >
-                        {pack.name}
-                      </Menu.Item>
-                    ))}
-                    <Menu.Item className="menu-item" onSelect={() => onEdit({ ids: targets })}>
-                      {t('mods.newPack')}
-                    </Menu.Item>
-                  </DropdownContent>
-                </Menu.Portal>
-              </Menu.Root>
-              <Btn
-                size="sm"
-                variant="danger-outline"
-                disabled={batchLocked || !toDelete.length}
-                onClick={() => askRemoval(toDelete, false)}
-              >
-                {t('mods.deleteLocal')} · {toDelete.length}
-              </Btn>
-              {active.canUnsubscribe && (
-                <Btn
-                  size="sm"
-                  variant="danger-outline"
-                  disabled={batchLocked || !toUnsubscribe.length}
-                  onClick={() => askRemoval(toUnsubscribe, true)}
-                >
-                  {t('mods.unsubscribe')} · {toUnsubscribe.length}
-                </Btn>
               )}
             </div>
           )}
@@ -1152,13 +1104,92 @@ function CurrentMods({
                       )}
                     </p>
                   )}
-                  {rows.length > 0 && tab === 'enabled' && canSort && (
+                  {rows.length > 0 && tab === 'enabled' && !batch && canSort && (
                     <p className="mods-sort-hint">{t('mods.dragOrder')}</p>
                   )}
                   <ol className="mods-list">{items}</ol>
                 </div>
               )}
             </div>
+          )}
+          {!batchHidden && browsing && (
+            <FloatingActionBar
+              ref={batchRef}
+              inert={!batch}
+              summary={
+                <>
+                  <strong role="status">
+                    {progress ?? t('workspace.selected', { count: targets.length })}
+                  </strong>
+                  <Btn
+                    size="sm"
+                    variant="ghost"
+                    disabled={batchLocked || !eligible.length}
+                    onClick={() => setChosen(targets.length === eligible.length ? [] : eligible)}
+                  >
+                    {t(targets.length === eligible.length ? 'workspace.clear' : 'workspace.all')}
+                  </Btn>
+                </>
+              }
+            >
+              {(
+                [
+                  ['enable', toEnable],
+                  ['disable', toDisable],
+                ] as const
+              ).map(([action, ids]) => (
+                <Btn
+                  key={action}
+                  variant={action === 'enable' ? 'primary' : 'default'}
+
+                  disabled={batchLocked || !ids.length}
+                  onClick={() => void perform(() => runBatch(ids, action))}
+                >
+                  {t('workspace.' + action)} · {ids.length}
+                </Btn>
+              ))}
+              <Menu.Root>
+                <Menu.Trigger className="btn" disabled={batchLocked || !targets.length}>
+                  <Icon name="plus" />
+                  {t('mods.addToExisting')}
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <DropdownContent className="menu mods-menu" sideOffset={5}>
+                    {active.packs.map((pack) => (
+                      <Menu.Item
+                        key={pack.name}
+                        className="menu-item"
+                        disabled={pack.locked}
+                        onSelect={() => onEdit({ name: pack.name, appendIds: targets })}
+                      >
+                        {pack.name}
+                      </Menu.Item>
+                    ))}
+                    <Menu.Item className="menu-item" onSelect={() => onEdit({ ids: targets })}>
+                      {t('mods.newPack')}
+                    </Menu.Item>
+                  </DropdownContent>
+                </Menu.Portal>
+              </Menu.Root>
+              <Btn
+                variant="danger-outline"
+                disabled={batchLocked || !toDelete.length}
+                onClick={() => askRemoval(toDelete, false)}
+              >
+                <Icon name="trash" />
+                {t('mods.deleteLocal')} · {toDelete.length}
+              </Btn>
+              {active.canUnsubscribe && (
+                <Btn
+                  variant="danger-outline"
+                  disabled={batchLocked || !toUnsubscribe.length}
+                  onClick={() => askRemoval(toUnsubscribe, true)}
+                >
+                  <Icon name="link-off" />
+                  {t('mods.unsubscribe')} · {toUnsubscribe.length}
+                </Btn>
+              )}
+            </FloatingActionBar>
           )}
         </>
       )}

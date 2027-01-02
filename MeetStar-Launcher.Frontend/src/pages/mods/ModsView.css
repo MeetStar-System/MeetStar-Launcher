@@ -1047,21 +1047,11 @@ button.mods-item-heading:hover .mods-icon {
   flex: 1 1 130px;
   overflow-wrap: anywhere;
 }
-.mods-batch {
-  margin-bottom: var(--sp-2);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  padding: var(--sp-2);
-  background: var(--pane-fill);
-  border-radius: var(--r-control);
-}
 .mods-batch-targets {
   max-height: 30vh;
   overflow: auto;
   overflow-wrap: anywhere;
 }
-.mods-current .mods-item:has(.ui-checkbox:has(:checked)) {
+.mods-current .mods-item:has(.mods-item-heading[aria-pressed='true']) {
   background: var(--accent-soft);
 }
